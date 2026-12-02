@@ -325,14 +325,24 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
 
     async def async_step_behaviour(self, user_input=None) -> ConfigFlowResult:
         if user_input is None:
-            current = self.config_entry.options.get("crediting", True)
+            options = self.config_entry.options
             return self.async_show_form(
                 step_id="behaviour",
                 data_schema=vol.Schema(
-                    {vol.Required("crediting", default=current): BooleanSelector()}
+                    {
+                        vol.Required(
+                            "crediting", default=options.get("crediting", True)
+                        ): BooleanSelector(),
+                        vol.Required(
+                            "calendar_view", default=options.get("calendar_view", True)
+                        ): BooleanSelector(),
+                    }
                 ),
             )
-        return self._done(crediting=user_input["crediting"])
+        return self._done(
+            crediting=user_input["crediting"],
+            calendar_view=user_input["calendar_view"],
+        )
 
     def _regional_holidays(self) -> dict[str, str]:
         """{name: note} of the cached holidays that carry a note."""

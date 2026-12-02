@@ -18,7 +18,7 @@ from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
 
 type ArbeitszeitConfigEntry = ConfigEntry[Runtime]
 
-PLATFORMS = ["sensor", "switch", "button"]
+PLATFORMS = ["sensor", "switch", "button", "calendar"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
