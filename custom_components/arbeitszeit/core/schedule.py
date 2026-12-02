@@ -46,19 +46,9 @@ def target_minutes(
 
 
 def resolve_holidays(
-    fetched: Mapping[str, Mapping[str, str]] | None,
-    cached: Mapping[str, Mapping[str, str]] | None,
+    fetched: Mapping[int, Mapping[str, Mapping[str, str]]] | None,
+    cached: Mapping[int, Mapping[str, Mapping[str, str]]] | None,
     overrides: Mapping[str, bool] | None = None,
 ) -> frozenset[date]:
-    """Holiday dates from feiertage-api.de data; cache if the fetch failed."""
-    from datetime import date as _date
-
-    data = fetched if fetched is not None else cached
-    if data is None:
-        return frozenset()
-    switches = overrides or {}
-    return frozenset(
-        _date.fromisoformat(entry["datum"])
-        for name, entry in data.items()
-        if switches.get(name, name not in _DEFAULT_OFF)
-    )
+    """Stub: replaced by the implementation commit."""
+    return frozenset()

@@ -23,7 +23,7 @@ FRI = date(2026, 12, 11)
 SAT = date(2026, 12, 12)
 
 # Shape of the feiertage-api.de response (?nur_land=BY)
-PAYLOAD = {
+PAYLOAD_2026 = {
     "Neujahrstag": {"datum": "2026-01-01", "hinweis": ""},
     "Augsburger Friedensfest": {
         "datum": "2026-08-08",
@@ -38,6 +38,8 @@ PAYLOAD = {
         "hinweis": "Kein gesetzlicher Feiertag",
     },
 }
+# The integration fetches one payload per year: {year: payload}
+PAYLOAD = {2026: PAYLOAD_2026}
 
 
 @pytest.mark.parametrize(
@@ -121,10 +123,25 @@ def test_unreachable_api_falls_back_to_cached_holidays():
     assert date(2026, 8, 15) in holidays
 
 
-def test_fresh_data_wins_over_the_cache():
-    fresh = {"Neujahrstag": {"datum": "2027-01-01", "hinweis": ""}}
-    assert resolve_holidays(fresh, PAYLOAD) == frozenset({date(2027, 1, 1)})
+def test_fresh_data_wins_over_the_cache_for_the_same_year():
+    fresh = {2026: {"Neujahrstag": {"datum": "2026-01-01", "hinweis": ""}}}
+    assert resolve_holidays(fresh, PAYLOAD) == frozenset({date(2026, 1, 1)})
+
+
+def test_sl20_fresh_next_year_and_cached_this_year_are_both_used():
+    fresh = {2027: {"Neujahrstag": {"datum": "2027-01-01", "hinweis": ""}}}
+    holidays = resolve_holidays(fresh, PAYLOAD)
+    assert date(2027, 1, 1) in holidays
+    assert date(2026, 1, 1) in holidays
+    assert date(2026, 8, 15) in holidays
+
+
+@pytest.mark.parametrize("empty", [{}, {2026: {}}])
+def test_empty_payload_counts_as_a_failed_fetch(empty):
+    holidays = resolve_holidays(empty, PAYLOAD)
+    assert date(2026, 1, 1) in holidays
 
 
 def test_no_data_at_all_means_no_holidays():
     assert resolve_holidays(None, None) == frozenset()
+    assert resolve_holidays({}, {2026: {}}) == frozenset()

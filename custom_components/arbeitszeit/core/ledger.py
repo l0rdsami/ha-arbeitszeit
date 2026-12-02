@@ -162,6 +162,10 @@ class Ledger:
             and self._crosses_cutoff(s)
         ]
 
+    def needs_manual_handling(self) -> list[Session]:
+        """Stub: replaced by the implementation commit."""
+        return []
+
     def _einsatz_sessions(self, day: date) -> list[tuple[Session, timedelta, bool]]:
         """(call, duration on `day`, creditable) for the calls touching `day`."""
         lo, hi = self._einsatz_window(day)

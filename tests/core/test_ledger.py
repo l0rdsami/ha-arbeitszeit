@@ -452,3 +452,59 @@ def test_open_crossing_call_needs_a_day_once_now_is_past_22_oclock():
     after = ledger([open_call], now=datetime(2026, 12, 7, 23, 0, tzinfo=TZ))
     assert before.needs_credit_day() == []
     assert after.needs_credit_day() == [open_call]
+
+
+def test_sl12_full_scenario_call_credited_on_the_start_day_up_to_the_cap():
+    # Mon 6:00 worked, call Mon 20:00-23:30 (3:30), start day chosen
+    led = ledger([work(MON, 8, 14), einsatz(MON, 20, (23, 30), credit_next_day=False)])
+    assert led.day(MON).credit == h(1)  # cap: 7:00 - 6:00
+    assert led.day(MON).credited == h(7)
+    assert led.day(TUE).credit == h(0)
+
+
+def test_needs_credit_day_skips_calls_that_are_not_credited_anyway():
+    waiting = einsatz(MON, 20, 1, end_day=TUE)
+    no_credit = einsatz(WED, 20, 1, end_day=THU, no_credit=True)
+    unconfirmed = einsatz(THU, 20, 1, end_day=FRI, confirmed=False)
+    led = ledger([waiting, no_credit, unconfirmed])
+    assert led.needs_credit_day() == [waiting]
+
+
+def test_start_day_means_the_calendar_day_the_call_started():
+    # Mon 23:00 - Tue 22:30 starts on Monday, although its Einsatz day is Tuesday
+    on_start_day = ledger(
+        [einsatz(MON, 23, (22, 30), end_day=TUE, credit_next_day=False)]
+    )
+    assert on_start_day.day(MON).credit == h(7)  # capped at the target
+    assert on_start_day.day(TUE).credit == h(0)
+    next_day = ledger([einsatz(MON, 23, (22, 30), end_day=TUE, credit_next_day=True)])
+    assert next_day.day(TUE).credit == h(7)
+    assert next_day.day(MON).credit == h(0)
+    assert next_day.needs_manual_handling() == []
+
+
+def test_call_over_more_than_two_calendar_days_needs_manual_handling():
+    call = einsatz(MON, 20, 2, end_day=WED, credit_next_day=False)
+    led = ledger([call])
+    assert led.needs_manual_handling() == [call]
+    assert led.needs_credit_day() == []
+    for day in (MON, TUE, WED):
+        assert led.day(day).credit == h(0)
+
+
+def test_26_hour_call_is_not_credited_to_one_day():
+    # Mon 21:00 - Tue 23:00 crosses two 22:00 marks, so one flag cannot place it
+    call = einsatz(MON, 21, 23, end_day=TUE, credit_next_day=False)
+    led = ledger([call])
+    assert led.needs_manual_handling() == [call]
+    assert led.day(MON).credit == h(0)
+    assert led.day(TUE).credit == h(0)
+
+
+def test_buerotag_booked_diff_ignores_employer_credit():
+    led = ledger(
+        [work(MON, 8, 12), einsatz(MON, 18, 19, employer_credit_minutes=60)],
+        absences=[absence(MON, AbsenceKind.BUEROTAG)],
+        bookings=[Booking(date=MON, minutes=240)],
+    )
+    assert led.booked_diff(MON) == h(0)
