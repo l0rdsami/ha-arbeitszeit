@@ -37,6 +37,9 @@ if TYPE_CHECKING:
 
 KEY = "calendar"
 ONE_MINUTE = timedelta(minutes=1)
+# HA's calendar trigger polls 15 minutes ahead; its windows run a little longer
+# when a poll is late, so anything up to twice that counts as trigger-sized.
+TRIGGER_SPAN = timedelta(minutes=30)
 DEFAULT_TITLES = {SessionKind.WORK: "Work", SessionKind.EINSATZ: "Call-out"}
 
 
@@ -135,14 +138,16 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         session: Session,
         titles: dict[SessionKind, str],
         now: datetime,
-        window_end: datetime,
+        window: tuple[datetime, datetime],
     ) -> CalendarEvent:
-        # An open session is listed up to now. For a window reaching into the
-        # future it is still going on, so it ends beyond the window: otherwise
-        # HA's calendar trigger sees an `end` at every poll.
+        # An open session is listed up to now. For a trigger-sized window that
+        # reaches into the future it is still going on, so it ends beyond the
+        # window: otherwise HA's calendar trigger sees an `end` at every poll.
+        # Day, week and month views keep "up to now" (no bar to the screen edge).
         end = session.end or max(now, session.start + ONE_MINUTE)
-        if session.end is None and window_end > now:
-            end = window_end + ONE_MINUTE
+        first, last = window
+        if session.end is None and last > now and last - first <= TRIGGER_SPAN:
+            end = last + ONE_MINUTE
         return CalendarEvent(
             start=dt_util.as_local(session.start),
             end=dt_util.as_local(end),
@@ -152,11 +157,11 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         )
 
     def _events(
-        self, titles: dict[SessionKind, str], window_end: datetime
+        self, titles: dict[SessionKind, str], window: tuple[datetime, datetime]
     ) -> list[CalendarEvent]:
         now = dt_util.now()
         events = [
-            self._event(s, titles, now, window_end) for s in self.runtime.data.sessions
+            self._event(s, titles, now, window) for s in self.runtime.data.sessions
         ]
         return sorted(events, key=lambda e: (e.start, e.summary))
 
@@ -164,7 +169,7 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
     def event(self) -> CalendarEvent | None:
         """The session in progress, else the next one (state `on` / `off`)."""
         now = dt_util.now()
-        events = self._events(self._titles, now + ONE_MINUTE)
+        events = self._events(self._titles, (now, now + ONE_MINUTE))
         current = [e for e in events if e.start <= now < e.end]
         if current:
             return current[0]
@@ -190,7 +195,7 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         titles = await self._load_titles()
         return [
             e
-            for e in self._events(titles, end_date)
+            for e in self._events(titles, (start_date, end_date))
             if e.start < end_date and e.end > start_date
         ]
 
