@@ -49,6 +49,10 @@
       "day_too_long": "Ein Tag hat höchstens 24 Stunden."
     }
   },
+  "common": {
+    "event_work": "Arbeit",
+    "event_einsatz": "Einsatz"
+  },
   "exceptions": {
     "newer_data": {
       "message": "Die gespeicherten Daten stammen von einer neueren Version von Arbeitszeit. Bitte die Integration aktualisieren; die Datei bleibt unverändert."
@@ -118,6 +122,9 @@
     },
     "employer_credit_conflict": {
       "message": "Entweder die Anrechnung des Arbeitgebers entfernen oder neue Stunden angeben, nicht beides."
+    },
+    "calendar_event_unsupported": {
+      "message": "Hier lassen sich nur Sitzungen mit Beginn und Ende bearbeiten, keine ganztägigen oder wiederkehrenden Termine."
     }
   },
   "entity": {
@@ -469,9 +476,13 @@
       },
       "behaviour": {
         "title": "Verhalten",
-        "description": "Wie Einsatzzeit behandelt wird.",
+        "description": "Wie Einsatzzeit behandelt wird und ob die Kalenderansicht angezeigt wird.",
         "data": {
-          "crediting": "Einsätze anrechnen"
+          "crediting": "Einsätze anrechnen",
+          "calendar_view": "Kalenderansicht"
+        },
+        "data_description": {
+          "calendar_view": "Zeigt die Sitzungen als Termine in einem Kalender. Ausgeschaltet verschwindet der Kalender, die Daten bleiben."
         }
       },
       "holidays": {

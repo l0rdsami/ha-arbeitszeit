@@ -49,6 +49,10 @@
       "day_too_long": "A day has at most 24 hours."
     }
   },
+  "common": {
+    "event_work": "Work",
+    "event_einsatz": "Call-out"
+  },
   "exceptions": {
     "newer_data": {
       "message": "Stored data is from a newer version of Arbeitszeit. Update the integration; the file is left untouched."
@@ -118,6 +122,9 @@
     },
     "employer_credit_conflict": {
       "message": "Either clear the employer credit or set new hours, not both."
+    },
+    "calendar_event_unsupported": {
+      "message": "Only sessions with a start and an end time can be edited here, not all-day or recurring events."
     }
   },
   "entity": {
@@ -469,9 +476,13 @@
       },
       "behaviour": {
         "title": "Behaviour",
-        "description": "How call-out time is treated.",
+        "description": "How call-out time is treated and whether the calendar view is shown.",
         "data": {
-          "crediting": "Credit call-outs"
+          "crediting": "Credit call-outs",
+          "calendar_view": "Calendar view"
+        },
+        "data_description": {
+          "calendar_view": "Shows the sessions as events in a calendar. Switching it off removes the calendar; the data stays."
         }
       },
       "holidays": {

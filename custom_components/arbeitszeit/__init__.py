@@ -18,6 +18,12 @@ from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
 
 type ArbeitszeitConfigEntry = ConfigEntry[Runtime]
 
+
+def calendar_enabled(entry: ConfigEntry) -> bool:
+    """The calendar view is on unless the option says otherwise."""
+    return entry.options.get("calendar_view", True)
+
+
 PLATFORMS = ["sensor", "switch", "button", "calendar"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -78,8 +84,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
 
 
 async def _options_updated(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) -> None:
-    """Options (crediting, holiday switches) change the figures at once."""
-    entry.runtime_data.refresh()
+    """Options (crediting, holiday switches) change the figures at once.
+
+    Switching the calendar view adds or removes an entity, which needs a reload
+    (the stored data is untouched by it).
+    """
+    runtime = entry.runtime_data
+    if calendar_enabled(entry) != runtime.calendar_view:
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+        return
+    runtime.refresh()
 
 
 async def async_unload_entry(
