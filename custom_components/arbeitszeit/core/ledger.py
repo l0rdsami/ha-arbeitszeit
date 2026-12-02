@@ -269,7 +269,7 @@ class Ledger:
     # -- balance -------------------------------------------------------
 
     def balance(self) -> timedelta:
-        """Start balance + closed days since the start date + adjustments."""
+        """Start balance + closed days + adjustments up to and including today."""
         start, today = self._base.start_date, self.today
         total = timedelta(minutes=self._base.start_minutes)
         day = start
@@ -282,7 +282,7 @@ class Ledger:
             (
                 timedelta(minutes=a.minutes)
                 for a in self._adjustments
-                if start <= a.date < today
+                if start <= a.date <= today
             ),
             ZERO,
         )
