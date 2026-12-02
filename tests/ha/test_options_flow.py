@@ -260,7 +260,8 @@ async def test_an_invalid_starting_balance_is_rejected(hass, hass_storage, freez
 
 
 async def _worked_monday(hass, freezer):
-    entry = await setup(hass, freezer, NOW)
+    # the balance starts on the day of setup: Monday evening
+    entry = await setup(hass, freezer, "2026-12-07 16:30")
     await call(
         hass,
         "add_session",
@@ -269,6 +270,7 @@ async def _worked_monday(hass, freezer):
         end="16:00:00",
         kind="work",
     )
+    await move_to(hass, freezer, NOW)
     return entry  # Mon +1:00, Tue -7:00 -> Saldo -6:00
 
 
