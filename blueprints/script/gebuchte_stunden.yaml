@@ -1,0 +1,7 @@
+blueprint:
+  name: "Arbeitszeit: Gebuchte Stunden"
+  description: Platzhalter, wird im Code-Commit ausgefüllt.
+  domain: script
+  input: {}
+alias: "Arbeitszeit: Gebuchte Stunden"
+sequence: []
