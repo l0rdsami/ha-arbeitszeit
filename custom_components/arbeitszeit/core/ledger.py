@@ -143,18 +143,22 @@ class Ledger:
             return local.date() + timedelta(days=1)
         return local.date()
 
+    def _credit_day(self, s: Session) -> date:
+        first = self._einsatz_day(s.start)
+        return first + timedelta(days=1) if s.credit_next_day else first
+
     def _crosses_cutoff(self, s: Session) -> bool:
         end = self._end(s)
         last = end - timedelta(microseconds=1) if end > s.start else end
         return self._einsatz_day(s.start) != self._einsatz_day(last)
 
-    def needs_credit_date(self) -> list[Session]:
+    def needs_credit_day(self) -> list[Session]:
         """Calls over the 22:00 mark whose credit day the user has not chosen."""
         return [
             s
             for s in self._sessions
             if s.kind is SessionKind.EINSATZ
-            and s.credit_date is None
+            and s.credit_next_day is None
             and self._crosses_cutoff(s)
         ]
 
@@ -167,10 +171,10 @@ class Ledger:
                 continue
             if not self._crosses_cutoff(s):
                 part, creditable = _overlap(s.start, self._end(s), lo, hi), True
-            elif s.credit_date is None:
+            elif s.credit_next_day is None:
                 # shown split by the 22:00 rule, but credited nowhere yet
                 part, creditable = _overlap(s.start, self._end(s), lo, hi), False
-            elif s.credit_date == day:
+            elif day == self._credit_day(s):
                 part, creditable = self._end(s) - s.start, True
             else:
                 continue

@@ -59,8 +59,9 @@ class Session:
     confirmed: bool = True
     no_credit: bool = False
     employer_credit_minutes: int | None = None
-    # Day a call over the 22:00 mark is credited on (chosen by the user)
-    credit_date: date | None = None
+    # Call over the 22:00 mark: credit it on the next day (True) or the day it
+    # started (False); None = not chosen yet, nothing credited.
+    credit_next_day: bool | None = None
 
 
 @dataclass(frozen=True)
