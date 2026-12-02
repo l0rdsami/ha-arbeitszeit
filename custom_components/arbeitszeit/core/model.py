@@ -100,3 +100,73 @@ class Booking:
 class BalanceBase:
     start_date: date
     start_minutes: int = 0
+
+
+class TrackerState(StrEnum):
+    IDLE = "idle"
+    WORKING = "working"
+    AWAY = "away"
+    ASKING = "asking"
+
+
+class AwayCause(StrEnum):
+    DESK = "desk"
+    IDLE = "idle"
+
+
+class EinsatzPhase(StrEnum):
+    NONE = "none"
+    PENDING = "pending"
+    ACTIVE = "active"
+
+
+class DetectionMode(StrEnum):
+    SHADOW = "shadow"
+    LIVE = "live"
+
+
+@dataclass(frozen=True)
+class EinsatzSnapshot:
+    alarm_at: datetime | None = None
+    phase: EinsatzPhase = EinsatzPhase.NONE
+
+
+@dataclass(frozen=True)
+class TrackerSnapshot:
+    """What the state machine needs to resume exactly after a restart."""
+
+    state: TrackerState = TrackerState.IDLE
+    open_session_id: str | None = None
+    away_since: datetime | None = None
+    away_cause: AwayCause | None = None
+    asked_at: datetime | None = None
+    rearm_required: bool = False
+    einsatz: EinsatzSnapshot = field(default_factory=EinsatzSnapshot)
+    timers: dict[str, datetime] = field(default_factory=dict)
+    reminder_sent_week: str | None = None  # ISO week, e.g. "2026-W49"
+
+
+@dataclass(frozen=True)
+class DetectionLogEntry:
+    at: datetime
+    verdict: str
+    signals: dict[str, bool | int | float | str | None] = field(default_factory=dict)
+    mode: DetectionMode = DetectionMode.SHADOW
+
+
+@dataclass
+class StoreData:
+    """Everything the integration persists; all totals are recomputed from it."""
+
+    sessions: list[Session] = field(default_factory=list)
+    absences: list[Absence] = field(default_factory=list)
+    schedules: list[Schedule] = field(default_factory=list)
+    adjustments: list[Adjustment] = field(default_factory=list)
+    bookings: list[Booking] = field(default_factory=list)
+    balance_base: BalanceBase | None = None
+    snapshot: TrackerSnapshot | None = None
+    detection_log: list[DetectionLogEntry] = field(default_factory=list)
+    shadow_sessions: list[Session] = field(default_factory=list)
+    # Holiday payloads of feiertage-api.de per year, cached against outages.
+    holidays: dict[int, dict[str, dict[str, str]]] = field(default_factory=dict)
+    holidays_fetched_at: datetime | None = None
