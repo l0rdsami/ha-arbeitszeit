@@ -7,12 +7,11 @@ the calendar goes through the same validation as the services.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.setup import async_setup_component
 
 from ._helpers import DOMAIN, call, entity_id, hours, local, setup, state
 from ._store_data import KEY
@@ -69,17 +68,26 @@ async def work(hass, start="08:00:00", end="12:00:00", **extra):
 
 
 @pytest.fixture
-async def client(hass, hass_ws_client):
-    """Connected before the test freezes the clock in 2026, which would expire
-    the access token. The calendar component registers its HTTP view first,
-    because the router is frozen once the server runs."""
-    assert await async_setup_component(hass, "calendar", {})
-    return await hass_ws_client()
+def client(hass, hass_ws_client, hass_admin_user):
+    """Connects a websocket client when called, i.e. after the test has frozen
+    the clock in 2026: a client that was connected before the jump is dropped
+    now and then, and its access token would have expired."""
+
+    async def connect():
+        refresh = await hass.auth.async_create_refresh_token(
+            hass_admin_user,
+            "calendar tests",
+            access_token_expiration=timedelta(days=1),
+        )
+        return await hass_ws_client(hass, hass.auth.async_create_access_token(refresh))
+
+    return connect
 
 
 async def ws(client, message: dict) -> dict:
-    await client.send_json_auto_id(message)
-    return await client.receive_json()
+    connection = await client()
+    await connection.send_json_auto_id(message)
+    return await connection.receive_json()
 
 
 async def edit(hass, client, entry, uid: str, **event) -> dict:
