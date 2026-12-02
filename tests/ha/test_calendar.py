@@ -583,6 +583,10 @@ async def test_an_open_session_ends_beyond_a_window_that_reaches_into_the_future
     assert await listed_end(
         hass, entry, "2026-12-07 16:00", "2026-12-07 16:15"
     ) == local("2026-12-07 16:16")
+    # a window of exactly 15 minutes (HA's trigger span) is trigger-sized too
+    assert await listed_end(
+        hass, entry, "2026-12-07 15:50", "2026-12-07 16:05"
+    ) == local("2026-12-07 16:06")
     # a window that ends at or before now sees it up to now
     assert await listed_end(
         hass, entry, "2026-12-07 00:00", "2026-12-07 16:00"
@@ -590,6 +594,24 @@ async def test_an_open_session_ends_beyond_a_window_that_reaches_into_the_future
     assert await listed_end(
         hass, entry, "2026-12-07 14:00", "2026-12-07 15:30"
     ) == local("2026-12-07 16:00")
+
+
+@pytest.mark.parametrize(
+    ("first", "last"),
+    [
+        ("2026-12-07 00:00", "2026-12-08 00:00"),  # day
+        ("2026-12-07 00:00", "2026-12-14 00:00"),  # week
+        ("2026-12-01 00:00", "2027-01-01 00:00"),  # month
+        ("2026-12-07 15:30", "2026-12-07 16:16"),  # just over the trigger span
+    ],
+)
+async def test_day_week_and_month_windows_show_an_open_session_up_to_now(
+    hass, hass_storage, freezer, first, last
+):
+    entry = await setup(hass, freezer, NOW)
+    await call(hass, "start", start_time="2026-12-07 15:00:00")
+
+    assert await listed_end(hass, entry, first, last) == local("2026-12-07 16:00")
 
 
 async def fire_calendar_end_trigger(hass, entry, fired_calls):
@@ -632,7 +654,10 @@ async def test_the_calendar_end_trigger_does_not_fire_while_a_session_is_open(
 
         await call(hass, "stop")
         await advance(hass, freezer, "2026-12-07 17:00", "2026-12-07 18:00")
-        assert len(fired) <= 1
+        # Not even the real stop is seen: the session ends at the moment of the
+        # stop, which lies before the trigger's next window starts, so HA never
+        # asks for an `end` there. Use the `arbeitszeit_stopped` event instead.
+        assert fired == []
     finally:  # no trigger timer may outlive the test
         await hass.services.async_call(
             "automation", "turn_off", {"entity_id": "all"}, blocking=True
