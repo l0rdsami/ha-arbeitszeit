@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Arbeitszeit",
+        "description": "Set up work-time tracking. Everything else is configured afterwards."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Arbeitszeit is already set up."
+    }
+  }
+}
