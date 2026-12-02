@@ -164,6 +164,7 @@ async def test_absence_over_a_session_needs_the_confirmation_checkbox(
     hass, hass_storage, freezer
 ):
     await setup(hass, freezer, "2026-12-09 12:00")
+    async_mock_service(hass, "persistent_notification", "create")
     await call(
         hass,
         "add_session",
