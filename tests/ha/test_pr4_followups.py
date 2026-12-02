@@ -412,3 +412,11 @@ async def test_unchecked_clear_alone_changes_nothing(hass, hass_storage, freezer
         )
 
     assert err.value.translation_key == "nothing_to_change"
+
+
+async def test_credit_day_too_long_text_names_both_limits(hass, hass_storage, freezer):
+    await setup(hass, freezer, "2026-12-09 10:00", language="de")
+    texts = await async_get_translations(hass, "de", "exceptions", [DOMAIN])
+    message = texts[f"component.{DOMAIN}.exceptions.credit_day_too_long.message"]
+    assert "zu lang, um sie einem Tag zuzuordnen" in message
+    assert "mehr als zwei Kalendertage oder zweimal über 22:00" in message

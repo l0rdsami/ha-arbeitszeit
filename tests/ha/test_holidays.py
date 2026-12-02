@@ -8,9 +8,17 @@ year change.
 
 from __future__ import annotations
 
+import asyncio
+import re
+
 import pytest
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMockResponse,
+)
 
 from ._helpers import (
+    HOLIDAY_URL,
+    call,
     holiday_requests,
     move_to,
     serve_holidays,
@@ -175,3 +183,40 @@ async def test_the_cache_is_refreshed_after_a_week_and_not_before(
     assert hass_storage[KEY]["data"]["holidays"]["2026"] == changed
     # Wed 16 Dec is now a holiday
     assert targets(hass, entry)[2] == 0.0
+
+
+async def test_a_fetch_still_running_at_reload_cannot_overwrite_newer_data(
+    hass, hass_storage, holiday_api, freezer
+):
+    gate = asyncio.Event()
+    calls: list[str] = []
+
+    async def hang_once(method, url, data):
+        calls.append(url)
+        if len(calls) > 1:
+            return AiohttpClientMockResponse(method, url, status=503)
+        await gate.wait()
+        return AiohttpClientMockResponse(method, url, json=PAYLOAD_2026)
+
+    holiday_api.clear_requests()
+    holiday_api.get(re.compile(re.escape(HOLIDAY_URL) + ".*"), side_effect=hang_once)
+
+    async with asyncio.timeout(5):  # a fetch that blocks the reload is a failure
+        entry = await setup(hass, freezer, "2026-12-07 16:30")
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        await call(
+            hass,
+            "add_session",
+            date="2026-12-07",
+            start="08:00:00",
+            end="15:00:00",
+            kind="work",
+        )
+
+        gate.set()  # the old fetch would now finish
+        await hass.async_block_till_done()
+
+    assert [s["start"] for s in hass_storage[KEY]["data"]["sessions"]] == [
+        "2026-12-07T07:00:00+00:00"
+    ]

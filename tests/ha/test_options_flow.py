@@ -7,6 +7,8 @@ Mo-Fr 7:00 (from the setup), start of the balance = the day of setup.
 
 from __future__ import annotations
 
+from copy import deepcopy
+
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
@@ -290,18 +292,49 @@ async def test_confirmed_reset_zeroes_the_balance_and_keeps_the_sessions(
     hass, hass_storage, freezer
 ):
     entry = await _worked_monday(hass, freezer)
+    sessions_before = deepcopy(hass_storage[KEY]["data"]["sessions"])
 
     result = await open_step(hass, entry, "balance", "balance_reset")
     result = await submit(hass, result, {"confirm": True})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert hass_storage[KEY]["data"]["sessions"] == sessions_before
     assert hours(hass, entry, "balance") == pytest.approx(0.0)
     assert hass_storage[KEY]["data"]["balance_base"] == {
         "start_date": "2026-12-09",
         "start_minutes": 0,
     }
-    assert len(hass_storage[KEY]["data"]["sessions"]) == 1
     assert hours(hass, entry, "week") == pytest.approx(8.0)  # still counted
+
+
+async def test_reset_gives_zero_even_with_an_adjustment_dated_today(
+    hass, hass_storage, freezer
+):
+    entry = await _worked_monday(hass, freezer)
+    await call(hass, "adjust_balance", hours="2:00", reason="synthetic")
+    assert hours(hass, entry, "balance") == pytest.approx(-4.0)
+
+    result = await open_step(hass, entry, "balance", "balance_reset")
+    await submit(hass, result, {"confirm": True})
+
+    assert hours(hass, entry, "balance") == pytest.approx(0.0)
+    # from tomorrow on the adjustment is part of the new start, not counted twice:
+    # Wed 9 Dec closes at -7:00 (target, nothing worked)
+    await move_to(hass, freezer, "2026-12-10 10:00")
+    assert hours(hass, entry, "balance") == pytest.approx(-7.0)
+
+
+async def test_options_of_an_entry_that_is_not_loaded_abort_with_a_reason(
+    hass, hass_storage, freezer
+):
+    entry = await setup(hass, freezer, NOW)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "not_loaded"
 
 
 # -- behaviour --
@@ -389,6 +422,26 @@ async def test_only_days_with_a_note_are_switchable_and_show_the_defaults(
     }
 
 
+async def test_a_long_note_is_shortened_to_its_first_sentence(
+    hass, hass_storage, holiday_api, freezer
+):
+    long_note = {
+        "Mariä Himmelfahrt": {
+            "datum": "2026-12-08",
+            "hinweis": "Gilt nur in katholischen Gemeinden. Näheres beim Landratsamt.",
+        }
+    }
+    serve_holidays(holiday_api, {2026: long_note, 2027: PAYLOAD_2027})
+    entry = await setup(hass, freezer, NOW)
+
+    result = await open_step(hass, entry, "holidays")
+
+    assert (
+        result["description_placeholders"]["notes"]
+        == "Mariä Himmelfahrt: Gilt nur in katholischen Gemeinden"
+    )
+
+
 async def test_holiday_switches_change_the_targets(
     hass, hass_storage, holiday_api, freezer
 ):
@@ -433,3 +486,4 @@ async def test_options_steps_have_german_texts(hass, hass_storage, freezer):
     assert "gültig ab" in texts[f"{prefix}.step.schedule_add.data.valid_from"].lower()
     assert texts[f"{prefix}.error.confirm_required"]
     assert texts[f"{prefix}.error.valid_from_too_early"]
+    assert texts[f"{prefix}.abort.not_loaded"]
