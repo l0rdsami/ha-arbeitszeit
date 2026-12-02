@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -13,6 +14,7 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
+from custom_components.arbeitszeit import store as store_module
 from custom_components.arbeitszeit.core.model import (
     AbsenceKind,
     AbsenceSource,
@@ -112,6 +114,7 @@ async def test_saving_writes_back_exactly_the_same_file_content(
     freezer.move_to("2026-12-02 12:00:00+00:00")
     hass_storage[KEY] = file_of(populated())
     entry = await _setup(hass)
+    hass_storage.pop(KEY)  # a save that writes nothing must not pass
 
     await entry.runtime_data.async_save()
 
@@ -264,11 +267,157 @@ async def test_detection_log_keeps_only_the_last_30_days(
     assert [e["verdict"] for e in log] == ["new"]
 
 
-async def test_data_from_a_newer_version_is_not_touched(
-    hass: HomeAssistant, hass_storage: dict
+def _without_end() -> dict:
+    data = populated()
+    del data["sessions"][0]["end"]
+    return data
+
+
+def _unknown_kind() -> dict:
+    data = populated()
+    data["sessions"][0]["kind"] = "bogus"
+    return data
+
+
+def _naive_time() -> dict:
+    data = populated()
+    data["sessions"][0]["start"] = "2026-12-01T07:12:00"  # no timezone
+    return data
+
+
+REFUSED = [
+    pytest.param(file_of({"future": "format"}, version=2), "newer_data", id="major"),
+    pytest.param(
+        file_of({**populated(), "extra": 1}, minor=2), "newer_data", id="minor"
+    ),
+    pytest.param(file_of(_without_end()), "unreadable_data", id="missing-end"),
+    pytest.param(file_of(_unknown_kind()), "unreadable_data", id="unknown-kind"),
+    pytest.param(file_of(_naive_time()), "unreadable_data", id="naive-time"),
+]
+
+
+@pytest.mark.parametrize(("content", "reason"), REFUSED)
+async def test_unusable_files_fail_the_setup_and_stay_untouched(
+    hass: HomeAssistant, hass_storage: dict, content: dict, reason: str
 ) -> None:
-    hass_storage[KEY] = file_of({"future": "format"}, version=2)
+    hass_storage[KEY] = deepcopy(content)
     entry = await _setup(hass)
 
     assert entry.state is ConfigEntryState.SETUP_ERROR
-    assert hass_storage[KEY] == file_of({"future": "format"}, version=2)
+    assert entry.error_reason_translation_key == reason
+    assert hass_storage[KEY] == content
+
+
+async def test_newer_minor_version_file_is_kept_byte_identical(
+    hass: HomeAssistant, hass_storage: dict
+) -> None:
+    content = file_of({**populated(), "extra": {"kept": True}}, minor=2)
+    hass_storage[KEY] = deepcopy(content)
+    entry = await _setup(hass)
+
+    assert entry.state is not ConfigEntryState.LOADED
+    assert hass_storage[KEY] == content
+    assert hass_storage[KEY]["minor_version"] == 2
+
+
+async def test_immediate_save_after_a_delayed_save_persists_the_last_state(
+    hass: HomeAssistant, hass_storage: dict, freezer
+) -> None:
+    freezer.move_to("2026-12-02 12:00:00+00:00")
+    entry = await _setup(hass)
+    data = entry.runtime_data.data
+    data.bookings.append(Booking(date=date(2026, 12, 1), minutes=420))
+    entry.runtime_data.schedule_save()
+    data.bookings.append(Booking(date=date(2026, 12, 2), minutes=435))
+
+    await entry.runtime_data.async_save()
+    assert [b["minutes"] for b in hass_storage[KEY]["data"]["bookings"]] == [420, 435]
+
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert [b["minutes"] for b in hass_storage[KEY]["data"]["bookings"]] == [420, 435]
+
+
+async def test_session_over_the_dst_end_night_keeps_three_hours_after_reload(
+    hass: HomeAssistant, hass_storage: dict
+) -> None:
+    berlin = ZoneInfo("Europe/Berlin")
+    entry = await _setup(hass)
+    # 2026-10-25: 03:00 CEST becomes 02:00 CET; 01:30 CEST .. 03:30 CET = 3:00 h
+    entry.runtime_data.data.sessions.append(
+        Session(
+            id="dst",
+            kind=SessionKind.WORK,
+            start=datetime(2026, 10, 25, 1, 30, tzinfo=berlin),
+            end=datetime(2026, 10, 25, 3, 30, tzinfo=berlin),
+        )
+    )
+    await entry.runtime_data.async_save()
+    assert hass_storage[KEY]["data"]["sessions"][0]["start"] == (
+        "2026-10-24T23:30:00+00:00"
+    )
+    assert hass_storage[KEY]["data"]["sessions"][0]["end"] == (
+        "2026-10-25T02:30:00+00:00"
+    )
+
+    await _reload(hass, entry)
+
+    [session] = entry.runtime_data.data.sessions
+    assert session.end - session.start == timedelta(hours=3)
+
+
+async def test_file_without_minor_version_loads_as_minor_one(
+    hass: HomeAssistant, hass_storage: dict
+) -> None:
+    content = file_of(populated())
+    del content["minor_version"]
+    hass_storage[KEY] = content
+    entry = await _setup(hass)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert len(entry.runtime_data.data.sessions) == 2
+
+
+async def test_older_minor_version_is_taken_over_and_relabelled(
+    hass: HomeAssistant, hass_storage: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(store_module, "STORAGE_MINOR_VERSION", 2)
+    hass_storage[KEY] = file_of(populated(), minor=1)
+    entry = await _setup(hass)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert len(entry.runtime_data.data.sessions) == 2
+    assert hass_storage[KEY]["minor_version"] == 2
+    assert hass_storage[KEY]["data"] == populated()
+
+
+async def test_migration_steps_run_in_order_and_the_result_is_saved(
+    hass: HomeAssistant, hass_storage: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def to_v2(data: dict) -> dict:
+        return {**data, "bookings": [{"date": "2026-12-01", "minutes": 60, "note": ""}]}
+
+    monkeypatch.setattr(store_module, "STORAGE_VERSION", 2)
+    monkeypatch.setitem(store_module.MIGRATIONS, 1, to_v2)
+    hass_storage[KEY] = file_of({"sessions": []}, version=1)
+    entry = await _setup(hass)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.data.bookings[0].minutes == 60
+    assert hass_storage[KEY]["version"] == 2
+
+
+async def test_missing_migration_step_fails_with_a_clear_message(
+    hass: HomeAssistant,
+    hass_storage: dict,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(store_module, "STORAGE_VERSION", 2)
+    hass_storage[KEY] = file_of(populated(), version=1)
+    entry = await _setup(hass)
+
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert "no migration from version 1" in caplog.text
+    assert hass_storage[KEY] == file_of(populated(), version=1)
