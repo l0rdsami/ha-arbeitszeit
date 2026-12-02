@@ -161,3 +161,7 @@ edit_einsatz:
       required: false
       selector:
         boolean:
+    clear_employer_credit:
+      required: false
+      selector:
+        boolean:

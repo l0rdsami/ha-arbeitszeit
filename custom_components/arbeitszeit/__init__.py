@@ -44,6 +44,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
         ) from err
     runtime = Runtime(hass, entry, store)
     entry.runtime_data = runtime
+    await runtime.async_initialise()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Today's and a running session's figures move with the clock.

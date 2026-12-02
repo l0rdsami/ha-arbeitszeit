@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
+    from .core.model import StoreData
     from .store import ArbeitszeitStore
 
 # Until the options flow exists: Mo-Fr 7 h from the beginning of time.
@@ -116,9 +117,18 @@ class Runtime:
 
     # -- plumbing ------------------------------------------------------
 
-    def __getattr__(self, name: str) -> Any:
-        """`data`, `async_save`, `schedule_save`, `async_flush`: the store's own."""
-        return getattr(self.store, name)
+    @property
+    def data(self) -> StoreData:
+        return self.store.data
+
+    async def async_save(self) -> None:
+        await self.store.async_save()
+
+    def schedule_save(self) -> None:
+        self.store.schedule_save()
+
+    async def async_flush(self) -> None:
+        await self.store.async_flush()
 
     @property
     def tz(self) -> ZoneInfo:
@@ -129,15 +139,35 @@ class Runtime:
         self.summary = self._summarise()
         async_dispatcher_send(self.hass, SIGNAL_UPDATED)
 
-    async def _commit(self) -> None:
-        await self.store.async_save()
+    async def _commit(self, **changes: Any) -> None:
+        """Apply `changes` to the data and save; a failed save undoes them."""
+        before = {name: getattr(self.data, name) for name in changes}
+        for name, value in changes.items():
+            setattr(self.data, name, value)
+        try:
+            await self.store.async_save()
+        except Exception as err:
+            for name, value in before.items():
+                setattr(self.data, name, value)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="save_failed"
+            ) from err
         self.refresh()
+
+    async def async_initialise(self) -> None:
+        """First setup: the balance starts on the day the entry was created.
+
+        Stored once, so a reinstall that takes the old data over keeps it.
+        """
+        if self.data.balance_base is None:
+            created = self.entry.created_at.astimezone(self.tz).date()
+            await self._commit(balance_base=BalanceBase(created, 0))
 
     def _ledger(self, now: datetime) -> Ledger:
         data = self.data
         base = data.balance_base or BalanceBase(
             self.entry.created_at.astimezone(self.tz).date()
-        )
+        )  # only until `async_initialise` has stored it
         return Ledger(
             sessions=data.sessions,
             schedules=data.schedules or [DEFAULT_SCHEDULE],
@@ -170,8 +200,8 @@ class Runtime:
                 return session
         raise _fail("session_not_found")
 
-    def _put_session(self, new: Session) -> None:
-        self.data.sessions = [new if s.id == new.id else s for s in self.data.sessions]
+    def _replaced(self, new: Session) -> list[Session]:
+        return [new if s.id == new.id else s for s in self.data.sessions]
 
     # -- figures -------------------------------------------------------
 
@@ -224,7 +254,9 @@ class Runtime:
         """Open a work session at `start` (default now)."""
         if self._open_work() is not None:
             raise _fail("session_already_open")
-        begin = self._aware(start) if start else dt_util.now()
+        now = dt_util.now()
+        begin = self._aware(start) if start else now
+        validation.check_not_future(begin, now)
         validation.check_no_overlap(self.data.sessions, SessionKind.WORK, begin, None)
         session = Session(
             id=uuid.uuid4().hex,
@@ -232,8 +264,7 @@ class Runtime:
             start=begin,
             source=SessionSource.MANUAL,
         )
-        self.data.sessions = [*self.data.sessions, session]
-        await self._commit()
+        await self._commit(sessions=[*self.data.sessions, session])
         return session.id
 
     @_translated
@@ -242,21 +273,23 @@ class Runtime:
         current = self._open_work()
         if current is None:
             raise _fail("no_open_session")
-        finish = self._aware(end) if end else dt_util.now()
+        now = dt_util.now()
+        finish = self._aware(end) if end else now
+        validation.check_not_future(finish, now)
         validation.check_times(current.start, finish)
         validation.check_no_overlap(
             self.data.sessions, SessionKind.WORK, current.start, finish, current.id
         )
-        self._put_session(replace(current, end=finish))
-        await self._commit()
+        await self._commit(sessions=self._replaced(replace(current, end=finish)))
 
     @_translated
     async def discard_current(self) -> None:
         current = self._open_work()
         if current is None:
             raise _fail("no_open_session")
-        self.data.sessions = [s for s in self.data.sessions if s.id != current.id]
-        await self._commit()
+        await self._commit(
+            sessions=[s for s in self.data.sessions if s.id != current.id]
+        )
 
     @_translated
     async def add_session(
@@ -265,6 +298,7 @@ class Runtime:
         begin = datetime.combine(day, start, tzinfo=self.tz)
         finish = datetime.combine(day, end, tzinfo=self.tz)
         validation.check_times(begin, finish)
+        validation.check_not_future(finish, dt_util.now())
         validation.check_no_overlap(self.data.sessions, kind, begin, finish)
         session = Session(
             id=uuid.uuid4().hex,
@@ -274,8 +308,7 @@ class Runtime:
             source=SessionSource.MANUAL,
             note=note,
         )
-        self.data.sessions = [*self.data.sessions, session]
-        await self._commit()
+        await self._commit(sessions=[*self.data.sessions, session])
         return session.id
 
     @_translated
@@ -292,25 +325,28 @@ class Runtime:
         begin = self._aware(start) if start else current.start
         finish = self._aware(end) if end else current.end
         validation.check_times(begin, finish)
+        now = dt_util.now()
+        validation.check_not_future(begin, now)
+        if finish is not None:
+            validation.check_not_future(finish, now)
         validation.check_no_overlap(
             self.data.sessions, current.kind, begin, finish, current.id
         )
-        self._put_session(
-            replace(
-                current,
-                start=begin,
-                end=finish,
-                note=current.note if note is None else note,
-                source=SessionSource.EDITED,
-            )
+        edited = replace(
+            current,
+            start=begin,
+            end=finish,
+            note=current.note if note is None else note,
+            source=SessionSource.EDITED,
         )
-        await self._commit()
+        await self._commit(sessions=self._replaced(edited))
 
     @_translated
     async def delete_session(self, session_id: str) -> None:
         current = self._session(session_id)
-        self.data.sessions = [s for s in self.data.sessions if s.id != current.id]
-        await self._commit()
+        await self._commit(
+            sessions=[s for s in self.data.sessions if s.id != current.id]
+        )
 
     # -- absences ------------------------------------------------------
 
@@ -320,7 +356,7 @@ class Runtime:
     ) -> dict[str, Any]:
         holidays = resolve_holidays(None, self.data.holidays)
         days, skipped = validation.split_absence_days(
-            first, last, self.data.schedules or [DEFAULT_SCHEDULE], holidays
+            first, last, self.data.schedules or [DEFAULT_SCHEDULE], holidays, kind
         )
         if not days:
             raise _fail("no_days_to_book")
@@ -338,8 +374,7 @@ class Runtime:
             Absence(uuid.uuid4().hex, day, kind, AbsenceSource.MANUAL, note)
             for day in days
         ]
-        self.data.absences = sorted([*kept, *created], key=lambda a: a.date)
-        await self._commit()
+        await self._commit(absences=sorted([*kept, *created], key=lambda a: a.date))
         return {
             "created": len(created),
             "skipped": [d.isoformat() for d in skipped],
@@ -349,8 +384,7 @@ class Runtime:
     async def delete_absence(self, day: date) -> None:
         if all(a.date != day for a in self.data.absences):
             raise _fail("absence_not_found")
-        self.data.absences = [a for a in self.data.absences if a.date != day]
-        await self._commit()
+        await self._commit(absences=[a for a in self.data.absences if a.date != day])
 
     # -- balance, bookings ---------------------------------------------
 
@@ -359,24 +393,21 @@ class Runtime:
         minutes = validation.parse_hours(hours, allow_negative=True)
         when = day or dt_util.now().date()
         adjustment = Adjustment(uuid.uuid4().hex, when, minutes, reason)
-        self.data.adjustments = [*self.data.adjustments, adjustment]
-        await self._commit()
+        await self._commit(adjustments=[*self.data.adjustments, adjustment])
 
     @_translated
     async def set_booking(self, day: date, hours: str, note: str) -> None:
         minutes = validation.parse_hours(hours)
         kept = [b for b in self.data.bookings if b.date != day]
-        self.data.bookings = sorted(
-            [*kept, Booking(day, minutes, note)], key=lambda b: b.date
+        await self._commit(
+            bookings=sorted([*kept, Booking(day, minutes, note)], key=lambda b: b.date)
         )
-        await self._commit()
 
     @_translated
     async def delete_booking(self, day: date) -> None:
         if all(b.date != day for b in self.data.bookings):
             raise _fail("booking_not_found")
-        self.data.bookings = [b for b in self.data.bookings if b.date != day]
-        await self._commit()
+        await self._commit(bookings=[b for b in self.data.bookings if b.date != day])
 
     # -- Einsatz -------------------------------------------------------
 
@@ -387,16 +418,26 @@ class Runtime:
         no_credit: bool | None,
         employer_credit_hours: str | None,
         credit_next_day: bool | None,
+        clear_employer_credit: bool = False,
     ) -> None:
         current = self._session(session_id)
         if current.kind is not SessionKind.EINSATZ:
             raise _fail("not_einsatz")
-        if (no_credit, employer_credit_hours, credit_next_day) == (None, None, None):
+        if clear_employer_credit and employer_credit_hours is not None:
+            raise _fail("employer_credit_conflict")
+        if (
+            no_credit is None
+            and employer_credit_hours is None
+            and credit_next_day is None
+            and not clear_employer_credit
+        ):
             raise _fail("nothing_to_change")
         changes: dict[str, Any] = {}
         if no_credit is not None:
             changes["no_credit"] = no_credit
-        if employer_credit_hours is not None:
+        if clear_employer_credit:
+            changes["employer_credit_minutes"] = None
+        elif employer_credit_hours is not None:
             changes["employer_credit_minutes"] = (
                 None
                 if not employer_credit_hours.strip()
@@ -404,7 +445,8 @@ class Runtime:
             )
         if credit_next_day is not None:
             ledger = self._ledger(dt_util.now())
-            validation.check_credit_day(ledger.crosses_cutoff(current))
+            validation.check_credit_day(
+                ledger.crosses_cutoff(current), too_long=ledger.needs_manual(current)
+            )
             changes["credit_next_day"] = credit_next_day
-        self._put_session(replace(current, **changes))
-        await self._commit()
+        await self._commit(sessions=self._replaced(replace(current, **changes)))

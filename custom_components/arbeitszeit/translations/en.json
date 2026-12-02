@@ -76,6 +76,18 @@
     },
     "credit_day_not_applicable": {
       "message": "The credit day only applies to calls that cross 22:00."
+    },
+    "in_future": {
+      "message": "The time lies in the future."
+    },
+    "save_failed": {
+      "message": "Saving failed, nothing was changed. Try again."
+    },
+    "credit_day_too_long": {
+      "message": "The call spans more than two calendar days, so the credit day cannot be chosen here."
+    },
+    "employer_credit_conflict": {
+      "message": "Either clear the employer credit or set new hours, not both."
     }
   },
   "entity": {
@@ -331,11 +343,15 @@
         },
         "employer_credit_hours": {
           "name": "Credited by employer (hours)",
-          "description": "Exactly this many hours are credited. Leave empty to keep, send an empty text to remove."
+          "description": "Exactly these hours are credited. Leave empty to keep the current value; tick \"Remove employer credit\" to remove it."
         },
         "credit_next_day": {
           "name": "Credit on the next day",
           "description": "Only for calls over 22:00: on = next day, off = day the call started. The whole call then shows on that day."
+        },
+        "clear_employer_credit": {
+          "name": "Remove employer credit",
+          "description": "Removes the employer credit again, so the usual rule applies."
         }
       }
     }

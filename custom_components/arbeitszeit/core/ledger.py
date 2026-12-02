@@ -156,7 +156,7 @@ class Ledger:
         last = self._last_instant(s)
         return self._einsatz_day(s.start) != self._einsatz_day(last)
 
-    def _needs_manual(self, s: Session) -> bool:
+    def needs_manual(self, s: Session) -> bool:
         """Longer than the flag can place: >2 calendar days or >1 22:00 marks."""
         last = self._last_instant(s)
         calendar = (
@@ -176,7 +176,7 @@ class Ledger:
             if self._creditable_call(s)
             and s.credit_next_day is None
             and self.crosses_cutoff(s)
-            and not self._needs_manual(s)
+            and not self.needs_manual(s)
         ]
 
     def needs_manual_handling(self) -> list[Session]:
@@ -184,7 +184,7 @@ class Ledger:
         return [
             s
             for s in self._sessions
-            if self._creditable_call(s) and self._needs_manual(s)
+            if self._creditable_call(s) and self.needs_manual(s)
         ]
 
     def _einsatz_sessions(self, day: date) -> list[tuple[Session, timedelta, bool]]:
@@ -196,7 +196,7 @@ class Ledger:
                 continue
             if not self.crosses_cutoff(s):
                 part, creditable = _overlap(s.start, self._end(s), lo, hi), True
-            elif s.credit_next_day is None or self._needs_manual(s):
+            elif s.credit_next_day is None or self.needs_manual(s):
                 # shown split by the 22:00 rule, but credited nowhere yet
                 part, creditable = _overlap(s.start, self._end(s), lo, hi), False
             elif day == self._credit_day(s):
