@@ -108,6 +108,11 @@ def _fail(key: str) -> ValidationError:
     return ValidationError(key)
 
 
+def calendar_enabled(entry: ConfigEntry) -> bool:
+    """The calendar view is on unless the option says otherwise."""
+    return entry.options.get("calendar_view", True)
+
+
 class Runtime:
     """Operations on the data and the figures derived from it."""
 
@@ -118,7 +123,7 @@ class Runtime:
         self.entry = entry
         self.store = store
         # what the entities were set up with; a change needs a reload
-        self.calendar_view: bool = entry.options.get("calendar_view", True)
+        self.calendar_view: bool = calendar_enabled(entry)
         self.summary = self._summarise()
 
     # -- plumbing ------------------------------------------------------

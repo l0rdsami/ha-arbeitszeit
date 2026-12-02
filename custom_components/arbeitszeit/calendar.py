@@ -8,6 +8,7 @@ added with the `add_session` service.
 
 from __future__ import annotations
 
+import functools
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -16,15 +17,16 @@ from homeassistant.components.calendar import (
     CalendarEntityFeature,
     CalendarEvent,
 )
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
-from . import calendar_enabled
 from .const import DOMAIN
 from .core.model import Session, SessionKind
 from .entity import ArbeitszeitEntity
+from .runtime import calendar_enabled
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -60,6 +62,20 @@ def _unsupported() -> ServiceValidationError:
     )
 
 
+def _german(method):
+    """HA's calendar handlers send `str(error)`, which is English: re-raise the
+    integration's validation errors with the message in the user's language."""
+
+    @functools.wraps(method)
+    async def wrapper(self, *args: Any, **kwargs: Any):
+        try:
+            return await method(self, *args, **kwargs)
+        except ServiceValidationError as err:
+            raise await self._localised(err) from err
+
+    return wrapper
+
+
 def _moment(value: Any) -> datetime:
     """A start or end from the calendar; all-day values are no work session."""
     if isinstance(value, datetime):
@@ -78,10 +94,29 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
     def __init__(self, runtime: Runtime) -> None:
         super().__init__(runtime, KEY)
         self._titles = dict(DEFAULT_TITLES)
+        self._language: str | None = None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        self._language = self.hass.config.language
         self._titles = await self._load_titles()
+
+    async def _localised(self, err: ServiceValidationError) -> HomeAssistantError:
+        """`err` with its message in the user's language, placeholders filled."""
+        texts = await async_get_translations(
+            self.hass, self.hass.config.language, "exceptions", [DOMAIN]
+        )
+        template = texts.get(
+            f"component.{DOMAIN}.exceptions.{err.translation_key}.message"
+        )
+        if template is None:
+            return HomeAssistantError(str(err))
+        try:
+            return HomeAssistantError(
+                template.format(**(err.translation_placeholders or {}))
+            )
+        except KeyError, IndexError:
+            return HomeAssistantError(template)
 
     # -- reading ---------------------------------------------------------
 
@@ -100,14 +135,14 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         session: Session,
         titles: dict[SessionKind, str],
         now: datetime,
-        *,
-        running: bool = False,
+        window_end: datetime,
     ) -> CalendarEvent:
-        # An open session is listed up to now (at least a minute, so it has a
-        # length); as the current event it still runs, so it reaches past now.
+        # An open session is listed up to now. For a window reaching into the
+        # future it is still going on, so it ends beyond the window: otherwise
+        # HA's calendar trigger sees an `end` at every poll.
         end = session.end or max(now, session.start + ONE_MINUTE)
-        if running and session.end is None:
-            end = max(end, now + ONE_MINUTE)
+        if session.end is None and window_end > now:
+            end = window_end + ONE_MINUTE
         return CalendarEvent(
             start=dt_util.as_local(session.start),
             end=dt_util.as_local(end),
@@ -117,12 +152,11 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         )
 
     def _events(
-        self, titles: dict[SessionKind, str], *, running: bool = False
+        self, titles: dict[SessionKind, str], window_end: datetime
     ) -> list[CalendarEvent]:
         now = dt_util.now()
         events = [
-            self._event(s, titles, now, running=running)
-            for s in self.runtime.data.sessions
+            self._event(s, titles, now, window_end) for s in self.runtime.data.sessions
         ]
         return sorted(events, key=lambda e: (e.start, e.summary))
 
@@ -130,24 +164,39 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
     def event(self) -> CalendarEvent | None:
         """The session in progress, else the next one (state `on` / `off`)."""
         now = dt_util.now()
-        events = self._events(self._titles, running=True)
+        events = self._events(self._titles, now + ONE_MINUTE)
         current = [e for e in events if e.start <= now < e.end]
         if current:
             return current[0]
         upcoming = [e for e in events if e.start > now]
         return upcoming[0] if upcoming else None
 
+    @callback
+    def _refresh(self) -> None:
+        if self._language != self.hass.config.language:
+            # titles come in the user's language: reload them, then write
+            self.hass.async_create_task(self._reload_titles())
+            return
+        self.async_write_ha_state()
+
+    async def _reload_titles(self) -> None:
+        self._language = self.hass.config.language
+        self._titles = await self._load_titles()
+        self.async_write_ha_state()
+
     async def async_get_events(
         self, hass: HomeAssistant, start_date: datetime, end_date: datetime
     ) -> list[CalendarEvent]:
+        titles = await self._load_titles()
         return [
             e
-            for e in self._events(await self._load_titles())
+            for e in self._events(titles, end_date)
             if e.start < end_date and e.end > start_date
         ]
 
     # -- editing: the same operations as the services ---------------------
 
+    @_german
     async def async_create_event(self, **kwargs: Any) -> None:
         if kwargs.get("rrule"):
             raise _unsupported()
@@ -158,6 +207,7 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
             kwargs.get("description") or "",
         )
 
+    @_german
     async def async_update_event(
         self,
         uid: str,
@@ -170,10 +220,23 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         current = next((s for s in self.runtime.data.sessions if s.id == uid), None)
         start = _moment(event["dtstart"]) if "dtstart" in event else None
         end = _moment(event["dtend"]) if "dtend" in event else None
-        if current is not None and current.end is None:
-            end = None  # the shown end is only "now": an open session stays open
+        if current is not None:
+            titles = await self._load_titles()
+            if event.get("summary", titles[current.kind]) != titles[current.kind]:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="calendar_title_fixed"
+                )
+            if current.end is None and end is not None:
+                # a live window shows a running session ending after now; an end
+                # at or before now would be an attempt to stop it
+                if end <= dt_util.now():
+                    raise ServiceValidationError(
+                        translation_domain=DOMAIN, translation_key="calendar_open_end"
+                    )
+                end = None
         await self.runtime.edit_session(uid, start, end, event.get("description"))
 
+    @_german
     async def async_delete_event(
         self,
         uid: str,

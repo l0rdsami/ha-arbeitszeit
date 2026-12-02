@@ -51,7 +51,10 @@
   },
   "common": {
     "event_work": "Arbeit",
-    "event_einsatz": "Einsatz"
+    "event_einsatz": "Einsatz",
+    "holiday_note_friedensfest": "Gilt nur in der Stadt Augsburg",
+    "holiday_note_mariae_himmelfahrt": "Gilt nur in Gemeinden mit überwiegend katholischer Bevölkerung",
+    "holiday_note_buss_und_bettag": "Kein gesetzlicher Feiertag, nur schulfrei"
   },
   "exceptions": {
     "newer_data": {
@@ -125,6 +128,12 @@
     },
     "calendar_event_unsupported": {
       "message": "Hier lassen sich nur Sitzungen mit Beginn und Ende bearbeiten, keine ganztägigen oder wiederkehrenden Termine."
+    },
+    "calendar_title_fixed": {
+      "message": "Der Titel eines Termins lässt sich nicht ändern: Er zeigt die Art der Sitzung."
+    },
+    "calendar_open_end": {
+      "message": "Eine laufende Sitzung hat noch kein Ende. Beende sie mit „Stopp“."
     }
   },
   "entity": {

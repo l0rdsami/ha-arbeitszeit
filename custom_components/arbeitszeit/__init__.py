@@ -12,16 +12,11 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, HOLIDAY_CHECK_INTERVAL_HOURS, UPDATE_INTERVAL_SECONDS
-from .runtime import Runtime
+from .runtime import Runtime, calendar_enabled
 from .services import async_register_services
 from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
 
 type ArbeitszeitConfigEntry = ConfigEntry[Runtime]
-
-
-def calendar_enabled(entry: ConfigEntry) -> bool:
-    """The calendar view is on unless the option says otherwise."""
-    return entry.options.get("calendar_view", True)
 
 
 PLATFORMS = ["sensor", "switch", "button", "calendar"]

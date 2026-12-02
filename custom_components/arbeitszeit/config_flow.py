@@ -32,6 +32,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     TextSelector,
 )
+from homeassistant.helpers.translation import async_get_translations
 
 from .const import DOMAIN
 from .core.model import BalanceBase, Schedule
@@ -368,8 +369,12 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                     for name in regional
                 }
             )
+            texts = await async_get_translations(
+                self.hass, self.hass.config.language, "common", [DOMAIN]
+            )
             notes = "\n".join(
-                f"{name}: {_first_sentence(note)}" for name, note in regional.items()
+                f"{name}: {_holiday_label(name, note, texts)}"
+                for name, note in regional.items()
             )
             return self.async_show_form(
                 step_id="holidays",
@@ -450,10 +455,24 @@ def _clock(minutes: int) -> str:
     return f"{sign}{abs(minutes) // 60}:{abs(minutes) % 60:02d}"
 
 
+# fixed short labels (translation keys) of the known Bavarian regional days
+_HOLIDAY_LABELS = {
+    "Augsburger Friedensfest": "holiday_note_friedensfest",
+    "Mariä Himmelfahrt": "holiday_note_mariae_himmelfahrt",
+    "Buß- und Bettag": "holiday_note_buss_und_bettag",
+}
 _ABBREVIATIONS = frozenset(
     {"art", "abs", "nr", "nrn", "bzw", "ca", "vgl", "ggf", "usw", "evtl", "inkl"}
 )
 _SENTENCE_END = re.compile(r"(\w+)([)\"“]*)\.\s+(?=[A-ZÄÖÜ])")
+
+
+def _holiday_label(name: str, note: str, texts: dict[str, str]) -> str:
+    """The fixed label of a known day; the API's note, shortened, for others."""
+    key = _HOLIDAY_LABELS.get(name)
+    if key and (label := texts.get(f"component.{DOMAIN}.common.{key}")):
+        return label
+    return _first_sentence(note)
 
 
 def _first_sentence(note: str) -> str:
