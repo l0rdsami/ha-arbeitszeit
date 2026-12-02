@@ -583,6 +583,10 @@ async def test_an_open_session_ends_beyond_a_window_that_reaches_into_the_future
     assert await listed_end(
         hass, entry, "2026-12-07 16:00", "2026-12-07 16:15"
     ) == local("2026-12-07 16:16")
+    # HA's trigger windows run a little over 15 minutes when a poll is late
+    assert await listed_end(
+        hass, entry, "2026-12-07 16:00", "2026-12-07 16:15:01"
+    ) == local("2026-12-07 16:16:01")
     # a window of exactly 15 minutes (HA's trigger span) is trigger-sized too
     assert await listed_end(
         hass, entry, "2026-12-07 15:50", "2026-12-07 16:05"
