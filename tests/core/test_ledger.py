@@ -460,6 +460,9 @@ def test_sl12_full_scenario_call_credited_on_the_start_day_up_to_the_cap():
     assert led.day(MON).credit == h(1)  # cap: 7:00 - 6:00
     assert led.day(MON).credited == h(7)
     assert led.day(TUE).credit == h(0)
+    # once the day is picked, the call counts whole on that day
+    assert led.day(MON).einsatz == h(3, 30)
+    assert led.day(TUE).einsatz == h(0)
 
 
 def test_needs_credit_day_skips_calls_that_are_not_credited_anyway():
@@ -508,3 +511,16 @@ def test_buerotag_booked_diff_ignores_employer_credit():
         bookings=[Booking(date=MON, minutes=240)],
     )
     assert led.booked_diff(MON) == h(0)
+
+
+def test_sl10b_adjustment_dated_today_counts_in_both_balances_once():
+    # Tue: 7:00 worked (delta 0), adjustment +2:00 dated today
+    now = datetime(2026, 12, 8, 16, 0, tzinfo=TZ)
+    led = ledger(
+        [work(TUE, 8, 15)],
+        now=now,
+        base=BalanceBase(TUE, 0),
+        adjustments=[Adjustment(id="today", date=TUE, minutes=120, reason="fix")],
+    )
+    assert led.balance() == h(2)
+    assert led.balance_incl_today() == h(2)
