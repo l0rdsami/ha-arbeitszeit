@@ -166,7 +166,6 @@ class StoreData:
     balance_base: BalanceBase | None = None
     snapshot: TrackerSnapshot | None = None
     detection_log: list[DetectionLogEntry] = field(default_factory=list)
-    shadow_sessions: list[Session] = field(default_factory=list)
     # Holiday payloads of feiertage-api.de per year, cached against outages.
     holidays: dict[int, dict[str, dict[str, str]]] = field(default_factory=dict)
     holidays_fetched_at: datetime | None = None

@@ -202,7 +202,6 @@ def data_to_dict(data: StoreData, now: datetime | None = None) -> dict[str, Any]
             for e in data.detection_log
             if e.at >= cutoff
         ],
-        "shadow_sessions": [_session_to_dict(s) for s in data.shadow_sessions],
         "holidays": {str(year): payload for year, payload in data.holidays.items()},
         "holidays_fetched_at": _dt_opt(data.holidays_fetched_at),
     }
@@ -254,7 +253,6 @@ def data_from_dict(d: dict[str, Any]) -> StoreData:
             )
             for e in d.get("detection_log", [])
         ],
-        shadow_sessions=[_session_from_dict(s) for s in d.get("shadow_sessions", [])],
         holidays={int(y): p for y, p in d.get("holidays", {}).items()},
         holidays_fetched_at=_from_dt(d.get("holidays_fetched_at")),
     )
