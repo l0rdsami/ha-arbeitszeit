@@ -8,14 +8,12 @@ from .const import DOMAIN
 
 
 class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Handle the setup of Arbeitszeit (a single instance only)."""
+    """Handle the setup of Arbeitszeit (single instance, see manifest)."""
 
     VERSION = 1
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
-        """Create the entry; options come in later releases."""
-        if self._async_current_entries():
-            return self.async_abort(reason="single_instance_allowed")
+        """Confirm and create the entry; options come in later releases."""
         if user_input is not None:
             return self.async_create_entry(title="Arbeitszeit", data={})
         return self.async_show_form(step_id="user")

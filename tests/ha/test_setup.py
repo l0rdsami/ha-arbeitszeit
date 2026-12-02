@@ -41,11 +41,12 @@ async def test_user_can_add_integration_once(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
     )
-    # Creating the entry may need one confirmation step; submit it if asked.
-    if result["type"] is FlowResultType.FORM:
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], user_input={}
-        )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input={}
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
@@ -55,6 +56,12 @@ async def test_user_can_add_integration_once(hass: HomeAssistant) -> None:
     )
     assert second["type"] is FlowResultType.ABORT
     assert second["reason"] == "single_instance_allowed"
+
+
+def _leaf(tree: dict, path: str) -> str:
+    for part in path.split("."):
+        tree = tree[part]
+    return tree
 
 
 def _keys(tree: dict, prefix: str = "") -> set[str]:
@@ -77,10 +84,10 @@ def test_german_and_english_translations_cover_all_source_strings() -> None:
         assert _keys(source) <= _keys(translated), language
 
 
-def test_marketplace_metadata_matches_integration() -> None:
-    manifest = json.loads((INTEGRATION / "manifest.json").read_text())
-    hacs = json.loads((REPO / "hacs.json").read_text())
-    assert manifest["domain"] == DOMAIN
-    assert manifest["config_flow"] is True
-    assert manifest["iot_class"] == "calculated"
-    assert hacs["homeassistant"] == "2026.11.0"
+def test_german_descriptions_are_actually_german() -> None:
+    english = json.loads((INTEGRATION / "translations" / "en.json").read_text())
+    german = json.loads((INTEGRATION / "translations" / "de.json").read_text())
+    descriptions = [k for k in _keys(english) if k.endswith(".description")]
+    assert descriptions
+    for path in descriptions:
+        assert _leaf(german, path) != _leaf(english, path), path

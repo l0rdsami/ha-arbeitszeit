@@ -5,9 +5,6 @@
         "title": "Arbeitszeit",
         "description": "Arbeitszeiterfassung einrichten. Alles Weitere wird danach eingestellt."
       }
-    },
-    "abort": {
-      "single_instance_allowed": "Arbeitszeit ist bereits eingerichtet."
     }
   }
 }
