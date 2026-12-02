@@ -20,6 +20,7 @@ from ._helpers import (
     HOLIDAY_URL,
     call,
     holiday_requests,
+    local,
     move_to,
     serve_holidays,
     setup,
@@ -201,6 +202,7 @@ async def test_a_fetch_still_running_at_reload_cannot_overwrite_newer_data(
     holiday_api.clear_requests()
     holiday_api.get(re.compile(re.escape(HOLIDAY_URL) + ".*"), side_effect=hang_once)
 
+    freezer.move_to(local("2026-12-07 16:30"))  # the timeout runs on the loop clock
     async with asyncio.timeout(5):  # a fetch that blocks the reload is a failure
         entry = await setup(hass, freezer, "2026-12-07 16:30")
         await hass.config_entries.async_reload(entry.entry_id)
