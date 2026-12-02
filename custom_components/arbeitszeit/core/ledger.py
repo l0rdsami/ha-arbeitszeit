@@ -144,27 +144,48 @@ class Ledger:
         return local.date()
 
     def _credit_day(self, s: Session) -> date:
-        first = self._einsatz_day(s.start)
+        """The calendar day the call started, or the one after."""
+        first = s.start.astimezone(self._tz).date()
         return first + timedelta(days=1) if s.credit_next_day else first
 
-    def _crosses_cutoff(self, s: Session) -> bool:
+    def _last_instant(self, s: Session) -> datetime:
         end = self._end(s)
-        last = end - timedelta(microseconds=1) if end > s.start else end
+        return end - timedelta(microseconds=1) if end > s.start else end
+
+    def _crosses_cutoff(self, s: Session) -> bool:
+        last = self._last_instant(s)
         return self._einsatz_day(s.start) != self._einsatz_day(last)
 
+    def _needs_manual(self, s: Session) -> bool:
+        """Longer than the flag can place: >2 calendar days or >1 22:00 marks."""
+        last = self._last_instant(s)
+        calendar = (
+            last.astimezone(self._tz).date() - s.start.astimezone(self._tz).date()
+        )
+        marks = self._einsatz_day(last) - self._einsatz_day(s.start)
+        return calendar > timedelta(days=1) or marks > timedelta(days=1)
+
+    def _creditable_call(self, s: Session) -> bool:
+        return s.kind is SessionKind.EINSATZ and s.confirmed and not s.no_credit
+
     def needs_credit_day(self) -> list[Session]:
-        """Calls over the 22:00 mark whose credit day the user has not chosen."""
+        """Credited calls over the 22:00 mark whose day the user has not chosen."""
         return [
             s
             for s in self._sessions
-            if s.kind is SessionKind.EINSATZ
+            if self._creditable_call(s)
             and s.credit_next_day is None
             and self._crosses_cutoff(s)
+            and not self._needs_manual(s)
         ]
 
     def needs_manual_handling(self) -> list[Session]:
-        """Stub: replaced by the implementation commit."""
-        return []
+        """Credited calls too long for the next-day flag to place."""
+        return [
+            s
+            for s in self._sessions
+            if self._creditable_call(s) and self._needs_manual(s)
+        ]
 
     def _einsatz_sessions(self, day: date) -> list[tuple[Session, timedelta, bool]]:
         """(call, duration on `day`, creditable) for the calls touching `day`."""
@@ -175,7 +196,7 @@ class Ledger:
                 continue
             if not self._crosses_cutoff(s):
                 part, creditable = _overlap(s.start, self._end(s), lo, hi), True
-            elif s.credit_next_day is None:
+            elif s.credit_next_day is None or self._needs_manual(s):
                 # shown split by the 22:00 rule, but credited nowhere yet
                 part, creditable = _overlap(s.start, self._end(s), lo, hi), False
             elif day == self._credit_day(s):
@@ -276,7 +297,11 @@ class Ledger:
     def booked_diff(self, day: date) -> timedelta | None:
         if day not in self._bookings:
             return None
-        return timedelta(minutes=self._bookings[day]) - self.day(day).credited
+        figures = self.day(day)
+        # On a Bürotag only the tracked home-office time is compared; an
+        # employer credit override must not leak into it.
+        tracked = figures.worked if figures.excluded else figures.credited
+        return timedelta(minutes=self._bookings[day]) - tracked
 
     def booked_diff_week(self, day: date) -> timedelta:
         monday = day - timedelta(days=day.weekday())

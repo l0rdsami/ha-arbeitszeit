@@ -50,5 +50,21 @@ def resolve_holidays(
     cached: Mapping[int, Mapping[str, Mapping[str, str]]] | None,
     overrides: Mapping[str, bool] | None = None,
 ) -> frozenset[date]:
-    """Stub: replaced by the implementation commit."""
-    return frozenset()
+    """Holiday dates from feiertage-api.de payloads, one per year: {year: payload}.
+
+    Per year the fresh payload is used; an empty one counts as a failed fetch
+    and that year falls back to the cache.
+    """
+    from datetime import date as _date
+
+    switches = overrides or {}
+    fresh, old = fetched or {}, cached or {}
+    result: set[date] = set()
+    for year in {*fresh, *old}:
+        payload = fresh.get(year) or old.get(year) or {}
+        result.update(
+            _date.fromisoformat(entry["datum"])
+            for name, entry in payload.items()
+            if switches.get(name, name not in _DEFAULT_OFF)
+        )
+    return frozenset(result)
