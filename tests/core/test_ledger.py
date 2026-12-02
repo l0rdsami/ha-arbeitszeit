@@ -253,12 +253,13 @@ def test_sl11_crediting_off_gives_no_credit():
     assert day.delta == -h(0, 30)
 
 
-def test_sl12_einsatz_is_attributed_by_the_22_oclock_boundary():
+def test_sl12_call_over_22_oclock_is_displayed_split_but_not_credited_yet():
     led = ledger([einsatz(MON, 20, (23, 30))])
     assert led.day(MON).einsatz == h(2)
     assert led.day(TUE).einsatz == h(1, 30)
-    assert led.day(MON).credit == h(2)  # Mon target 7:00, nothing worked
-    assert led.day(TUE).credit == h(1, 30)
+    # the user has not picked the credit day yet
+    assert led.day(MON).credit == h(0)
+    assert led.day(TUE).credit == h(0)
 
 
 def test_sl12b_einsatz_friday_night_lands_on_saturday_without_credit():
@@ -404,10 +405,41 @@ def test_month_sums_the_calendar_month():
     assert month.target == h(154)
 
 
-def test_call_over_the_22_oclock_mark_is_two_events_employer_credit_on_the_first():
-    # Mon 20:00 - Tue 01:00 = Mon-day part 2:00 + Tue-day part 3:00
-    led = ledger([einsatz(MON, 20, 1, end_day=TUE, employer_credit_minutes=30)])
-    assert led.day(MON).einsatz == h(2)
-    assert led.day(MON).credit == h(0, 30)  # employer value, not 2:00
-    assert led.day(TUE).einsatz == h(3)
-    assert led.day(TUE).credit == h(3)  # second part: normal rule, cap 7:00
+def test_crossing_call_is_credited_whole_on_the_chosen_day():
+    # Mon 20:00 - Tue 01:00 = 5:00 in one piece
+    call = einsatz(MON, 20, 1, end_day=TUE, credit_date=TUE)
+    led = ledger([call])
+    assert led.day(TUE).einsatz == h(5)
+    assert led.day(TUE).credit == h(5)
+    assert led.day(MON).einsatz == h(0)
+    assert led.day(MON).credit == h(0)
+
+
+def test_crossing_call_can_be_credited_on_the_first_day():
+    led = ledger([einsatz(MON, 20, 1, end_day=TUE, credit_date=MON)])
+    assert led.day(MON).einsatz == h(5)
+    assert led.day(MON).credit == h(5)
+    assert led.day(TUE).credit == h(0)
+
+
+def test_crossing_call_employer_credit_applies_on_the_chosen_day_only():
+    led = ledger(
+        [einsatz(MON, 20, 1, end_day=TUE, credit_date=TUE, employer_credit_minutes=30)]
+    )
+    assert led.day(TUE).credit == h(0, 30)
+    assert led.day(MON).credit == h(0)
+
+
+def test_crossing_calls_without_a_chosen_day_are_listed():
+    crossing = einsatz(MON, 20, 1, end_day=TUE)
+    inside = einsatz(WED, 18, 20)
+    chosen = einsatz(THU, 20, 1, end_day=FRI, credit_date=THU)
+    assert ledger([crossing, inside, chosen]).needs_credit_date() == [crossing]
+
+
+def test_open_crossing_call_needs_a_day_once_now_is_past_22_oclock():
+    open_call = Session(id="open", kind=SessionKind.EINSATZ, start=local(MON, 20))
+    before = ledger([open_call], now=datetime(2026, 12, 7, 21, 0, tzinfo=TZ))
+    after = ledger([open_call], now=datetime(2026, 12, 7, 23, 0, tzinfo=TZ))
+    assert before.needs_credit_date() == []
+    assert after.needs_credit_date() == [open_call]
