@@ -86,21 +86,6 @@ POPULATED: dict = {
             "mode": "shadow",
         }
     ],
-    "shadow_sessions": [
-        {
-            "id": "sh1",
-            "kind": "work",
-            "start": "2026-11-30T08:00:00+00:00",
-            "end": "2026-11-30T12:00:00+00:00",
-            "source": "detected",
-            "note": "",
-            "breaks": [],
-            "confirmed": True,
-            "no_credit": False,
-            "employer_credit_minutes": None,
-            "credit_next_day": None,
-        }
-    ],
     "holidays": {
         "2026": {"Neujahrstag": {"datum": "2026-01-01", "hinweis": ""}},
         "2027": {"Neujahrstag": {"datum": "2027-01-01", "hinweis": ""}},

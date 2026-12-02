@@ -100,7 +100,6 @@ async def test_existing_file_is_loaded_into_the_model(
 
     assert data.detection_log[0].mode is DetectionMode.SHADOW
     assert data.detection_log[0].signals["power_w"] == 168.5
-    assert data.shadow_sessions[0].id == "sh1"
     # JSON object keys are strings; the model uses integer years
     assert set(data.holidays) == {2026, 2027}
     assert data.holidays[2027]["Neujahrstag"]["datum"] == "2027-01-01"
