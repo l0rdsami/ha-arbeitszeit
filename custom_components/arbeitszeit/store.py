@@ -324,7 +324,9 @@ async def _load_raw(store: _Store) -> dict[str, Any] | None:
         raise StoreNewerError(str(err)) from err
 
 
-def _parse(raw: dict[str, Any]) -> StoreData:
+def _parse(raw: Any) -> StoreData:
+    if not isinstance(raw, dict):
+        raise StoreUnreadableError(f"data is a {type(raw).__name__}, not an object")
     try:
         return data_from_dict(raw)
     except (KeyError, ValueError, TypeError) as err:
@@ -342,7 +344,7 @@ class ArbeitszeitStore:
     async def async_load(self) -> None:
         """Read the file; raises StoreNewerError / StoreUnreadableError."""
         raw = await _load_raw(self._store)
-        self.data = _parse(raw) if raw else StoreData()
+        self.data = StoreData() if raw is None else _parse(raw)
 
     async def async_save(self) -> None:
         """Write now (session open/close and other changes that must not be lost)."""
@@ -368,7 +370,7 @@ class ArbeitszeitStore:
 async def async_has_data(hass: HomeAssistant) -> bool:
     """True if the file holds user facts (not just caches, snapshot or log)."""
     raw = await _load_raw(_store(hass))
-    if not raw:
+    if raw is None:
         return False
     data = _parse(raw)
     return bool(
@@ -390,7 +392,9 @@ async def async_archive(hass: HomeAssistant) -> str:
     raw = await _load_raw(source)
     base = f"{STORAGE_KEY}.bak-{dt_util.now().date().isoformat()}"
     key, n = base, 1
-    while os.path.exists(hass.config.path(".storage", key)):
+    while await hass.async_add_executor_job(
+        os.path.exists, hass.config.path(".storage", key)
+    ):
         n += 1
         key = f"{base}-{n}"
     await _store(hass, key).async_save(raw)
