@@ -26,6 +26,8 @@ STANDARD = Schedule(
     valid_from=date(2026, 1, 1), minutes=(420, 420, 420, 420, 420, 0, 0)
 )
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=TZ)  # everything before is closed
+SAT_NOON = datetime(2026, 12, 12, 12, 0, tzinfo=TZ)  # Mon-Fri closed, nothing after
+TUE_NOON = datetime(2026, 12, 8, 12, 0, tzinfo=TZ)  # only Monday closed
 
 MON, TUE, WED, THU, FRI, SAT = (date(2026, 12, d) for d in (7, 8, 9, 10, 11, 12))
 
@@ -128,7 +130,7 @@ def test_sl4_holiday_with_einsatz_is_not_credited():
 def test_sl5_buerotag_work_changes_neither_week_nor_balance():
     # Mon is a Bürotag with 2:00 home work, Tue-Fri 7:00 each.
     sessions = [work(MON, 8, 10), *full_week(skip=(MON,))]
-    led = ledger(sessions, absences=[absence(MON, AbsenceKind.BUEROTAG)])
+    led = ledger(sessions, absences=[absence(MON, AbsenceKind.BUEROTAG)], now=SAT_NOON)
     assert led.day(MON).excluded
     assert led.day(MON).worked == h(2)  # stays visible
     assert led.week(MON).credited == h(28)
@@ -142,6 +144,7 @@ def test_sl5b_buerotag_booked_diff_counts_but_balance_does_not():
         sessions,
         absences=[absence(MON, AbsenceKind.BUEROTAG)],
         bookings=[Booking(date=MON, minutes=180)],
+        now=SAT_NOON,
     )
     assert led.booked_diff(MON) == -h(1)
     assert led.booked_diff_week(MON) == -h(1)
@@ -155,6 +158,7 @@ def test_sl6_gleittag_costs_the_target_from_the_balance():
     led = ledger(
         [work(d, 8, 15) for d in (TUE, WED, THU, FRI)],
         absences=[absence(MON, AbsenceKind.GLEITTAG)],
+        now=SAT_NOON,
     )
     assert led.day(MON).target == h(7)
     assert led.day(MON).delta == -h(7)
@@ -350,8 +354,8 @@ def test_booked_diff_total_runs_from_the_start_date():
 
 def test_sl18_bookings_never_change_the_balance():
     sessions = [work(MON, 8, (15, 40))]
-    plain = ledger(sessions)
-    booked = ledger(sessions, bookings=[Booking(date=MON, minutes=300)])
+    plain = ledger(sessions, now=TUE_NOON)
+    booked = ledger(sessions, bookings=[Booking(date=MON, minutes=300)], now=TUE_NOON)
     assert plain.balance() == h(0, 40)
     assert booked.balance() == h(0, 40)
 
@@ -398,3 +402,12 @@ def test_month_sums_the_calendar_month():
     assert month.worked == h(7)
     # 23 weekdays in Dec 2026, minus Fri 25 Dec = 22 days x 7 h
     assert month.target == h(154)
+
+
+def test_call_over_the_22_oclock_mark_is_two_events_employer_credit_on_the_first():
+    # Mon 20:00 - Tue 01:00 = Mon-day part 2:00 + Tue-day part 3:00
+    led = ledger([einsatz(MON, 20, 1, end_day=TUE, employer_credit_minutes=30)])
+    assert led.day(MON).einsatz == h(2)
+    assert led.day(MON).credit == h(0, 30)  # employer value, not 2:00
+    assert led.day(TUE).einsatz == h(3)
+    assert led.day(TUE).credit == h(3)  # second part: normal rule, cap 7:00

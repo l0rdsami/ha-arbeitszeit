@@ -1,0 +1,258 @@
+"""Per-day, week and month figures, Einsatz credit and balance.
+
+Only facts are stored; everything here is recomputed from them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+from typing import TYPE_CHECKING
+
+from .model import AbsenceKind, BreakStatus, SessionKind
+from .schedule import target_minutes
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from zoneinfo import ZoneInfo
+
+    from .model import (
+        Absence,
+        Adjustment,
+        BalanceBase,
+        Booking,
+        Schedule,
+        Session,
+    )
+
+_EINSATZ_CUTOFF = time(22, 0)
+ZERO = timedelta(0)
+
+
+@dataclass(frozen=True)
+class DayFigures:
+    day: date
+    target: timedelta
+    worked: timedelta
+    einsatz: timedelta
+    credit: timedelta
+    excluded: bool
+
+    @property
+    def credited(self) -> timedelta:
+        return self.worked + self.credit
+
+    @property
+    def delta(self) -> timedelta:
+        return self.credited - self.target
+
+
+@dataclass(frozen=True)
+class PeriodFigures:
+    worked: timedelta
+    credit: timedelta
+    target: timedelta
+
+    @property
+    def credited(self) -> timedelta:
+        return self.worked + self.credit
+
+    @property
+    def delta(self) -> timedelta:
+        return self.credited - self.target
+
+
+def _overlap(
+    a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime
+) -> timedelta:
+    # Convert to UTC: aware datetimes sharing a tzinfo would subtract wall time.
+    start = max(a_start.astimezone(UTC), b_start.astimezone(UTC))
+    end = min(a_end.astimezone(UTC), b_end.astimezone(UTC))
+    return max(end - start, ZERO)
+
+
+class Ledger:
+    """Read-only view over the stored facts at a given moment `now`."""
+
+    def __init__(
+        self,
+        *,
+        sessions: Iterable[Session],
+        schedules: Iterable[Schedule],
+        tz: ZoneInfo,
+        now: datetime,
+        base: BalanceBase,
+        holidays: frozenset[date] = frozenset(),
+        absences: Iterable[Absence] = (),
+        adjustments: Iterable[Adjustment] = (),
+        bookings: Iterable[Booking] = (),
+        crediting: bool = True,
+    ) -> None:
+        self._sessions = list(sessions)
+        self._schedules = list(schedules)
+        self._tz = tz
+        self._now = now
+        self._base = base
+        self._holidays = holidays
+        self._absences = {a.date: a.kind for a in absences}
+        self._adjustments = list(adjustments)
+        self._bookings = {b.date: b.minutes for b in bookings}
+        self._crediting = crediting
+
+    # -- helpers -------------------------------------------------------
+
+    @property
+    def today(self) -> date:
+        return self._now.astimezone(self._tz).date()
+
+    def _at(self, day: date, at: time = time(0)) -> datetime:
+        return datetime.combine(day, at, tzinfo=self._tz)
+
+    def _end(self, session: Session) -> datetime:
+        return session.end if session.end is not None else self._now
+
+    def _target(self, day: date) -> int:
+        return target_minutes(
+            day,
+            self._schedules,
+            self._holidays,
+            self._absences.get(day),
+        )
+
+    def _worked(self, day: date) -> timedelta:
+        lo, hi = self._at(day), self._at(day + timedelta(days=1))
+        total = ZERO
+        for s in self._sessions:
+            if s.kind is not SessionKind.WORK:
+                continue
+            total += _overlap(s.start, self._end(s), lo, hi)
+            for b in s.breaks:
+                if b.status is BreakStatus.DEDUCTED:
+                    total -= _overlap(b.start, b.end, lo, hi)
+        return total
+
+    def _einsatz_window(self, day: date) -> tuple[datetime, datetime]:
+        return (
+            self._at(day - timedelta(days=1), _EINSATZ_CUTOFF),
+            self._at(day, _EINSATZ_CUTOFF),
+        )
+
+    def _einsatz_sessions(self, day: date) -> list[tuple[Session, timedelta]]:
+        lo, hi = self._einsatz_window(day)
+        found = []
+        for s in self._sessions:
+            if s.kind is SessionKind.EINSATZ:
+                part = _overlap(s.start, self._end(s), lo, hi)
+                if part > ZERO:
+                    found.append((s, part))
+        return found
+
+    def _credit(
+        self,
+        day: date,
+        calls: list[tuple[Session, timedelta]],
+        target: timedelta,
+        worked: timedelta,
+    ) -> timedelta:
+        if not self._crediting:
+            return ZERO
+        # A call over the 22:00 mark is two events; the employer value belongs
+        # to the first part, the second part follows the normal rule.
+        first_part_from = self._einsatz_window(day)[0]
+        eligible = [(s, d) for s, d in calls if s.confirmed and not s.no_credit]
+
+        def has_employer_value(s: Session) -> bool:
+            return s.employer_credit_minutes is not None and s.start >= first_part_from
+
+        employer = timedelta(
+            minutes=sum(
+                s.employer_credit_minutes or 0
+                for s, _ in eligible
+                if has_employer_value(s)
+            )
+        )
+        rest = sum((d for s, d in eligible if not has_employer_value(s)), ZERO)
+        room = max(ZERO, target - worked - employer)
+        return employer + min(rest, room)
+
+    # -- per day -------------------------------------------------------
+
+    def day(self, day: date) -> DayFigures:
+        target = timedelta(minutes=self._target(day))
+        worked = self._worked(day)
+        calls = self._einsatz_sessions(day)
+        return DayFigures(
+            day=day,
+            target=target,
+            worked=worked,
+            einsatz=sum((d for _, d in calls), ZERO),
+            credit=self._credit(day, calls, target, worked),
+            excluded=self._absences.get(day) is AbsenceKind.BUEROTAG,
+        )
+
+    def _period(self, days: Iterable[date]) -> PeriodFigures:
+        figures = [f for f in map(self.day, days) if not f.excluded]
+        return PeriodFigures(
+            worked=sum((f.worked for f in figures), ZERO),
+            credit=sum((f.credit for f in figures), ZERO),
+            target=sum((f.target for f in figures), ZERO),
+        )
+
+    def week(self, day: date) -> PeriodFigures:
+        monday = day - timedelta(days=day.weekday())
+        return self._period(monday + timedelta(days=i) for i in range(7))
+
+    def month(self, day: date) -> PeriodFigures:
+        first = day.replace(day=1)
+        days = []
+        current = first
+        while current.month == first.month:
+            days.append(current)
+            current += timedelta(days=1)
+        return self._period(days)
+
+    # -- balance -------------------------------------------------------
+
+    def balance(self) -> timedelta:
+        """Start balance + closed days since the start date + adjustments."""
+        start, today = self._base.start_date, self.today
+        total = timedelta(minutes=self._base.start_minutes)
+        day = start
+        while day < today:
+            figures = self.day(day)
+            if not figures.excluded:
+                total += figures.delta
+            day += timedelta(days=1)
+        total += sum(
+            (
+                timedelta(minutes=a.minutes)
+                for a in self._adjustments
+                if start <= a.date < today
+            ),
+            ZERO,
+        )
+        return total
+
+    def balance_incl_today(self) -> timedelta:
+        today = self.day(self.today)
+        return self.balance() + (ZERO if today.excluded else today.delta)
+
+    # -- booked hours (comparison only, never part of the balance) ------
+
+    def booked_diff(self, day: date) -> timedelta | None:
+        if day not in self._bookings:
+            return None
+        return timedelta(minutes=self._bookings[day]) - self.day(day).credited
+
+    def booked_diff_week(self, day: date) -> timedelta:
+        monday = day - timedelta(days=day.weekday())
+        return self._sum_diffs(monday + timedelta(days=i) for i in range(7))
+
+    def booked_diff_total(self) -> timedelta:
+        start, today = self._base.start_date, self.today
+        return self._sum_diffs(d for d in self._bookings if start <= d <= today)
+
+    def _sum_diffs(self, days: Iterable[date]) -> timedelta:
+        return sum(
+            (diff for d in days if (diff := self.booked_diff(d)) is not None), ZERO
+        )

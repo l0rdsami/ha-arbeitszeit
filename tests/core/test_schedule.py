@@ -3,6 +3,7 @@
 from datetime import date
 
 import pytest
+
 from custom_components.arbeitszeit.core.model import AbsenceKind, Schedule
 from custom_components.arbeitszeit.core.schedule import (
     resolve_holidays,

@@ -1,0 +1,62 @@
+name: Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Work out the next version from the merged PR title
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            echo "No merged PR for $GITHUB_SHA, no release."
+            exit 0
+          fi
+          title=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .title)
+          last=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+          version=$(python scripts/next_version.py --last-tag "$last" --title "$title")
+          echo "PR #$pr: '$title', last tag '$last' -> '${version:-no release}'"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build arbeitszeit.zip with the version in manifest.json
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          path = pathlib.Path("custom_components/arbeitszeit/manifest.json")
+          manifest = json.loads(path.read_text())
+          manifest["version"] = os.environ["VERSION"].removeprefix("v")
+          path.write_text(json.dumps(manifest, indent=2) + "\n")
+          PY
+          (cd custom_components/arbeitszeit && zip -r -q "$GITHUB_WORKSPACE/arbeitszeit.zip" . -x '__pycache__/*' '*/__pycache__/*')
+      - name: Tag and publish the release
+        if: steps.version.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TITLE: ${{ steps.version.outputs.title }}
+          PR: ${{ steps.version.outputs.pr }}
+        run: |
+          gh release create "$VERSION" arbeitszeit.zip \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION" \
+            --notes "$TITLE (https://github.com/$GITHUB_REPOSITORY/pull/$PR)"
