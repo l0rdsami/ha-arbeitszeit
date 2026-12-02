@@ -6,6 +6,7 @@ Options: schedule versions, sensors, behaviour, holidays and the balance.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -449,5 +450,21 @@ def _clock(minutes: int) -> str:
     return f"{sign}{abs(minutes) // 60}:{abs(minutes) % 60:02d}"
 
 
+_ABBREVIATIONS = frozenset(
+    {"art", "abs", "nr", "nrn", "bzw", "ca", "vgl", "ggf", "usw", "evtl", "inkl"}
+)
+_SENTENCE_END = re.compile(r"(\w+)([)\"“]*)\.\s+(?=[A-ZÄÖÜ])")
+
+
 def _first_sentence(note: str) -> str:
-    return note.split(". ")[0].strip().rstrip(".")
+    """The note up to the end of its first sentence.
+
+    A full stop after a known abbreviation ("Art.", "Abs.") or a single letter
+    ("z. B.") does not end the sentence.
+    """
+    text = note.strip()
+    for match in _SENTENCE_END.finditer(text):
+        word = match.group(1).lower()
+        if len(word) > 1 and word not in _ABBREVIATIONS:
+            return text[: match.start() + len(match.group(1)) + len(match.group(2))]
+    return text.rstrip(".")
