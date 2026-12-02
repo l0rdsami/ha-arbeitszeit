@@ -25,6 +25,319 @@
     },
     "unreadable_data": {
       "message": "Die gespeicherten Arbeitszeit-Daten sind nicht lesbar. Die Datei bleibt unverändert."
+    },
+    "not_loaded": {
+      "message": "Arbeitszeit ist nicht eingerichtet."
+    },
+    "session_overlap": {
+      "message": "Die Sitzung überschneidet sich mit einer vorhandenen Sitzung."
+    },
+    "end_before_start": {
+      "message": "Das Ende muss nach dem Beginn liegen."
+    },
+    "session_already_open": {
+      "message": "Es läuft bereits eine Sitzung."
+    },
+    "no_open_session": {
+      "message": "Es läuft keine Sitzung."
+    },
+    "session_not_found": {
+      "message": "Diese Sitzung gibt es nicht."
+    },
+    "nothing_to_change": {
+      "message": "Nichts zu ändern: Bitte mindestens einen neuen Wert angeben."
+    },
+    "range_end_before_start": {
+      "message": "Der letzte Tag darf nicht vor dem ersten Tag liegen."
+    },
+    "no_days_to_book": {
+      "message": "Kein Tag zum Eintragen: Alle Tage sind Wochenende, freie Tage oder Feiertage."
+    },
+    "absence_exists": {
+      "message": "Für {days} gibt es schon eine Abwesenheit. Mit „trotzdem eintragen“ wird sie ersetzt."
+    },
+    "absence_session_conflict": {
+      "message": "Es gibt Sitzungen an: {days}. Mit „trotzdem eintragen“ wird die Abwesenheit trotzdem eingetragen."
+    },
+    "absence_not_found": {
+      "message": "An diesem Tag gibt es keine Abwesenheit."
+    },
+    "invalid_hours": {
+      "message": "„{value}“ ist keine gültige Stundenangabe. Erlaubt sind z. B. 7:15, 7,25 oder 7.25."
+    },
+    "negative_hours": {
+      "message": "„{value}“: Negative Stunden sind hier nicht erlaubt."
+    },
+    "booking_not_found": {
+      "message": "An diesem Tag gibt es keine Buchung."
+    },
+    "not_einsatz": {
+      "message": "Diese Sitzung ist kein Einsatz."
+    },
+    "credit_day_not_applicable": {
+      "message": "Der Anrechnungstag gilt nur für Einsätze, die über 22:00 Uhr hinausgehen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "inaktiv": "Inaktiv",
+          "arbeitet": "Arbeitet",
+          "weg": "Weg",
+          "nachfrage": "Nachfrage",
+          "einsatz": "Einsatz"
+        }
+      },
+      "today": {
+        "name": "Heute"
+      },
+      "week": {
+        "name": "Woche"
+      },
+      "month": {
+        "name": "Monat"
+      },
+      "target_today": {
+        "name": "Soll heute"
+      },
+      "einsatz_today": {
+        "name": "Einsatz heute"
+      },
+      "einsatz_credited_today": {
+        "name": "Einsatz angerechnet heute"
+      },
+      "balance": {
+        "name": "Saldo"
+      },
+      "balance_incl_today": {
+        "name": "Saldo inkl. heute"
+      },
+      "week_overview": {
+        "name": "Wochenübersicht"
+      },
+      "booked_diff_week": {
+        "name": "Abweichung Woche"
+      },
+      "booked_diff_total": {
+        "name": "Abweichung gesamt"
+      }
+    },
+    "switch": {
+      "tracking": {
+        "name": "Tracking"
+      }
+    },
+    "button": {
+      "stop_now": {
+        "name": "Jetzt stoppen"
+      }
+    }
+  },
+  "selector": {
+    "absence_kind": {
+      "options": {
+        "urlaub": "Urlaub",
+        "krank": "Krank",
+        "gleittag": "Gleittag",
+        "sonstiges": "Sonstiges",
+        "buerotag": "Bürotag"
+      }
+    },
+    "session_kind": {
+      "options": {
+        "work": "Arbeit",
+        "einsatz": "Einsatz"
+      }
+    }
+  },
+  "services": {
+    "start": {
+      "name": "Starten",
+      "description": "Startet eine Arbeitssitzung jetzt oder zu einer angegebenen Zeit.",
+      "fields": {
+        "start_time": {
+          "name": "Beginn",
+          "description": "Standard ist jetzt."
+        }
+      }
+    },
+    "stop": {
+      "name": "Stoppen",
+      "description": "Beendet die laufende Arbeitssitzung jetzt oder zu einer angegebenen Zeit.",
+      "fields": {
+        "end_time": {
+          "name": "Ende",
+          "description": "Standard ist jetzt."
+        }
+      }
+    },
+    "discard_current": {
+      "name": "Laufende Sitzung verwerfen",
+      "description": "Löscht die laufende Arbeitssitzung, ohne sie zu zählen."
+    },
+    "add_session": {
+      "name": "Sitzung nachtragen",
+      "description": "Trägt eine beendete Arbeits- oder Einsatzsitzung nach.",
+      "fields": {
+        "date": {
+          "name": "Datum",
+          "description": "Tag der Sitzung."
+        },
+        "start": {
+          "name": "Beginn",
+          "description": "Uhrzeit des Beginns an diesem Tag."
+        },
+        "end": {
+          "name": "Ende",
+          "description": "Uhrzeit des Endes an diesem Tag; sie muss nach dem Beginn liegen."
+        },
+        "kind": {
+          "name": "Art",
+          "description": "Arbeit oder Einsatz."
+        },
+        "note": {
+          "name": "Notiz",
+          "description": "Optionale Notiz."
+        }
+      }
+    },
+    "edit_session": {
+      "name": "Sitzung korrigieren",
+      "description": "Ändert Beginn, Ende oder Notiz einer Sitzung. Ein Ende zu setzen beendet eine laufende Sitzung.",
+      "fields": {
+        "session_id": {
+          "name": "Sitzung",
+          "description": "Kennung der zu ändernden Sitzung."
+        },
+        "start": {
+          "name": "Neuer Beginn",
+          "description": "Leer lassen, um ihn zu behalten."
+        },
+        "end": {
+          "name": "Neues Ende",
+          "description": "Leer lassen, um es zu behalten."
+        },
+        "note": {
+          "name": "Notiz",
+          "description": "Leer lassen, um sie zu behalten."
+        }
+      }
+    },
+    "delete_session": {
+      "name": "Sitzung löschen",
+      "description": "Löscht eine Sitzung; alle Summen werden neu berechnet.",
+      "fields": {
+        "session_id": {
+          "name": "Sitzung",
+          "description": "Kennung der zu löschenden Sitzung."
+        }
+      }
+    },
+    "add_absence": {
+      "name": "Abwesenheit eintragen",
+      "description": "Trägt Urlaub, Krank, Gleittage oder Bürotage für einen Zeitraum ein. Wochenenden, freie Tage und Feiertage werden übersprungen.",
+      "fields": {
+        "start_date": {
+          "name": "Von",
+          "description": "Erster Tag des Zeitraums."
+        },
+        "end_date": {
+          "name": "Bis",
+          "description": "Letzter Tag des Zeitraums."
+        },
+        "kind": {
+          "name": "Art",
+          "description": "Art der Abwesenheit."
+        },
+        "note": {
+          "name": "Notiz",
+          "description": "Optionale Notiz."
+        },
+        "force": {
+          "name": "Trotzdem eintragen",
+          "description": "Auch eintragen, wenn es an den Tagen Sitzungen gibt oder schon eine Abwesenheit besteht; eine vorhandene Abwesenheit wird ersetzt."
+        }
+      }
+    },
+    "delete_absence": {
+      "name": "Abwesenheit löschen",
+      "description": "Entfernt die Abwesenheit eines Tages.",
+      "fields": {
+        "date": {
+          "name": "Datum",
+          "description": "Tag der Abwesenheit."
+        }
+      }
+    },
+    "adjust_balance": {
+      "name": "Saldo korrigieren",
+      "description": "Fügt dem Saldo eine positive oder negative Korrektur hinzu, gerechnet ab ihrem Datum.",
+      "fields": {
+        "hours": {
+          "name": "Stunden",
+          "description": "Stunden zum Addieren, z. B. 2:00, -0:30 oder 1,5."
+        },
+        "reason": {
+          "name": "Grund",
+          "description": "Warum der Saldo korrigiert wird."
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Standard ist heute."
+        }
+      }
+    },
+    "set_booking": {
+      "name": "Gebuchte Stunden eintragen",
+      "description": "Trägt die im Zeiterfassungssystem der Firma gebuchten Stunden eines Tages ein. Sie werden nur verglichen und zählen nie zum Saldo.",
+      "fields": {
+        "date": {
+          "name": "Datum",
+          "description": "Tag der Buchung."
+        },
+        "hours": {
+          "name": "Stunden",
+          "description": "Gebuchte Stunden, z. B. 7:15, 7,25 oder 7.25."
+        },
+        "note": {
+          "name": "Notiz",
+          "description": "Optionale Notiz."
+        }
+      }
+    },
+    "delete_booking": {
+      "name": "Gebuchte Stunden löschen",
+      "description": "Entfernt die Buchung eines Tages.",
+      "fields": {
+        "date": {
+          "name": "Datum",
+          "description": "Tag der Buchung."
+        }
+      }
+    },
+    "edit_einsatz": {
+      "name": "Einsatz bearbeiten",
+      "description": "Ändert, wie ein Einsatz angerechnet wird.",
+      "fields": {
+        "session_id": {
+          "name": "Einsatz",
+          "description": "Kennung der Einsatzsitzung."
+        },
+        "no_credit": {
+          "name": "Nicht anrechnen",
+          "description": "Der Arbeitgeber rechnet diesen Einsatz nicht an."
+        },
+        "employer_credit_hours": {
+          "name": "Angerechnet laut Arbeitgeber (Stunden)",
+          "description": "Genau diese Stunden werden angerechnet. Leer lassen zum Behalten, leeren Text senden zum Entfernen."
+        },
+        "credit_next_day": {
+          "name": "Am Folgetag anrechnen",
+          "description": "Nur für Einsätze über 22:00 Uhr: an = Folgetag, aus = Tag des Beginns. Der ganze Einsatz erscheint dann an diesem Tag."
+        }
+      }
     }
   }
 }

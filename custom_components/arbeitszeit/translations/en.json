@@ -25,6 +25,319 @@
     },
     "unreadable_data": {
       "message": "The stored Arbeitszeit data cannot be read. The file is left untouched."
+    },
+    "not_loaded": {
+      "message": "Arbeitszeit is not set up."
+    },
+    "session_overlap": {
+      "message": "The session overlaps an existing session."
+    },
+    "end_before_start": {
+      "message": "The end must be after the start."
+    },
+    "session_already_open": {
+      "message": "A session is already running."
+    },
+    "no_open_session": {
+      "message": "No session is running."
+    },
+    "session_not_found": {
+      "message": "This session does not exist."
+    },
+    "nothing_to_change": {
+      "message": "Nothing to change: give at least one new value."
+    },
+    "range_end_before_start": {
+      "message": "The last day must not be before the first day."
+    },
+    "no_days_to_book": {
+      "message": "No day to book: all days are weekends, free days or holidays."
+    },
+    "absence_exists": {
+      "message": "There is already an absence on {days}. Use \"force\" to replace it."
+    },
+    "absence_session_conflict": {
+      "message": "There are sessions on {days}. Use \"force\" to book the absence anyway."
+    },
+    "absence_not_found": {
+      "message": "There is no absence on this day."
+    },
+    "invalid_hours": {
+      "message": "\"{value}\" is not a valid number of hours. Use 7:15, 7,25 or 7.25."
+    },
+    "negative_hours": {
+      "message": "\"{value}\": negative hours are not allowed here."
+    },
+    "booking_not_found": {
+      "message": "There is no booking on this day."
+    },
+    "not_einsatz": {
+      "message": "This session is not a call-out."
+    },
+    "credit_day_not_applicable": {
+      "message": "The credit day only applies to calls that cross 22:00."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "inaktiv": "Inactive",
+          "arbeitet": "Working",
+          "weg": "Away",
+          "nachfrage": "Asking",
+          "einsatz": "Call-out"
+        }
+      },
+      "today": {
+        "name": "Today"
+      },
+      "week": {
+        "name": "Week"
+      },
+      "month": {
+        "name": "Month"
+      },
+      "target_today": {
+        "name": "Target today"
+      },
+      "einsatz_today": {
+        "name": "Call-out today"
+      },
+      "einsatz_credited_today": {
+        "name": "Call-out credited today"
+      },
+      "balance": {
+        "name": "Balance"
+      },
+      "balance_incl_today": {
+        "name": "Balance incl. today"
+      },
+      "week_overview": {
+        "name": "Week overview"
+      },
+      "booked_diff_week": {
+        "name": "Booked difference week"
+      },
+      "booked_diff_total": {
+        "name": "Booked difference total"
+      }
+    },
+    "switch": {
+      "tracking": {
+        "name": "Tracking"
+      }
+    },
+    "button": {
+      "stop_now": {
+        "name": "Stop now"
+      }
+    }
+  },
+  "selector": {
+    "absence_kind": {
+      "options": {
+        "urlaub": "Vacation",
+        "krank": "Sick",
+        "gleittag": "Flex day",
+        "sonstiges": "Other",
+        "buerotag": "Office day"
+      }
+    },
+    "session_kind": {
+      "options": {
+        "work": "Work",
+        "einsatz": "Call-out"
+      }
+    }
+  },
+  "services": {
+    "start": {
+      "name": "Start",
+      "description": "Start a work session now or at a given time.",
+      "fields": {
+        "start_time": {
+          "name": "Start time",
+          "description": "Defaults to now."
+        }
+      }
+    },
+    "stop": {
+      "name": "Stop",
+      "description": "Close the running work session now or at a given time.",
+      "fields": {
+        "end_time": {
+          "name": "End time",
+          "description": "Defaults to now."
+        }
+      }
+    },
+    "discard_current": {
+      "name": "Discard current session",
+      "description": "Delete the running work session without counting it."
+    },
+    "add_session": {
+      "name": "Add session",
+      "description": "Add a finished work or call-out session.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "Day of the session."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Start time on that day."
+        },
+        "end": {
+          "name": "End",
+          "description": "End time on that day; it must be after the start."
+        },
+        "kind": {
+          "name": "Kind",
+          "description": "Work or call-out."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional note."
+        }
+      }
+    },
+    "edit_session": {
+      "name": "Edit session",
+      "description": "Change start, end or note of a session. Setting an end closes a running session.",
+      "fields": {
+        "session_id": {
+          "name": "Session",
+          "description": "ID of the session to change."
+        },
+        "start": {
+          "name": "New start",
+          "description": "Leave empty to keep it."
+        },
+        "end": {
+          "name": "New end",
+          "description": "Leave empty to keep it."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Leave empty to keep it."
+        }
+      }
+    },
+    "delete_session": {
+      "name": "Delete session",
+      "description": "Delete a session; all totals are recomputed.",
+      "fields": {
+        "session_id": {
+          "name": "Session",
+          "description": "ID of the session to delete."
+        }
+      }
+    },
+    "add_absence": {
+      "name": "Add absence",
+      "description": "Book vacation, sick days, flex days or office days for a range of dates. Weekends, free days and holidays are skipped.",
+      "fields": {
+        "start_date": {
+          "name": "First day",
+          "description": "First day of the range."
+        },
+        "end_date": {
+          "name": "Last day",
+          "description": "Last day of the range."
+        },
+        "kind": {
+          "name": "Kind",
+          "description": "Kind of absence."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional note."
+        },
+        "force": {
+          "name": "Book anyway",
+          "description": "Book even if there are sessions on the days or an absence exists; an existing absence is replaced."
+        }
+      }
+    },
+    "delete_absence": {
+      "name": "Delete absence",
+      "description": "Remove the absence of one day.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "Day of the absence."
+        }
+      }
+    },
+    "adjust_balance": {
+      "name": "Adjust balance",
+      "description": "Add a positive or negative correction to the balance, counted from its date on.",
+      "fields": {
+        "hours": {
+          "name": "Hours",
+          "description": "Hours to add, e.g. 2:00, -0:30 or 1,5."
+        },
+        "reason": {
+          "name": "Reason",
+          "description": "Why the balance is corrected."
+        },
+        "date": {
+          "name": "Date",
+          "description": "Defaults to today."
+        }
+      }
+    },
+    "set_booking": {
+      "name": "Set booked hours",
+      "description": "Record the hours booked in the company time system for a day. They are only compared, never part of the balance.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "Day of the booking."
+        },
+        "hours": {
+          "name": "Hours",
+          "description": "Booked hours, e.g. 7:15, 7,25 or 7.25."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional note."
+        }
+      }
+    },
+    "delete_booking": {
+      "name": "Delete booked hours",
+      "description": "Remove the booking of one day.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "Day of the booking."
+        }
+      }
+    },
+    "edit_einsatz": {
+      "name": "Edit call-out",
+      "description": "Change how a call-out is credited.",
+      "fields": {
+        "session_id": {
+          "name": "Call-out",
+          "description": "ID of the call-out session."
+        },
+        "no_credit": {
+          "name": "Do not credit",
+          "description": "The employer does not credit this call."
+        },
+        "employer_credit_hours": {
+          "name": "Credited by employer (hours)",
+          "description": "Exactly this many hours are credited. Leave empty to keep, send an empty text to remove."
+        },
+        "credit_next_day": {
+          "name": "Credit on the next day",
+          "description": "Only for calls over 22:00: on = next day, off = day the call started. The whole call then shows on that day."
+        }
+      }
     }
   }
 }
