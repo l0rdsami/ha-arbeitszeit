@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.translation import async_get_translations
 
 from ._helpers import call, hours, move_to, setup, state
 
@@ -98,6 +99,7 @@ async def test_end_not_after_start_is_refused(hass, hass_storage, freezer, end):
 
 
 async def test_error_text_is_german(hass, hass_storage, freezer):
+    # str(ServiceValidationError) is English by design; the UI translates the key
     await setup(hass, freezer, "2026-12-07 14:00", language="de")
     await call(
         hass,
@@ -118,7 +120,12 @@ async def test_error_text_is_german(hass, hass_storage, freezer):
             kind="work",
         )
 
-    assert "überschneidet" in str(err.value)
+    assert err.value.translation_domain == "arbeitszeit"
+    texts = await async_get_translations(hass, "de", "exceptions", ["arbeitszeit"])
+    message = texts[
+        f"component.arbeitszeit.exceptions.{err.value.translation_key}.message"
+    ]
+    assert "überschneidet" in message
 
 
 async def test_start_and_stop_with_the_clock(hass, hass_storage, freezer):

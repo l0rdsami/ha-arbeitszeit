@@ -2,15 +2,30 @@
 
 from __future__ import annotations
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryError
+from datetime import datetime, timedelta
 
-from .const import DOMAIN
+import homeassistant.helpers.config_validation as cv
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.typing import ConfigType
+
+from .const import DOMAIN, UPDATE_INTERVAL_SECONDS
+from .runtime import Runtime
 from .services import async_register_services
 from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
 
-type ArbeitszeitConfigEntry = ConfigEntry[ArbeitszeitStore]
+type ArbeitszeitConfigEntry = ConfigEntry[Runtime]
+
+PLATFORMS = ["sensor", "switch", "button"]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the services once, independent of config entries."""
+    async_register_services(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) -> bool:
@@ -27,8 +42,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
         raise ConfigEntryError(
             translation_domain=DOMAIN, translation_key="unreadable_data"
         ) from err
-    entry.runtime_data = store
-    async_register_services(hass)
+    runtime = Runtime(hass, entry, store)
+    entry.runtime_data = runtime
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    # Today's and a running session's figures move with the clock.
+    @callback
+    def _tick(_now: datetime) -> None:
+        runtime.refresh()
+
+    entry.async_on_unload(
+        async_track_time_interval(
+            hass, _tick, timedelta(seconds=UPDATE_INTERVAL_SECONDS)
+        )
+    )
     return True
 
 
@@ -37,4 +64,4 @@ async def async_unload_entry(
 ) -> bool:
     """Unload a config entry; pending writes are flushed first."""
     await entry.runtime_data.async_flush()
-    return True
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

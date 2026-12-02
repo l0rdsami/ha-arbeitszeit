@@ -1,0 +1,163 @@
+start:
+  fields:
+    start_time:
+      required: false
+      selector:
+        datetime:
+
+stop:
+  fields:
+    end_time:
+      required: false
+      selector:
+        datetime:
+
+discard_current:
+
+add_session:
+  fields:
+    date:
+      required: true
+      selector:
+        date:
+    start:
+      required: true
+      selector:
+        time:
+    end:
+      required: true
+      selector:
+        time:
+    kind:
+      required: false
+      default: work
+      selector:
+        select:
+          translation_key: session_kind
+          options:
+            - work
+            - einsatz
+    note:
+      required: false
+      selector:
+        text:
+
+edit_session:
+  fields:
+    session_id:
+      required: true
+      selector:
+        text:
+    start:
+      required: false
+      selector:
+        datetime:
+    end:
+      required: false
+      selector:
+        datetime:
+    note:
+      required: false
+      selector:
+        text:
+
+delete_session:
+  fields:
+    session_id:
+      required: true
+      selector:
+        text:
+
+add_absence:
+  fields:
+    start_date:
+      required: true
+      selector:
+        date:
+    end_date:
+      required: true
+      selector:
+        date:
+    kind:
+      required: true
+      selector:
+        select:
+          translation_key: absence_kind
+          options:
+            - urlaub
+            - krank
+            - gleittag
+            - sonstiges
+            - buerotag
+    note:
+      required: false
+      selector:
+        text:
+    force:
+      required: false
+      default: false
+      selector:
+        boolean:
+
+delete_absence:
+  fields:
+    date:
+      required: true
+      selector:
+        date:
+
+adjust_balance:
+  fields:
+    hours:
+      required: true
+      selector:
+        text:
+    reason:
+      required: true
+      selector:
+        text:
+    date:
+      required: false
+      selector:
+        date:
+
+set_booking:
+  fields:
+    date:
+      required: true
+      selector:
+        date:
+    hours:
+      required: true
+      selector:
+        text:
+    note:
+      required: false
+      selector:
+        text:
+
+delete_booking:
+  fields:
+    date:
+      required: true
+      selector:
+        date:
+
+edit_einsatz:
+  fields:
+    session_id:
+      required: true
+      selector:
+        text:
+    no_credit:
+      required: false
+      selector:
+        boolean:
+    employer_credit_hours:
+      required: false
+      selector:
+        text:
+    credit_next_day:
+      required: false
+      selector:
+        boolean:
