@@ -400,3 +400,9 @@ async def async_archive(hass: HomeAssistant) -> str:
     await _store(hass, key).async_save(raw)
     await source.async_remove()
     return key
+
+
+async def async_has_schedules(hass: HomeAssistant) -> bool:
+    """True if the file already holds a work schedule."""
+    raw = await _load_raw(_store(hass))
+    return raw is not None and bool(_parse(raw).schedules)

@@ -12,11 +12,45 @@
           "keep": "Alte Daten übernehmen",
           "fresh": "Neu beginnen"
         }
+      },
+      "schedule": {
+        "title": "Arbeitszeitmodell",
+        "description": "Sollstunden pro Wochentag. Freie Tage auf 0:00 setzen. Spätere Änderungen gibt es in den Optionen mit „gültig ab“.",
+        "data": {
+          "monday": "Montag",
+          "tuesday": "Dienstag",
+          "wednesday": "Mittwoch",
+          "thursday": "Donnerstag",
+          "friday": "Freitag",
+          "saturday": "Samstag",
+          "sunday": "Sonntag"
+        }
+      },
+      "sensors": {
+        "title": "Sensoren",
+        "description": "Alle Angaben sind optional. Ohne Sensoren arbeitet die Integration im reinen Handbetrieb.",
+        "data": {
+          "presence": "Anwesenheit am Schreibtisch",
+          "pc_online": "PC online",
+          "pc_agent": "PC-Agent erreichbar (aus oder Ruhezustand)",
+          "power": "Leistung am Schreibtisch",
+          "laptop_tracker": "Laptop (Gerätetracker)",
+          "monitors": "Monitore (Eingänge)",
+          "amp": "Verstärker (an/aus)",
+          "amp_music": "Verstärker (Musik läuft)",
+          "einsatz_alarm": "Einsatz-Alarm",
+          "einsatz_end": "Einsatzende",
+          "person": "Person",
+          "office_zone": "Büro-Zone"
+        }
       }
     },
     "abort": {
       "newer_data": "Die gespeicherten Daten stammen von einer neueren Version von Arbeitszeit. Bitte die Integration aktualisieren; die Datei bleibt unverändert.",
       "unreadable_data": "Die gespeicherten Arbeitszeit-Daten sind nicht lesbar. Die Datei bleibt unverändert."
+    },
+    "error": {
+      "day_too_long": "Ein Tag hat höchstens 24 Stunden."
     }
   },
   "exceptions": {
@@ -354,6 +388,133 @@
           "description": "Entfernt die Anrechnung des Arbeitgebers wieder, damit die übliche Regel gilt."
         }
       }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Arbeitszeit",
+        "menu_options": {
+          "schedule": "Arbeitszeitmodell",
+          "sensors": "Sensoren",
+          "behaviour": "Verhalten",
+          "holidays": "Feiertage",
+          "balance": "Saldo"
+        }
+      },
+      "schedule": {
+        "title": "Arbeitszeitmodell",
+        "description": "Eine Änderung gilt ab ihrem Datum; vergangene Wochen behalten ihr altes Soll.",
+        "menu_options": {
+          "schedule_add": "Version hinzufügen",
+          "schedule_edit": "Version bearbeiten",
+          "schedule_delete": "Version löschen"
+        }
+      },
+      "schedule_add": {
+        "title": "Neue Version",
+        "description": "Gilt ab dem gewählten Tag, frühestens ab dem Montag dieser Woche.",
+        "data": {
+          "monday": "Montag",
+          "tuesday": "Dienstag",
+          "wednesday": "Mittwoch",
+          "thursday": "Donnerstag",
+          "friday": "Freitag",
+          "saturday": "Samstag",
+          "sunday": "Sonntag",
+          "valid_from": "Gültig ab"
+        }
+      },
+      "schedule_edit": {
+        "title": "Version bearbeiten",
+        "description": "Nur Versionen ab dieser Woche können bearbeitet werden.",
+        "data": {
+          "version": "Version"
+        }
+      },
+      "schedule_edit_values": {
+        "title": "Version bearbeiten",
+        "description": "Gilt ab dem gewählten Tag, frühestens ab dem Montag dieser Woche.",
+        "data": {
+          "monday": "Montag",
+          "tuesday": "Dienstag",
+          "wednesday": "Mittwoch",
+          "thursday": "Donnerstag",
+          "friday": "Freitag",
+          "saturday": "Samstag",
+          "sunday": "Sonntag",
+          "valid_from": "Gültig ab"
+        }
+      },
+      "schedule_delete": {
+        "title": "Version löschen",
+        "description": "Nur Versionen ab dieser Woche können gelöscht werden.",
+        "data": {
+          "version": "Version"
+        }
+      },
+      "sensors": {
+        "title": "Sensoren",
+        "description": "Alle Angaben sind optional. Ohne Sensoren arbeitet die Integration im reinen Handbetrieb.",
+        "data": {
+          "presence": "Anwesenheit am Schreibtisch",
+          "pc_online": "PC online",
+          "pc_agent": "PC-Agent erreichbar (aus oder Ruhezustand)",
+          "power": "Leistung am Schreibtisch",
+          "laptop_tracker": "Laptop (Gerätetracker)",
+          "monitors": "Monitore (Eingänge)",
+          "amp": "Verstärker (an/aus)",
+          "amp_music": "Verstärker (Musik läuft)",
+          "einsatz_alarm": "Einsatz-Alarm",
+          "einsatz_end": "Einsatzende",
+          "person": "Person",
+          "office_zone": "Büro-Zone"
+        }
+      },
+      "behaviour": {
+        "title": "Verhalten",
+        "description": "Wie Einsatzzeit behandelt wird.",
+        "data": {
+          "crediting": "Einsätze anrechnen"
+        }
+      },
+      "holidays": {
+        "title": "Feiertage",
+        "description": "Regional geltende Feiertage ein- oder ausschalten.\n{notes}"
+      },
+      "balance": {
+        "title": "Saldo",
+        "menu_options": {
+          "balance_start": "Start und Anfangssaldo",
+          "balance_reset": "Saldo zurücksetzen"
+        }
+      },
+      "balance_start": {
+        "title": "Start und Anfangssaldo",
+        "description": "Der Saldo zählt ab dem Startdatum. Stunden als 7:15, -2,5 oder 7.25.",
+        "data": {
+          "start_date": "Startdatum",
+          "start_balance": "Anfangssaldo (Stunden)"
+        }
+      },
+      "balance_reset": {
+        "title": "Saldo zurücksetzen",
+        "description": "Setzt den Saldo auf 0 und das Startdatum auf heute. Sitzungen bleiben erhalten.",
+        "data": {
+          "confirm": "Ja, Saldo zurücksetzen"
+        }
+      }
+    },
+    "error": {
+      "valid_from_too_early": "„Gültig ab“ darf nicht vor dem Montag dieser Woche liegen.",
+      "day_too_long": "Ein Tag hat höchstens 24 Stunden.",
+      "invalid_hours": "Keine gültige Stundenangabe (z. B. 7:15, -2,5).",
+      "confirm_required": "Bitte das Kästchen zur Bestätigung ankreuzen.",
+      "save_failed": "Speichern fehlgeschlagen, es wurde nichts geändert."
+    },
+    "abort": {
+      "no_editable_versions": "Keine Version kann geändert werden: Nur Versionen ab dieser Woche sind änderbar.",
+      "no_holidays_yet": "Es wurden noch keine Feiertage geladen. Bitte später erneut versuchen."
     }
   }
 }

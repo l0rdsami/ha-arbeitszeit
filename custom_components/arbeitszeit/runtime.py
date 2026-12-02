@@ -33,7 +33,7 @@ from .core.model import (
     SessionKind,
     SessionSource,
 )
-from .core.schedule import resolve_holidays
+from .core.schedule import resolve_holidays, week_start
 from .core.validation import ValidationError
 from .holidays import async_fetch_year
 
@@ -159,13 +159,51 @@ class Runtime:
         self.refresh()
 
     async def async_initialise(self) -> None:
-        """First setup: the balance starts on the day the entry was created.
+        """First setup: store the schedule and the balance start.
 
-        Stored once, so a reinstall that takes the old data over keeps it.
+        The balance starts on the day the entry was created and the schedule is
+        the one chosen in the setup flow (default Mo-Fr 7 h), valid from the
+        beginning of time. Both are stored once, so a reinstall that takes the
+        old data over keeps them.
         """
+        changes: dict[str, Any] = {}
         if self.data.balance_base is None:
             created = self.entry.created_at.astimezone(self.tz).date()
-            await self._commit(balance_base=BalanceBase(created, 0))
+            changes["balance_base"] = BalanceBase(created, 0)
+        if not self.data.schedules:
+            chosen = self.entry.data.get("schedule")
+            minutes = tuple(chosen) if chosen else DEFAULT_SCHEDULE.minutes
+            changes["schedules"] = [Schedule(DEFAULT_SCHEDULE.valid_from, minutes)]
+        if changes:
+            await self._commit(**changes)
+
+    # -- settings (options flow) ---------------------------------------
+
+    @property
+    def today(self) -> date:
+        return dt_util.now().date()
+
+    def editable_schedules(self) -> list[Schedule]:
+        """Versions starting in the current week or later."""
+        monday = week_start(self.today)
+        return [s for s in self.data.schedules if s.valid_from >= monday]
+
+    def current_minutes(self) -> tuple[int, ...]:
+        """The weekly minutes in force today (to prefill forms)."""
+        valid = [s for s in self.data.schedules if s.valid_from <= self.today]
+        return (
+            max(valid, key=lambda s: s.valid_from) if valid else DEFAULT_SCHEDULE
+        ).minutes
+
+    async def set_schedules(self, schedules: list[Schedule]) -> None:
+        await self._commit(schedules=schedules)
+
+    async def set_balance_base(self, base: BalanceBase) -> None:
+        await self._commit(balance_base=base)
+
+    async def reset_balance(self) -> None:
+        """Balance 0 from today on; sessions and everything else stay."""
+        await self._commit(balance_base=BalanceBase(self.today, 0))
 
     def _ledger(self, now: datetime) -> Ledger:
         data = self.data
