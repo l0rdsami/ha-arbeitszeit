@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
 
 from .const import DOMAIN
+from .services import async_register_services
 from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
 
 type ArbeitszeitConfigEntry = ConfigEntry[ArbeitszeitStore]
@@ -27,6 +28,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
             translation_domain=DOMAIN, translation_key="unreadable_data"
         ) from err
     entry.runtime_data = store
+    async_register_services(hass)
     return True
 
 
