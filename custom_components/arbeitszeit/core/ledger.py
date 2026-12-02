@@ -137,41 +137,67 @@ class Ledger:
             self._at(day, _EINSATZ_CUTOFF),
         )
 
-    def _einsatz_sessions(self, day: date) -> list[tuple[Session, timedelta]]:
+    def _einsatz_day(self, moment: datetime) -> date:
+        local = moment.astimezone(self._tz)
+        if local.time() >= _EINSATZ_CUTOFF:
+            return local.date() + timedelta(days=1)
+        return local.date()
+
+    def _crosses_cutoff(self, s: Session) -> bool:
+        end = self._end(s)
+        last = end - timedelta(microseconds=1) if end > s.start else end
+        return self._einsatz_day(s.start) != self._einsatz_day(last)
+
+    def needs_credit_date(self) -> list[Session]:
+        """Calls over the 22:00 mark whose credit day the user has not chosen."""
+        return [
+            s
+            for s in self._sessions
+            if s.kind is SessionKind.EINSATZ
+            and s.credit_date is None
+            and self._crosses_cutoff(s)
+        ]
+
+    def _einsatz_sessions(self, day: date) -> list[tuple[Session, timedelta, bool]]:
+        """(call, duration on `day`, creditable) for the calls touching `day`."""
         lo, hi = self._einsatz_window(day)
         found = []
         for s in self._sessions:
-            if s.kind is SessionKind.EINSATZ:
-                part = _overlap(s.start, self._end(s), lo, hi)
-                if part > ZERO:
-                    found.append((s, part))
+            if s.kind is not SessionKind.EINSATZ:
+                continue
+            if not self._crosses_cutoff(s):
+                part, creditable = _overlap(s.start, self._end(s), lo, hi), True
+            elif s.credit_date is None:
+                # shown split by the 22:00 rule, but credited nowhere yet
+                part, creditable = _overlap(s.start, self._end(s), lo, hi), False
+            elif s.credit_date == day:
+                part, creditable = self._end(s) - s.start, True
+            else:
+                continue
+            if part > ZERO:
+                found.append((s, part, creditable))
         return found
 
     def _credit(
         self,
-        day: date,
-        calls: list[tuple[Session, timedelta]],
+        calls: list[tuple[Session, timedelta, bool]],
         target: timedelta,
         worked: timedelta,
     ) -> timedelta:
         if not self._crediting:
             return ZERO
-        # A call over the 22:00 mark is two events; the employer value belongs
-        # to the first part, the second part follows the normal rule.
-        first_part_from = self._einsatz_window(day)[0]
-        eligible = [(s, d) for s, d in calls if s.confirmed and not s.no_credit]
-
-        def has_employer_value(s: Session) -> bool:
-            return s.employer_credit_minutes is not None and s.start >= first_part_from
-
-        employer = timedelta(
-            minutes=sum(
-                s.employer_credit_minutes or 0
+        eligible = [
+            (s, d) for s, d, ok in calls if ok and s.confirmed and not s.no_credit
+        ]
+        employer = sum(
+            (
+                timedelta(minutes=s.employer_credit_minutes)
                 for s, _ in eligible
-                if has_employer_value(s)
-            )
+                if s.employer_credit_minutes is not None
+            ),
+            ZERO,
         )
-        rest = sum((d for s, d in eligible if not has_employer_value(s)), ZERO)
+        rest = sum((d for s, d in eligible if s.employer_credit_minutes is None), ZERO)
         room = max(ZERO, target - worked - employer)
         return employer + min(rest, room)
 
@@ -185,8 +211,8 @@ class Ledger:
             day=day,
             target=target,
             worked=worked,
-            einsatz=sum((d for _, d in calls), ZERO),
-            credit=self._credit(day, calls, target, worked),
+            einsatz=sum((d for _, d, _ in calls), ZERO),
+            credit=self._credit(calls, target, worked),
             excluded=self._absences.get(day) is AbsenceKind.BUEROTAG,
         )
 
