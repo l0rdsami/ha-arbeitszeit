@@ -6,10 +6,12 @@ HA derives from the (translated) names.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from homeassistant.core import HomeAssistant, State
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -17,6 +19,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 DOMAIN = "arbeitszeit"
+HOLIDAY_URL = "https://feiertage-api.de/api/"
 BERLIN = ZoneInfo("Europe/Berlin")
 
 
@@ -72,3 +75,39 @@ def state(
 
 def hours(hass: HomeAssistant, entry: MockConfigEntry, key: str) -> float:
     return float(state(hass, entry, key).state)
+
+
+async def finish_flow(hass: HomeAssistant, result: dict) -> dict:
+    """Accept the defaults of every remaining form step of a config flow."""
+    while result["type"] is FlowResultType.FORM:
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    return result
+
+
+def serve_holidays(mock, years: dict[int, dict | list | int | str]) -> None:
+    """Replace what the holiday API answers (the HTTP boundary is the only mock).
+
+    A dict/list is served as JSON, an int as that HTTP status, a str as a body
+    that is not JSON. Every other year answers 503.
+    """
+    mock.clear_requests()
+    for year, answer in years.items():
+        url = f"{HOLIDAY_URL}?jahr={year}&nur_land=BY"
+        if isinstance(answer, int):
+            mock.get(url, status=answer)
+        elif isinstance(answer, str):
+            mock.get(url, text=answer)
+        else:
+            mock.get(url, json=answer)
+    mock.get(re.compile(re.escape(HOLIDAY_URL) + ".*"), status=503)
+
+
+def holiday_requests(mock) -> list[tuple[str, str]]:
+    """(year, state) of every request made to the holiday API, in order."""
+    return [(c[1].query["jahr"], c[1].query["nur_land"]) for c in mock.mock_calls]
+
+
+def targets(hass: HomeAssistant, entry: MockConfigEntry) -> list[float]:
+    """Target hours Mo..So of the current week, from the week overview."""
+    days = state(hass, entry, "week_overview").attributes["tage"]
+    return [d["soll_h"] for d in days]

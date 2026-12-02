@@ -13,6 +13,7 @@ from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.arbeitszeit.core.model import Session, SessionKind
 
+from ._helpers import finish_flow
 from ._store_data import KEY, file_of, populated
 from .test_store import REFUSED
 
@@ -24,12 +25,12 @@ async def _start_flow(hass: HomeAssistant) -> dict:
     return await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
 
 
-async def test_no_old_data_goes_straight_to_the_confirm_form(
+async def test_no_old_data_goes_straight_to_the_schedule_form(
     hass: HomeAssistant, hass_storage: dict
 ) -> None:
     result = await _start_flow(hass)
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "user"
+    assert result["step_id"] == "schedule"
 
 
 async def test_a_file_without_any_content_is_not_offered_for_takeover(
@@ -38,7 +39,7 @@ async def test_a_file_without_any_content_is_not_offered_for_takeover(
     hass_storage[KEY] = file_of({})
     result = await _start_flow(hass)
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "user"
+    assert result["step_id"] == "schedule"
 
 
 async def test_old_data_offers_takeover_or_fresh_start(
@@ -60,6 +61,7 @@ async def test_takeover_loads_the_old_data_and_changes_nothing_on_disk(
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "keep"}
     )
+    result = await finish_flow(hass, result)
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -79,14 +81,15 @@ async def test_fresh_start_archives_the_old_data_and_begins_empty(
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "fresh"}
     )
+    result = await finish_flow(hass, result)
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert hass_storage[BACKUP]["data"] == populated()
-    assert KEY not in hass_storage
     [entry] = hass.config_entries.async_entries(DOMAIN)
     assert entry.runtime_data.data.sessions == []
-    assert entry.runtime_data.data.balance_base is None
+    # the new installation starts its balance on the day it was set up
+    assert entry.runtime_data.data.balance_base.start_date.isoformat() == "2026-12-02"
 
 
 def _occupy(hass: HomeAssistant, tmp_path: Path, key: str, content: dict) -> Path:
@@ -113,15 +116,16 @@ async def test_second_fresh_start_on_the_same_day_keeps_the_first_backup(
     hass_storage[KEY] = file_of(second)
     result = await _start_flow(hass)
 
-    await hass.config_entries.flow.async_configure(
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "fresh"}
     )
+    await finish_flow(hass, result)
     await hass.async_block_till_done()
 
     assert json.loads(backup.read_text()) == first
     assert hass_storage[f"{BACKUP}-2"]["data"] == second
     assert BACKUP not in hass_storage
-    assert KEY not in hass_storage
+    assert hass_storage[KEY]["data"]["sessions"] == []
 
 
 async def test_a_taken_backup_name_is_skipped_even_if_unreadable(
@@ -133,9 +137,10 @@ async def test_a_taken_backup_name_is_skipped_even_if_unreadable(
     hass_storage[KEY] = file_of(populated())
     result = await _start_flow(hass)
 
-    await hass.config_entries.flow.async_configure(
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "fresh"}
     )
+    await finish_flow(hass, result)
     await hass.async_block_till_done()
 
     assert json.loads(backup.read_text()) == newer
@@ -161,7 +166,7 @@ async def test_files_without_user_facts_are_not_offered_for_takeover(
     hass_storage[KEY] = file_of(content)
     result = await _start_flow(hass)
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "user"
+    assert result["step_id"] == "schedule"
 
 
 @pytest.mark.parametrize(
@@ -198,9 +203,7 @@ async def test_remove_and_re_add_offers_the_data_entered_before(
     hass: HomeAssistant, hass_storage: dict
 ) -> None:
     result = await _start_flow(hass)
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], user_input={}
-    )
+    await finish_flow(hass, result)
     await hass.async_block_till_done()
     [entry] = hass.config_entries.async_entries(DOMAIN)
     entry.runtime_data.data.sessions.append(
@@ -220,6 +223,7 @@ async def test_remove_and_re_add_offers_the_data_entered_before(
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "keep"}
     )
+    await finish_flow(hass, result)
     await hass.async_block_till_done()
     [entry] = hass.config_entries.async_entries(DOMAIN)
     assert [s.id for s in entry.runtime_data.data.sessions] == ["keep-me"]

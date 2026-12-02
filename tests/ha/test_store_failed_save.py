@@ -34,7 +34,7 @@ async def test_failed_delayed_save_stays_pending_and_is_flushed_on_unload(
     # Run the delayed write's serialisation step by hand: when the timer does it,
     # the test HA instance treats the (expected) error as an uncaught failure.
     with pytest.raises(ValueError, match="timezone"):
-        entry.runtime_data._serialise_pending()
+        entry.runtime_data.store._serialise_pending()
     assert KEY not in hass_storage
 
     entry.runtime_data.data.sessions[0] = Session(

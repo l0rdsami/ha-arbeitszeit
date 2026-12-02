@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from custom_components.arbeitszeit.core.model import (
+    AbsenceKind,
     Schedule,
     Session,
     SessionKind,
@@ -61,8 +62,33 @@ def test_signed_hours_are_parsed_when_negative_is_allowed(text, minutes):
     assert parse_hours(text, allow_negative=True) == minutes
 
 
+@pytest.mark.parametrize(("text", "minutes"), [(",5", 30), (".5", 30), (",25", 15)])
+def test_hours_without_a_leading_digit_are_parsed(text, minutes):
+    assert parse_hours(text) == minutes
+
+
+def test_a_signed_fraction_without_a_leading_digit_is_parsed():
+    assert parse_hours("-,5", allow_negative=True) == -30
+    assert parse_hours("+.5", allow_negative=True) == 30
+
+
 @pytest.mark.parametrize(
-    "text", ["abc", "", "  ", "7:", ":30", "7:5", "12:60", "1.2.3", "7,2,5", "7h"]
+    "text",
+    [
+        "abc",
+        "",
+        "  ",
+        "7:",
+        ":30",
+        "7:5",
+        "12:60",
+        "1.2.3",
+        "7,2,5",
+        "7h",
+        ",",
+        ".",
+        "-",
+    ],
 )
 def test_unparseable_hours_are_rejected(text):
     with pytest.raises(ValidationError) as err:
@@ -156,3 +182,34 @@ def test_a_single_day_range_is_allowed_and_a_reversed_one_is_not():
             date(2026, 12, 8), date(2026, 12, 7), [STANDARD], frozenset()
         )
     assert err.value.key == "range_end_before_start"
+
+
+def test_a_buerotag_range_keeps_weekends_and_holidays():
+    # Fri 8 - Mon 11 Jan 2027 with Fri 8 Jan a holiday: a Bürotag is a day on which
+    # you worked from the office, whatever the calendar says
+    bookable, skipped = split_absence_days(
+        date(2027, 1, 8),
+        date(2027, 1, 11),
+        [STANDARD],
+        frozenset({date(2027, 1, 8)}),
+        AbsenceKind.BUEROTAG,
+    )
+    assert bookable == [
+        date(2027, 1, 8),
+        date(2027, 1, 9),
+        date(2027, 1, 10),
+        date(2027, 1, 11),
+    ]
+    assert skipped == []
+
+
+def test_other_kinds_still_skip_free_days_when_the_kind_is_given():
+    bookable, skipped = split_absence_days(
+        date(2027, 1, 8),
+        date(2027, 1, 11),
+        [STANDARD],
+        frozenset({date(2027, 1, 8)}),
+        AbsenceKind.URLAUB,
+    )
+    assert bookable == [date(2027, 1, 11)]
+    assert skipped == [date(2027, 1, 8), date(2027, 1, 9), date(2027, 1, 10)]

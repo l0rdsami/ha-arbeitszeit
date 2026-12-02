@@ -84,6 +84,7 @@ def split_absence_days(
     last: date,
     schedules: Iterable[Schedule],
     holidays: frozenset[date],
+    kind: AbsenceKind | None = None,
 ) -> tuple[list[date], list[date]]:
     """(days to book, days skipped as free days or holidays)."""
     if last < first:

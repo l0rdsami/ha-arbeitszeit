@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from ._helpers import finish_flow
 from ._store_data import KEY, file_of, populated
 
 DOMAIN = "arbeitszeit"
@@ -76,9 +77,10 @@ async def test_archive_probes_the_file_system_off_the_event_loop(
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
     )
-    await hass.config_entries.flow.async_configure(
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "fresh"}
     )
+    await finish_flow(hass, result)
     await hass.async_block_till_done()
 
     assert probes == [False]
