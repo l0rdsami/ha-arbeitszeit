@@ -407,7 +407,7 @@ def test_month_sums_the_calendar_month():
 
 def test_crossing_call_is_credited_whole_on_the_chosen_day():
     # Mon 20:00 - Tue 01:00 = 5:00 in one piece
-    call = einsatz(MON, 20, 1, end_day=TUE, credit_date=TUE)
+    call = einsatz(MON, 20, 1, end_day=TUE, credit_next_day=True)
     led = ledger([call])
     assert led.day(TUE).einsatz == h(5)
     assert led.day(TUE).credit == h(5)
@@ -416,7 +416,7 @@ def test_crossing_call_is_credited_whole_on_the_chosen_day():
 
 
 def test_crossing_call_can_be_credited_on_the_first_day():
-    led = ledger([einsatz(MON, 20, 1, end_day=TUE, credit_date=MON)])
+    led = ledger([einsatz(MON, 20, 1, end_day=TUE, credit_next_day=False)])
     assert led.day(MON).einsatz == h(5)
     assert led.day(MON).credit == h(5)
     assert led.day(TUE).credit == h(0)
@@ -424,7 +424,16 @@ def test_crossing_call_can_be_credited_on_the_first_day():
 
 def test_crossing_call_employer_credit_applies_on_the_chosen_day_only():
     led = ledger(
-        [einsatz(MON, 20, 1, end_day=TUE, credit_date=TUE, employer_credit_minutes=30)]
+        [
+            einsatz(
+                MON,
+                20,
+                1,
+                end_day=TUE,
+                credit_next_day=True,
+                employer_credit_minutes=30,
+            )
+        ]
     )
     assert led.day(TUE).credit == h(0, 30)
     assert led.day(MON).credit == h(0)
@@ -433,13 +442,13 @@ def test_crossing_call_employer_credit_applies_on_the_chosen_day_only():
 def test_crossing_calls_without_a_chosen_day_are_listed():
     crossing = einsatz(MON, 20, 1, end_day=TUE)
     inside = einsatz(WED, 18, 20)
-    chosen = einsatz(THU, 20, 1, end_day=FRI, credit_date=THU)
-    assert ledger([crossing, inside, chosen]).needs_credit_date() == [crossing]
+    chosen = einsatz(THU, 20, 1, end_day=FRI, credit_next_day=False)
+    assert ledger([crossing, inside, chosen]).needs_credit_day() == [crossing]
 
 
 def test_open_crossing_call_needs_a_day_once_now_is_past_22_oclock():
     open_call = Session(id="open", kind=SessionKind.EINSATZ, start=local(MON, 20))
     before = ledger([open_call], now=datetime(2026, 12, 7, 21, 0, tzinfo=TZ))
     after = ledger([open_call], now=datetime(2026, 12, 7, 23, 0, tzinfo=TZ))
-    assert before.needs_credit_date() == []
-    assert after.needs_credit_date() == [open_call]
+    assert before.needs_credit_day() == []
+    assert after.needs_credit_day() == [open_call]
