@@ -12,13 +12,14 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, HOLIDAY_CHECK_INTERVAL_HOURS, UPDATE_INTERVAL_SECONDS
-from .runtime import Runtime
+from .runtime import Runtime, calendar_enabled
 from .services import async_register_services
 from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
 
 type ArbeitszeitConfigEntry = ConfigEntry[Runtime]
 
-PLATFORMS = ["sensor", "switch", "button"]
+
+PLATFORMS = ["sensor", "switch", "button", "calendar"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
@@ -78,8 +79,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
 
 
 async def _options_updated(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) -> None:
-    """Options (crediting, holiday switches) change the figures at once."""
-    entry.runtime_data.refresh()
+    """Options (crediting, holiday switches) change the figures at once.
+
+    Switching the calendar view adds or removes an entity, which needs a reload
+    (the stored data is untouched by it).
+    """
+    runtime = entry.runtime_data
+    if calendar_enabled(entry) != runtime.calendar_view:
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+        return
+    runtime.refresh()
 
 
 async def async_unload_entry(

@@ -108,6 +108,11 @@ def _fail(key: str) -> ValidationError:
     return ValidationError(key)
 
 
+def calendar_enabled(entry: ConfigEntry) -> bool:
+    """The calendar view is on unless the option says otherwise."""
+    return entry.options.get("calendar_view", True)
+
+
 class Runtime:
     """Operations on the data and the figures derived from it."""
 
@@ -117,6 +122,8 @@ class Runtime:
         self.hass = hass
         self.entry = entry
         self.store = store
+        # what the entities were set up with; a change needs a reload
+        self.calendar_view: bool = calendar_enabled(entry)
         self.summary = self._summarise()
 
     # -- plumbing ------------------------------------------------------
@@ -374,8 +381,23 @@ class Runtime:
     async def add_session(
         self, day: date, start: time, end: time, kind: SessionKind, note: str
     ) -> str:
-        begin = datetime.combine(day, start, tzinfo=self.tz)
-        finish = datetime.combine(day, end, tzinfo=self.tz)
+        return await self._insert(
+            datetime.combine(day, start, tzinfo=self.tz),
+            datetime.combine(day, end, tzinfo=self.tz),
+            kind,
+            note,
+        )
+
+    @_translated
+    async def add_span(
+        self, start: datetime, end: datetime, kind: SessionKind, note: str
+    ) -> str:
+        """Like `add_session`, for a span that may cross midnight (calendar)."""
+        return await self._insert(self._aware(start), self._aware(end), kind, note)
+
+    async def _insert(
+        self, begin: datetime, finish: datetime, kind: SessionKind, note: str
+    ) -> str:
         validation.check_times(begin, finish)
         validation.check_not_future(finish, dt_util.now())
         validation.check_no_overlap(self.data.sessions, kind, begin, finish)

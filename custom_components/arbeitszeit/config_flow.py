@@ -6,6 +6,7 @@ Options: schedule versions, sensors, behaviour, holidays and the balance.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -31,6 +32,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     TextSelector,
 )
+from homeassistant.helpers.translation import async_get_translations
 
 from .const import DOMAIN
 from .core.model import BalanceBase, Schedule
@@ -325,14 +327,24 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
 
     async def async_step_behaviour(self, user_input=None) -> ConfigFlowResult:
         if user_input is None:
-            current = self.config_entry.options.get("crediting", True)
+            options = self.config_entry.options
             return self.async_show_form(
                 step_id="behaviour",
                 data_schema=vol.Schema(
-                    {vol.Required("crediting", default=current): BooleanSelector()}
+                    {
+                        vol.Required(
+                            "crediting", default=options.get("crediting", True)
+                        ): BooleanSelector(),
+                        vol.Required(
+                            "calendar_view", default=options.get("calendar_view", True)
+                        ): BooleanSelector(),
+                    }
                 ),
             )
-        return self._done(crediting=user_input["crediting"])
+        return self._done(
+            crediting=user_input["crediting"],
+            calendar_view=user_input["calendar_view"],
+        )
 
     def _regional_holidays(self) -> dict[str, str]:
         """{name: note} of the cached holidays that carry a note."""
@@ -357,8 +369,12 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                     for name in regional
                 }
             )
+            texts = await async_get_translations(
+                self.hass, self.hass.config.language, "common", [DOMAIN]
+            )
             notes = "\n".join(
-                f"{name}: {_first_sentence(note)}" for name, note in regional.items()
+                f"{name}: {_holiday_label(name, note, texts)}"
+                for name, note in regional.items()
             )
             return self.async_show_form(
                 step_id="holidays",
@@ -439,5 +455,35 @@ def _clock(minutes: int) -> str:
     return f"{sign}{abs(minutes) // 60}:{abs(minutes) % 60:02d}"
 
 
+# fixed short labels (translation keys) of the known Bavarian regional days
+_HOLIDAY_LABELS = {
+    "Augsburger Friedensfest": "holiday_note_friedensfest",
+    "Mariä Himmelfahrt": "holiday_note_mariae_himmelfahrt",
+    "Buß- und Bettag": "holiday_note_buss_und_bettag",
+}
+_ABBREVIATIONS = frozenset(
+    {"art", "abs", "nr", "nrn", "bzw", "ca", "vgl", "ggf", "usw", "evtl", "inkl"}
+)
+_SENTENCE_END = re.compile(r"(\w+)([)\"“]*)\.\s+(?=[A-ZÄÖÜ])")
+
+
+def _holiday_label(name: str, note: str, texts: dict[str, str]) -> str:
+    """The fixed label of a known day; the API's note, shortened, for others."""
+    key = _HOLIDAY_LABELS.get(name)
+    if key and (label := texts.get(f"component.{DOMAIN}.common.{key}")):
+        return label
+    return _first_sentence(note)
+
+
 def _first_sentence(note: str) -> str:
-    return note.split(". ")[0].strip().rstrip(".")
+    """The note up to the end of its first sentence.
+
+    A full stop after a known abbreviation ("Art.", "Abs.") or a single letter
+    ("z. B.") does not end the sentence.
+    """
+    text = note.strip()
+    for match in _SENTENCE_END.finditer(text):
+        word = match.group(1).lower()
+        if len(word) > 1 and word not in _ABBREVIATIONS:
+            return text[: match.start() + len(match.group(1)) + len(match.group(2))]
+    return text.rstrip(".")

@@ -524,3 +524,32 @@ def test_sl10b_adjustment_dated_today_counts_in_both_balances_once():
     )
     assert led.balance() == h(2)
     assert led.balance_incl_today() == h(2)
+
+
+# --- PR 6 follow-up: balance start in the future ----------------------------
+
+
+def test_incl_today_adds_nothing_while_the_balance_start_is_in_the_future():
+    # Mon 7 Dec is a workday (target 7:00), nothing worked, but the balance only
+    # starts on Tue 8 Dec: neither balance has anything to show yet.
+    now = datetime(2026, 12, 7, 12, 0, tzinfo=TZ)
+    led = ledger([], now=now, base=BalanceBase(TUE, 0))
+
+    assert led.balance() == h(0)
+    assert led.balance_incl_today() == h(0)
+
+
+def test_incl_today_keeps_the_start_balance_while_the_start_is_in_the_future():
+    now = datetime(2026, 12, 7, 12, 0, tzinfo=TZ)
+    led = ledger([], now=now, base=BalanceBase(TUE, 90))
+
+    assert led.balance() == h(1, 30)
+    assert led.balance_incl_today() == h(1, 30)
+
+
+def test_incl_today_counts_today_when_the_balance_starts_today():
+    now = datetime(2026, 12, 7, 12, 0, tzinfo=TZ)
+    led = ledger([work(MON, 8, 11)], now=now, base=BalanceBase(MON, 0))
+
+    assert led.balance() == h(0)
+    assert led.balance_incl_today() == -h(4)  # 3:00 worked - 7:00 target

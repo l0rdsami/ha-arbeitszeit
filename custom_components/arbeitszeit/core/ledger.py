@@ -289,6 +289,8 @@ class Ledger:
         return total
 
     def balance_incl_today(self) -> timedelta:
+        if self.today < self._base.start_date:
+            return self.balance()  # the balance has not started: today is not in it
         today = self.day(self.today)
         return self.balance() + (ZERO if today.excluded else today.delta)
 

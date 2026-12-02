@@ -20,7 +20,6 @@ from ._helpers import (
     HOLIDAY_URL,
     call,
     holiday_requests,
-    local,
     move_to,
     serve_holidays,
     setup,
@@ -186,6 +185,10 @@ async def test_the_cache_is_refreshed_after_a_week_and_not_before(
     assert targets(hass, entry)[2] == 0.0
 
 
+# The freezer also freezes the monotonic clock, so `asyncio.timeout` can never
+# fire in this test and a broken reload would hang the whole run. pytest-timeout
+# works on the real clock (a signal) and turns the hang into a failure.
+@pytest.mark.timeout(20, method="signal")
 async def test_a_fetch_still_running_at_reload_cannot_overwrite_newer_data(
     hass, hass_storage, holiday_api, freezer
 ):
@@ -202,22 +205,20 @@ async def test_a_fetch_still_running_at_reload_cannot_overwrite_newer_data(
     holiday_api.clear_requests()
     holiday_api.get(re.compile(re.escape(HOLIDAY_URL) + ".*"), side_effect=hang_once)
 
-    freezer.move_to(local("2026-12-07 16:30"))  # the timeout runs on the loop clock
-    async with asyncio.timeout(5):  # a fetch that blocks the reload is a failure
-        entry = await setup(hass, freezer, "2026-12-07 16:30")
-        await hass.config_entries.async_reload(entry.entry_id)
-        await hass.async_block_till_done()
-        await call(
-            hass,
-            "add_session",
-            date="2026-12-07",
-            start="08:00:00",
-            end="15:00:00",
-            kind="work",
-        )
+    entry = await setup(hass, freezer, "2026-12-07 16:30")
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await call(
+        hass,
+        "add_session",
+        date="2026-12-07",
+        start="08:00:00",
+        end="15:00:00",
+        kind="work",
+    )
 
-        gate.set()  # the old fetch would now finish
-        await hass.async_block_till_done()
+    gate.set()  # the old fetch would now finish
+    await hass.async_block_till_done()
 
     assert [s["start"] for s in hass_storage[KEY]["data"]["sessions"]] == [
         "2026-12-07T07:00:00+00:00"

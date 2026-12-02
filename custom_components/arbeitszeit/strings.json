@@ -49,6 +49,13 @@
       "day_too_long": "A day has at most 24 hours."
     }
   },
+  "common": {
+    "event_work": "Work",
+    "event_einsatz": "Call-out",
+    "holiday_note_friedensfest": "Applies only in the city of Augsburg",
+    "holiday_note_mariae_himmelfahrt": "Applies only in municipalities with a mostly Catholic population",
+    "holiday_note_buss_und_bettag": "Not a public holiday, schools only"
+  },
   "exceptions": {
     "newer_data": {
       "message": "Stored data is from a newer version of Arbeitszeit. Update the integration; the file is left untouched."
@@ -118,6 +125,15 @@
     },
     "employer_credit_conflict": {
       "message": "Either clear the employer credit or set new hours, not both."
+    },
+    "calendar_event_unsupported": {
+      "message": "Only sessions with a start and an end time can be edited here, not all-day or recurring events."
+    },
+    "calendar_title_fixed": {
+      "message": "Calendar events cannot be renamed: the title shows the kind of session."
+    },
+    "calendar_open_end": {
+      "message": "A running session has no end yet. End it with Stop instead."
     }
   },
   "entity": {
@@ -469,9 +485,13 @@
       },
       "behaviour": {
         "title": "Behaviour",
-        "description": "How call-out time is treated.",
+        "description": "How call-out time is treated and whether the calendar view is shown.",
         "data": {
-          "crediting": "Credit call-outs"
+          "crediting": "Credit call-outs",
+          "calendar_view": "Calendar view"
+        },
+        "data_description": {
+          "calendar_view": "Shows the sessions as events in a calendar. Switching it off removes the calendar; the data stays."
         }
       },
       "holidays": {
