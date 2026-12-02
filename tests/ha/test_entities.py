@@ -28,6 +28,8 @@ async def _scripted_week(hass, freezer):
         ("2026-12-02", "work", "08:00:00", "16:00:00"),
         ("2026-12-02", "einsatz", "18:00:00", "19:00:00"),
     ):
+        # entries can only end in the past: the clock follows the script
+        await move_to(hass, freezer, f"{day} {end[:5]}")
         await call(hass, "add_session", date=day, start=start, end=end, kind=kind)
     await call(
         hass,
@@ -165,7 +167,7 @@ async def test_target_today_is_zero_on_a_weekend(hass, hass_storage, freezer):
 async def test_today_rolls_over_at_midnight_without_any_service_call(
     hass, hass_storage, freezer
 ):
-    entry = await setup(hass, freezer, "2026-12-07 08:00")
+    entry = await setup(hass, freezer, "2026-12-07 12:00")
     await call(
         hass,
         "add_session",

@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 from homeassistant.exceptions import ServiceValidationError
 
-from ._helpers import call, hours, setup, state
+from ._helpers import call, hours, nothing_stored, setup, state
 from ._store_data import KEY
 
 
@@ -66,7 +66,7 @@ async def test_unparseable_adjustment_is_refused(hass, hass_storage, freezer):
         await call(hass, "adjust_balance", hours="abc", reason="synthetic")
 
     assert err.value.translation_key == "invalid_hours"
-    assert KEY not in hass_storage
+    nothing_stored(hass_storage)
 
 
 @pytest.mark.parametrize("text", ["7:15", "7,25", "7.25"])
@@ -93,7 +93,7 @@ async def test_bad_booking_is_refused(hass, hass_storage, freezer, text, key):
         await call(hass, "set_booking", date="2026-12-07", hours=text)
 
     assert err.value.translation_key == key
-    assert KEY not in hass_storage
+    nothing_stored(hass_storage)
 
 
 async def test_booking_is_compared_but_never_changes_the_balance(

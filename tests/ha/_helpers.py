@@ -18,6 +18,8 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
+from ._store_data import KEY
+
 DOMAIN = "arbeitszeit"
 HOLIDAY_URL = "https://feiertage-api.de/api/"
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -111,3 +113,10 @@ def targets(hass: HomeAssistant, entry: MockConfigEntry) -> list[float]:
     """Target hours Mo..So of the current week, from the week overview."""
     days = state(hass, entry, "week_overview").attributes["tage"]
     return [d["soll_h"] for d in days]
+
+
+def nothing_stored(hass_storage: dict) -> None:
+    """The file holds no user entries (setup itself only stores schedule and start)."""
+    data = hass_storage[KEY]["data"]
+    for name in ("sessions", "absences", "adjustments", "bookings"):
+        assert data[name] == [], name
