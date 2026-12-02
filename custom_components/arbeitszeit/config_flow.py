@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -199,6 +200,8 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         return self.async_create_entry(data={**self.config_entry.options, **changes})
 
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
+        if self.config_entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_loaded")
         return self.async_show_menu(
             step_id="init",
             menu_options=["schedule", "sensors", "behaviour", "holidays", "balance"],
@@ -354,7 +357,9 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                     for name in regional
                 }
             )
-            notes = "\n".join(f"{name}: {note}" for name, note in regional.items())
+            notes = "\n".join(
+                f"{name}: {_first_sentence(note)}" for name, note in regional.items()
+            )
             return self.async_show_form(
                 step_id="holidays",
                 data_schema=schema,
@@ -432,3 +437,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
 def _clock(minutes: int) -> str:
     sign = "-" if minutes < 0 else ""
     return f"{sign}{abs(minutes) // 60}:{abs(minutes) % 60:02d}"
+
+
+def _first_sentence(note: str) -> str:
+    return note.split(". ")[0].strip().rstrip(".")

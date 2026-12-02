@@ -62,7 +62,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     # cache itself is only refreshed once a week.
     @callback
     def _check_holidays(_now: datetime | None = None) -> None:
-        hass.async_create_task(runtime.async_refresh_holidays())
+        # tied to the entry: unloading cancels a fetch that is still running
+        entry.async_create_background_task(
+            hass, runtime.async_refresh_holidays(), "arbeitszeit holiday refresh"
+        )
 
     _check_holidays()
     entry.async_on_unload(

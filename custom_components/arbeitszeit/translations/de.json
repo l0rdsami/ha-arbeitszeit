@@ -1,10 +1,6 @@
 {
   "config": {
     "step": {
-      "user": {
-        "title": "Arbeitszeit",
-        "description": "Arbeitszeiterfassung einrichten. Alles Weitere wird danach eingestellt."
-      },
       "reinstall": {
         "title": "Vorhandene Daten gefunden",
         "description": "Es wurden Daten einer früheren Installation von Arbeitszeit gefunden. Übernehmen oder neu beginnen? Bei „Neu beginnen“ bleiben die alten Daten als Sicherungsdatei erhalten.",
@@ -118,7 +114,7 @@
       "message": "Speichern fehlgeschlagen, es wurde nichts geändert. Bitte erneut versuchen."
     },
     "credit_day_too_long": {
-      "message": "Der Einsatz erstreckt sich über mehr als zwei Kalendertage; der Anrechnungstag kann hier nicht gewählt werden."
+      "message": "Die Einsatzsitzung ist zu lang, um sie einem Tag zuzuordnen (mehr als zwei Kalendertage oder zweimal über 22:00); der Anrechnungstag kann hier nicht gewählt werden."
     },
     "employer_credit_conflict": {
       "message": "Entweder die Anrechnung des Arbeitgebers entfernen oder neue Stunden angeben, nicht beides."
@@ -514,7 +510,8 @@
     },
     "abort": {
       "no_editable_versions": "Keine Version kann geändert werden: Nur Versionen ab dieser Woche sind änderbar.",
-      "no_holidays_yet": "Es wurden noch keine Feiertage geladen. Bitte später erneut versuchen."
+      "no_holidays_yet": "Es wurden noch keine Feiertage geladen. Bitte später erneut versuchen.",
+      "not_loaded": "Die Integration ist nicht geladen. Bitte neu laden und erneut versuchen."
     }
   }
 }

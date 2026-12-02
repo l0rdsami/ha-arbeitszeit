@@ -202,8 +202,13 @@ class Runtime:
         await self._commit(balance_base=base)
 
     async def reset_balance(self) -> None:
-        """Balance 0 from today on; sessions and everything else stay."""
-        await self._commit(balance_base=BalanceBase(self.today, 0))
+        """Balance 0 from today on; sessions and everything else stay.
+
+        Adjustments dated today count at once, so the start takes them out again.
+        """
+        today = self.today
+        counted = sum(a.minutes for a in self.data.adjustments if a.date == today)
+        await self._commit(balance_base=BalanceBase(today, -counted))
 
     def _ledger(self, now: datetime) -> Ledger:
         data = self.data
