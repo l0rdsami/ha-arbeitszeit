@@ -4,7 +4,27 @@
       "user": {
         "title": "Arbeitszeit",
         "description": "Arbeitszeiterfassung einrichten. Alles Weitere wird danach eingestellt."
+      },
+      "reinstall": {
+        "title": "Vorhandene Daten gefunden",
+        "description": "Es wurden Daten einer früheren Installation von Arbeitszeit gefunden. Übernehmen oder neu beginnen? Bei „Neu beginnen“ bleiben die alten Daten als Sicherungsdatei erhalten.",
+        "menu_options": {
+          "keep": "Alte Daten übernehmen",
+          "fresh": "Neu beginnen"
+        }
       }
+    },
+    "abort": {
+      "newer_data": "Die gespeicherten Daten stammen von einer neueren Version von Arbeitszeit. Bitte die Integration aktualisieren; die Datei bleibt unverändert.",
+      "unreadable_data": "Die gespeicherten Arbeitszeit-Daten sind nicht lesbar. Die Datei bleibt unverändert."
+    }
+  },
+  "exceptions": {
+    "newer_data": {
+      "message": "Die gespeicherten Daten stammen von einer neueren Version von Arbeitszeit. Bitte die Integration aktualisieren; die Datei bleibt unverändert."
+    },
+    "unreadable_data": {
+      "message": "Die gespeicherten Arbeitszeit-Daten sind nicht lesbar. Die Datei bleibt unverändert."
     }
   }
 }
