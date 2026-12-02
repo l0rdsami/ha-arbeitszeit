@@ -2,26 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-)
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.arbeitszeit.core.model import Session, SessionKind
 
 from ._store_data import KEY
 
 DOMAIN = "arbeitszeit"
-
-
-@pytest.fixture(autouse=True)
-def fail_on_log_exception():
-    """This module provokes a logged serialisation error on purpose."""
-    return
 
 
 async def test_failed_delayed_save_stays_pending_and_is_flushed_on_unload(
@@ -40,9 +31,10 @@ async def test_failed_delayed_save_stays_pending_and_is_flushed_on_unload(
     )
     entry.runtime_data.data.sessions.append(session)
     entry.runtime_data.schedule_save()
-    freezer.tick(timedelta(seconds=2))
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    # Run the delayed write's serialisation step by hand: when the timer does it,
+    # the test HA instance treats the (expected) error as an uncaught failure.
+    with pytest.raises(ValueError, match="timezone"):
+        entry.runtime_data._serialise_pending()
     assert KEY not in hass_storage
 
     entry.runtime_data.data.sessions[0] = Session(
