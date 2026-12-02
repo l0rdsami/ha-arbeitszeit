@@ -152,7 +152,7 @@ class Ledger:
         end = self._end(s)
         return end - timedelta(microseconds=1) if end > s.start else end
 
-    def _crosses_cutoff(self, s: Session) -> bool:
+    def crosses_cutoff(self, s: Session) -> bool:
         last = self._last_instant(s)
         return self._einsatz_day(s.start) != self._einsatz_day(last)
 
@@ -175,7 +175,7 @@ class Ledger:
             for s in self._sessions
             if self._creditable_call(s)
             and s.credit_next_day is None
-            and self._crosses_cutoff(s)
+            and self.crosses_cutoff(s)
             and not self._needs_manual(s)
         ]
 
@@ -194,7 +194,7 @@ class Ledger:
         for s in self._sessions:
             if s.kind is not SessionKind.EINSATZ:
                 continue
-            if not self._crosses_cutoff(s):
+            if not self.crosses_cutoff(s):
                 part, creditable = _overlap(s.start, self._end(s), lo, hi), True
             elif s.credit_next_day is None or self._needs_manual(s):
                 # shown split by the 22:00 rule, but credited nowhere yet
