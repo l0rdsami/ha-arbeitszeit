@@ -52,6 +52,9 @@ _LOGGER = logging.getLogger(__name__)
 # Until the options flow exists: Mo-Fr 7 h from the beginning of time.
 DEFAULT_SCHEDULE = Schedule(date(2000, 1, 1), (420, 420, 420, 420, 420, 0, 0))
 ZERO = timedelta(0)
+PICKER_DAYS = 14  # today and the 13 days before it
+WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 
 
 @dataclass(frozen=True)
@@ -124,6 +127,8 @@ class Runtime:
         self.store = store
         # what the entities were set up with; a change needs a reload
         self.calendar_view: bool = calendar_enabled(entry)
+        # the session the edit forms act on by default (the select entity)
+        self.selected_session_id: str | None = None
         self.summary = self._summarise()
 
     # -- plumbing ------------------------------------------------------
@@ -286,6 +291,52 @@ class Runtime:
                 return session
         raise _fail("session_not_found")
 
+    def _label(self, session: Session) -> str:
+        """„Mo 01.12. 08:12 bis 12:30 (Arbeit)“; a running session ends in „läuft“."""
+        start = session.start.astimezone(self.tz)
+        end = (
+            session.end.astimezone(self.tz).strftime("%H:%M")
+            if session.end
+            else "läuft"
+        )
+        return (
+            f"{WEEKDAYS[start.weekday()]} {start:%d.%m. %H:%M}\N{EN DASH}{end}"
+            f" ({KIND_LABELS[session.kind]})"
+        )
+
+    def session_choices(self) -> dict[str, str]:
+        """label -> session id of the last 14 days, newest first."""
+        first = self.today - timedelta(days=PICKER_DAYS - 1)
+        recent = [
+            s for s in self.data.sessions if s.start.astimezone(self.tz).date() >= first
+        ]
+        recent.sort(key=lambda s: s.start, reverse=True)
+        return {self._label(s): s.id for s in recent}
+
+    def selected_label(self) -> str | None:
+        """The label of the selected session; None if it is gone or too old."""
+        return next(
+            (
+                label
+                for label, sid in self.session_choices().items()
+                if sid == self.selected_session_id
+            ),
+            None,
+        )
+
+    def select_session(self, label: str) -> None:
+        self.selected_session_id = self.session_choices()[label]
+        self.refresh()
+
+    def _target_session(self, session_id: str | None) -> str:
+        """An explicit id wins; otherwise the session picked in the select."""
+        if session_id:
+            return session_id
+        if self.selected_label() is None:
+            raise _fail("no_session_selected")
+        assert self.selected_session_id is not None
+        return self.selected_session_id
+
     def _replaced(self, new: Session) -> list[Session]:
         return [new if s.id == new.id else s for s in self.data.sessions]
 
@@ -415,12 +466,12 @@ class Runtime:
     @_translated
     async def edit_session(
         self,
-        session_id: str,
+        session_id: str | None,
         start: datetime | None,
         end: datetime | None,
         note: str | None,
     ) -> None:
-        current = self._session(session_id)
+        current = self._session(self._target_session(session_id))
         if start is None and end is None and note is None:
             raise _fail("nothing_to_change")
         begin = self._aware(start) if start else current.start
@@ -443,8 +494,8 @@ class Runtime:
         await self._commit(sessions=self._replaced(edited))
 
     @_translated
-    async def delete_session(self, session_id: str) -> None:
-        current = self._session(session_id)
+    async def delete_session(self, session_id: str | None) -> None:
+        current = self._session(self._target_session(session_id))
         await self._commit(
             sessions=[s for s in self.data.sessions if s.id != current.id]
         )
@@ -515,13 +566,13 @@ class Runtime:
     @_translated
     async def edit_einsatz(
         self,
-        session_id: str,
+        session_id: str | None,
         no_credit: bool | None,
         employer_credit_hours: str | None,
         credit_next_day: bool | None,
         clear_employer_credit: bool = False,
     ) -> None:
-        current = self._session(session_id)
+        current = self._session(self._target_session(session_id))
         if current.kind is not SessionKind.EINSATZ:
             raise _fail("not_einsatz")
         if clear_employer_credit and employer_credit_hours is not None:

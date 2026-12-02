@@ -1,7 +1,34 @@
 blueprint:
   name: "Arbeitszeit: Gebuchte Stunden"
-  description: Platzhalter, wird im Code-Commit ausgefüllt.
+  description: >-
+    Formular für die Stunden, die im Zeiterfassungssystem der Firma gebucht
+    wurden. Sie fließen nur in den Vergleich „gebucht gegen erfasst“ ein, nie in
+    das Saldo. Eine Buchung für denselben Tag wird ersetzt.
   domain: script
   input: {}
 alias: "Arbeitszeit: Gebuchte Stunden"
-sequence: []
+icon: mdi:calendar-check-outline
+mode: single
+fields:
+  datum:
+    name: Datum
+    required: true
+    selector:
+      date:
+  stunden:
+    name: Stunden
+    description: Z. B. 7:15, 7,25 oder 7.25.
+    required: true
+    selector:
+      text:
+  notiz:
+    name: Notiz
+    required: false
+    selector:
+      text:
+sequence:
+  - action: arbeitszeit.set_booking
+    data:
+      date: "{{ datum }}"
+      hours: "{{ stunden | string }}"
+      note: "{{ notiz | default('') }}"

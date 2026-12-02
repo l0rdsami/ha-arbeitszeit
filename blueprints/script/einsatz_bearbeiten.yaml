@@ -1,7 +1,56 @@
 blueprint:
   name: "Arbeitszeit: Einsatz bearbeiten"
-  description: Platzhalter, wird im Code-Commit ausgefüllt.
+  description: >-
+    Formular für einen Einsatz: nicht anrechnen, vom Arbeitgeber angerechnete
+    Stunden und der Anrechnungstag. Der Einsatz wird vorher im Dashboard über
+    „Sitzung auswählen“ gewählt. Felder auf „unverändert“ oder leer lassen den
+    Wert, wie er ist.
   domain: script
   input: {}
 alias: "Arbeitszeit: Einsatz bearbeiten"
-sequence: []
+icon: mdi:fire-truck
+mode: single
+fields:
+  anrechnung:
+    name: Anrechnung
+    required: false
+    default: unveraendert
+    selector:
+      select:
+        options:
+          - label: Unverändert
+            value: unveraendert
+          - label: Nicht anrechnen
+            value: nein
+          - label: Wieder anrechnen
+            value: ja
+  arbeitgeber_stunden:
+    name: Angerechnet laut Arbeitgeber (Stunden)
+    description: Z. B. 0:45 oder 1,5. Ersetzt die Berechnung für diesen Einsatz.
+    required: false
+    selector:
+      text:
+  arbeitgeber_entfernen:
+    name: Anrechnung des Arbeitgebers entfernen
+    required: false
+    default: false
+    selector:
+      boolean:
+  angerechnet_am:
+    name: Angerechnet am
+    description: Nur bei Einsätzen über 22:00 Uhr nötig; ohne Auswahl wird nichts angerechnet.
+    required: false
+    default: unveraendert
+    selector:
+      select:
+        options:
+          - label: Unverändert
+            value: unveraendert
+          - label: Starttag
+            value: starttag
+          - label: Folgetag
+            value: folgetag
+sequence:
+  - action: arbeitszeit.edit_einsatz
+    data: >-
+      {% set d = {} %}{% if anrechnung | default('unveraendert') != 'unveraendert' %}{% set d = dict(d, no_credit=(anrechnung == 'nein')) %}{% endif %}{% if angerechnet_am | default('unveraendert') != 'unveraendert' %}{% set d = dict(d, credit_next_day=(angerechnet_am == 'folgetag')) %}{% endif %}{% if arbeitgeber_stunden is defined and arbeitgeber_stunden | string | trim %}{% set d = dict(d, employer_credit_hours=arbeitgeber_stunden | string) %}{% endif %}{% if arbeitgeber_entfernen | default(false) %}{% set d = dict(d, clear_employer_credit=true) %}{% endif %}{{ d }}

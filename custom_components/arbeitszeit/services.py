@@ -18,7 +18,8 @@ if TYPE_CHECKING:
     from .runtime import Runtime
 
 NOTE = {vol.Optional("note", default=""): cv.string}
-SESSION_ID = {vol.Required("session_id"): cv.string}
+# without an id the form acts on the session picked in the select entity
+SESSION_ID = {vol.Optional("session_id"): cv.string}
 
 
 def _runtime(hass: HomeAssistant) -> Runtime:
@@ -56,13 +57,13 @@ async def _add_session(call: ServiceCall) -> dict[str, Any]:
 async def _edit_session(call: ServiceCall) -> dict[str, Any]:
     d = call.data
     await _runtime(call.hass).edit_session(
-        d["session_id"], d.get("start"), d.get("end"), d.get("note")
+        d.get("session_id"), d.get("start"), d.get("end"), d.get("note")
     )
     return {}
 
 
 async def _delete_session(call: ServiceCall) -> dict[str, Any]:
-    await _runtime(call.hass).delete_session(call.data["session_id"])
+    await _runtime(call.hass).delete_session(call.data.get("session_id"))
     return {}
 
 
@@ -98,7 +99,7 @@ async def _delete_booking(call: ServiceCall) -> dict[str, Any]:
 async def _edit_einsatz(call: ServiceCall) -> dict[str, Any]:
     d = call.data
     await _runtime(call.hass).edit_einsatz(
-        d["session_id"],
+        d.get("session_id"),
         d.get("no_credit"),
         d.get("employer_credit_hours"),
         d.get("credit_next_day"),

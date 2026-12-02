@@ -1,7 +1,32 @@
 blueprint:
   name: "Arbeitszeit: Saldo-Korrektur"
-  description: Platzhalter, wird im Code-Commit ausgefüllt.
+  description: >-
+    Formular, um das Saldo um Stunden zu korrigieren (plus oder minus). Eine
+    Korrektur zählt ab ihrem Datum, auch heute.
   domain: script
   input: {}
 alias: "Arbeitszeit: Saldo-Korrektur"
-sequence: []
+icon: mdi:scale-balance
+mode: single
+fields:
+  stunden:
+    name: Stunden
+    description: Mit Vorzeichen, z. B. 1:30, -0:45 oder 2,5.
+    required: true
+    selector:
+      text:
+  grund:
+    name: Grund
+    required: true
+    selector:
+      text:
+  datum:
+    name: Datum
+    description: Leer lassen für heute.
+    required: false
+    selector:
+      date:
+sequence:
+  - action: arbeitszeit.adjust_balance
+    data: >-
+      {% set d = {'hours': stunden | string, 'reason': grund} %}{% if datum is defined and datum %}{% set d = dict(d, date=datum) %}{% endif %}{{ d }}

@@ -45,7 +45,7 @@ add_session:
 edit_session:
   fields:
     session_id:
-      required: true
+      required: false
       selector:
         text:
     start:
@@ -64,7 +64,7 @@ edit_session:
 delete_session:
   fields:
     session_id:
-      required: true
+      required: false
       selector:
         text:
 
@@ -146,7 +146,7 @@ delete_booking:
 edit_einsatz:
   fields:
     session_id:
-      required: true
+      required: false
       selector:
         text:
     no_credit:

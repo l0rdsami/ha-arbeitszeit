@@ -134,6 +134,9 @@
     },
     "calendar_open_end": {
       "message": "Eine laufende Sitzung hat noch kein Ende. Beende sie mit „Stopp“."
+    },
+    "no_session_selected": {
+      "message": "Es ist keine Sitzung ausgewählt. Bitte zuerst eine Sitzung auswählen."
     }
   },
   "entity": {
@@ -190,6 +193,11 @@
     "button": {
       "stop_now": {
         "name": "Jetzt stoppen"
+      }
+    },
+    "select": {
+      "session": {
+        "name": "Sitzung auswählen"
       }
     }
   },
@@ -267,7 +275,7 @@
       "fields": {
         "session_id": {
           "name": "Sitzung",
-          "description": "Kennung der zu ändernden Sitzung."
+          "description": "Kennung der Sitzung. Leer lassen, um die in „Sitzung auswählen“ gewählte zu nehmen."
         },
         "start": {
           "name": "Neuer Beginn",
@@ -289,7 +297,7 @@
       "fields": {
         "session_id": {
           "name": "Sitzung",
-          "description": "Kennung der zu löschenden Sitzung."
+          "description": "Kennung der Sitzung. Leer lassen, um die in „Sitzung auswählen“ gewählte zu nehmen."
         }
       }
     },
@@ -381,7 +389,7 @@
       "fields": {
         "session_id": {
           "name": "Einsatz",
-          "description": "Kennung der Einsatzsitzung."
+          "description": "Kennung der Sitzung. Leer lassen, um die in „Sitzung auswählen“ gewählte zu nehmen."
         },
         "no_credit": {
           "name": "Nicht anrechnen",
