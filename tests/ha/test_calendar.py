@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
-from ._helpers import DOMAIN, call, entity_id, hours, local, move_to, setup, state
+from ._helpers import DOMAIN, call, entity_id, hours, local, setup, state
 from ._store_data import KEY
 from .test_options_flow import open_step, submit
 
@@ -175,9 +175,8 @@ async def test_a_session_over_midnight_is_one_event_seen_from_both_days(
 
 
 async def test_an_open_session_is_an_event_reaching_to_now(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, "2026-12-07 15:00")
-    await call(hass, "start")
-    await move_to(hass, freezer, NOW)
+    entry = await setup(hass, freezer, NOW)
+    await call(hass, "start", start_time="2026-12-07 15:00:00")
 
     found = await events(hass, entry, "2026-12-07 00:00", "2026-12-08 00:00")
 
@@ -323,9 +322,8 @@ async def test_other_invalid_edits_are_rejected_and_change_nothing(
 async def test_the_start_of_an_open_session_can_be_moved_but_it_stays_open(
     hass, hass_storage, client, freezer
 ):
-    entry = await setup(hass, freezer, "2026-12-07 15:00")
-    await call(hass, "start")
-    await move_to(hass, freezer, NOW)
+    entry = await setup(hass, freezer, NOW)
+    await call(hass, "start", start_time="2026-12-07 15:00:00")
 
     result = await edit(
         hass,
