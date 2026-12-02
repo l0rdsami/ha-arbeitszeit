@@ -11,7 +11,7 @@ from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, UPDATE_INTERVAL_SECONDS
+from .const import DOMAIN, HOLIDAY_CHECK_INTERVAL_HOURS, UPDATE_INTERVAL_SECONDS
 from .runtime import Runtime
 from .services import async_register_services
 from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
@@ -44,6 +44,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
         ) from err
     runtime = Runtime(hass, entry, store)
     entry.runtime_data = runtime
+    await runtime.async_initialise()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Today's and a running session's figures move with the clock.
@@ -56,7 +57,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
             hass, _tick, timedelta(seconds=UPDATE_INTERVAL_SECONDS)
         )
     )
+
+    # Holidays: fetch now (without holding up the setup), then check daily; the
+    # cache itself is only refreshed once a week.
+    @callback
+    def _check_holidays(_now: datetime | None = None) -> None:
+        # tied to the entry: unloading cancels a fetch that is still running
+        entry.async_create_background_task(
+            hass, runtime.async_refresh_holidays(), "arbeitszeit holiday refresh"
+        )
+
+    _check_holidays()
+    entry.async_on_unload(
+        async_track_time_interval(
+            hass, _check_holidays, timedelta(hours=HOLIDAY_CHECK_INTERVAL_HOURS)
+        )
+    )
+    entry.async_on_unload(entry.add_update_listener(_options_updated))
     return True
+
+
+async def _options_updated(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) -> None:
+    """Options (crediting, holiday switches) change the figures at once."""
+    entry.runtime_data.refresh()
 
 
 async def async_unload_entry(

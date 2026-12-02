@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 from homeassistant.data_entry_flow import FlowResultType
 
-from ._helpers import DOMAIN, call, hours, setup, state
+from ._helpers import DOMAIN, call, finish_flow, hours, setup, state
 from ._store_data import KEY
 
 
@@ -54,9 +54,10 @@ async def test_removing_and_re_adding_with_takeover_brings_the_numbers_back(
         DOMAIN, context={"source": "user"}
     )
     assert result["type"] is FlowResultType.MENU
-    await hass.config_entries.flow.async_configure(
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "keep"}
     )
+    await finish_flow(hass, result)
     await hass.async_block_till_done()
 
     [new_entry] = hass.config_entries.async_entries(DOMAIN)
@@ -75,9 +76,10 @@ async def test_fresh_start_archives_the_data_and_the_sensors_start_at_zero(
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
     )
-    await hass.config_entries.flow.async_configure(
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"next_step_id": "fresh"}
     )
+    await finish_flow(hass, result)
     await hass.async_block_till_done()
 
     [new_entry] = hass.config_entries.async_entries(DOMAIN)

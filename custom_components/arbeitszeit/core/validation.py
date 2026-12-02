@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from .model import Absence, Schedule, Session
 
 _CLOCK = re.compile(r"([+-])?(\d+):(\d{2})")
-_DECIMAL = re.compile(r"([+-])?(\d+)(?:[.,](\d+))?")
+_DECIMAL = re.compile(r"([+-])?(?:(\d+)(?:[.,](\d+))?|[.,](\d+))")
 _FOREVER = datetime.max.replace(tzinfo=UTC)
 
 
@@ -44,8 +44,8 @@ def parse_hours(text: str, *, allow_negative: bool = False) -> int:
             raise ValidationError("invalid_hours", value=text)
         minutes = int(hh) * 60 + int(mm)
     elif decimal := _DECIMAL.fullmatch(value):
-        sign, whole, fraction = decimal.groups()
-        hours = Decimal(f"{whole}.{fraction or '0'}")
+        sign, whole, fraction, bare = decimal.groups()
+        hours = Decimal(f"{whole or '0'}.{fraction or bare or '0'}")
         minutes = int((hours * 60).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     else:
         raise ValidationError("invalid_hours", value=text)
@@ -60,6 +60,12 @@ def check_times(start: datetime, end: datetime | None) -> None:
     """The end of a closed session must lie after its start."""
     if end is not None and end <= start:
         raise ValidationError("end_before_start")
+
+
+def check_not_future(moment: datetime, now: datetime) -> None:
+    """A start or end time may not lie after now."""
+    if moment > now:
+        raise ValidationError("in_future")
 
 
 def check_no_overlap(
@@ -84,8 +90,12 @@ def split_absence_days(
     last: date,
     schedules: Iterable[Schedule],
     holidays: frozenset[date],
+    kind: AbsenceKind | None = None,
 ) -> tuple[list[date], list[date]]:
-    """(days to book, days skipped as free days or holidays)."""
+    """(days to book, days skipped as free days or holidays).
+
+    A Bürotag is a day worked from the office: weekends and holidays count too.
+    """
     if last < first:
         raise ValidationError("range_end_before_start")
     schedules = list(schedules)
@@ -93,7 +103,9 @@ def split_absence_days(
     skipped: list[date] = []
     day = first
     while day <= last:
-        free = day in holidays or scheduled_minutes(day, schedules) == 0
+        free = kind is not AbsenceKind.BUEROTAG and (
+            day in holidays or scheduled_minutes(day, schedules) == 0
+        )
         (skipped if free else bookable).append(day)
         day += timedelta(days=1)
     return bookable, skipped
@@ -123,8 +135,10 @@ def check_absence(
         raise ValidationError("absence_session_conflict", days=_dates(busy))
 
 
-def check_credit_day(crosses_cutoff: bool) -> None:
-    """`credit_next_day` only makes sense for a call over the 22:00 mark."""
+def check_credit_day(crosses_cutoff: bool, *, too_long: bool = False) -> None:
+    """`credit_next_day` needs a call over the 22:00 mark that one flag can place."""
+    if too_long:
+        raise ValidationError("credit_day_too_long")
     if not crosses_cutoff:
         raise ValidationError("credit_day_not_applicable")
 

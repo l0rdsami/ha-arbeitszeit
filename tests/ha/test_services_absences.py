@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 from homeassistant.exceptions import ServiceValidationError
 
-from ._helpers import call, hours, setup
+from ._helpers import call, hours, nothing_stored, setup
 from ._store_data import KEY, file_of
 
 HOLIDAY_CACHE = {
@@ -75,7 +75,7 @@ async def test_range_without_a_bookable_day_is_refused(hass, hass_storage, freez
         )
 
     assert err.value.translation_key == "no_days_to_book"
-    assert KEY not in hass_storage
+    nothing_stored(hass_storage)
 
 
 async def test_range_end_before_start_is_refused(hass, hass_storage, freezer):
@@ -91,7 +91,7 @@ async def test_range_end_before_start_is_refused(hass, hass_storage, freezer):
         )
 
     assert err.value.translation_key == "range_end_before_start"
-    assert KEY not in hass_storage
+    nothing_stored(hass_storage)
 
 
 async def test_vacation_today_sets_the_target_to_zero(hass, hass_storage, freezer):

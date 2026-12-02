@@ -102,6 +102,7 @@ async def _edit_einsatz(call: ServiceCall) -> dict[str, Any]:
         d.get("no_credit"),
         d.get("employer_credit_hours"),
         d.get("credit_next_day"),
+        d["clear_employer_credit"],
     )
     return {}
 
@@ -183,6 +184,7 @@ SERVICES = {
                 vol.Optional("no_credit"): cv.boolean,
                 vol.Optional("employer_credit_hours"): cv.string,
                 vol.Optional("credit_next_day"): cv.boolean,
+                vol.Optional("clear_employer_credit", default=False): cv.boolean,
             }
         ),
     ),

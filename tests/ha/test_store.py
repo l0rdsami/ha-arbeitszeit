@@ -31,6 +31,7 @@ from custom_components.arbeitszeit.core.model import (
     TrackerState,
 )
 
+from ._helpers import nothing_stored
 from ._store_data import KEY, file_of, populated
 
 DOMAIN = "arbeitszeit"
@@ -122,17 +123,17 @@ async def test_saving_writes_back_exactly_the_same_file_content(
     assert hass_storage[KEY]["data"] == populated()
 
 
-async def test_first_start_has_empty_data_and_writes_nothing(
+async def test_first_start_has_no_entries_and_stores_only_schedule_and_start(
     hass: HomeAssistant, hass_storage: dict
 ) -> None:
     entry = await _setup(hass)
     data = entry.runtime_data.data
     assert data.sessions == []
     assert data.absences == []
-    assert data.schedules == []
-    assert data.balance_base is None
+    assert [s.minutes for s in data.schedules] == [(420, 420, 420, 420, 420, 0, 0)]
+    assert data.balance_base.start_minutes == 0
     assert data.snapshot is None
-    assert KEY not in hass_storage
+    nothing_stored(hass_storage)
 
 
 async def test_data_survives_unload_and_reload(
@@ -208,7 +209,7 @@ async def test_naive_datetimes_are_refused(
     )
     with pytest.raises(ValueError, match="timezone"):
         await entry.runtime_data.async_save()
-    assert KEY not in hass_storage
+    nothing_stored(hass_storage)
 
 
 async def test_delayed_save_writes_after_one_second(
@@ -222,7 +223,7 @@ async def test_delayed_save_writes_after_one_second(
 
     entry.runtime_data.schedule_save()
     await hass.async_block_till_done()
-    assert KEY not in hass_storage
+    nothing_stored(hass_storage)
 
     freezer.tick(timedelta(seconds=1.5))
     async_fire_time_changed(hass)

@@ -10,6 +10,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.arbeitszeit.core.model import Session, SessionKind
 
+from ._helpers import nothing_stored
 from ._store_data import KEY
 
 DOMAIN = "arbeitszeit"
@@ -34,8 +35,8 @@ async def test_failed_delayed_save_stays_pending_and_is_flushed_on_unload(
     # Run the delayed write's serialisation step by hand: when the timer does it,
     # the test HA instance treats the (expected) error as an uncaught failure.
     with pytest.raises(ValueError, match="timezone"):
-        entry.runtime_data._serialise_pending()
-    assert KEY not in hass_storage
+        entry.runtime_data.store._serialise_pending()
+    nothing_stored(hass_storage)
 
     entry.runtime_data.data.sessions[0] = Session(
         id="late",

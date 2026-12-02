@@ -8,6 +8,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from ._helpers import finish_flow
+
 DOMAIN = "arbeitszeit"
 REPO = Path(__file__).parents[2]
 INTEGRATION = REPO / "custom_components" / DOMAIN
@@ -42,11 +44,9 @@ async def test_user_can_add_integration_once(hass: HomeAssistant) -> None:
         DOMAIN, context={"source": "user"}
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "user"
+    assert result["step_id"] == "schedule"
 
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], user_input={}
-    )
+    result = await finish_flow(hass, result)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1

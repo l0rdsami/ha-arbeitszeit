@@ -9,7 +9,7 @@ import pytest
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.translation import async_get_translations
 
-from ._helpers import call, hours, move_to, setup, state
+from ._helpers import call, hours, move_to, nothing_stored, setup, state
 
 KEY = "arbeitszeit.data"
 
@@ -95,7 +95,7 @@ async def test_end_not_after_start_is_refused(hass, hass_storage, freezer, end):
         )
 
     assert err.value.translation_key == "end_before_start"
-    assert KEY not in hass_storage
+    nothing_stored(hass_storage)
 
 
 async def test_error_text_is_german(hass, hass_storage, freezer):
@@ -210,7 +210,7 @@ async def test_stop_without_open_session_is_refused(hass, hass_storage, freezer)
         await call(hass, "stop")
 
     assert err.value.translation_key == "no_open_session"
-    assert KEY not in hass_storage
+    nothing_stored(hass_storage)
 
 
 async def test_stop_before_the_start_is_refused_and_keeps_the_session_open(
@@ -372,7 +372,7 @@ async def test_edit_and_delete_of_an_unknown_session_are_refused(
         with pytest.raises(ServiceValidationError) as err:
             await call(hass, service, session_id="does-not-exist")
         assert err.value.translation_key == "session_not_found"
-    assert KEY not in hass_storage
+    nothing_stored(hass_storage)
 
 
 async def test_delete_session_removes_it_from_the_totals(hass, hass_storage, freezer):
@@ -437,7 +437,7 @@ async def test_button_stops_the_open_session_and_is_harmless_without_one(
     await hass.services.async_call(
         "button", "press", {"entity_id": button}, blocking=True
     )
-    assert KEY not in hass_storage
+    nothing_stored(hass_storage)
 
     await call(hass, "start")
     await move_to(hass, freezer, "2026-12-07 10:00")

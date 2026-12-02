@@ -1,10 +1,6 @@
 {
   "config": {
     "step": {
-      "user": {
-        "title": "Arbeitszeit",
-        "description": "Set up work-time tracking. Everything else is configured afterwards."
-      },
       "reinstall": {
         "title": "Existing data found",
         "description": "Data from an earlier installation of Arbeitszeit was found. Take it over, or start fresh? Starting fresh keeps the old data as a backup file.",
@@ -12,11 +8,45 @@
           "keep": "Take over old data",
           "fresh": "Start fresh"
         }
+      },
+      "schedule": {
+        "title": "Work schedule",
+        "description": "Target hours per weekday. Set free days to 0:00. Later changes are made in the options with a \"valid from\" date.",
+        "data": {
+          "monday": "Monday",
+          "tuesday": "Tuesday",
+          "wednesday": "Wednesday",
+          "thursday": "Thursday",
+          "friday": "Friday",
+          "saturday": "Saturday",
+          "sunday": "Sunday"
+        }
+      },
+      "sensors": {
+        "title": "Sensors",
+        "description": "All fields are optional. Without sensors the integration works in manual mode.",
+        "data": {
+          "presence": "Desk presence",
+          "pc_online": "PC online",
+          "pc_agent": "PC agent reachable (off vs. sleep)",
+          "power": "Desk power",
+          "laptop_tracker": "Laptop (device tracker)",
+          "monitors": "Monitors (inputs)",
+          "amp": "Amplifier (on/off)",
+          "amp_music": "Amplifier (music playing)",
+          "einsatz_alarm": "Call-out alarm",
+          "einsatz_end": "Call-out end",
+          "person": "Person",
+          "office_zone": "Office zone"
+        }
       }
     },
     "abort": {
       "newer_data": "Stored data is from a newer version of Arbeitszeit. Update the integration; the file is left untouched.",
       "unreadable_data": "The stored Arbeitszeit data cannot be read. The file is left untouched."
+    },
+    "error": {
+      "day_too_long": "A day has at most 24 hours."
     }
   },
   "exceptions": {
@@ -76,6 +106,18 @@
     },
     "credit_day_not_applicable": {
       "message": "The credit day only applies to calls that cross 22:00."
+    },
+    "in_future": {
+      "message": "The time lies in the future."
+    },
+    "save_failed": {
+      "message": "Saving failed, nothing was changed. Try again."
+    },
+    "credit_day_too_long": {
+      "message": "The call is too long to assign to one day (more than two calendar days or over 22:00 twice), so the credit day cannot be chosen here."
+    },
+    "employer_credit_conflict": {
+      "message": "Either clear the employer credit or set new hours, not both."
     }
   },
   "entity": {
@@ -331,13 +373,145 @@
         },
         "employer_credit_hours": {
           "name": "Credited by employer (hours)",
-          "description": "Exactly this many hours are credited. Leave empty to keep, send an empty text to remove."
+          "description": "Exactly these hours are credited. Leave empty to keep the current value; tick \"Remove employer credit\" to remove it."
         },
         "credit_next_day": {
           "name": "Credit on the next day",
           "description": "Only for calls over 22:00: on = next day, off = day the call started. The whole call then shows on that day."
+        },
+        "clear_employer_credit": {
+          "name": "Remove employer credit",
+          "description": "Removes the employer credit again, so the usual rule applies."
         }
       }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Arbeitszeit",
+        "menu_options": {
+          "schedule": "Work schedule",
+          "sensors": "Sensors",
+          "behaviour": "Behaviour",
+          "holidays": "Holidays",
+          "balance": "Balance"
+        }
+      },
+      "schedule": {
+        "title": "Work schedule",
+        "description": "A change applies from its date on; past weeks keep their old target.",
+        "menu_options": {
+          "schedule_add": "Add a version",
+          "schedule_edit": "Edit a version",
+          "schedule_delete": "Delete a version"
+        }
+      },
+      "schedule_add": {
+        "title": "New version",
+        "description": "Applies from the chosen day, at the earliest from Monday of this week.",
+        "data": {
+          "monday": "Monday",
+          "tuesday": "Tuesday",
+          "wednesday": "Wednesday",
+          "thursday": "Thursday",
+          "friday": "Friday",
+          "saturday": "Saturday",
+          "sunday": "Sunday",
+          "valid_from": "Valid from"
+        }
+      },
+      "schedule_edit": {
+        "title": "Edit a version",
+        "description": "Only versions starting in this week or later can be edited.",
+        "data": {
+          "version": "Version"
+        }
+      },
+      "schedule_edit_values": {
+        "title": "Edit a version",
+        "description": "Applies from the chosen day, at the earliest from Monday of this week.",
+        "data": {
+          "monday": "Monday",
+          "tuesday": "Tuesday",
+          "wednesday": "Wednesday",
+          "thursday": "Thursday",
+          "friday": "Friday",
+          "saturday": "Saturday",
+          "sunday": "Sunday",
+          "valid_from": "Valid from"
+        }
+      },
+      "schedule_delete": {
+        "title": "Delete a version",
+        "description": "Only versions starting in this week or later can be deleted.",
+        "data": {
+          "version": "Version"
+        }
+      },
+      "sensors": {
+        "title": "Sensors",
+        "description": "All fields are optional. Without sensors the integration works in manual mode.",
+        "data": {
+          "presence": "Desk presence",
+          "pc_online": "PC online",
+          "pc_agent": "PC agent reachable (off vs. sleep)",
+          "power": "Desk power",
+          "laptop_tracker": "Laptop (device tracker)",
+          "monitors": "Monitors (inputs)",
+          "amp": "Amplifier (on/off)",
+          "amp_music": "Amplifier (music playing)",
+          "einsatz_alarm": "Call-out alarm",
+          "einsatz_end": "Call-out end",
+          "person": "Person",
+          "office_zone": "Office zone"
+        }
+      },
+      "behaviour": {
+        "title": "Behaviour",
+        "description": "How call-out time is treated.",
+        "data": {
+          "crediting": "Credit call-outs"
+        }
+      },
+      "holidays": {
+        "title": "Holidays",
+        "description": "Switch regional holidays on or off.\n{notes}"
+      },
+      "balance": {
+        "title": "Balance",
+        "menu_options": {
+          "balance_start": "Start and starting balance",
+          "balance_reset": "Reset balance"
+        }
+      },
+      "balance_start": {
+        "title": "Start and starting balance",
+        "description": "The balance counts from the start date on. Hours as 7:15, -2,5 or 7.25.",
+        "data": {
+          "start_date": "Start date",
+          "start_balance": "Starting balance (hours)"
+        }
+      },
+      "balance_reset": {
+        "title": "Reset balance",
+        "description": "Sets the balance to 0 and the start date to today. Sessions are kept.",
+        "data": {
+          "confirm": "Yes, reset the balance"
+        }
+      }
+    },
+    "error": {
+      "valid_from_too_early": "\"Valid from\" may not be before Monday of this week.",
+      "day_too_long": "A day has at most 24 hours.",
+      "invalid_hours": "Not a valid number of hours (e.g. 7:15, -2,5).",
+      "confirm_required": "Tick the box to confirm.",
+      "save_failed": "Saving failed, nothing was changed."
+    },
+    "abort": {
+      "no_editable_versions": "No version can be changed: only versions starting in this week or later can.",
+      "no_holidays_yet": "No holidays have been loaded yet. Try again later.",
+      "not_loaded": "The integration is not loaded. Reload it and try again."
     }
   }
 }

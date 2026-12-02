@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from .model import AbsenceKind
@@ -23,6 +25,28 @@ _ZERO_TARGET = frozenset(
         AbsenceKind.BUEROTAG,
     }
 )
+
+
+def week_start(day: date) -> date:
+    """The Monday of `day`'s week."""
+    return day - timedelta(days=day.weekday())
+
+
+def holiday_default(name: str) -> bool:
+    """Whether a regional holiday counts unless the user switched it."""
+    return name not in _DEFAULT_OFF
+
+
+def put_version(
+    schedules: Iterable[Schedule], version: Schedule, replacing: date | None = None
+) -> list[Schedule]:
+    """`version` added (a version of the same date is replaced), `replacing` dropped."""
+    kept = [s for s in schedules if s.valid_from not in (version.valid_from, replacing)]
+    return sorted([*kept, replace(version)], key=lambda s: s.valid_from)
+
+
+def drop_version(schedules: Iterable[Schedule], valid_from: date) -> list[Schedule]:
+    return [s for s in schedules if s.valid_from != valid_from]
 
 
 def scheduled_minutes(day: date, schedules: Iterable[Schedule]) -> int:
