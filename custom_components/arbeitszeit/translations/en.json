@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Arbeitszeit",
+        "description": "Set up work-time tracking. Everything else is configured afterwards."
+      }
+    }
+  }
+}

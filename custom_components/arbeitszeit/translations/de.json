@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Arbeitszeit",
+        "description": "Arbeitszeiterfassung einrichten. Alles Weitere wird danach eingestellt."
+      }
+    }
+  }
+}
