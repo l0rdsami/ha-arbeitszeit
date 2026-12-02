@@ -1,0 +1,8 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>l0rdsami/renovate-config",
+    "local>l0rdsami/renovate-config:tested",
+    ":semanticCommits"
+  ]
+}
