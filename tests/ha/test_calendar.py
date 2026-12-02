@@ -188,7 +188,7 @@ async def test_an_open_session_is_an_event_reaching_to_now(hass, hass_storage, f
     entry = await setup(hass, freezer, NOW)
     await call(hass, "start", start_time="2026-12-07 15:00:00")
 
-    found = await events(hass, entry, "2026-12-07 00:00", "2026-12-08 00:00")
+    found = await events(hass, entry, "2026-12-07 00:00", NOW)
 
     assert [(e["start"], e["end"], e["summary"]) for e in found] == [
         (local("2026-12-07 15:00"), local("2026-12-07 16:00"), "Work")
