@@ -8,6 +8,7 @@ recomputed from the facts after each change and once a minute.
 from __future__ import annotations
 
 import functools
+import logging
 import uuid
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
@@ -17,7 +18,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, SIGNAL_UPDATED
+from .const import DOMAIN, HOLIDAY_REFRESH_DAYS, SIGNAL_UPDATED
 from .core import validation
 from .core.ledger import DayFigures, Ledger, PeriodFigures
 from .core.model import (
@@ -34,6 +35,7 @@ from .core.model import (
 )
 from .core.schedule import resolve_holidays
 from .core.validation import ValidationError
+from .holidays import async_fetch_year
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -44,6 +46,8 @@ if TYPE_CHECKING:
 
     from .core.model import StoreData
     from .store import ArbeitszeitStore
+
+_LOGGER = logging.getLogger(__name__)
 
 # Until the options flow exists: Mo-Fr 7 h from the beginning of time.
 DEFAULT_SCHEDULE = Schedule(date(2000, 1, 1), (420, 420, 420, 420, 420, 0, 0))
@@ -174,11 +178,43 @@ class Runtime:
             tz=self.tz,
             now=now,
             base=base,
-            holidays=resolve_holidays(None, data.holidays),
+            holidays=self._holidays(),
             absences=data.absences,
             adjustments=data.adjustments,
             bookings=data.bookings,
+            crediting=self.entry.options.get("crediting", True),
         )
+
+    def _holidays(self) -> frozenset[date]:
+        switches = self.entry.options.get("holidays")
+        return resolve_holidays(None, self.data.holidays, switches)
+
+    async def async_refresh_holidays(self) -> None:
+        """Fetch this and next year if the cache is stale or incomplete (weekly).
+
+        A year that cannot be fetched keeps its cached payload.
+        """
+        now = dt_util.utcnow()
+        this_year = dt_util.now().year
+        years = [this_year, this_year + 1]
+        fetched_at = self.data.holidays_fetched_at
+        stale = fetched_at is None or now - fetched_at >= timedelta(
+            days=HOLIDAY_REFRESH_DAYS
+        )
+        if not stale and all(year in self.data.holidays for year in years):
+            return
+        fresh = {}
+        for year in years:
+            if (payload := await async_fetch_year(self.hass, year)) is not None:
+                fresh[year] = payload
+        if not fresh:
+            return
+        try:
+            await self._commit(
+                holidays={**self.data.holidays, **fresh}, holidays_fetched_at=now
+            )
+        except HomeAssistantError:
+            _LOGGER.warning("Could not save the fetched holidays")
 
     def _aware(self, value: datetime) -> datetime:
         """A naive datetime from a form is local wall time."""
@@ -354,7 +390,7 @@ class Runtime:
     async def add_absence(
         self, first: date, last: date, kind: AbsenceKind, note: str, force: bool
     ) -> dict[str, Any]:
-        holidays = resolve_holidays(None, self.data.holidays)
+        holidays = self._holidays()
         days, skipped = validation.split_absence_days(
             first, last, self.data.schedules or [DEFAULT_SCHEDULE], holidays, kind
         )
