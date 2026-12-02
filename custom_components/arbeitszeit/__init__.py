@@ -5,9 +5,9 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
-from homeassistant.helpers.storage import UnsupportedStorageVersionError
 
-from .store import ArbeitszeitStore
+from .const import DOMAIN
+from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
 
 type ArbeitszeitConfigEntry = ConfigEntry[ArbeitszeitStore]
 
@@ -17,10 +17,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     store = ArbeitszeitStore(hass)
     try:
         await store.async_load()
-    except UnsupportedStorageVersionError as err:
+    except StoreNewerError as err:
         # Never overwrite data written by a newer version.
         raise ConfigEntryError(
-            "Stored data is from a newer version of Arbeitszeit"
+            translation_domain=DOMAIN, translation_key="newer_data"
+        ) from err
+    except StoreUnreadableError as err:
+        raise ConfigEntryError(
+            translation_domain=DOMAIN, translation_key="unreadable_data"
         ) from err
     entry.runtime_data = store
     return True

@@ -13,6 +13,18 @@
           "fresh": "Neu beginnen"
         }
       }
+    },
+    "abort": {
+      "newer_data": "Die gespeicherten Daten stammen von einer neueren Version von Arbeitszeit. Bitte die Integration aktualisieren; die Datei bleibt unverändert.",
+      "unreadable_data": "Die gespeicherten Arbeitszeit-Daten sind nicht lesbar. Die Datei bleibt unverändert."
+    }
+  },
+  "exceptions": {
+    "newer_data": {
+      "message": "Die gespeicherten Daten stammen von einer neueren Version von Arbeitszeit. Bitte die Integration aktualisieren; die Datei bleibt unverändert."
+    },
+    "unreadable_data": {
+      "message": "Die gespeicherten Arbeitszeit-Daten sind nicht lesbar. Die Datei bleibt unverändert."
     }
   }
 }

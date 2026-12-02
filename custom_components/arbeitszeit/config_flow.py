@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 
 from .const import DOMAIN
-from .store import async_archive, async_has_data
+from .store import StoreNewerError, StoreUnreadableError, async_archive, async_has_data
 
 
 class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -15,8 +15,15 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
         """Offer takeover if old data exists, otherwise confirm and create."""
-        if user_input is None and await async_has_data(self.hass):
-            return await self.async_step_reinstall()
+        if user_input is None:
+            try:
+                has_data = await async_has_data(self.hass)
+            except StoreNewerError:
+                return self.async_abort(reason="newer_data")
+            except StoreUnreadableError:
+                return self.async_abort(reason="unreadable_data")
+            if has_data:
+                return await self.async_step_reinstall()
         if user_input is not None:
             return self.async_create_entry(title="Arbeitszeit", data={})
         return self.async_show_form(step_id="user")

@@ -3,14 +3,18 @@
 The key is fixed (not the config entry id) and removing the integration never
 deletes the file, so a re-added integration can take the old data over.
 All datetimes are written as UTC ISO strings and must be timezone-aware.
+A file with broken JSON is quarantined by Home Assistant's own `.corrupt`
+handling, which this module relies on. Files that parse as JSON but cannot be
+used (newer version, bad values) are refused and never rewritten.
 """
 
 from __future__ import annotations
 
+import os
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.helpers.storage import Store
+from homeassistant.helpers.storage import Store, UnsupportedStorageVersionError
 from homeassistant.util import dt as dt_util
 
 from .core.model import (
@@ -48,7 +52,24 @@ SAVE_DELAY = 1  # seconds; at most one write per second for debounced saves
 DETECTION_LOG_DAYS = 30
 
 # One entry per version step: MIGRATIONS[n] turns version n data into n + 1.
+# A missing step raises StoreMigrationError instead of a bare KeyError.
 MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {}
+
+
+class StoreError(Exception):
+    """The stored file cannot be used."""
+
+
+class StoreNewerError(StoreError):
+    """The file was written by a newer version of the integration."""
+
+
+class StoreUnreadableError(StoreError):
+    """The file is not valid Arbeitszeit data."""
+
+
+class StoreMigrationError(Exception):
+    """A migration step is missing (a bug in the integration, not in the file)."""
 
 
 # ── serialisation ────────────────────────────────────────────────────────────
@@ -64,8 +85,15 @@ def _dt_opt(value: datetime | None) -> str | None:
     return None if value is None else _dt(value)
 
 
+def _parse_dt(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        raise ValueError(f"naive datetime in stored data: {value}")
+    return parsed
+
+
 def _from_dt(value: str | None) -> datetime | None:
-    return None if value is None else datetime.fromisoformat(value)
+    return None if value is None else _parse_dt(value)
 
 
 def _session_to_dict(s: Session) -> dict[str, Any]:
@@ -96,15 +124,15 @@ def _session_from_dict(d: dict[str, Any]) -> Session:
     return Session(
         id=d["id"],
         kind=SessionKind(d["kind"]),
-        start=datetime.fromisoformat(d["start"]),
+        start=_parse_dt(d["start"]),
         end=_from_dt(d["end"]),
         source=SessionSource(d["source"]),
         note=d.get("note", ""),
         breaks=[
             Break(
                 id=b["id"],
-                start=datetime.fromisoformat(b["start"]),
-                end=datetime.fromisoformat(b["end"]),
+                start=_parse_dt(b["start"]),
+                end=_parse_dt(b["end"]),
                 status=BreakStatus(b["status"]),
             )
             for b in d.get("breaks", [])
@@ -146,9 +174,7 @@ def _snapshot_from_dict(d: dict[str, Any]) -> TrackerSnapshot:
             alarm_at=_from_dt(einsatz.get("alarm_at")),
             phase=EinsatzPhase(einsatz.get("phase", EinsatzPhase.NONE)),
         ),
-        timers={
-            name: datetime.fromisoformat(at) for name, at in d.get("timers", {}).items()
-        },
+        timers={name: _parse_dt(at) for name, at in d.get("timers", {}).items()},
         reminder_sent_week=d.get("reminder_sent_week"),
     )
 
@@ -246,7 +272,7 @@ def data_from_dict(d: dict[str, Any]) -> StoreData:
         snapshot=None if snapshot is None else _snapshot_from_dict(snapshot),
         detection_log=[
             DetectionLogEntry(
-                at=datetime.fromisoformat(e["at"]),
+                at=_parse_dt(e["at"]),
                 verdict=e["verdict"],
                 signals=dict(e.get("signals", {})),
                 mode=DetectionMode(e.get("mode", DetectionMode.SHADOW)),
@@ -265,8 +291,18 @@ class _Store(Store[dict[str, Any]]):
     async def _async_migrate_func(
         self, old_major_version: int, old_minor_version: int, old_data: dict
     ) -> dict:
+        if (
+            old_major_version == STORAGE_VERSION
+            and old_minor_version > STORAGE_MINOR_VERSION
+        ):
+            raise StoreNewerError(
+                f"data is from minor version {old_minor_version}, "
+                f"this version understands {STORAGE_MINOR_VERSION}"
+            )
         data = old_data
         for version in range(old_major_version, STORAGE_VERSION):
+            if version not in MIGRATIONS:
+                raise StoreMigrationError(f"no migration from version {version}")
             data = MIGRATIONS[version](data)
         return data
 
@@ -281,6 +317,20 @@ def _store(hass: HomeAssistant, key: str = STORAGE_KEY) -> _Store:
     )
 
 
+async def _load_raw(store: _Store) -> dict[str, Any] | None:
+    try:
+        return await store.async_load()
+    except UnsupportedStorageVersionError as err:
+        raise StoreNewerError(str(err)) from err
+
+
+def _parse(raw: dict[str, Any]) -> StoreData:
+    try:
+        return data_from_dict(raw)
+    except (KeyError, ValueError, TypeError) as err:
+        raise StoreUnreadableError(f"{type(err).__name__}: {err}") from err
+
+
 class ArbeitszeitStore:
     """The integration's single source of truth, held in memory as `data`."""
 
@@ -290,9 +340,9 @@ class ArbeitszeitStore:
         self._pending = False
 
     async def async_load(self) -> None:
-        """Read the file; raises UnsupportedStorageVersionError if it is newer."""
-        raw = await self._store.async_load()
-        self.data = data_from_dict(raw) if raw else StoreData()
+        """Read the file; raises StoreNewerError / StoreUnreadableError."""
+        raw = await _load_raw(self._store)
+        self.data = _parse(raw) if raw else StoreData()
 
     async def async_save(self) -> None:
         """Write now (session open/close and other changes that must not be lost)."""
@@ -305,8 +355,9 @@ class ArbeitszeitStore:
         self._store.async_delay_save(self._serialise_pending, SAVE_DELAY)
 
     def _serialise_pending(self) -> dict[str, Any]:
-        self._pending = False
-        return data_to_dict(self.data)
+        serialised = data_to_dict(self.data)
+        self._pending = False  # only once it worked, else the flush still retries
+        return serialised
 
     async def async_flush(self) -> None:
         """Write a scheduled save immediately (on unload)."""
@@ -315,18 +366,31 @@ class ArbeitszeitStore:
 
 
 async def async_has_data(hass: HomeAssistant) -> bool:
-    """True if a stored file holds anything beyond empty defaults."""
-    raw = await _store(hass).async_load()
-    return bool(raw) and data_from_dict(raw) != StoreData()
+    """True if the file holds user facts (not just caches, snapshot or log)."""
+    raw = await _load_raw(_store(hass))
+    if not raw:
+        return False
+    data = _parse(raw)
+    return bool(
+        data.sessions
+        or data.absences
+        or data.adjustments
+        or data.bookings
+        or data.schedules
+        or data.balance_base
+    )
 
 
 async def async_archive(hass: HomeAssistant) -> str:
-    """Move the data to `<key>.bak-<date>` (numbered if taken); return that key."""
+    """Move the data to `<key>.bak-<date>` (numbered if taken); return that key.
+
+    A name is taken if a file of that name exists, readable or not.
+    """
     source = _store(hass)
-    raw = await source.async_load()
+    raw = await _load_raw(source)
     base = f"{STORAGE_KEY}.bak-{dt_util.now().date().isoformat()}"
     key, n = base, 1
-    while await _store(hass, key).async_load() is not None:
+    while os.path.exists(hass.config.path(".storage", key)):
         n += 1
         key = f"{base}-{n}"
     await _store(hass, key).async_save(raw)

@@ -13,6 +13,18 @@
           "fresh": "Start fresh"
         }
       }
+    },
+    "abort": {
+      "newer_data": "Stored data is from a newer version of Arbeitszeit. Update the integration; the file is left untouched.",
+      "unreadable_data": "The stored Arbeitszeit data cannot be read. The file is left untouched."
+    }
+  },
+  "exceptions": {
+    "newer_data": {
+      "message": "Stored data is from a newer version of Arbeitszeit. Update the integration; the file is left untouched."
+    },
+    "unreadable_data": {
+      "message": "The stored Arbeitszeit data cannot be read. The file is left untouched."
     }
   }
 }
