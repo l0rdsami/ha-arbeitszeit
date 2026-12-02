@@ -9,7 +9,7 @@ import pytest
 from homeassistant.data_entry_flow import FlowResultType
 
 from ._helpers import hours, serve_holidays, setup
-from .test_holidays import PAYLOAD_2027
+from .test_holidays import PAYLOAD_2026, PAYLOAD_2027
 from .test_options_flow import open_step, submit
 
 
@@ -71,3 +71,19 @@ async def test_a_holiday_note_is_not_cut_after_an_abbreviation(
 
     assert result["type"] is FlowResultType.FORM
     assert result["description_placeholders"]["notes"] == f"Testtag: {shown}"
+
+
+async def test_the_known_regional_days_get_fixed_german_labels(
+    hass, hass_storage, holiday_api, freezer
+):
+    serve_holidays(holiday_api, {2026: PAYLOAD_2026, 2027: PAYLOAD_2027})
+    entry = await setup(hass, freezer, "2026-12-07 08:00", language="de")
+
+    result = await open_step(hass, entry, "holidays")
+
+    assert result["description_placeholders"]["notes"] == (
+        "Mariä Himmelfahrt: Gilt nur in Gemeinden mit überwiegend katholischer "
+        "Bevölkerung\n"
+        "Augsburger Friedensfest: Gilt nur in der Stadt Augsburg\n"
+        "Buß- und Bettag: Kein gesetzlicher Feiertag, nur schulfrei"
+    )

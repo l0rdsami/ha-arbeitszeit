@@ -426,7 +426,7 @@ async def test_a_long_note_is_shortened_to_its_first_sentence(
     hass, hass_storage, holiday_api, freezer
 ):
     long_note = {
-        "Mariä Himmelfahrt": {
+        "Testtag": {
             "datum": "2026-12-08",
             "hinweis": "Gilt nur in katholischen Gemeinden. Näheres beim Landratsamt.",
         }
@@ -438,7 +438,7 @@ async def test_a_long_note_is_shortened_to_its_first_sentence(
 
     assert (
         result["description_placeholders"]["notes"]
-        == "Mariä Himmelfahrt: Gilt nur in katholischen Gemeinden"
+        == "Testtag: Gilt nur in katholischen Gemeinden"
     )
 
 

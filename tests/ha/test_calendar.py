@@ -7,13 +7,15 @@ the calendar goes through the same validation as the services.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import async_mock_service
 
-from ._helpers import DOMAIN, call, entity_id, hours, local, setup, state
+from ._helpers import DOMAIN, call, entity_id, hours, local, move_to, setup, state
 from ._store_data import KEY
 from .test_options_flow import open_step, submit
 
@@ -269,6 +271,7 @@ async def test_an_overlap_made_in_the_calendar_is_rejected(
     )
 
     assert not result["success"], result
+    assert result["error"]["code"] == "failed", result  # ours, not HA's schema
     assert sessions(hass_storage) == before
     found = await events(hass, entry, "2026-12-07 00:00", "2026-12-08 00:00")
     assert [(e["start"], e["end"]) for e in found] == [
@@ -301,8 +304,8 @@ async def test_an_einsatz_may_overlap_work_also_in_the_calendar(
 @pytest.mark.parametrize(
     ("dtstart", "dtend"),
     [
-        ("2026-12-07T12:00:00+01:00", "2026-12-07T08:00:00+01:00"),  # end before start
-        ("2026-12-07T08:00:00+01:00", "2026-12-07T17:00:00+01:00"),  # after now
+        ("2026-12-07T16:30:00+01:00", "2026-12-07T17:30:00+01:00"),  # start after now
+        ("2026-12-07T08:00:00+01:00", "2026-12-07T17:00:00+01:00"),  # end after now
         ("2026-12-07", "2026-12-08"),  # an all-day event is no work session
     ],
 )
@@ -324,6 +327,7 @@ async def test_other_invalid_edits_are_rejected_and_change_nothing(
     )
 
     assert not result["success"], result
+    assert result["error"]["code"] == "failed", result  # ours, not HA's schema
     assert sessions(hass_storage) == before
 
 
@@ -339,7 +343,7 @@ async def test_the_start_of_an_open_session_can_be_moved_but_it_stays_open(
         entry,
         only_session_id(hass_storage),
         dtstart="2026-12-07T14:30:00+01:00",
-        dtend="2026-12-07T16:00:00+01:00",  # the displayed end is only "now"
+        dtend="2026-12-07T16:16:00+01:00",  # the end shown to a window reaching on
         summary="Work",
     )
 
@@ -408,8 +412,8 @@ async def test_creating_an_event_over_midnight_works(
     ("dtstart", "dtend"),
     [
         ("2026-12-07T11:00:00+01:00", "2026-12-07T13:00:00+01:00"),  # overlap
-        ("2026-12-07T13:00:00+01:00", "2026-12-07T12:30:00+01:00"),  # end < start
-        ("2026-12-07T15:00:00+01:00", "2026-12-07T17:00:00+01:00"),  # after now
+        ("2026-12-07T16:30:00+01:00", "2026-12-07T17:30:00+01:00"),  # start after now
+        ("2026-12-07T15:00:00+01:00", "2026-12-07T17:00:00+01:00"),  # end after now
         ("2026-12-08", "2026-12-09"),  # all day
     ],
 )
@@ -430,6 +434,7 @@ async def test_an_invalid_new_event_is_rejected_and_nothing_is_stored(
     )
 
     assert not result["success"], result
+    assert result["error"]["code"] == "failed", result  # ours, not HA's schema
     assert sessions(hass_storage) == before
 
 
@@ -558,3 +563,249 @@ async def test_changing_another_option_leaves_the_calendar_alone(
 
     assert calendar_id(hass, entry) == before
     assert hass.states.get("calendar.arbeitszeit") is not None
+
+
+# -- review follow-ups --
+
+
+async def listed_end(hass, entry, first: str, last: str) -> datetime:
+    [found] = await events(hass, entry, first, last)
+    return found["end"]
+
+
+async def test_an_open_session_ends_beyond_a_window_that_reaches_into_the_future(
+    hass, hass_storage, freezer
+):
+    entry = await setup(hass, freezer, NOW)
+    await call(hass, "start", start_time="2026-12-07 15:00:00")
+
+    # window end 16:15 is after now (16:00): the session is still going on
+    assert await listed_end(
+        hass, entry, "2026-12-07 16:00", "2026-12-07 16:15"
+    ) == local("2026-12-07 16:16")
+    # a window that ends at or before now sees it up to now
+    assert await listed_end(
+        hass, entry, "2026-12-07 00:00", "2026-12-07 16:00"
+    ) == local("2026-12-07 16:00")
+    assert await listed_end(
+        hass, entry, "2026-12-07 14:00", "2026-12-07 15:30"
+    ) == local("2026-12-07 16:00")
+
+
+async def fire_calendar_end_trigger(hass, entry, fired_calls):
+    assert await async_setup_component(
+        hass,
+        "automation",
+        {
+            "automation": {
+                "triggers": {
+                    "trigger": "calendar",
+                    "event": "end",
+                    "entity_id": calendar_id(hass, entry),
+                },
+                "actions": {"action": "test.fired"},
+            }
+        },
+    )
+    await hass.async_block_till_done()
+
+
+async def advance(hass, freezer, first: str, last: str) -> None:
+    """Move the clock in 15-minute steps, each a second late like a real timer
+    (the trigger polls every 15 minutes)."""
+    moment = local(first)
+    while moment < local(last):
+        moment += timedelta(minutes=15)
+        await move_to(hass, freezer, (moment + timedelta(seconds=1)).isoformat()[:19])
+
+
+async def test_the_calendar_end_trigger_does_not_fire_while_a_session_is_open(
+    hass, hass_storage, freezer
+):
+    entry = await setup(hass, freezer, NOW)
+    await call(hass, "start", start_time="2026-12-07 15:00:00")
+    fired = async_mock_service(hass, "test", "fired")
+    await fire_calendar_end_trigger(hass, entry, fired)
+    try:
+        await advance(hass, freezer, NOW, "2026-12-07 17:00")
+        assert fired == []
+
+        await call(hass, "stop")
+        await advance(hass, freezer, "2026-12-07 17:00", "2026-12-07 18:00")
+        assert len(fired) <= 1
+    finally:  # no trigger timer may outlive the test
+        await hass.services.async_call(
+            "automation", "turn_off", {"entity_id": "all"}, blocking=True
+        )
+
+
+# -- errors arrive in the user's language --
+
+
+async def test_a_rejected_calendar_edit_answers_in_german(
+    hass, hass_storage, client, freezer
+):
+    entry = await setup(hass, freezer, NOW, language="de")
+    await work(hass, "08:00:00", "12:00:00")
+    await work(hass, "12:30:00", "15:00:00")
+
+    result = await edit(
+        hass,
+        client,
+        entry,
+        only_session_id(hass_storage, 1),
+        dtstart="2026-12-07T11:30:00+01:00",
+        dtend="2026-12-07T13:00:00+01:00",
+        summary="Arbeit",
+    )
+
+    assert not result["success"], result
+    assert "überschneidet" in result["error"]["message"]
+
+
+async def test_placeholders_are_filled_in_german_calendar_errors(
+    hass, hass_storage, client, freezer
+):
+    entry = await setup(hass, freezer, NOW, language="de")
+
+    result = await ws(
+        client,
+        {
+            "type": "calendar/event/delete",
+            "entity_id": calendar_id(hass, entry),
+            "uid": "does-not-exist",
+        },
+    )
+
+    assert result["error"]["message"] == "Diese Sitzung gibt es nicht."
+
+
+# -- nothing is ignored silently --
+
+
+async def test_changing_the_title_of_an_event_is_rejected(
+    hass, hass_storage, client, freezer
+):
+    entry = await setup(hass, freezer, NOW, language="de")
+    await work(hass)
+    before = [dict(s) for s in sessions(hass_storage)]
+
+    result = await edit(
+        hass,
+        client,
+        entry,
+        only_session_id(hass_storage),
+        dtstart="2026-12-07T08:00:00+01:00",
+        dtend="2026-12-07T11:00:00+01:00",
+        summary="Besprechung",
+    )
+
+    assert not result["success"], result
+    assert result["error"]["code"] == "failed", result
+    assert "Titel" in result["error"]["message"]
+    assert sessions(hass_storage) == before
+
+
+async def test_the_unchanged_title_in_the_users_language_is_accepted(
+    hass, hass_storage, client, freezer
+):
+    entry = await setup(hass, freezer, NOW, language="de")
+    await work(hass, kind="einsatz")
+
+    result = await edit(
+        hass,
+        client,
+        entry,
+        only_session_id(hass_storage),
+        dtstart="2026-12-07T08:00:00+01:00",
+        dtend="2026-12-07T11:00:00+01:00",
+        summary="Einsatz",
+    )
+
+    assert result["success"], result
+
+
+async def test_setting_the_end_of_an_open_session_is_rejected(
+    hass, hass_storage, client, freezer
+):
+    entry = await setup(hass, freezer, NOW, language="de")
+    await call(hass, "start", start_time="2026-12-07 15:00:00")
+    before = [dict(s) for s in sessions(hass_storage)]
+
+    result = await edit(
+        hass,
+        client,
+        entry,
+        only_session_id(hass_storage),
+        dtstart="2026-12-07T15:00:00+01:00",
+        dtend="2026-12-07T15:30:00+01:00",  # before now: an attempt to stop it
+        summary="Arbeit",
+    )
+
+    assert not result["success"], result
+    assert result["error"]["code"] == "failed", result
+    assert "Stopp" in result["error"]["message"]
+    assert sessions(hass_storage) == before
+
+
+# -- titles are read per call --
+
+
+async def test_the_current_event_follows_a_change_of_language(
+    hass, hass_storage, freezer
+):
+    entry = await setup(hass, freezer, NOW)
+    await call(hass, "start", start_time="2026-12-07 15:00:00")
+    assert state(hass, entry, "calendar", "calendar").attributes["message"] == "Work"
+
+    hass.config.language = "de"
+    await move_to(hass, freezer, "2026-12-07 16:01")
+
+    assert state(hass, entry, "calendar", "calendar").attributes["message"] == "Arbeit"
+
+
+# -- DST and window boundaries --
+
+
+async def test_a_session_over_the_end_of_summer_time_is_three_hours(
+    hass, hass_storage, freezer
+):
+    # Sun 25 Oct 2026: 03:00 CEST becomes 02:00 CET; 01:30 CEST - 03:30 CET = 3 h
+    entry = await setup(hass, freezer, "2026-10-26 10:00")
+    await call(
+        hass,
+        "add_session",
+        date="2026-10-25",
+        start="01:30:00",
+        end="03:30:00",
+        kind="work",
+    )
+
+    [found] = await events(hass, entry, "2026-10-25 00:00", "2026-10-26 00:00")
+
+    assert found["end"] - found["start"] == timedelta(hours=3)
+    assert found["start"] == datetime(2026, 10, 24, 23, 30, tzinfo=UTC)
+    assert found["end"] == datetime(2026, 10, 25, 2, 30, tzinfo=UTC)
+    assert found["start"].utcoffset() == timedelta(hours=2)
+    assert found["end"].utcoffset() == timedelta(hours=1)
+
+
+@pytest.mark.parametrize(
+    ("first", "last", "listed"),
+    [
+        ("2026-12-07 12:00", "2026-12-07 13:00", False),  # starts where it ended
+        ("2026-12-07 07:00", "2026-12-07 08:00", False),  # ends where it starts
+        ("2026-12-07 11:59", "2026-12-07 12:30", True),
+        ("2026-12-07 07:00", "2026-12-07 08:01", True),
+        ("2026-12-07 08:00", "2026-12-07 12:00", True),
+    ],
+)
+async def test_the_query_window_is_half_open(
+    hass, hass_storage, freezer, first, last, listed
+):
+    entry = await setup(hass, freezer, NOW)
+    await work(hass, "08:00:00", "12:00:00")
+
+    found = await events(hass, entry, first, last)
+
+    assert (len(found) == 1) is listed
