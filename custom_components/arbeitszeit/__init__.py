@@ -4,17 +4,31 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers.storage import UnsupportedStorageVersionError
 
 from .store import ArbeitszeitStore
 
+type ArbeitszeitConfigEntry = ConfigEntry[ArbeitszeitStore]
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+
+async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) -> bool:
     """Set up Arbeitszeit from a config entry."""
-    entry.runtime_data = ArbeitszeitStore(hass)
-    await entry.runtime_data.async_load()
+    store = ArbeitszeitStore(hass)
+    try:
+        await store.async_load()
+    except UnsupportedStorageVersionError as err:
+        # Never overwrite data written by a newer version.
+        raise ConfigEntryError(
+            "Stored data is from a newer version of Arbeitszeit"
+        ) from err
+    entry.runtime_data = store
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
+async def async_unload_entry(
+    hass: HomeAssistant, entry: ArbeitszeitConfigEntry
+) -> bool:
+    """Unload a config entry; pending writes are flushed first."""
+    await entry.runtime_data.async_flush()
     return True

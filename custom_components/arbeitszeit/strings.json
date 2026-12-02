@@ -4,6 +4,14 @@
       "user": {
         "title": "Arbeitszeit",
         "description": "Set up work-time tracking. Everything else is configured afterwards."
+      },
+      "reinstall": {
+        "title": "Existing data found",
+        "description": "Data from an earlier installation of Arbeitszeit was found. Take it over, or start fresh? Starting fresh keeps the old data as a backup file.",
+        "menu_options": {
+          "keep": "Take over old data",
+          "fresh": "Start fresh"
+        }
       }
     }
   }

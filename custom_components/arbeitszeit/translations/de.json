@@ -4,6 +4,14 @@
       "user": {
         "title": "Arbeitszeit",
         "description": "Arbeitszeiterfassung einrichten. Alles Weitere wird danach eingestellt."
+      },
+      "reinstall": {
+        "title": "Vorhandene Daten gefunden",
+        "description": "Es wurden Daten einer früheren Installation von Arbeitszeit gefunden. Übernehmen oder neu beginnen? Bei „Neu beginnen“ bleiben die alten Daten als Sicherungsdatei erhalten.",
+        "menu_options": {
+          "keep": "Alte Daten übernehmen",
+          "fresh": "Neu beginnen"
+        }
       }
     }
   }
