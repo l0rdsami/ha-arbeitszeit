@@ -64,6 +64,10 @@ async def run_form(hass, name: str, **fields) -> None:
             },
         )
         await hass.async_block_till_done()
+    if not hass.services.has_service("persistent_notification", "create"):
+        hass.data["toasts"] = async_mock_service(
+            hass, "persistent_notification", "create"
+        )
     await hass.services.async_call("script", name, fields, blocking=True)
     await hass.async_block_till_done()
 
@@ -120,7 +124,10 @@ async def test_absence_form_books_the_range_and_toasts_what_was_skipped(
     ]
     assert {(a["kind"], a["note"]) for a in rows} == {("urlaub", "synthetic")}
     [toast] = toasts
-    assert toast.data["message"] == "Urlaub: 4 Tage eingetragen (übersprungen: 06.01.)"
+    assert (
+        toast.data["message"]
+        == "Urlaub: 4 Tage eingetragen (Feiertag 06.01. übersprungen)"
+    )
 
 
 async def test_absence_form_toast_for_a_single_day_without_skips(
@@ -136,13 +143,13 @@ async def test_absence_form_toast_for_a_single_day_without_skips(
     assert [t.data["message"] for t in toasts] == ["Krank: 1 Tag eingetragen"]
 
 
-async def test_absence_form_over_weekend_names_both_skipped_days(
+async def test_absence_form_over_a_weekend_does_not_mention_the_weekend(
     hass, hass_storage, freezer
 ):
     await setup(hass, freezer)
     toasts = async_mock_service(hass, "persistent_notification", "create")
 
-    # Fri 11 Dec - Mon 14 Dec: Fri and Mon booked, Sat/Sun skipped
+    # Fri 11 Dec - Mon 14 Dec: Fri and Mon booked, Sat/Sun are no working days
     await run_form(
         hass,
         "abwesenheit_eintragen",
@@ -155,9 +162,7 @@ async def test_absence_form_over_weekend_names_both_skipped_days(
         ("2026-12-11", "gleittag"),
         ("2026-12-14", "gleittag"),
     ]
-    assert [t.data["message"] for t in toasts] == [
-        "Gleittag: 2 Tage eingetragen (übersprungen: 12.12., 13.12.)"
-    ]
+    assert [t.data["message"] for t in toasts] == ["Gleittag: 2 Tage eingetragen"]
 
 
 async def test_absence_over_a_session_needs_the_confirmation_checkbox(
@@ -504,3 +509,166 @@ async def test_einsatz_form_refuses_a_work_session(hass, hass_storage, freezer):
         await run_form(hass, "einsatz_bearbeiten", anrechnung="nein")
 
     assert err.value.translation_key == "not_einsatz"
+
+
+async def test_absence_form_names_every_skipped_holiday(hass, hass_storage, freezer):
+    hass_storage[KEY] = file_of(
+        {
+            "holidays": {
+                "2026": {
+                    "Testfeiertag A": {"datum": "2026-12-24", "hinweis": ""},
+                    "Testfeiertag B": {"datum": "2026-12-25", "hinweis": ""},
+                }
+            }
+        }
+    )
+    await setup(hass, freezer)
+    toasts = async_mock_service(hass, "persistent_notification", "create")
+
+    # Wed 23 .. Fri 25 Dec: only the Wednesday is bookable
+    await run_form(
+        hass, "abwesenheit_eintragen", art="urlaub", von="2026-12-23", bis="2026-12-25"
+    )
+
+    assert [t.data["message"] for t in toasts] == [
+        "Urlaub: 1 Tag eingetragen (Feiertage 24.12., 25.12. übersprungen)"
+    ]
+
+
+async def test_absence_form_does_not_mention_a_holiday_on_a_weekend(
+    hass, hass_storage, freezer
+):
+    hass_storage[KEY] = file_of(
+        {"holidays": {"2026": {"Testfeiertag": {"datum": "2026-12-12", "hinweis": ""}}}}
+    )
+    await setup(hass, freezer)
+    toasts = async_mock_service(hass, "persistent_notification", "create")
+
+    await run_form(
+        hass, "abwesenheit_eintragen", art="urlaub", von="2026-12-11", bis="2026-12-14"
+    )
+
+    assert [t.data["message"] for t in toasts] == ["Urlaub: 2 Tage eingetragen"]
+
+
+# -- review follow-ups -----------------------------------------------------
+
+
+async def test_add_session_form_past_midnight_ends_the_next_day(
+    hass, hass_storage, freezer
+):
+    await setup(hass, freezer, "2026-12-08 10:00")
+
+    await run_form(
+        hass,
+        "sitzung_nachtragen",
+        datum="2026-12-07",
+        beginn="21:30:00",
+        ende="00:30:00",
+        art="einsatz",
+    )
+
+    [s] = stored(hass_storage, "sessions")
+    assert s["kind"] == "einsatz"
+    assert s["start"] == "2026-12-07T20:30:00+00:00"
+    assert s["end"] == "2026-12-07T23:30:00+00:00"  # 00:30 on Tue 8 Dec, Berlin
+
+
+async def test_add_session_form_with_end_equal_to_start_is_still_refused(
+    hass, hass_storage, freezer
+):
+    await setup(hass, freezer, "2026-12-08 10:00")
+
+    with pytest.raises(ServiceValidationError) as err:
+        await run_form(
+            hass,
+            "sitzung_nachtragen",
+            datum="2026-12-07",
+            beginn="08:00:00",
+            ende="08:00:00",
+        )
+
+    assert err.value.translation_key == "end_before_start"
+    assert stored(hass_storage, "sessions") == []
+
+
+def test_add_session_form_explains_the_next_day_rule():
+    doc = yaml.load(
+        (BLUEPRINTS / "sitzung_nachtragen.yaml").read_text(encoding="utf-8"),
+        Loader=yaml.BaseLoader,
+    )
+    assert "nächsten Tag" in doc["fields"]["ende"]["description"]
+
+
+def test_einsatz_form_says_nothing_is_credited_until_a_day_is_chosen():
+    doc = yaml.load(
+        (BLUEPRINTS / "einsatz_bearbeiten.yaml").read_text(encoding="utf-8"),
+        Loader=yaml.BaseLoader,
+    )
+    assert (
+        "Solange kein Tag gewählt ist, wird nichts angerechnet."
+        in doc["fields"]["angerechnet_am"]["description"]
+    )
+
+
+async def test_booked_hours_form_takes_hours_and_minutes(hass, hass_storage, freezer):
+    await setup(hass, freezer, "2026-12-07 14:00")
+
+    await run_form(hass, "gebuchte_stunden", datum="2026-12-07", stunden="7:15")
+
+    [b] = stored(hass_storage, "bookings")
+    assert b["minutes"] == 435
+
+
+async def test_correct_form_names_the_changed_session(hass, hass_storage, freezer):
+    entry = await setup(hass, freezer, "2026-12-09 14:00")
+    await call(
+        hass,
+        "add_session",
+        date="2026-12-09",
+        start="08:00:00",
+        end="10:00:00",
+        kind="work",
+        note="",
+    )
+    await choose(hass, entry, "Mi 09.12. 08:00–10:00 (Arbeit)")
+    toasts = async_mock_service(hass, "persistent_notification", "create")
+
+    await run_form(hass, "sitzung_korrigieren", neues_ende="2026-12-09 10:45:00")
+
+    assert [t.data["message"] for t in toasts] == [
+        "Geändert: Mi 09.12. 08:00–10:45 (Arbeit)"
+    ]
+
+
+async def test_correct_form_names_the_deleted_session(hass, hass_storage, freezer):
+    entry = await setup(hass, freezer, "2026-12-15 14:00")
+    await call(
+        hass,
+        "add_session",
+        date="2026-12-15",
+        start="08:00:00",
+        end="10:00:00",
+        kind="work",
+        note="",
+    )
+    await choose(hass, entry, "Di 15.12. 08:00–10:00 (Arbeit)")
+    toasts = async_mock_service(hass, "persistent_notification", "create")
+
+    await run_form(hass, "sitzung_korrigieren", loeschen=True)
+
+    assert stored(hass_storage, "sessions") == []
+    assert [t.data["message"] for t in toasts] == [
+        "Gelöscht: Di 15.12. 08:00–10:00 (Arbeit)"
+    ]
+
+
+async def test_einsatz_form_names_the_changed_call(hass, hass_storage, freezer):
+    await _selected_einsatz(hass, freezer)
+    toasts = async_mock_service(hass, "persistent_notification", "create")
+
+    await run_form(hass, "einsatz_bearbeiten", anrechnung="nein")
+
+    assert [t.data["message"] for t in toasts] == [
+        "Einsatz geändert: Mo 07.12. 21:30–23:00 (Einsatz)"
+    ]

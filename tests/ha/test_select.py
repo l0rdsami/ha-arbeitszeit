@@ -180,3 +180,139 @@ async def test_picking_a_session_outside_the_list_is_refused(hass, freezer):
 
     with pytest.raises(ServiceValidationError):
         await choose(hass, entry, "Di 01.12. 08:00–09:00 (Arbeit)")
+
+
+# -- label variants and review follow-ups ------------------------------------
+
+
+async def test_a_running_session_shows_laeuft_and_the_selection_follows_the_stop(
+    hass, freezer
+):
+    entry = await setup(hass, freezer, "2026-12-15 08:30")
+    await call(hass, "start", start_time="2026-12-15T08:00:00")
+    assert shown(hass, entry).attributes["options"] == [
+        "Di 15.12. 08:00–läuft (Arbeit)"
+    ]
+    await choose(hass, entry, "Di 15.12. 08:00–läuft (Arbeit)")
+
+    await call(hass, "stop", end_time="2026-12-15T09:00:00")
+
+    assert shown(hass, entry).state == "Di 15.12. 08:00–09:00 (Arbeit)"
+
+
+async def test_a_session_past_midnight_is_labelled_with_its_start_day(hass, freezer):
+    entry = await setup(hass, freezer, "2026-12-15 12:00")
+    await call(
+        hass,
+        "add_session",
+        date="2026-12-14",
+        start="22:00:00",
+        end="01:00:00",
+        end_date="2026-12-15",
+        kind="work",
+        note="",
+    )
+
+    assert shown(hass, entry).attributes["options"] == [
+        "Mo 14.12. 22:00–01:00 (Arbeit)"
+    ]
+
+
+def _work(sid: str, start: str, end: str, kind: str = "work") -> dict:
+    return {
+        "id": sid,
+        "kind": kind,
+        "start": start,
+        "end": end,
+        "source": "manual",
+        "note": "",
+        "breaks": [],
+        "confirmed": True,
+        "no_credit": False,
+        "employer_credit_minutes": None,
+        "credit_next_day": None,
+    }
+
+
+async def test_a_session_across_the_fall_back_hour_shows_wall_clock_times(
+    hass, hass_storage, freezer
+):
+    from ._store_data import file_of
+
+    # Sun 25 Oct 2026: 03:00 CEST becomes 02:00 CET. 01:30 CEST (23:30Z) to
+    # 02:30 CET (01:30Z) is two hours of real time.
+    hass_storage[KEY] = file_of(
+        {
+            "sessions": [
+                _work("a", "2026-10-24T23:30:00+00:00", "2026-10-25T01:30:00+00:00")
+            ]
+        }
+    )
+    entry = await setup(hass, freezer, "2026-10-26 10:00")
+
+    assert shown(hass, entry).attributes["options"] == [
+        "So 25.10. 01:30–02:30 (Arbeit)"
+    ]
+
+
+async def test_equal_labels_in_the_fall_back_hour_stay_two_options(
+    hass, hass_storage, freezer
+):
+    from ._store_data import file_of
+
+    # 02:10-02:40 happens twice on Sun 25 Oct 2026: first in CEST (00:10Z-00:40Z),
+    # then in CET (01:10Z-01:40Z).
+    hass_storage[KEY] = file_of(
+        {
+            "sessions": [
+                _work("cest", "2026-10-25T00:10:00+00:00", "2026-10-25T00:40:00+00:00"),
+                _work("cet", "2026-10-25T01:10:00+00:00", "2026-10-25T01:40:00+00:00"),
+            ]
+        }
+    )
+    entry = await setup(hass, freezer, "2026-10-26 10:00")
+
+    assert shown(hass, entry).attributes["options"] == [
+        "So 25.10. 02:10–02:40 (Arbeit, CET)",
+        "So 25.10. 02:10–02:40 (Arbeit, CEST)",
+    ]
+    await choose(hass, entry, "So 25.10. 02:10–02:40 (Arbeit, CEST)")
+    await call(hass, "delete_session")
+    assert shown(hass, entry).attributes["options"] == [
+        "So 25.10. 02:10–02:40 (Arbeit)"
+    ]
+
+
+async def test_add_session_can_end_on_the_next_day(hass, hass_storage, freezer):
+    await setup(hass, freezer, "2026-12-08 10:00")
+
+    await call(
+        hass,
+        "add_session",
+        date="2026-12-07",
+        start="21:30:00",
+        end="00:30:00",
+        end_date="2026-12-08",
+        kind="einsatz",
+        note="",
+    )
+
+    [s] = stored(hass_storage)
+    assert s["start"] == "2026-12-07T20:30:00+00:00"
+    assert s["end"] == "2026-12-07T23:30:00+00:00"
+
+
+async def test_session_services_answer_with_the_label_of_the_session(hass, freezer):
+    entry = await setup(hass, freezer, "2026-12-15 12:00")
+    sid = await add(hass, "2026-12-15", "08:00:00", "10:00:00")
+    await add(hass, "2026-12-09", "20:00:00", "21:15:00", "einsatz")
+
+    edited = await call(hass, "edit_session", session_id=sid, end="2026-12-15T10:30:00")
+    assert edited == {"session": "Di 15.12. 08:00–10:30 (Arbeit)"}
+
+    await choose(hass, entry, "Mi 09.12. 20:00–21:15 (Einsatz)")
+    changed = await call(hass, "edit_einsatz", no_credit=True)
+    assert changed == {"session": "Mi 09.12. 20:00–21:15 (Einsatz)"}
+
+    deleted = await call(hass, "delete_session", session_id=sid)
+    assert deleted == {"session": "Di 15.12. 08:00–10:30 (Arbeit)"}

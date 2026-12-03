@@ -36,7 +36,11 @@ async def test_range_skips_the_holiday_and_reports_it(hass, hass_storage, freeze
         note="synthetic",
     )
 
-    assert result == {"created": 4, "skipped": ["2027-01-06"]}
+    assert result == {
+        "created": 4,
+        "skipped": ["2027-01-06"],
+        "holidays": ["2027-01-06"],
+    }
     assert sorted(a["date"] for a in absences(hass_storage)) == [
         "2027-01-04",
         "2027-01-05",
@@ -59,7 +63,11 @@ async def test_weekend_inside_a_range_is_skipped(hass, hass_storage, freezer):
         kind="krank",
     )
 
-    assert result == {"created": 2, "skipped": ["2026-12-12", "2026-12-13"]}
+    assert result == {
+        "created": 2,
+        "skipped": ["2026-12-12", "2026-12-13"],
+        "holidays": [],
+    }
 
 
 async def test_range_without_a_bookable_day_is_refused(hass, hass_storage, freezer):
