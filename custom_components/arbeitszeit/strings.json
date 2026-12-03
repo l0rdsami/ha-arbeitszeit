@@ -134,6 +134,9 @@
     },
     "calendar_open_end": {
       "message": "A running session has no end yet. End it with Stop instead."
+    },
+    "no_session_selected": {
+      "message": "No session is selected. Please select a session first."
     }
   },
   "entity": {
@@ -190,6 +193,11 @@
     "button": {
       "stop_now": {
         "name": "Stop now"
+      }
+    },
+    "select": {
+      "session": {
+        "name": "Select session"
       }
     }
   },
@@ -258,6 +266,10 @@
         "note": {
           "name": "Note",
           "description": "Optional note."
+        },
+        "end_date": {
+          "name": "End date",
+          "description": "Only if the session ends on another day; defaults to the date."
         }
       }
     },
@@ -267,7 +279,7 @@
       "fields": {
         "session_id": {
           "name": "Session",
-          "description": "ID of the session to change."
+          "description": "Session id. Leave empty to use the session picked in Select session."
         },
         "start": {
           "name": "New start",
@@ -289,7 +301,7 @@
       "fields": {
         "session_id": {
           "name": "Session",
-          "description": "ID of the session to delete."
+          "description": "Session id. Leave empty to use the session picked in Select session."
         }
       }
     },
@@ -381,7 +393,7 @@
       "fields": {
         "session_id": {
           "name": "Call-out",
-          "description": "ID of the call-out session."
+          "description": "Session id. Leave empty to use the session picked in Select session."
         },
         "no_credit": {
           "name": "Do not credit",

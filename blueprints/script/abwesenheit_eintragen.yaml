@@ -1,0 +1,73 @@
+blueprint:
+  name: "Arbeitszeit: Abwesenheit eintragen"
+  description: >-
+    Formular für Urlaub, Krank, Gleittag, Bürotag und Sonstiges über einen
+    Zeitraum. Wochenenden, freie Tage und Feiertage werden übersprungen; eine
+    Meldung sagt, wie viele Tage eingetragen wurden und welche Feiertage
+    dabei übersprungen wurden. Als Dashboard-Button
+    einbinden: Der Button öffnet das Formular.
+  domain: script
+  input: {}
+alias: "Arbeitszeit: Abwesenheit eintragen"
+icon: mdi:beach
+mode: single
+fields:
+  art:
+    name: Art
+    description: Gleittag behält das Tagessoll, alle anderen Arten setzen es auf 0.
+    required: true
+    default: urlaub
+    selector:
+      select:
+        options:
+          - label: Urlaub
+            value: urlaub
+          - label: Krank
+            value: krank
+          - label: Gleittag
+            value: gleittag
+          - label: Bürotag
+            value: buerotag
+          - label: Sonstiges
+            value: sonstiges
+  von:
+    name: Von
+    description: Erster Tag.
+    required: true
+    selector:
+      date:
+  bis:
+    name: Bis
+    description: Letzter Tag.
+    required: true
+    selector:
+      date:
+  notiz:
+    name: Notiz
+    required: false
+    selector:
+      text:
+  trotzdem:
+    name: Trotzdem eintragen
+    description: >-
+      Auch eintragen, wenn es an den Tagen Sitzungen gibt oder schon eine
+      Abwesenheit besteht; eine vorhandene wird ersetzt.
+    required: false
+    default: false
+    selector:
+      boolean:
+sequence:
+  - action: arbeitszeit.add_absence
+    data:
+      start_date: "{{ von }}"
+      end_date: "{{ bis }}"
+      kind: "{{ art }}"
+      note: "{{ notiz | default('') }}"
+      force: "{{ trotzdem | default(false) }}"
+    response_variable: ergebnis
+  - action: persistent_notification.create
+    data:
+      notification_id: arbeitszeit_abwesenheit
+      title: Arbeitszeit
+      message: >-
+        {% set arten = {'urlaub': 'Urlaub', 'krank': 'Krank', 'gleittag': 'Gleittag', 'buerotag': 'Bürotag', 'sonstiges': 'Sonstiges'} %}{{ arten[art] }}: {{ ergebnis.created }} {{ 'Tag' if ergebnis.created == 1 else 'Tage' }} eingetragen{% if ergebnis.holidays %} ({{ 'Feiertag' if ergebnis.holidays | length == 1 else 'Feiertage' }} {% for tag in ergebnis.holidays %}{{ strptime(tag, '%Y-%m-%d').strftime('%d.%m.') }}{{ ', ' if not loop.last }}{% endfor %} übersprungen){% endif %}

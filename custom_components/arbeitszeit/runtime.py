@@ -10,6 +10,7 @@ from __future__ import annotations
 import functools
 import logging
 import uuid
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
@@ -33,7 +34,7 @@ from .core.model import (
     SessionKind,
     SessionSource,
 )
-from .core.schedule import resolve_holidays, week_start
+from .core.schedule import resolve_holidays, scheduled_minutes, week_start
 from .core.validation import ValidationError
 from .holidays import async_fetch_year
 
@@ -52,6 +53,9 @@ _LOGGER = logging.getLogger(__name__)
 # Until the options flow exists: Mo-Fr 7 h from the beginning of time.
 DEFAULT_SCHEDULE = Schedule(date(2000, 1, 1), (420, 420, 420, 420, 420, 0, 0))
 ZERO = timedelta(0)
+PICKER_DAYS = 14  # today and the 13 days before it
+WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 
 
 @dataclass(frozen=True)
@@ -124,6 +128,8 @@ class Runtime:
         self.store = store
         # what the entities were set up with; a change needs a reload
         self.calendar_view: bool = calendar_enabled(entry)
+        # the session the edit forms act on by default (the select entity)
+        self.selected_session_id: str | None = None
         self.summary = self._summarise()
 
     # -- plumbing ------------------------------------------------------
@@ -286,6 +292,84 @@ class Runtime:
                 return session
         raise _fail("session_not_found")
 
+    def _label(self, session: Session) -> str:
+        """Wall-clock label of a session in the picker.
+
+        Like `Mo 01.12. 08:12\N{EN DASH}12:30 (Arbeit)`; a running session ends in
+        `läuft`.
+        """
+        start = session.start.astimezone(self.tz)
+        end = (
+            session.end.astimezone(self.tz).strftime("%H:%M")
+            if session.end
+            else "läuft"
+        )
+        return (
+            f"{WEEKDAYS[start.weekday()]} {start:%d.%m. %H:%M}\N{EN DASH}{end}"
+            f" ({KIND_LABELS[session.kind]})"
+        )
+
+    def _recent(self) -> list[Session]:
+        """Sessions of the last 14 days, newest first."""
+        first = self.today - timedelta(days=PICKER_DAYS - 1)
+        recent = [
+            s for s in self.data.sessions if s.start.astimezone(self.tz).date() >= first
+        ]
+        return sorted(recent, key=lambda s: s.start, reverse=True)
+
+    def _labels(self, sessions: list[Session]) -> dict[str, str]:
+        """id -> unique label; equal labels (the fall-back hour) get the zone."""
+        labels = {s.id: self._label(s) for s in sessions}
+        counts = Counter(labels.values())
+        for s in sessions:
+            if counts[labels[s.id]] > 1:
+                zone = s.start.astimezone(self.tz).tzname()
+                labels[s.id] = f"{labels[s.id][:-1]}, {zone})"
+        counts = Counter(labels.values())
+        seen: Counter[str] = Counter()
+        for s in sessions:  # still equal (cannot happen for real data): number them
+            if counts[labels[s.id]] > 1:
+                seen[labels[s.id]] += 1
+                labels[s.id] = f"{labels[s.id]} ({seen[labels[s.id]]})"
+        return labels
+
+    def session_choices(self) -> dict[str, str]:
+        """label -> session id of the last 14 days, newest first."""
+        recent = self._recent()
+        labels = self._labels(recent)
+        return {labels[s.id]: s.id for s in recent}
+
+    def label_of(self, session_id: str) -> str:
+        """The picker label of a session (a plain one if it is out of the list)."""
+        for label, sid in self.session_choices().items():
+            if sid == session_id:
+                return label
+        return self._label(self._session(session_id))
+
+    def selected_label(self) -> str | None:
+        """The label of the selected session; None if it is gone or too old."""
+        return next(
+            (
+                label
+                for label, sid in self.session_choices().items()
+                if sid == self.selected_session_id
+            ),
+            None,
+        )
+
+    def select_session(self, label: str) -> None:
+        self.selected_session_id = self.session_choices()[label]
+        self.refresh()
+
+    def _target_session(self, session_id: str | None) -> str:
+        """An explicit id wins; otherwise the session picked in the select."""
+        if session_id:
+            return session_id
+        if self.selected_label() is None:
+            raise _fail("no_session_selected")
+        assert self.selected_session_id is not None
+        return self.selected_session_id
+
     def _replaced(self, new: Session) -> list[Session]:
         return [new if s.id == new.id else s for s in self.data.sessions]
 
@@ -379,11 +463,17 @@ class Runtime:
 
     @_translated
     async def add_session(
-        self, day: date, start: time, end: time, kind: SessionKind, note: str
+        self,
+        day: date,
+        start: time,
+        end: time,
+        kind: SessionKind,
+        note: str,
+        end_day: date | None = None,
     ) -> str:
         return await self._insert(
             datetime.combine(day, start, tzinfo=self.tz),
-            datetime.combine(day, end, tzinfo=self.tz),
+            datetime.combine(end_day or day, end, tzinfo=self.tz),
             kind,
             note,
         )
@@ -415,12 +505,13 @@ class Runtime:
     @_translated
     async def edit_session(
         self,
-        session_id: str,
+        session_id: str | None,
         start: datetime | None,
         end: datetime | None,
         note: str | None,
-    ) -> None:
-        current = self._session(session_id)
+    ) -> str:
+        """Returns the picker label of the edited session."""
+        current = self._session(self._target_session(session_id))
         if start is None and end is None and note is None:
             raise _fail("nothing_to_change")
         begin = self._aware(start) if start else current.start
@@ -441,13 +532,17 @@ class Runtime:
             source=SessionSource.EDITED,
         )
         await self._commit(sessions=self._replaced(edited))
+        return self.label_of(edited.id)
 
     @_translated
-    async def delete_session(self, session_id: str) -> None:
-        current = self._session(session_id)
+    async def delete_session(self, session_id: str | None) -> str:
+        """Returns the picker label the deleted session had."""
+        current = self._session(self._target_session(session_id))
+        label = self.label_of(current.id)
         await self._commit(
             sessions=[s for s in self.data.sessions if s.id != current.id]
         )
+        return label
 
     # -- absences ------------------------------------------------------
 
@@ -476,9 +571,16 @@ class Runtime:
             for day in days
         ]
         await self._commit(absences=sorted([*kept, *created], key=lambda a: a.date))
+        schedules = self.data.schedules or [DEFAULT_SCHEDULE]
         return {
             "created": len(created),
             "skipped": [d.isoformat() for d in skipped],
+            # the skipped days that would normally have been working days
+            "holidays": [
+                d.isoformat()
+                for d in skipped
+                if d in holidays and scheduled_minutes(d, schedules) > 0
+            ],
         }
 
     @_translated
@@ -515,13 +617,14 @@ class Runtime:
     @_translated
     async def edit_einsatz(
         self,
-        session_id: str,
+        session_id: str | None,
         no_credit: bool | None,
         employer_credit_hours: str | None,
         credit_next_day: bool | None,
         clear_employer_credit: bool = False,
-    ) -> None:
-        current = self._session(session_id)
+    ) -> str:
+        """Returns the picker label of the edited call."""
+        current = self._session(self._target_session(session_id))
         if current.kind is not SessionKind.EINSATZ:
             raise _fail("not_einsatz")
         if clear_employer_credit and employer_credit_hours is not None:
@@ -551,3 +654,4 @@ class Runtime:
             )
             changes["credit_next_day"] = credit_next_day
         await self._commit(sessions=self._replaced(replace(current, **changes)))
+        return self.label_of(current.id)

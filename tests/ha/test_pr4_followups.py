@@ -276,7 +276,7 @@ async def test_buerotag_range_over_a_weekend_books_every_day(
         kind="buerotag",
     )
 
-    assert result == {"created": 4, "skipped": []}
+    assert result == {"created": 4, "skipped": [], "holidays": []}
     assert [a["date"] for a in stored(hass_storage, "absences")] == [
         "2026-12-11",
         "2026-12-12",
@@ -303,7 +303,7 @@ async def test_buerotag_on_a_holiday_is_booked(hass, hass_storage, freezer):
         kind="buerotag",
     )
 
-    assert result == {"created": 1, "skipped": []}
+    assert result == {"created": 1, "skipped": [], "holidays": []}
 
 
 async def test_urlaub_on_a_weekend_is_still_skipped(hass, hass_storage, freezer):

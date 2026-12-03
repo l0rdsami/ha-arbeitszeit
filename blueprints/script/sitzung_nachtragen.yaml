@@ -1,0 +1,50 @@
+blueprint:
+  name: "Arbeitszeit: Sitzung nachtragen"
+  description: >-
+    Formular, um eine vergessene Arbeits- oder Einsatzsitzung nachzutragen.
+    Überschneidungen mit vorhandenen Sitzungen und ein Ende vor dem Beginn
+    werden mit einer Fehlermeldung abgelehnt.
+  domain: script
+  input: {}
+alias: "Arbeitszeit: Sitzung nachtragen"
+icon: mdi:clock-plus-outline
+mode: single
+fields:
+  datum:
+    name: Datum
+    required: true
+    selector:
+      date:
+  beginn:
+    name: Beginn
+    required: true
+    selector:
+      time:
+  ende:
+    name: Ende
+    description: >-
+      Liegt das Ende vor dem Beginn (z. B. 21:30 bis 00:30), endet die Sitzung
+      am nächsten Tag.
+    required: true
+    selector:
+      time:
+  art:
+    name: Art
+    required: true
+    default: work
+    selector:
+      select:
+        options:
+          - label: Arbeit
+            value: work
+          - label: Einsatz
+            value: einsatz
+  notiz:
+    name: Notiz
+    required: false
+    selector:
+      text:
+sequence:
+  - action: arbeitszeit.add_session
+    data: >-
+      {% set d = {'date': datum, 'start': beginn, 'end': ende, 'kind': art | default('work'), 'note': notiz | default('')} %}{% if ende | string < beginn | string %}{% set d = dict(d, end_date=(strptime(datum | string, '%Y-%m-%d') + timedelta(days=1)).strftime('%Y-%m-%d')) %}{% endif %}{{ d }}

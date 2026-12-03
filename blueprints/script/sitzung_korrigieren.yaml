@@ -1,0 +1,59 @@
+blueprint:
+  name: "Arbeitszeit: Sitzung korrigieren"
+  description: >-
+    Formular, um eine Sitzung zu ändern oder zu löschen. Die Sitzung wird vorher
+    im Dashboard über „Sitzung auswählen“ gewählt (die letzten 14 Tage, neueste
+    zuerst). Leere Felder bleiben unverändert.
+  domain: script
+  input: {}
+alias: "Arbeitszeit: Sitzung korrigieren"
+icon: mdi:clock-edit-outline
+mode: single
+fields:
+  neuer_beginn:
+    name: Neuer Beginn
+    description: Leer lassen, um den Beginn zu behalten.
+    required: false
+    selector:
+      datetime:
+  neues_ende:
+    name: Neues Ende
+    description: Leer lassen, um das Ende zu behalten.
+    required: false
+    selector:
+      datetime:
+  notiz:
+    name: Notiz
+    description: Leer lassen, um die Notiz zu behalten.
+    required: false
+    selector:
+      text:
+  loeschen:
+    name: Sitzung löschen
+    description: Löscht die gewählte Sitzung; die anderen Felder werden dann ignoriert.
+    required: false
+    default: false
+    selector:
+      boolean:
+sequence:
+  - if:
+      - condition: template
+        value_template: "{{ loeschen | default(false) }}"
+    then:
+      - action: arbeitszeit.delete_session
+        response_variable: ergebnis
+      - action: persistent_notification.create
+        data:
+          notification_id: arbeitszeit_sitzung
+          title: Arbeitszeit
+          message: "Gelöscht: {{ ergebnis.session }}"
+    else:
+      - action: arbeitszeit.edit_session
+        data: >-
+          {% set d = {} %}{% if neuer_beginn is defined and neuer_beginn %}{% set d = dict(d, start=neuer_beginn) %}{% endif %}{% if neues_ende is defined and neues_ende %}{% set d = dict(d, end=neues_ende) %}{% endif %}{% if notiz is defined and notiz %}{% set d = dict(d, note=notiz) %}{% endif %}{{ d }}
+        response_variable: ergebnis
+      - action: persistent_notification.create
+        data:
+          notification_id: arbeitszeit_sitzung
+          title: Arbeitszeit
+          message: "Geändert: {{ ergebnis.session }}"
