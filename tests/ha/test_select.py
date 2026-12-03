@@ -188,7 +188,7 @@ async def test_picking_a_session_outside_the_list_is_refused(hass, freezer):
 async def test_a_running_session_shows_laeuft_and_the_selection_follows_the_stop(
     hass, freezer
 ):
-    entry = await setup(hass, freezer, "2026-12-15 08:30")
+    entry = await setup(hass, freezer, "2026-12-15 09:30")
     await call(hass, "start", start_time="2026-12-15T08:00:00")
     assert shown(hass, entry).attributes["options"] == [
         "Di 15.12. 08:00–läuft (Arbeit)"
