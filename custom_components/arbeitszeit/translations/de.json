@@ -266,6 +266,10 @@
         "note": {
           "name": "Notiz",
           "description": "Optionale Notiz."
+        },
+        "end_date": {
+          "name": "Enddatum",
+          "description": "Nur wenn die Sitzung an einem anderen Tag endet; Standard ist das Datum."
         }
       }
     },

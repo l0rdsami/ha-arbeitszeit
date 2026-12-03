@@ -38,7 +38,9 @@ fields:
       boolean:
   angerechnet_am:
     name: Angerechnet am
-    description: Nur bei Einsätzen über 22:00 Uhr nötig; ohne Auswahl wird nichts angerechnet.
+    description: >-
+      Nur bei Einsätzen über 22:00 Uhr nötig. Solange kein Tag gewählt ist, wird
+      nichts angerechnet.
     required: false
     default: unveraendert
     selector:
@@ -54,3 +56,9 @@ sequence:
   - action: arbeitszeit.edit_einsatz
     data: >-
       {% set d = {} %}{% if anrechnung | default('unveraendert') != 'unveraendert' %}{% set d = dict(d, no_credit=(anrechnung == 'nein')) %}{% endif %}{% if angerechnet_am | default('unveraendert') != 'unveraendert' %}{% set d = dict(d, credit_next_day=(angerechnet_am == 'folgetag')) %}{% endif %}{% if arbeitgeber_stunden is defined and arbeitgeber_stunden | string | trim %}{% set d = dict(d, employer_credit_hours=arbeitgeber_stunden | string) %}{% endif %}{% if arbeitgeber_entfernen | default(false) %}{% set d = dict(d, clear_employer_credit=true) %}{% endif %}{{ d }}
+    response_variable: ergebnis
+  - action: persistent_notification.create
+    data:
+      notification_id: arbeitszeit_einsatz
+      title: Arbeitszeit
+      message: "Einsatz geändert: {{ ergebnis.session }}"

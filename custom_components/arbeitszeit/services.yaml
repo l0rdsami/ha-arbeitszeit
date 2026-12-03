@@ -28,6 +28,10 @@ add_session:
       required: true
       selector:
         time:
+    end_date:
+      required: false
+      selector:
+        date:
     kind:
       required: false
       default: work

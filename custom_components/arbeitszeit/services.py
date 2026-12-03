@@ -49,22 +49,27 @@ async def _discard_current(call: ServiceCall) -> dict[str, Any]:
 async def _add_session(call: ServiceCall) -> dict[str, Any]:
     d = call.data
     session_id = await _runtime(call.hass).add_session(
-        d["date"], d["start"], d["end"], SessionKind(d["kind"]), d["note"]
+        d["date"],
+        d["start"],
+        d["end"],
+        SessionKind(d["kind"]),
+        d["note"],
+        d.get("end_date"),
     )
     return {"session_id": session_id}
 
 
 async def _edit_session(call: ServiceCall) -> dict[str, Any]:
     d = call.data
-    await _runtime(call.hass).edit_session(
+    label = await _runtime(call.hass).edit_session(
         d.get("session_id"), d.get("start"), d.get("end"), d.get("note")
     )
-    return {}
+    return {"session": label}
 
 
 async def _delete_session(call: ServiceCall) -> dict[str, Any]:
-    await _runtime(call.hass).delete_session(call.data.get("session_id"))
-    return {}
+    label = await _runtime(call.hass).delete_session(call.data.get("session_id"))
+    return {"session": label}
 
 
 async def _add_absence(call: ServiceCall) -> dict[str, Any]:
@@ -98,14 +103,14 @@ async def _delete_booking(call: ServiceCall) -> dict[str, Any]:
 
 async def _edit_einsatz(call: ServiceCall) -> dict[str, Any]:
     d = call.data
-    await _runtime(call.hass).edit_einsatz(
+    label = await _runtime(call.hass).edit_einsatz(
         d.get("session_id"),
         d.get("no_credit"),
         d.get("employer_credit_hours"),
         d.get("credit_next_day"),
         d["clear_employer_credit"],
     )
-    return {}
+    return {"session": label}
 
 
 def _schema(fields: dict) -> vol.Schema:
@@ -124,6 +129,7 @@ SERVICES = {
                 vol.Required("date"): cv.date,
                 vol.Required("start"): cv.time,
                 vol.Required("end"): cv.time,
+                vol.Optional("end_date"): cv.date,
                 vol.Optional("kind", default=SessionKind.WORK.value): vol.In(
                     [k.value for k in SessionKind]
                 ),

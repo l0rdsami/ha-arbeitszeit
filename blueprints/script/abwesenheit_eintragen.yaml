@@ -3,7 +3,8 @@ blueprint:
   description: >-
     Formular für Urlaub, Krank, Gleittag, Bürotag und Sonstiges über einen
     Zeitraum. Wochenenden, freie Tage und Feiertage werden übersprungen; eine
-    Meldung sagt, wie viele Tage eingetragen wurden. Als Dashboard-Button
+    Meldung sagt, wie viele Tage eingetragen wurden und welche Feiertage
+    dabei übersprungen wurden. Als Dashboard-Button
     einbinden: Der Button öffnet das Formular.
   domain: script
   input: {}
@@ -69,4 +70,4 @@ sequence:
       notification_id: arbeitszeit_abwesenheit
       title: Arbeitszeit
       message: >-
-        {% set arten = {'urlaub': 'Urlaub', 'krank': 'Krank', 'gleittag': 'Gleittag', 'buerotag': 'Bürotag', 'sonstiges': 'Sonstiges'} %}{{ arten[art] }}: {{ ergebnis.created }} {{ 'Tag' if ergebnis.created == 1 else 'Tage' }} eingetragen{% if ergebnis.skipped %} (übersprungen: {% for tag in ergebnis.skipped %}{{ strptime(tag, '%Y-%m-%d').strftime('%d.%m.') }}{{ ', ' if not loop.last }}{% endfor %}){% endif %}
+        {% set arten = {'urlaub': 'Urlaub', 'krank': 'Krank', 'gleittag': 'Gleittag', 'buerotag': 'Bürotag', 'sonstiges': 'Sonstiges'} %}{{ arten[art] }}: {{ ergebnis.created }} {{ 'Tag' if ergebnis.created == 1 else 'Tage' }} eingetragen{% if ergebnis.holidays %} ({{ 'Feiertag' if ergebnis.holidays | length == 1 else 'Feiertage' }} {% for tag in ergebnis.holidays %}{{ strptime(tag, '%Y-%m-%d').strftime('%d.%m.') }}{{ ', ' if not loop.last }}{% endfor %} übersprungen){% endif %}

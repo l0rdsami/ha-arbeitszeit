@@ -266,6 +266,10 @@
         "note": {
           "name": "Note",
           "description": "Optional note."
+        },
+        "end_date": {
+          "name": "End date",
+          "description": "Only if the session ends on another day; defaults to the date."
         }
       }
     },

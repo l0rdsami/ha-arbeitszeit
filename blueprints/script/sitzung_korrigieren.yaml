@@ -41,7 +41,19 @@ sequence:
         value_template: "{{ loeschen | default(false) }}"
     then:
       - action: arbeitszeit.delete_session
+        response_variable: ergebnis
+      - action: persistent_notification.create
+        data:
+          notification_id: arbeitszeit_sitzung
+          title: Arbeitszeit
+          message: "Gelöscht: {{ ergebnis.session }}"
     else:
       - action: arbeitszeit.edit_session
         data: >-
           {% set d = {} %}{% if neuer_beginn is defined and neuer_beginn %}{% set d = dict(d, start=neuer_beginn) %}{% endif %}{% if neues_ende is defined and neues_ende %}{% set d = dict(d, end=neues_ende) %}{% endif %}{% if notiz is defined and notiz %}{% set d = dict(d, note=notiz) %}{% endif %}{{ d }}
+        response_variable: ergebnis
+      - action: persistent_notification.create
+        data:
+          notification_id: arbeitszeit_sitzung
+          title: Arbeitszeit
+          message: "Geändert: {{ ergebnis.session }}"
