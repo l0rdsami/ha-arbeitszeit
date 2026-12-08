@@ -153,7 +153,9 @@ def _snapshot_to_dict(s: TrackerSnapshot) -> dict[str, Any]:
     }
     # The tracker's restart state is written only when it holds something, so a
     # snapshot without it stays byte-identical to the original format.
-    if s.einsatz.was_home:
+    if s.einsatz.was_home is None:
+        einsatz["was_home"] = None  # unknown; absent means "was away"
+    elif s.einsatz.was_home:
         einsatz["was_home"] = True
     if s.einsatz.check_pending:
         einsatz["check_pending"] = True
@@ -180,6 +182,12 @@ def _snapshot_to_dict(s: TrackerSnapshot) -> dict[str, Any]:
             }
             for c in s.calls
         ]
+    if s.break_sessions:
+        out["break_sessions"] = dict(s.break_sessions)
+    if s.timer_origins:
+        out["timer_origins"] = {n: _dt(d) for n, d in s.timer_origins.items()}
+    if s.last_person_home is not None:
+        out["last_person_home"] = s.last_person_home
     if s.hold_away is not None:
         out["hold_away"] = s.hold_away.value
     if s.open_session_start is not None:
@@ -226,6 +234,11 @@ def _snapshot_from_dict(d: dict[str, Any]) -> TrackerSnapshot:
             )
             for c in d.get("calls", ())
         ),
+        break_sessions=dict(d.get("break_sessions", {})),
+        timer_origins={
+            n: _parse_dt(at) for n, at in d.get("timer_origins", {}).items()
+        },
+        last_person_home=d.get("last_person_home"),
         hold_away=AwayCause(d["hold_away"]) if d.get("hold_away") else None,
         open_session_start=_from_dt(d.get("open_session_start")),
         zone=OfficeZoneSnapshot(
