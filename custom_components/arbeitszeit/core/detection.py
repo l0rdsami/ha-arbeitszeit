@@ -375,6 +375,7 @@ STEP_WINDOW = 60
 STEP_W = 15.0
 MIN_SAMPLES = 60
 MIN_OFF = 10  # PC-off samples in the step window that count as evidence
+STEP_CONFIRM = 45  # of the 60 step-window samples must sit beyond STEP_W
 PROVISIONAL_MIN = 30  # PC-off samples that settle a provisional step
 SLEEP_DELTA_MIN = 120
 NIGHT_HOURS = range(1, 5)  # 01:00-05:00 local
@@ -416,6 +417,13 @@ def _shift_sleep(
     return tuple(x if off else x - shift for x, off in zip(quiet, is_off, strict=True))
 
 
+WARNING = "Schlaf-Last weicht vom fixierten Wert ab"
+
+
+def _beyond(values: tuple[float, ...] | list[float], base: float) -> int:
+    return sum(abs(x - base) > STEP_W for x in values)
+
+
 def _learn_quiet(
     calib: Calibration, learner: LearnerState, sample: LearnSample, w: float
 ) -> LearnResult:
@@ -440,6 +448,7 @@ def _learn_quiet(
         off = _recent(off, sample.at, w - steps)
     prov = learner.provisional_base
     prov_off = learner.provisional_off
+    warned = learner.pinned_warned
 
     if prov is not None and not asleep:
         prov_off = (*prov_off, w)
@@ -453,17 +462,47 @@ def _learn_quiet(
                 )
                 base = prov
                 steps -= shift
-                if not calib.sleep_delta_pinned:
+                if calib.sleep_delta_pinned:
+                    # keep the PC-off history (it stays the authority), drop the
+                    # sleep entries that were normalised with a wrong draw
+                    quiet = tuple(x for x, f in zip(quiet, is_off, strict=True) if f)
+                    is_off = (True,) * len(quiet)
+                    slept = ()
+                    warned = True
+                else:
                     delta += shift
                     quiet = _shift_sleep(quiet, is_off, shift)
-                off = slept = ()
+                    off = slept = ()
             prov, prov_off = None, ()
 
-    if len(quiet) >= MIN_SAMPLES and not calib.base_pinned:
+    if calib.sleep_delta_pinned and off and not calib.base_pinned:
+        # sleep_delta can't follow the sleep draw, so only PC-off samples may
+        # move the base; agent-sleep samples just get a warning
+        all_offs = [x for x, f in zip(quiet, is_off, strict=True) if f]
+        offs = all_offs[-STEP_WINDOW:]
+        if len(offs) >= MIN_SAMPLES:
+            latest = statistics.median(offs)
+            if _beyond(offs, base) >= STEP_CONFIRM:
+                notice = f"Grundlast geändert: {base:.0f} → {latest:.0f} W"
+                steps += latest - base
+                base = latest
+                quiet = tuple(offs)
+                is_off = (True,) * len(quiet)
+            else:
+                base = statistics.median(all_offs)
+        sleeps = [x for x, f in zip(quiet, is_off, strict=True) if not f]
+        if (
+            not warned
+            and len(sleeps) >= MIN_SAMPLES
+            and abs(statistics.median(sleeps[-STEP_WINDOW:]) - base) > STEP_W
+        ):
+            notice = notice or WARNING
+            warned = True
+    elif len(quiet) >= MIN_SAMPLES and not calib.base_pinned:
         window = quiet[-STEP_WINDOW:]
         flags = is_off[-STEP_WINDOW:]
         latest = statistics.median(window)
-        if abs(latest - base) > STEP_W:
+        if abs(latest - base) > STEP_W and _beyond(window, base) >= STEP_CONFIRM:
             offs = [x for x, f in zip(window, flags, strict=True) if f]
             if (
                 len(offs) >= MIN_OFF
@@ -505,6 +544,7 @@ def _learn_quiet(
         provisional_base=prov,
         provisional_off=prov_off,
         step_total=steps,
+        pinned_warned=warned,
     )
     calib = replace(calib, base_w=base, sleep_delta_w=delta)
     return LearnResult(calib, learner, notice)
@@ -602,6 +642,7 @@ def reset_learning(
         provisional_base=None,
         provisional_off=(),
         step_total=0.0,
+        pinned_warned=False,
     )
 
 
