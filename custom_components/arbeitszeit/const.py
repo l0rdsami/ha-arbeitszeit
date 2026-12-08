@@ -7,3 +7,15 @@ HOLIDAY_API_URL = "https://feiertage-api.de/api/"
 HOLIDAY_STATE = "BY"  # Bavaria; the regional days can be switched in the options
 HOLIDAY_REFRESH_DAYS = 7
 HOLIDAY_CHECK_INTERVAL_HOURS = 24
+
+SIGNAL_DETECTION = "arbeitszeit_detection_updated"
+DETECTION_TICK_SECONDS = 60  # evaluation without a new reading; one learner sample
+LEARNER_SAVE_MINUTES = 30  # the learner file is written at most this often
+DETECTION_LOG_MAX = 5000  # entries kept in memory (the store keeps 30 days)
+
+# options (all optional): the sensors are listed in `config_flow.SENSORS`
+OPT_MODE = "detection_mode"  # "shadow" (default, permanent) | "live"
+OPT_AWAY_DELAY = "away_delay"  # minutes until „weg“ turns into the question
+OPT_AUTO_STOP = "auto_stop"  # minutes until an unanswered question stops
+DEFAULT_AWAY_DELAY = 5
+DEFAULT_AUTO_STOP = 60

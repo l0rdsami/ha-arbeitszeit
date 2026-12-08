@@ -1,0 +1,109 @@
+"""PR 10: the learned calibration is stored apart from the main file, rarely.
+
+PR 9 review finding 4: the sample histories are capped at 20 000 entries each
+(about 14 days of one sample a minute round the clock) and are far too big to
+write with every change. The learner has its own file `arbeitszeit.learner`,
+written at most every 30 minutes and when the entry unloads.
+"""
+
+from __future__ import annotations
+
+from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
+from homeassistant.helpers.storage import Store
+from pytest_homeassistant_custom_component.common import async_mock_service
+
+from custom_components.arbeitszeit.core import learner_codec
+
+from ._detect import LEARNER_KEY, run_to, setup_detection
+from ._helpers import state
+from ._store_data import KEY
+
+# nobody at the desk, laptop away, everything else off, 61 W: a quiet night that is
+# 20 W above the default 41 W base -> after 60 quiet samples the base steps to 61
+QUIET = {"presence": "off", "laptop": "not_home", "power": "61.0"}
+
+
+def learner_writes() -> int:
+    return sum(
+        1
+        for c in Store._async_write_data.mock_calls
+        if c.args and getattr(c.args[0], "key", None) == LEARNER_KEY
+    )
+
+
+async def test_a_quiet_stretch_moves_the_base_load(hass, hass_storage, freezer):
+    entry = await setup_detection(hass, freezer, "2026-12-07 07:00", **QUIET)
+    await run_to(hass, freezer, "09:40")
+
+    assert float(state(hass, entry, "base_load").state) == 61.0
+
+
+async def test_the_learner_has_its_own_file_and_the_main_file_stays_small(
+    hass, hass_storage, freezer
+):
+    entry = await setup_detection(hass, freezer, "2026-12-07 07:00", **QUIET)
+    await run_to(hass, freezer, "09:40")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    assert LEARNER_KEY in hass_storage
+    main = hass_storage[KEY]["data"]
+    assert not [k for k in main if "learn" in k or "calib" in k]
+    assert "61" not in str(main.get("snapshot"))  # nothing of the histories
+
+
+async def test_the_learner_is_written_rarely_not_every_minute(
+    hass, hass_storage, freezer
+):
+    await setup_detection(hass, freezer, "2026-12-07 07:00", **QUIET)
+    await run_to(hass, freezer, "11:00")  # 4 hours = 240 one-minute readings
+
+    assert 1 <= learner_writes() <= 9  # at most every 30 minutes (+ the first)
+
+
+async def test_the_learned_base_survives_a_restart(hass, hass_storage, freezer):
+    entry = await setup_detection(hass, freezer, "2026-12-07 07:00", **QUIET)
+    await run_to(hass, freezer, "09:40")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert float(state(hass, entry, "base_load").state) == 61.0
+
+
+async def test_a_large_step_is_announced_once(hass, hass_storage, freezer):
+    notified = async_mock_service(hass, "persistent_notification", "create")
+    await setup_detection(hass, freezer, "2026-12-07 07:00", **QUIET)
+    await run_to(hass, freezer, "11:00")
+
+    assert len(notified) == 1
+    assert "Grundlast geändert: 41 → 61 W" in notified[0].data["message"]
+
+
+async def test_an_unreadable_learner_file_falls_back_to_the_defaults(
+    hass, hass_storage, freezer
+):
+    hass_storage[LEARNER_KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": LEARNER_KEY,
+        "data": {"garbage": True, "base_w": "not a number"},
+    }
+    entry = await setup_detection(hass, freezer)
+
+    assert float(state(hass, entry, "base_load").state) == 41.0
+
+
+async def test_a_restart_without_unloading_loses_no_samples(
+    hass, hass_storage, freezer
+):
+    """HA does not unload entries on shutdown; it fires the final write."""
+    entry = await setup_detection(hass, freezer, "2026-12-07 07:00", **QUIET)
+    await run_to(hass, freezer, "09:40")  # the last 30-minute mark was 09:30
+
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_FINAL_WRITE)
+    await hass.async_block_till_done()
+
+    engine = entry.runtime_data.engine
+    assert hass_storage[LEARNER_KEY]["data"] == learner_codec.encode(
+        engine.calib, engine.learner
+    )

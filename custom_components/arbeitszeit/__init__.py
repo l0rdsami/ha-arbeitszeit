@@ -12,6 +12,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, HOLIDAY_CHECK_INTERVAL_HOURS, UPDATE_INTERVAL_SECONDS
+from .engine import detection_signature
 from .runtime import Runtime, calendar_enabled
 from .services import async_register_services
 from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
@@ -19,7 +20,7 @@ from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
 type ArbeitszeitConfigEntry = ConfigEntry[Runtime]
 
 
-PLATFORMS = ["sensor", "switch", "button", "select", "calendar"]
+PLATFORMS = ["sensor", "binary_sensor", "switch", "button", "select", "calendar"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
@@ -47,6 +48,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     entry.runtime_data = runtime
     await runtime.async_initialise()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if runtime.engine is not None:
+        await runtime.engine.async_start()
 
     # Today's and a running session's figures move with the clock.
     @callback
@@ -81,11 +84,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
 async def _options_updated(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) -> None:
     """Options (crediting, holiday switches) change the figures at once.
 
-    Switching the calendar view adds or removes an entity, which needs a reload
-    (the stored data is untouched by it).
+    Switching the calendar view, the sensors or the shadow / live mode adds or
+    removes entities and rebuilds the detection, which needs a reload (the stored
+    data is untouched by it).
     """
     runtime = entry.runtime_data
-    if calendar_enabled(entry) != runtime.calendar_view:
+    if (
+        calendar_enabled(entry) != runtime.calendar_view
+        or detection_signature(entry.options) != runtime.detection_signature
+    ):
         hass.config_entries.async_schedule_reload(entry.entry_id)
         return
     runtime.refresh()
@@ -95,5 +102,8 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: ArbeitszeitConfigEntry
 ) -> bool:
     """Unload a config entry; pending writes are flushed first."""
-    await entry.runtime_data.async_flush()
+    runtime = entry.runtime_data
+    if runtime.engine is not None:
+        await runtime.engine.async_stop()
+    await runtime.async_flush()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

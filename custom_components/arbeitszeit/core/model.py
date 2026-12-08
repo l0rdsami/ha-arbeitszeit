@@ -186,6 +186,27 @@ class TrackerSnapshot:
     last_person_home: bool | None = None
 
 
+class ReviewStatus(StrEnum):
+    PENDING = "pending"
+    CONFIRMED = "confirmed"
+    CORRECTED = "corrected"
+    REJECTED = "rejected"
+
+
+@dataclass(frozen=True)
+class ShadowSession:
+    """A detected session in shadow mode: nothing is booked until it is reviewed."""
+
+    session: Session  # as detected; `end=None` while it runs
+    review: ReviewStatus = ReviewStatus.PENDING
+    cause: str = ""  # how it ended (the tracker's close reason)
+    reviewed_at: datetime | None = None
+    result_id: str | None = None  # the real session a review created
+    # reviewed time minus detected time, in seconds (0 when confirmed as is)
+    start_deviation_s: int | None = None
+    end_deviation_s: int | None = None
+
+
 @dataclass(frozen=True)
 class DetectionLogEntry:
     at: datetime
@@ -209,3 +230,8 @@ class StoreData:
     # Holiday payloads of feiertage-api.de per year, cached against outages.
     holidays: dict[int, dict[str, dict[str, str]]] = field(default_factory=dict)
     holidays_fetched_at: datetime | None = None
+    # shadow mode (IMPLEMENTATION 5.5): detected sessions awaiting / after review
+    shadow_sessions: list[ShadowSession] = field(default_factory=list)
+    # sessions added by hand while detection ran in shadow mode and no detected
+    # session covered them: start times of the missed detections
+    missed_detections: list[datetime] = field(default_factory=list)

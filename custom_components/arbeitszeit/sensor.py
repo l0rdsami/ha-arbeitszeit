@@ -11,9 +11,11 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorEntityDescription,
 )
-from homeassistant.const import UnitOfTime
+from homeassistant.const import EntityCategory, UnitOfPower, UnitOfTime
 
-from .entity import ArbeitszeitEntity
+from .core.model import DetectionMode, TrackerState
+from .engine import signal_values
+from .entity import ArbeitszeitEntity, DetectionEntity, remove_stale
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -27,6 +29,13 @@ if TYPE_CHECKING:
     from .runtime import Summary
 
 STATUS_OPTIONS = ["inaktiv", "arbeitet", "weg", "nachfrage", "einsatz"]
+VERDICTS = ["arbeit", "pc_aktiv", "unbekannt", "keine_arbeit"]
+DETECTION_KEYS = ("detection", "base_load", "sleep_delta", "shadow_open_reviews")
+TRACKER_STATUS = {
+    TrackerState.WORKING: "arbeitet",
+    TrackerState.AWAY: "weg",
+    TrackerState.ASKING: "nachfrage",
+}
 
 
 def h(value: timedelta) -> float:
@@ -106,12 +115,16 @@ DESCRIPTIONS = [
         translation_key="status",
         device_class=SensorDeviceClass.ENUM,
         options=STATUS_OPTIONS,
-        value=lambda s: "arbeitet" if s.open_session else "inaktiv",
+        value=lambda s: TRACKER_STATUS.get(
+            s.tracker_state, "arbeitet" if s.open_session else "inaktiv"
+        ),
         attributes=lambda s: {
             "sitzung_beginn": s.open_session.start.astimezone(UTC).isoformat()
             if s.open_session
             else None,
-            "weg_seit": None,
+            "weg_seit": s.away_since.astimezone(UTC).isoformat()
+            if s.away_since
+            else None,
         },
     ),
     _hours_description("today", lambda s: h(s.today.credited), _day),
@@ -150,7 +163,22 @@ async def async_setup_entry(
     entry: ArbeitszeitConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities(ArbeitszeitSensor(entry.runtime_data, d) for d in DESCRIPTIONS)
+    runtime = entry.runtime_data
+    async_add_entities(ArbeitszeitSensor(runtime, d) for d in DESCRIPTIONS)
+    engine = runtime.engine
+    if engine is None:
+        remove_stale(hass, entry, "sensor", DETECTION_KEYS)
+        return
+    entities: list[ArbeitszeitEntity] = [
+        DetectionSensor(runtime),
+        CalibrationSensor(runtime, "base_load", lambda c: c.base_w),
+        CalibrationSensor(runtime, "sleep_delta", lambda c: c.sleep_delta_w),
+    ]
+    if engine.mode is DetectionMode.SHADOW:
+        entities.append(OpenReviewsSensor(runtime))
+    else:
+        remove_stale(hass, entry, "sensor", ("shadow_open_reviews",))
+    async_add_entities(entities)
 
 
 class ArbeitszeitSensor(ArbeitszeitEntity, SensorEntity):
@@ -169,3 +197,64 @@ class ArbeitszeitSensor(ArbeitszeitEntity, SensorEntity):
         if self.entity_description.attributes is None:
             return None
         return self.entity_description.attributes(self.runtime.summary)
+
+
+class DetectionSensor(DetectionEntity, SensorEntity):
+    """What the detection sees right now, and why (diagnostic)."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = VERDICTS
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, runtime) -> None:
+        super().__init__(runtime, "detection")
+
+    @property
+    def native_value(self):
+        return self.runtime.engine.verdict or "unbekannt"
+
+    @property
+    def extra_state_attributes(self):
+        engine = self.runtime.engine
+        ev = engine.last
+        if ev is None:
+            return {"gruende": [], "signale": {}}
+        return {
+            "gruende": list(ev.reasons),
+            "signale": signal_values(ev.signals),
+            "leistung_w": ev.adjusted_w,
+            "grundlast_w": ev.baseline_w,
+            "modus": engine.mode.value,
+        }
+
+
+class CalibrationSensor(DetectionEntity, SensorEntity):
+    """A learned power value (diagnostic)."""
+
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, runtime, key: str, value) -> None:
+        super().__init__(runtime, key)
+        self._value = value
+
+    @property
+    def native_value(self):
+        return self._value(self.runtime.engine.calib)
+
+
+class OpenReviewsSensor(DetectionEntity, SensorEntity):
+    """Detected sessions waiting for „Stimmt“ / „Stimmt nicht“."""
+
+    def __init__(self, runtime) -> None:
+        super().__init__(runtime, "shadow_open_reviews")
+
+    @property
+    def native_value(self):
+        return len(self.runtime.open_reviews())
+
+    @property
+    def extra_state_attributes(self):
+        return {"sitzungen": self.runtime.open_reviews()}

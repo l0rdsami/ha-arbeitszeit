@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.helpers.storage import Store, UnsupportedStorageVersionError
 from homeassistant.util import dt as dt_util
 
+from .core import learner_codec
+from .core.detection import Calibration, LearnerState
 from .core.model import (
     Absence,
     AbsenceKind,
@@ -33,10 +35,12 @@ from .core.model import (
     EinsatzPhase,
     EinsatzSnapshot,
     OfficeZoneSnapshot,
+    ReviewStatus,
     Schedule,
     Session,
     SessionKind,
     SessionSource,
+    ShadowSession,
     StoreData,
     TrackerSnapshot,
     TrackerState,
@@ -143,6 +147,30 @@ def _session_from_dict(d: dict[str, Any]) -> Session:
         no_credit=d.get("no_credit", False),
         employer_credit_minutes=d.get("employer_credit_minutes"),
         credit_next_day=d.get("credit_next_day"),
+    )
+
+
+def _shadow_to_dict(s: ShadowSession) -> dict[str, Any]:
+    return {
+        **_session_to_dict(s.session),
+        "review": s.review.value,
+        "cause": s.cause,
+        "reviewed_at": _dt_opt(s.reviewed_at),
+        "result_id": s.result_id,
+        "start_deviation_s": s.start_deviation_s,
+        "end_deviation_s": s.end_deviation_s,
+    }
+
+
+def _shadow_from_dict(d: dict[str, Any]) -> ShadowSession:
+    return ShadowSession(
+        session=_session_from_dict(d),
+        review=ReviewStatus(d.get("review", ReviewStatus.PENDING)),
+        cause=d.get("cause", ""),
+        reviewed_at=_from_dt(d.get("reviewed_at")),
+        result_id=d.get("result_id"),
+        start_deviation_s=d.get("start_deviation_s"),
+        end_deviation_s=d.get("end_deviation_s"),
     )
 
 
@@ -253,7 +281,7 @@ def _snapshot_from_dict(d: dict[str, Any]) -> TrackerSnapshot:
 def data_to_dict(data: StoreData, now: datetime | None = None) -> dict[str, Any]:
     """The JSON-able file content. Log entries older than 30 days are dropped."""
     cutoff = (now or dt_util.utcnow()) - timedelta(days=DETECTION_LOG_DAYS)
-    return {
+    out = {
         "sessions": [_session_to_dict(s) for s in data.sessions],
         "absences": [
             {
@@ -302,6 +330,12 @@ def data_to_dict(data: StoreData, now: datetime | None = None) -> dict[str, Any]
         "holidays": {str(year): payload for year, payload in data.holidays.items()},
         "holidays_fetched_at": _dt_opt(data.holidays_fetched_at),
     }
+    # written only when set, so a file without shadow data stays as it was
+    if data.shadow_sessions:
+        out["shadow_sessions"] = [_shadow_to_dict(s) for s in data.shadow_sessions]
+    if data.missed_detections:
+        out["missed_detections"] = [_dt(m) for m in data.missed_detections]
+    return out
 
 
 def data_from_dict(d: dict[str, Any]) -> StoreData:
@@ -352,6 +386,8 @@ def data_from_dict(d: dict[str, Any]) -> StoreData:
         ],
         holidays={int(y): p for y, p in d.get("holidays", {}).items()},
         holidays_fetched_at=_from_dt(d.get("holidays_fetched_at")),
+        shadow_sessions=[_shadow_from_dict(s) for s in d.get("shadow_sessions", [])],
+        missed_detections=[_parse_dt(m) for m in d.get("missed_detections", [])],
     )
 
 
@@ -477,3 +513,61 @@ async def async_has_schedules(hass: HomeAssistant) -> bool:
     """True if the file already holds a work schedule."""
     raw = await _load_raw(_store(hass))
     return raw is not None and bool(_parse(raw).schedules)
+
+
+# ── learner (calibration and sample histories) ───────────────────────────────
+
+LEARNER_KEY = "arbeitszeit.learner"
+LEARNER_VERSION = 1
+
+
+class LearnerStore:
+    """The learned calibration, apart from the main file and written rarely.
+
+    The sample histories are big (see `core.learner_codec`) and change with every
+    reading, so they never go through the main store's save path. An unreadable or
+    newer file gives the defaults; a newer one is never overwritten.
+    """
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._store: Store[dict[str, Any]] = Store(
+            hass, LEARNER_VERSION, LEARNER_KEY, atomic_writes=True
+        )
+        self._readonly = False
+        self._pending = False
+
+    async def async_load(self) -> tuple[Calibration, LearnerState]:
+        try:
+            raw = await self._store.async_load()
+        except UnsupportedStorageVersionError:
+            self._readonly = True
+            return Calibration(), LearnerState()
+        if not isinstance(raw, dict):
+            return Calibration(), LearnerState()
+        return learner_codec.decode(raw)
+
+    async def async_save(self, calib: Calibration, learner: LearnerState) -> None:
+        self._pending = False
+        if not self._readonly:
+            await self._store.async_save(learner_codec.encode(calib, learner))
+
+    def schedule_save(
+        self,
+        current: Callable[[], tuple[Calibration, LearnerState]],
+        delay: float,
+    ) -> None:
+        """One delayed write; later calls while it waits do nothing.
+
+        `Store.async_delay_save` restarts its timer on every call, so a call per
+        reading would never write. The data is encoded when the write runs, and
+        HA flushes a waiting write on shutdown (a restart does not unload entries).
+        """
+        if self._readonly or self._pending:
+            return
+        self._pending = True
+
+        def data() -> dict[str, Any]:
+            self._pending = False
+            return learner_codec.encode(*current())
+
+        self._store.async_delay_save(data, delay)

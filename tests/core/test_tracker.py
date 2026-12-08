@@ -1127,15 +1127,6 @@ def test_the_continue_hold_ends_with_the_session():
     assert sim.snap.hold_away is None
 
 
-def test_leaving_home_closes_work_no_earlier_than_it_started():
-    sim = Sim()
-    sim.sig(t(19, 0), einsatz_alarm=True)
-    sim.manual_start(at=t(19, 5), start=t(19, 5))
-    sim.sig(t(19, 8), person_home=False)
-    work = next(s for s in sim.sessions.values() if s.kind is SessionKind.WORK)
-    assert work.end == t(19, 5)  # not 19:00, before it began
-
-
 def test_restart_during_the_confirmation_window_does_not_end_the_call():
     sim = Sim()
     sim.sig(t(19, 0), einsatz_alarm=True)
@@ -1328,3 +1319,71 @@ def test_discarding_a_later_session_keeps_the_breaks_of_an_earlier_one():
     sim.manual_start(at=t(17, 0), start=t(17, 0))
     sim.act(ActionKind.DISCARD, t(17, 30))
     assert sim.snap.pending_breaks == (break_id,)
+
+
+# -- PR 10 carry-overs from the PR 8 review ----------------------------------------
+
+
+def test_a_t17_close_at_the_session_start_drops_the_empty_session():
+    """N-a: the T17 end is clamped to the start; that is no session at all."""
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    sim.manual_start(t(19, 5), t(19, 5))  # started by hand after the alarm
+    sim.sig(t(19, 6), person_home=False)  # leaves: the call is confirmed (T17)
+
+    assert [s for s in sim.sessions.values() if s.kind is SessionKind.WORK] == []
+    (dropped,) = sim.of(DiscardSession)
+    assert dropped.reason == "zero_length"
+    assert sim.all_of(CloseSession) == []
+    assert sim.snap.state is IDLE
+    assert sim.snap.open_session_id is None
+    assert sim.emitted(EventName.STOPPED) == []
+    assert len(sim.emitted(EventName.EINSATZ_STARTED)) == 1
+    assert len(sim.emitted(EventName.DISCARDED)) == 1
+
+
+def test_a_t17_close_after_the_start_still_closes_the_session():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    sim.manual_start(t(19, 5), t(18, 0))
+    sim.sig(t(19, 6), person_home=False)
+
+    (work,) = [s for s in sim.sessions.values() if s.kind is SessionKind.WORK]
+    assert (work.start, work.end) == (t(18, 0), t(19, 0))
+    assert sim.of(DiscardSession) == []
+
+
+def test_after_a_restore_another_timer_does_not_open_the_kept_start_debounce():
+    """N-b: the T3 guard also holds when a different timer fires first."""
+    sim = Sim()
+    sim.sig(t(10, 8), start_ok=True)  # debounce due 10:10
+    sim.restore(t(10, 30))
+    sim.snap = replace(
+        sim.snap, timers={**sim.snap.timers, TimerName.BUERO_ZONE: t(11, 0)}
+    )
+
+    sim.fire(TimerName.BUERO_ZONE, t(11, 0))
+
+    assert sim.of(OpenSession) == []
+    assert sim.snap.state is IDLE
+    assert TimerName.START_DEBOUNCE in sim.snap.timers  # still waits for a reading
+
+    sim.sig(t(11, 1), start_ok=True)  # the first reading: guard holds (T3)
+    assert sim.snap.state is WORKING
+    assert sim.session().start == t(10, 8)
+
+
+def test_after_a_restore_another_timer_then_a_false_reading_drops_the_debounce():
+    sim = Sim()
+    sim.sig(t(10, 8), start_ok=True)
+    sim.restore(t(10, 30))
+    sim.snap = replace(
+        sim.snap, timers={**sim.snap.timers, TimerName.BUERO_ZONE: t(11, 0)}
+    )
+    sim.fire(TimerName.BUERO_ZONE, t(11, 0))
+
+    sim.sig(t(11, 1), start_ok=False)  # T2
+
+    assert sim.sessions == {}
+    assert sim.snap.state is IDLE
+    assert TimerName.START_DEBOUNCE not in sim.snap.timers

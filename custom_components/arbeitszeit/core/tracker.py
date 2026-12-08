@@ -418,7 +418,11 @@ class _Run:
         if deadline is None or deadline > at:  # unknown, stale or early callback
             self.log("ignored_timer", timer=name)
             return
-        self.fire_due(at)  # earlier deadlines first, then this one
+        # Earlier deadlines first, then this one. A start debounce that fell due
+        # during downtime only fires on its own callback or on a reading (T3
+        # guard): another timer must not open it blindly.
+        skip = () if name == TimerName.START_DEBOUNCE else (TimerName.START_DEBOUNCE,)
+        self.fire_due(at, skip=skip)
 
     def _timer(self, name: str, deadline: datetime) -> None:
         cfg = self.cfg
@@ -603,10 +607,7 @@ class _Run:
             self._close_work(act.at, CloseReason.MANUAL, rearm=True)
         elif kind is ActionKind.DISCARD and self.has_session:  # T16
             sid = self._end_work()
-            for break_id, owner in list(self.break_sessions.items()):
-                if owner == sid:  # its breaks go with it
-                    del self.break_sessions[break_id]
-                    self.pending_breaks.remove(break_id)
+            self._drop_breaks(sid)
             self.effects.append(DiscardSession(sid, "false_positive"))
             self.log("false_positive", session_id=sid)
             self.emit(EventName.DISCARDED, session_id=sid)
@@ -619,6 +620,13 @@ class _Run:
             self._confirm_late(act)
         else:
             self.ignored(kind)
+
+    def _drop_breaks(self, session_id: str) -> None:
+        """A discarded session takes its pending breaks with it."""
+        for break_id, owner in list(self.break_sessions.items()):
+            if owner == session_id:
+                del self.break_sessions[break_id]
+                self.pending_breaks.remove(break_id)
 
     def _answer_break(self, act: UserAction) -> None:
         if act.break_id not in self.pending_breaks:
@@ -712,8 +720,15 @@ class _Run:
         if self.has_session:
             # time already spent away does not count; never before the start
             end = min(alarm_at, self.away_since or alarm_at)
-            end = max(end, self.session_start or end)
-            self._close_work(end, CloseReason.EINSATZ)
+            start = self.session_start
+            if start is not None and end <= start:
+                # the call began before this session: nothing of it is left
+                sid = self._end_work()
+                self._drop_breaks(sid)
+                self.effects.append(DiscardSession(sid, "zero_length"))
+                self.emit(EventName.DISCARDED, session_id=sid)
+            else:
+                self._close_work(end, CloseReason.EINSATZ)
         self.emit(
             EventName.EINSATZ_STARTED, session_id=call.session_id, alarm_at=alarm_at
         )

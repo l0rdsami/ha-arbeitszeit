@@ -54,7 +54,12 @@
     "event_einsatz": "Call-out",
     "holiday_note_friedensfest": "Applies only in the city of Augsburg",
     "holiday_note_mariae_himmelfahrt": "Applies only in municipalities with a mostly Catholic population",
-    "holiday_note_buss_und_bettag": "Not a public holiday, schools only"
+    "holiday_note_buss_und_bettag": "Not a public holiday, schools only",
+    "shadow_detected": "Detected",
+    "shadow_pending": "Pending review",
+    "shadow_confirmed": "Confirmed",
+    "shadow_corrected": "Corrected",
+    "shadow_rejected": "Rejected"
   },
   "exceptions": {
     "newer_data": {
@@ -137,6 +142,15 @@
     },
     "no_session_selected": {
       "message": "No session is selected. Please select a session first."
+    },
+    "shadow_not_found": {
+      "message": "There is no detected session with this id."
+    },
+    "shadow_already_reviewed": {
+      "message": "This detected session has already been reviewed."
+    },
+    "shadow_still_open": {
+      "message": "This detected session is still running. Review it once it has ended."
     }
   },
   "entity": {
@@ -183,6 +197,24 @@
       },
       "booked_diff_total": {
         "name": "Booked difference total"
+      },
+      "detection": {
+        "name": "Detection",
+        "state": {
+          "arbeit": "Working",
+          "pc_aktiv": "PC in use",
+          "unbekannt": "Unknown",
+          "keine_arbeit": "Not working"
+        }
+      },
+      "base_load": {
+        "name": "Base load"
+      },
+      "sleep_delta": {
+        "name": "PC sleep load"
+      },
+      "shadow_open_reviews": {
+        "name": "Open reviews"
       }
     },
     "switch": {
@@ -198,6 +230,19 @@
     "select": {
       "session": {
         "name": "Select session"
+      }
+    },
+    "binary_sensor": {
+      "laptop_work": {
+        "name": "Laptop work detected"
+      },
+      "start_ok": {
+        "name": "Start condition met"
+      }
+    },
+    "calendar": {
+      "shadow_calendar": {
+        "name": "Work time (detection)"
       }
     }
   },
@@ -215,6 +260,13 @@
       "options": {
         "work": "Work",
         "einsatz": "Call-out"
+      }
+    },
+    "review_decision": {
+      "options": {
+        "confirm": "Correct (book it)",
+        "correct": "Correct it",
+        "reject": "Wrong (discard it)"
       }
     }
   },
@@ -410,6 +462,42 @@
         "clear_employer_credit": {
           "name": "Remove employer credit",
           "description": "Removes the employer credit again, so the usual rule applies."
+        }
+      }
+    },
+    "review_shadow": {
+      "name": "Review detected session",
+      "description": "Confirm, correct or reject a session detected in shadow mode.",
+      "fields": {
+        "session_id": {
+          "name": "Detected session",
+          "description": "Id of the detected session (from the review notification)."
+        },
+        "decision": {
+          "name": "Decision",
+          "description": "Confirm it as it is, correct it with a new start or end, or reject it."
+        },
+        "start": {
+          "name": "Start",
+          "description": "Only for a correction: the right start."
+        },
+        "end": {
+          "name": "End",
+          "description": "Only for a correction: the right end."
+        }
+      }
+    },
+    "shadow_report": {
+      "name": "Shadow report",
+      "description": "How well the detection matched what you confirmed, corrected or rejected.",
+      "fields": {
+        "from": {
+          "name": "From",
+          "description": "First day."
+        },
+        "to": {
+          "name": "To",
+          "description": "Last day."
         }
       }
     }
