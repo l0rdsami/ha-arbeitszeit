@@ -160,7 +160,7 @@ def _window_min(
 def _amp_offset(raw: RawSignals, cfg: DetectionConfig) -> float | None:
     if raw.denon_state in UNKNOWN_STATES:
         return None
-    if raw.denon_state == "off":
+    if raw.denon_state in ("off", "standby"):  # HA players may report standby
         return 0.0
     if raw.denon_music_state in UNKNOWN_STATES:
         return None
@@ -200,7 +200,11 @@ def evaluate(
     state = state or DetectionState()
     at = raw.at
     power = _push_power(state.power, at, raw.power_w, cfg.power_window)
-    kvm_since = (state.kvm_laptop_since or at) if raw.kvm == "laptop" else None
+    # kvm unknown (sensor outage): hold the wait, don't restart it
+    if raw.kvm is None:
+        kvm_since = state.kvm_laptop_since
+    else:
+        kvm_since = (state.kvm_laptop_since or at) if raw.kvm == "laptop" else None
     monitors = _update_monitors(state.monitors, raw.monitors, cfg.monitor_missing_max)
     new_state = DetectionState(power, kvm_since, monitors)
 
@@ -217,18 +221,27 @@ def evaluate(
     elif not alive:
         monitor_laptop = False
     else:
-        kvm_on = kvm_since is not None and at - kvm_since >= cfg.kvm_debounce
+        # stored monitors serve the "one serial missing" rule only; a poll that
+        # is unavailable or empty means unknown, whatever is stored
+        polled = bool(raw.monitors)
+        kvm_on = (
+            raw.kvm is not None
+            and kvm_since is not None
+            and at - kvm_since >= cfg.kvm_debounce
+        )
         usable = {
-            s: v for s, (v, _) in monitors.items() if s not in calib.unusable_monitors
+            s: v
+            for s, (v, _) in monitors.items()
+            if polled and s not in calib.unusable_monitors
         }
         matches = any(calib.laptop_inputs.get(s) == v for s, v in usable.items())
         if kvm_on or matches:
             monitor_laptop = True
-        elif raw.kvm is not None or monitors:
+        elif raw.kvm is not None or polled:
             monitor_laptop = False
         else:
             monitor_laptop = None
-        for serial in monitors:
+        for serial in monitors if polled else ():
             if serial in calib.unusable_monitors:
                 reasons.append(f"Monitor {serial} nicht auswertbar")
             elif serial not in calib.laptop_inputs:
@@ -403,6 +416,9 @@ def _learn_quiet(
         latest = statistics.median(quiet[-STEP_WINDOW:])
         if abs(latest - base) > STEP_W:
             quiet = quiet[-STEP_WINDOW:]
+            # the old off / sleep samples belong to the old base: a delta taken
+            # across the step would absorb it and undo it later
+            off = slept = ()
             notice = f"Grundlast geändert: {base:.0f} → {latest:.0f} W"
             base = latest
         else:
