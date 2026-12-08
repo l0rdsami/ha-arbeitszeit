@@ -775,7 +775,8 @@ def test_alarm_while_away_from_home_stays_unconfirmed():
 
 def test_late_confirmation_three_hours_later_confirms_and_touches_no_work():
     sim = working_since()
-    sim.sig(t(14, 0), einsatz_alarm=True, person_home=False)
+    sim.sig(t(13, 0), person_home=False)  # nobody is home when the alarm comes
+    sim.sig(t(14, 0), einsatz_alarm=True)
     sim.advance(t(14, 10))
     sim.sig(t(14, 50), einsatz_alarm=False)
     work_before = sim.session(0)
@@ -1319,3 +1320,11 @@ def test_a_changed_pc_debounce_does_not_shift_the_close_time():
     sim.config = replace(sim.config, pc_debounce=timedelta(seconds=90))
     sim.fire(TimerName.PC_DEBOUNCE, t(10, 0, 30))
     assert sim.session().end == t(10, 0)
+
+
+def test_discarding_a_later_session_keeps_the_breaks_of_an_earlier_one():
+    sim, break_id = eight_to_four_with_break()
+    sim.act(ActionKind.STOP, t(16, 0))
+    sim.manual_start(at=t(17, 0), start=t(17, 0))
+    sim.act(ActionKind.DISCARD, t(17, 30))
+    assert sim.snap.pending_breaks == (break_id,)
