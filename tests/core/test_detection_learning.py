@@ -329,6 +329,21 @@ def test_pc_hardware_relearn_does_not_leave_a_pending_provisional_step():
     assert learner.provisional_off == ()
 
 
+def test_a_pinned_sleep_delta_stays_when_a_provisional_step_is_taken_back():
+    calib, _, _ = feed(
+        nights((SLEEP, 154.0), (OFF, 41.0)), calib=Calibration(sleep_delta_pinned=True)
+    )
+    assert calib.base_w == pytest.approx(41.0)
+    assert calib.sleep_delta_w == pytest.approx(93.0)
+
+
+def test_a_second_step_while_provisional_keeps_the_first_base_to_return_to():
+    calib, learner, notices = feed(nights((SLEEP, 154.0), (SLEEP, 174.0)))
+    assert calib.base_w == pytest.approx(81.0)
+    assert learner.provisional_base == pytest.approx(41.0)
+    assert len(notices) == 2
+
+
 # -- labelled learning --
 
 
