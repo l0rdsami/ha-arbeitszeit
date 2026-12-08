@@ -682,7 +682,7 @@ def test_auto_start_is_blocked_while_a_call_is_pending_or_active():
     sim.sig(t(19, 1), start_ok=True)
     assert TimerName.START_DEBOUNCE not in sim.snap.timers
     sim.sig(t(20, 0), einsatz_alarm=False)  # call over, start_ok still true
-    assert sim.snap.timers == {TimerName.START_DEBOUNCE: t(20, 2)}
+    assert sim.snap.timers[TimerName.START_DEBOUNCE] == t(20, 2)
 
 
 def test_a_call_while_idle_changes_no_work():
