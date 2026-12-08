@@ -243,15 +243,14 @@ def step(
         run.on_timer_fired(event.name)
     else:
         run.fire_due(event.at)
-        match event:
-            case Signals():
-                run.on_signals(event)
-            case UserAction():
-                run.on_action(event)
-            case ManualStart():
-                run.on_manual_start(event)
-            case ManualStop():
-                run.on_manual_stop(event)
+        if isinstance(event, Signals):
+            run.on_signals(event)
+        elif isinstance(event, UserAction):
+            run.on_action(event)
+        elif isinstance(event, ManualStart):
+            run.on_manual_start(event)
+        else:
+            run.on_manual_stop(event)
     return run.result()
 
 
@@ -621,12 +620,12 @@ class _Run:
 
     def _end_call(self, at: datetime) -> None:
         call = self._open_call()
-        if call is None:
+        self.einsatz = EinsatzSnapshot()
+        self.cancel_timer(TimerName.EINSATZ_CONFIRM)
+        if call is None:  # a snapshot without its call: just clear the phase
             return
         self.effects.append(CloseSession(call.session_id, at, CloseReason.EINSATZ))
         self._set_call(call, ended_at=at)
-        self.einsatz = EinsatzSnapshot()
-        self.cancel_timer(TimerName.EINSATZ_CONFIRM)
         self.set_timer(
             EINSATZ_EXPIRE_PREFIX + call.session_id, at + self.cfg.einsatz_expire
         )
@@ -671,10 +670,10 @@ class _Run:
 
     def _zone_time_today(self, now: datetime) -> timedelta:
         today = self._local_day(now)
+        since = self.zone.since
+        assert since is not None  # only asked while a stay is running
         total = timedelta(seconds=self.zone.seconds if self.zone.day == today else 0)
-        if self.zone.since is not None:
-            total += now - max(self.zone.since, self._midnight(today))
-        return total
+        return total + (now - max(since, self._midnight(today)))
 
     def _zone_signals(self, sig: Signals) -> None:
         if sig.in_office_zone is None:
