@@ -29,8 +29,10 @@ from .core.model import (
     BreakStatus,
     DetectionLogEntry,
     DetectionMode,
+    EinsatzCall,
     EinsatzPhase,
     EinsatzSnapshot,
+    OfficeZoneSnapshot,
     Schedule,
     Session,
     SessionKind,
@@ -145,24 +147,68 @@ def _session_from_dict(d: dict[str, Any]) -> Session:
 
 
 def _snapshot_to_dict(s: TrackerSnapshot) -> dict[str, Any]:
-    return {
+    einsatz: dict[str, Any] = {
+        "alarm_at": _dt_opt(s.einsatz.alarm_at),
+        "phase": s.einsatz.phase.value,
+    }
+    # The tracker's restart state is written only when it holds something, so a
+    # snapshot without it stays byte-identical to the original format.
+    if s.einsatz.was_home is None:
+        einsatz["was_home"] = None  # unknown; absent means "was away"
+    elif s.einsatz.was_home:
+        einsatz["was_home"] = True
+    if s.einsatz.check_pending:
+        einsatz["check_pending"] = True
+    out: dict[str, Any] = {
         "state": s.state.value,
         "open_session_id": s.open_session_id,
         "away_since": _dt_opt(s.away_since),
         "away_cause": s.away_cause.value if s.away_cause else None,
         "asked_at": _dt_opt(s.asked_at),
         "rearm_required": s.rearm_required,
-        "einsatz": {
-            "alarm_at": _dt_opt(s.einsatz.alarm_at),
-            "phase": s.einsatz.phase.value,
-        },
+        "einsatz": einsatz,
         "timers": {name: _dt(at) for name, at in s.timers.items()},
         "reminder_sent_week": s.reminder_sent_week,
     }
+    if s.pending_breaks:
+        out["pending_breaks"] = list(s.pending_breaks)
+    if s.calls:
+        out["calls"] = [
+            {
+                "session_id": c.session_id,
+                "alarm_at": _dt(c.alarm_at),
+                "confirmed": c.confirmed,
+                "ended_at": _dt_opt(c.ended_at),
+            }
+            for c in s.calls
+        ]
+    if s.break_sessions:
+        out["break_sessions"] = dict(s.break_sessions)
+    if s.timer_origins:
+        out["timer_origins"] = {n: _dt(d) for n, d in s.timer_origins.items()}
+    if s.last_person_home is not None:
+        out["last_person_home"] = s.last_person_home
+    if s.hold_away is not None:
+        out["hold_away"] = s.hold_away.value
+    if s.open_session_start is not None:
+        out["open_session_start"] = _dt(s.open_session_start)
+    if s.zone != OfficeZoneSnapshot():
+        out["zone"] = {
+            "day": s.zone.day.isoformat() if s.zone.day else None,
+            "seconds": s.zone.seconds,
+            "since": _dt_opt(s.zone.since),
+            "marked_day": s.zone.marked_day.isoformat() if s.zone.marked_day else None,
+        }
+    return out
+
+
+def _day_opt(value: str | None) -> date | None:
+    return date.fromisoformat(value) if value else None
 
 
 def _snapshot_from_dict(d: dict[str, Any]) -> TrackerSnapshot:
     einsatz = d.get("einsatz", {})
+    zone = d.get("zone", {})
     return TrackerSnapshot(
         state=TrackerState(d["state"]),
         open_session_id=d.get("open_session_id"),
@@ -173,9 +219,34 @@ def _snapshot_from_dict(d: dict[str, Any]) -> TrackerSnapshot:
         einsatz=EinsatzSnapshot(
             alarm_at=_from_dt(einsatz.get("alarm_at")),
             phase=EinsatzPhase(einsatz.get("phase", EinsatzPhase.NONE)),
+            was_home=einsatz.get("was_home", False),
+            check_pending=einsatz.get("check_pending", False),
         ),
         timers={name: _parse_dt(at) for name, at in d.get("timers", {}).items()},
         reminder_sent_week=d.get("reminder_sent_week"),
+        pending_breaks=tuple(d.get("pending_breaks", ())),
+        calls=tuple(
+            EinsatzCall(
+                session_id=c["session_id"],
+                alarm_at=_parse_dt(c["alarm_at"]),
+                confirmed=c.get("confirmed", False),
+                ended_at=_from_dt(c.get("ended_at")),
+            )
+            for c in d.get("calls", ())
+        ),
+        break_sessions=dict(d.get("break_sessions", {})),
+        timer_origins={
+            n: _parse_dt(at) for n, at in d.get("timer_origins", {}).items()
+        },
+        last_person_home=d.get("last_person_home"),
+        hold_away=AwayCause(d["hold_away"]) if d.get("hold_away") else None,
+        open_session_start=_from_dt(d.get("open_session_start")),
+        zone=OfficeZoneSnapshot(
+            day=_day_opt(zone.get("day")),
+            seconds=zone.get("seconds", 0),
+            since=_from_dt(zone.get("since")),
+            marked_day=_day_opt(zone.get("marked_day")),
+        ),
     )
 
 

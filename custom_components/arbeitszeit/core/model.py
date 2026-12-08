@@ -129,6 +129,32 @@ class DetectionMode(StrEnum):
 class EinsatzSnapshot:
     alarm_at: datetime | None = None
     phase: EinsatzPhase = EinsatzPhase.NONE
+    # Was the person at home when the alarm came (only then can leaving confirm)?
+    # None = unknown at alarm time; decided by the first known reading after it.
+    was_home: bool | None = False
+    # After an HA restart the alarm automation's run is lost: the helper reading
+    # "off" is then not an end (IMPLEMENTATION 5.4), the user is asked instead.
+    check_pending: bool = False
+
+
+@dataclass(frozen=True)
+class EinsatzCall:
+    """A call the tracker still has to settle: confirm late, or expire."""
+
+    session_id: str
+    alarm_at: datetime
+    confirmed: bool = False
+    ended_at: datetime | None = None  # None while the call is running
+
+
+@dataclass(frozen=True)
+class OfficeZoneSnapshot:
+    """Time spent in the office zone on one local day (Bürotag, 5.6b)."""
+
+    day: date | None = None
+    seconds: int = 0  # of finished stays on `day`
+    since: datetime | None = None  # start of the current stay, None = outside
+    marked_day: date | None = None  # Bürotag already created for this day
 
 
 @dataclass(frozen=True)
@@ -144,6 +170,20 @@ class TrackerSnapshot:
     einsatz: EinsatzSnapshot = field(default_factory=EinsatzSnapshot)
     timers: dict[str, datetime] = field(default_factory=dict)
     reminder_sent_week: str | None = None  # ISO week, e.g. "2026-W49"
+    # Break ids still waiting for „abziehen?“ (answers may arrive after the stop).
+    pending_breaks: tuple[str, ...] = ()
+    calls: tuple[EinsatzCall, ...] = ()
+    zone: OfficeZoneSnapshot = field(default_factory=OfficeZoneSnapshot)
+    # After „Weiterarbeiten“: T5/T6 stay off until this cause has cleared once.
+    hold_away: AwayCause | None = None
+    # Start of the open work session (T17 never closes before it).
+    open_session_start: datetime | None = None
+    # break id -> session id, so discarding a session drops its pending breaks
+    break_sessions: dict[str, str] = field(default_factory=dict)
+    # when a debounced timer's condition first held (start / PC takeover)
+    timer_origins: dict[str, datetime] = field(default_factory=dict)
+    # last known person_home reading (a same-tick alarm + leaving needs it)
+    last_person_home: bool | None = None
 
 
 @dataclass(frozen=True)
