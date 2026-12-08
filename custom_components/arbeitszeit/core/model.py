@@ -130,7 +130,8 @@ class EinsatzSnapshot:
     alarm_at: datetime | None = None
     phase: EinsatzPhase = EinsatzPhase.NONE
     # Was the person at home when the alarm came (only then can leaving confirm)?
-    was_home: bool = False
+    # None = unknown at alarm time; decided by the first known reading after it.
+    was_home: bool | None = False
     # After an HA restart the alarm automation's run is lost: the helper reading
     # "off" is then not an end (IMPLEMENTATION 5.4), the user is asked instead.
     check_pending: bool = False
@@ -177,6 +178,12 @@ class TrackerSnapshot:
     hold_away: AwayCause | None = None
     # Start of the open work session (T17 never closes before it).
     open_session_start: datetime | None = None
+    # break id -> session id, so discarding a session drops its pending breaks
+    break_sessions: dict[str, str] = field(default_factory=dict)
+    # when a debounced timer's condition first held (start / PC takeover)
+    timer_origins: dict[str, datetime] = field(default_factory=dict)
+    # last known person_home reading (a same-tick alarm + leaving needs it)
+    last_person_home: bool | None = None
 
 
 @dataclass(frozen=True)

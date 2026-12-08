@@ -6,7 +6,8 @@ auto-stop 60 min, start debounce 2 min, PC debounce 30 s, Einsatz
 confirmation window 10 min.
 """
 
-from datetime import UTC, date, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 
 from custom_components.arbeitszeit.core.model import (
     AwayCause,
@@ -1238,3 +1239,83 @@ def test_a_start_debounce_callback_while_a_session_runs_opens_nothing():
     sim.fire(TimerName.START_DEBOUNCE, t(9, 0))
     assert sim.of(OpenSession) == []
     assert len(sim.sessions) == 1
+
+
+# --- review round 2: N-2, N-3, N-5, N-7 ----------------------------------------
+
+
+def test_a_new_alarm_after_a_restart_check_ends_the_old_call_and_starts_a_new_one():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    sim.sig(t(19, 4), person_home=False)
+    sim.restore(t(19, 40), einsatz_alarm=False)
+    sim.sig(t(23, 0), einsatz_alarm=True)
+    calls = [s for s in sim.sessions.values() if s.kind is SessionKind.EINSATZ]
+    assert [(c.start, c.end) for c in calls] == [(t(19, 0), t(23, 0)), (t(23, 0), None)]
+    assert sim.snap.einsatz.alarm_at == t(23, 0)
+    assert sim.snap.einsatz.phase is EinsatzPhase.PENDING
+    assert sim.snap.einsatz.check_pending is False
+    assert len(sim.emitted(EventName.EINSATZ_ENDED)) == 1
+
+
+def test_an_unknown_home_reading_at_alarm_time_is_decided_by_the_first_known_one():
+    sim = Sim(person_home=None)
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    assert sim.snap.einsatz.was_home is None
+    sim.sig(t(19, 2), person_home=True)  # first known reading: they were home
+    assert sim.snap.einsatz.was_home is True
+    sim.sig(t(19, 4), person_home=False)  # now leaving confirms
+    assert sim.session().confirmed is True
+    assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
+
+
+def test_a_first_known_reading_of_away_means_the_call_cannot_be_confirmed_by_leaving():
+    sim = Sim(person_home=None)
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    sim.sig(t(19, 2), person_home=False)
+    assert sim.snap.einsatz.was_home is False
+    sim.sig(t(19, 3), person_home=True)
+    sim.sig(t(19, 4), person_home=False)
+    assert sim.session().confirmed is False
+
+
+def test_home_turning_false_in_the_alarm_tick_means_they_were_home_at_alarm():
+    sim = working_since()  # the person has been home all along
+    sim.sig(t(19, 0), einsatz_alarm=True, person_home=False)
+    assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
+    assert sim.snap.state is IDLE
+    work = next(s for s in sim.sessions.values() if s.kind is SessionKind.WORK)
+    call = next(s for s in sim.sessions.values() if s.kind is SessionKind.EINSATZ)
+    assert work.end == t(19, 0)
+    assert call.confirmed is True
+
+
+def test_discarding_a_session_drops_its_pending_breaks():
+    sim, break_id = eight_to_four_with_break()
+    sim.act(ActionKind.DISCARD, t(11, 0))
+    assert sim.snap.pending_breaks == ()
+    sim.act(ActionKind.BREAK_DEDUCT, t(12, 0), break_id=break_id)
+    assert sim.of(SetBreakStatus) == []
+    assert len(sim.logged("ignored_action")) == 1
+
+
+def test_stopping_keeps_the_pending_breaks_of_that_session():
+    sim, break_id = eight_to_four_with_break()
+    sim.act(ActionKind.STOP, t(16, 0))
+    assert sim.snap.pending_breaks == (break_id,)
+
+
+def test_a_changed_start_debounce_does_not_shift_the_start_time():
+    sim = Sim()
+    sim.sig(t(8, 0), start_ok=True)  # armed under the 2-minute setting
+    sim.config = replace(sim.config, start_debounce=timedelta(minutes=5))
+    sim.fire(TimerName.START_DEBOUNCE, t(8, 2))
+    assert sim.session().start == t(8, 0)  # not 07:57
+
+
+def test_a_changed_pc_debounce_does_not_shift_the_close_time():
+    sim = working_since()
+    sim.sig(t(10, 0), pc_active=True)  # armed under the 30-second setting
+    sim.config = replace(sim.config, pc_debounce=timedelta(seconds=90))
+    sim.fire(TimerName.PC_DEBOUNCE, t(10, 0, 30))
+    assert sim.session().end == t(10, 0)

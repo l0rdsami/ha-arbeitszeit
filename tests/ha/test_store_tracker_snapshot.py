@@ -28,6 +28,9 @@ EXTRA = {
         },
     ],
     "hold_away": "idle",
+    "break_sessions": {"b1": "s1", "b2": "s1"},
+    "timer_origins": {"start_debounce": "2026-12-01T07:10:00+00:00"},
+    "last_person_home": True,
     "open_session_start": "2026-12-01T07:12:00+00:00",
     "zone": {
         "day": "2026-12-01",
@@ -36,7 +39,7 @@ EXTRA = {
         "marked_day": "2026-11-30",
     },
 }
-EINSATZ_EXTRA = {"was_home": True, "check_pending": True}
+EINSATZ_EXTRA = {"was_home": None, "check_pending": True}
 
 
 def with_extras():
@@ -66,6 +69,11 @@ async def test_extra_tracker_state_is_loaded(
     assert ended.alarm_at == datetime(2026, 12, 1, 19, 0, tzinfo=UTC)
     assert ended.ended_at == datetime(2026, 12, 1, 19, 50, tzinfo=UTC)
     assert (running.confirmed, running.ended_at) == (True, None)
+    assert snap.break_sessions == {"b1": "s1", "b2": "s1"}
+    assert snap.timer_origins == {
+        "start_debounce": datetime(2026, 12, 1, 7, 10, tzinfo=UTC)
+    }
+    assert snap.last_person_home is True
     assert snap.hold_away is AwayCause.IDLE
     assert snap.open_session_start == datetime(2026, 12, 1, 7, 12, tzinfo=UTC)
     assert snap.zone.day == date(2026, 12, 1)
@@ -73,7 +81,7 @@ async def test_extra_tracker_state_is_loaded(
     assert snap.zone.since == datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
     assert snap.zone.marked_day == date(2026, 11, 30)
     assert snap.einsatz.phase is EinsatzPhase.PENDING
-    assert snap.einsatz.was_home is True
+    assert snap.einsatz.was_home is None
     assert snap.einsatz.check_pending is True
 
 
