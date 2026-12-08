@@ -237,7 +237,7 @@ def evaluate(
         matches = any(calib.laptop_inputs.get(s) == v for s, v in usable.items())
         if kvm_on or matches:
             monitor_laptop = True
-        elif raw.kvm is not None or polled:
+        elif raw.kvm is not None:  # only a known KVM can say "not on the laptop"
             monitor_laptop = False
         else:
             monitor_laptop = None
@@ -342,6 +342,9 @@ class LearnerState:
     # confirm or contradict it; and those PC-off samples since
     provisional_base: float | None = None
     provisional_off: tuple[float, ...] = ()
+    # sum of the base steps so far: samples are stored net of it, so a base step
+    # (unlike drift) never shows up in the off / sleep history
+    step_total: float = 0.0
     off_samples: tuple[tuple[datetime, float], ...] = ()
     sleep_samples: tuple[tuple[datetime, float], ...] = ()
     monitors: tuple[float, ...] = ()
@@ -369,6 +372,8 @@ BASE_WINDOW = 240
 STEP_WINDOW = 60
 STEP_W = 15.0
 MIN_SAMPLES = 60
+MIN_OFF = 10  # PC-off samples in the step window that count as evidence
+PROVISIONAL_MIN = 30  # PC-off samples that settle a provisional step
 SLEEP_DELTA_MIN = 120
 NIGHT_HOURS = range(1, 5)  # 01:00-05:00 local
 
@@ -402,33 +407,85 @@ def _is_quiet(sample: LearnSample, learner: LearnerState, cfg: DetectionConfig) 
     return sample.laptop_online is False or local_hour in NIGHT_HOURS
 
 
+def _shift_sleep(
+    quiet: tuple[float, ...], is_off: tuple[bool, ...], shift: float
+) -> tuple[float, ...]:
+    """Re-normalise the agent-sleep entries after `sleep_delta` moved by `shift`."""
+    return tuple(x if off else x - shift for x, off in zip(quiet, is_off, strict=True))
+
+
 def _learn_quiet(
     calib: Calibration, learner: LearnerState, sample: LearnSample, w: float
 ) -> LearnResult:
-    asleep = sample.pc_state is PcState.SLEEP
-    normalised = w - (calib.sleep_delta_w if asleep else 0.0)
-    quiet = (*learner.quiet, normalised)[-BASE_WINDOW:]
-    off = learner.off_samples
-    slept = learner.sleep_samples
-    if asleep:
-        slept = _recent(slept, sample.at, w)
-    else:
-        off = _recent(off, sample.at, w)
+    """Quiet samples drive `base` and `sleep_delta`; PC-off samples are the authority.
 
-    notice = None
+    A step seen only in agent-sleep samples is ambiguous (new base, or the PC's
+    sleep draw changed). While no PC-off samples exist it is taken as a
+    provisional base step; PC-off samples then confirm it or contradict it, in
+    which case the base is restored and the step moves into `sleep_delta`.
+    """
+    asleep = sample.pc_state is PcState.SLEEP
     base = calib.base_w
+    delta = calib.sleep_delta_w
+    notice = None
+    quiet = (*learner.quiet, w - (delta if asleep else 0.0))[-BASE_WINDOW:]
+    is_off = (*learner.quiet_off, not asleep)[-BASE_WINDOW:]
+    steps = learner.step_total
+    off, slept = learner.off_samples, learner.sleep_samples
+    if asleep:
+        slept = _recent(slept, sample.at, w - steps)
+    else:
+        off = _recent(off, sample.at, w - steps)
+    prov = learner.provisional_base
+    prov_off = learner.provisional_off
+
+    if prov is not None and not asleep:
+        prov_off = (*prov_off, w)
+        if len(prov_off) >= PROVISIONAL_MIN:
+            seen = statistics.median(prov_off)
+            if abs(seen - prov) < abs(seen - base):  # PC off still at the old base
+                shift = base - prov
+                notice = (
+                    f"Grundlast korrigiert: {base:.0f} → {prov:.0f} W "
+                    f"(Schlaf-Last {shift:+.0f} W)"
+                )
+                base = prov
+                steps -= shift
+                if not calib.sleep_delta_pinned:
+                    delta += shift
+                    quiet = _shift_sleep(quiet, is_off, shift)
+                off = slept = ()
+            prov, prov_off = None, ()
+
     if len(quiet) >= MIN_SAMPLES and not calib.base_pinned:
-        latest = statistics.median(quiet[-STEP_WINDOW:])
+        window = quiet[-STEP_WINDOW:]
+        flags = is_off[-STEP_WINDOW:]
+        latest = statistics.median(window)
         if abs(latest - base) > STEP_W:
-            quiet = quiet[-STEP_WINDOW:]
-            # the old off / sleep samples belong to the old base: a delta taken
-            # across the step would absorb it and undo it later
-            off = slept = ()
-            notice = f"Grundlast geändert: {base:.0f} → {latest:.0f} W"
-            base = latest
+            offs = [x for x, f in zip(window, flags, strict=True) if f]
+            if (
+                len(offs) >= MIN_OFF
+                and abs(statistics.median(offs) - base) <= STEP_W
+                and not calib.sleep_delta_pinned
+            ):
+                # PC-off samples sit at the base: the sleep draw changed
+                sleeps = [x for x, f in zip(window, flags, strict=True) if not f]
+                shift = statistics.median(sleeps) - base
+                delta += shift
+                quiet = _shift_sleep(quiet, is_off, shift)
+                off = slept = ()
+            else:
+                notice = f"Grundlast geändert: {base:.0f} → {latest:.0f} W"
+                if len(offs) < MIN_OFF and prov is None:
+                    prov, prov_off = base, ()
+                elif len(offs) >= MIN_OFF:
+                    prov, prov_off = None, ()
+                steps += latest - base
+                base = latest
+                quiet, is_off = window, flags
         else:
             base = statistics.median(quiet)
-    delta = calib.sleep_delta_w
+
     if (
         not calib.sleep_delta_pinned
         and len(off) >= SLEEP_DELTA_MIN
@@ -437,7 +494,16 @@ def _learn_quiet(
         delta = statistics.median(x for _, x in slept) - statistics.median(
             x for _, x in off
         )
-    learner = replace(learner, quiet=quiet, off_samples=off, sleep_samples=slept)
+    learner = replace(
+        learner,
+        quiet=quiet,
+        quiet_off=is_off,
+        off_samples=off,
+        sleep_samples=slept,
+        provisional_base=prov,
+        provisional_off=prov_off,
+        step_total=steps,
+    )
     calib = replace(calib, base_w=base, sleep_delta_w=delta)
     return LearnResult(calib, learner, notice)
 
@@ -526,7 +592,14 @@ def reset_learning(
     if part is RelearnPart.MONITORS:
         return calib, replace(learner, monitors=())
     return calib, replace(
-        learner, off_samples=(), sleep_samples=(), pc_use=(), laptop_sleep=()
+        learner,
+        off_samples=(),
+        sleep_samples=(),
+        pc_use=(),
+        laptop_sleep=(),
+        provisional_base=None,
+        provisional_off=(),
+        step_total=0.0,
     )
 
 
