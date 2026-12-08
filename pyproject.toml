@@ -9,6 +9,8 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 # the session labels of the plan use an en dash: „Mo 01.12. 08:12–12:30“
 "tests/ha/test_select.py" = ["RUF001"]
 "tests/ha/test_blueprints.py" = ["RUF001"]
+"tests/ha/test_detection_runtime.py" = ["RUF001"]
+"tests/core/test_shadow.py" = ["RUF001"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

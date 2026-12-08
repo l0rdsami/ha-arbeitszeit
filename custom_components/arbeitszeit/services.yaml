@@ -169,3 +169,38 @@ edit_einsatz:
       required: false
       selector:
         boolean:
+
+review_shadow:
+  fields:
+    session_id:
+      required: true
+      selector:
+        text:
+    decision:
+      required: true
+      selector:
+        select:
+          translation_key: review_decision
+          options:
+            - confirm
+            - correct
+            - reject
+    start:
+      required: false
+      selector:
+        datetime:
+    end:
+      required: false
+      selector:
+        datetime:
+
+shadow_report:
+  fields:
+    from:
+      required: true
+      selector:
+        date:
+    to:
+      required: true
+      selector:
+        date:

@@ -113,6 +113,23 @@ async def _edit_einsatz(call: ServiceCall) -> dict[str, Any]:
     return {"session": label}
 
 
+async def _review_shadow(call: ServiceCall) -> dict[str, Any]:
+    return {"session_id": None}  # STUB
+
+
+async def _shadow_report(call: ServiceCall) -> dict[str, Any]:
+    return {  # STUB
+        "confirmed": 0,
+        "corrected": 0,
+        "rejected": 0,
+        "pending": 0,
+        "missed": 0,
+        "average_start_deviation_min": None,
+        "average_end_deviation_min": None,
+        "false_positive_causes": {},
+    }
+
+
 def _schema(fields: dict) -> vol.Schema:
     return vol.Schema(fields)
 
@@ -183,6 +200,21 @@ SERVICES = {
         ),
     ),
     "delete_booking": (_delete_booking, _schema({vol.Required("date"): cv.date})),
+    "review_shadow": (
+        _review_shadow,
+        _schema(
+            {
+                vol.Required("session_id"): cv.string,
+                vol.Required("decision"): vol.In(["confirm", "correct", "reject"]),
+                vol.Optional("start"): cv.datetime,
+                vol.Optional("end"): cv.datetime,
+            }
+        ),
+    ),
+    "shadow_report": (
+        _shadow_report,
+        _schema({vol.Required("from"): cv.date, vol.Required("to"): cv.date}),
+    ),
     "edit_einsatz": (
         _edit_einsatz,
         _schema(
