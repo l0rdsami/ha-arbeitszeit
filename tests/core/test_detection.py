@@ -590,3 +590,11 @@ def test_make_sample_carries_the_signals_the_learner_needs():
     unknown = {**DEAD, "denon_state": "unavailable"}
     ev = settle(unknown)
     assert make_sample(RawSignals(at=ev.signals.at, **unknown), ev).denon_off is None
+
+
+def test_two_readings_at_the_same_instant_keep_the_later_one():
+    ev = run(
+        [(0, {"power_w": 400.0}), (0, {"power_w": 60.0}), (130, {"power_w": 60.0})],
+        **DEAD,
+    )
+    assert ev.adjusted_w == pytest.approx(60.0)
