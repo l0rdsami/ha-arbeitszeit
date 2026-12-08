@@ -869,12 +869,27 @@ def test_restart_before_a_deadline_keeps_the_timers_and_re_arms_them():
     assert sim.last == (SetTimer(TimerName.AUTO_STOP, t(11, 10)),)
 
 
-def test_restart_with_a_missed_start_debounce_back_dates_the_start():
+def test_restart_keeps_a_missed_start_debounce_until_the_first_reading():
     sim = Sim()
     sim.sig(t(8, 0), start_ok=True)
     sim.restore(t(8, 30))
+    assert sim.snap.state is IDLE  # nothing opens blindly at boot
+    assert sim.of(OpenSession) == []
+    assert [e for e in sim.last if isinstance(e, SetTimer)] == []
+    sim.sig(t(8, 31), start_ok=True)  # still true: T3 with the original start
     assert sim.snap.state is WORKING
     assert sim.session().start == t(8, 0)
+    assert sim.snap.timers == {}
+
+
+def test_restart_drops_a_missed_start_debounce_when_start_ok_ended_meanwhile():
+    sim = Sim()
+    sim.sig(t(8, 0), start_ok=True)
+    sim.restore(t(9, 0))  # the user left at 08:01 while HA was down
+    sim.sig(t(9, 1), start_ok=False)  # T2
+    assert sim.snap.state is IDLE
+    assert sim.sessions == {}
+    assert sim.snap.timers == {}
 
 
 def test_restart_resumes_the_running_session_untouched():
