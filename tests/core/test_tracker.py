@@ -1226,3 +1226,15 @@ def test_leaving_home_exactly_at_the_end_of_the_window_is_too_late():
     sim.sig(t(19, 10), person_home=False)  # the window closes at 19:10:00
     assert sim.session().confirmed is False
     assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
+
+
+def test_a_start_debounce_callback_while_a_session_runs_opens_nothing():
+    sim = working_since()
+    sim.snap = TrackerSnapshot(
+        state=sim.snap.state,
+        open_session_id=sim.snap.open_session_id,
+        timers={TimerName.START_DEBOUNCE: t(9, 0)},
+    )
+    sim.fire(TimerName.START_DEBOUNCE, t(9, 0))
+    assert sim.of(OpenSession) == []
+    assert len(sim.sessions) == 1
