@@ -180,6 +180,10 @@ def _snapshot_to_dict(s: TrackerSnapshot) -> dict[str, Any]:
             }
             for c in s.calls
         ]
+    if s.hold_away is not None:
+        out["hold_away"] = s.hold_away.value
+    if s.open_session_start is not None:
+        out["open_session_start"] = _dt(s.open_session_start)
     if s.zone != OfficeZoneSnapshot():
         out["zone"] = {
             "day": s.zone.day.isoformat() if s.zone.day else None,
@@ -222,6 +226,8 @@ def _snapshot_from_dict(d: dict[str, Any]) -> TrackerSnapshot:
             )
             for c in d.get("calls", ())
         ),
+        hold_away=AwayCause(d["hold_away"]) if d.get("hold_away") else None,
+        open_session_start=_from_dt(d.get("open_session_start")),
         zone=OfficeZoneSnapshot(
             day=_day_opt(zone.get("day")),
             seconds=zone.get("seconds", 0),

@@ -7,7 +7,7 @@ effects the runtime has to carry out. No clock, no Home Assistant, no I/O.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -238,11 +238,13 @@ def step(
     new_id: Callable[[], str],
 ) -> StepResult:
     """Apply one event. Due timers fire first, in deadline order."""
+    event = _utc_event(event)
     run = _Run(snapshot, config, new_id)
     if isinstance(event, TimerFired):
-        run.on_timer_fired(event.name)
+        run.on_timer_fired(event.name, event.at)
     else:
-        run.fire_due(event.at)
+        # A due start debounce waits for this very reading (T3 guard).
+        run.fire_due(event.at, skip=(TimerName.START_DEBOUNCE,))
         if isinstance(event, Signals):
             run.on_signals(event)
         elif isinstance(event, UserAction):
@@ -267,20 +269,47 @@ def restore(
     Timers that fell into the downtime fire with their original deadline, so a
     stop is back-dated to when it really happened, not to the boot time.
     """
+    at = at.astimezone(UTC)
     run = _Run(snapshot, config, new_id)
-    run.fire_due(at)
+    # A due start debounce is kept for the first reading after the restart: it
+    # only opens a session if start_ok still holds (T3 guard), else T2 applies.
+    run.fire_due(at, skip=(TimerName.START_DEBOUNCE,))
     ein = run.einsatz
     if (
-        ein.phase is EinsatzPhase.ACTIVE
-        and einsatz_alarm is False
+        ein.phase is not EinsatzPhase.NONE
+        and einsatz_alarm is not True
         and not ein.check_pending
     ):
-        # The alarm automation's run died with HA: "off" is not an end.
+        # The alarm automation's run died with HA: "off" is not an end, and an
+        # unknown reading is no reading. Readings are ignored until it ends.
         run.einsatz = replace(ein, check_pending=True)
         run.emit(EventName.EINSATZ_CHECK, alarm_at=ein.alarm_at)
     for name, deadline in sorted(run.timers.items(), key=lambda i: (i[1], i[0])):
+        if name == TimerName.START_DEBOUNCE and deadline <= at:
+            continue
         run.effects.append(SetTimer(name, deadline))
     return run.result()
+
+
+def _utc(moment: datetime | None) -> datetime | None:
+    return None if moment is None else moment.astimezone(UTC)
+
+
+def _utc_event(event: Event) -> Event:
+    """All arithmetic happens on UTC: wall-clock sums are wrong across DST."""
+    if isinstance(event, ManualStart):
+        return replace(
+            event, at=event.at.astimezone(UTC), start=event.start.astimezone(UTC)
+        )
+    if isinstance(event, ManualStop):
+        return replace(
+            event, at=event.at.astimezone(UTC), end=event.end.astimezone(UTC)
+        )
+    if isinstance(event, UserAction):
+        return replace(
+            event, at=event.at.astimezone(UTC), alarm_at=_utc(event.alarm_at)
+        )
+    return replace(event, at=event.at.astimezone(UTC))
 
 
 class _Run:
@@ -296,16 +325,21 @@ class _Run:
         self.new_id = new_id
         self.state = snap.state
         self.open_id = snap.open_session_id
-        self.away_since = snap.away_since
+        self.away_since = _utc(snap.away_since)
         self.away_cause = snap.away_cause
-        self.asked_at = snap.asked_at
+        self.asked_at = _utc(snap.asked_at)
         self.rearm = snap.rearm_required
-        self.einsatz = snap.einsatz
-        self.timers = dict(snap.timers)
+        self.einsatz = replace(snap.einsatz, alarm_at=_utc(snap.einsatz.alarm_at))
+        self.timers = {n: d.astimezone(UTC) for n, d in snap.timers.items()}
         self.reminder = snap.reminder_sent_week
         self.pending_breaks = list(snap.pending_breaks)
-        self.calls = list(snap.calls)
-        self.zone = snap.zone
+        self.calls = [
+            replace(c, alarm_at=c.alarm_at.astimezone(UTC), ended_at=_utc(c.ended_at))
+            for c in snap.calls
+        ]
+        self.zone = replace(snap.zone, since=_utc(snap.zone.since))
+        self.hold_away = snap.hold_away
+        self.session_start = _utc(snap.open_session_start)
         self.effects: list[Effect] = []
 
     def result(self) -> StepResult:
@@ -323,6 +357,8 @@ class _Run:
                 pending_breaks=tuple(self.pending_breaks),
                 calls=tuple(self.calls),
                 zone=self.zone,
+                hold_away=self.hold_away,
+                open_session_start=self.session_start,
             ),
             tuple(self.effects),
         )
@@ -352,25 +388,25 @@ class _Run:
 
     # -- timers ---------------------------------------------------------------
 
-    def fire_due(self, at: datetime) -> None:
+    def fire_due(self, at: datetime, skip: tuple[str, ...] = ()) -> None:
         """Fire every timer whose deadline is not after `at`, earliest first.
 
         A reading at exactly the deadline counts as after it (away 5:00 asks).
         """
         while True:
-            due = [(d, n) for n, d in self.timers.items() if d <= at]
+            due = [(d, n) for n, d in self.timers.items() if d <= at and n not in skip]
             if not due:
                 return
             deadline, name = min(due)
             del self.timers[name]
             self._timer(name, deadline)
 
-    def on_timer_fired(self, name: str) -> None:
-        deadline = self.timers.pop(name, None)
-        if deadline is None:
+    def on_timer_fired(self, name: str, at: datetime) -> None:
+        deadline = self.timers.get(name)
+        if deadline is None or deadline > at:  # unknown, stale or early callback
             self.log("ignored_timer", timer=name)
             return
-        self._timer(name, deadline)
+        self.fire_due(at)  # earlier deadlines first, then this one
 
     def _timer(self, name: str, deadline: datetime) -> None:
         cfg = self.cfg
@@ -407,6 +443,7 @@ class _Run:
         sid = self.new_id()
         self.effects.append(OpenSession(sid, SessionKind.WORK, start, source))
         self.open_id = sid
+        self.session_start = start
         self.state = TrackerState.WORKING
         self.cancel_timer(TimerName.START_DEBOUNCE)
         self.emit(EventName.STARTED, session_id=sid, start=start)
@@ -415,6 +452,8 @@ class _Run:
         sid = self.open_id
         assert sid is not None
         self.open_id = None
+        self.session_start = None
+        self.hold_away = None
         self.state = TrackerState.IDLE
         self.away_since = self.away_cause = self.asked_at = None
         for name in (TimerName.AWAY, TimerName.AUTO_STOP, TimerName.PC_DEBOUNCE):
@@ -436,8 +475,10 @@ class _Run:
         self.away_since = since
         self.set_timer(TimerName.AWAY, since + self.cfg.away_delay)
 
-    def _returned(self, sig: Signals) -> bool:
-        if self.away_cause is AwayCause.IDLE:
+    @staticmethod
+    def _cleared(cause: AwayCause | None, sig: Signals) -> bool:
+        """Has the reason for being away gone (at the desk / laptop in use)?"""
+        if cause is AwayCause.IDLE:
             return sig.laptop_in_use is True and sig.at_desk is True
         return sig.at_desk is True
 
@@ -462,13 +503,23 @@ class _Run:
         if self.state is TrackerState.IDLE:
             self._start_signals(sig)
             return
+        self.cancel_timer(TimerName.START_DEBOUNCE)  # nothing left to start
         if self.state is TrackerState.WORKING:
+            if self.hold_away is not None:
+                # „Weiterarbeiten“: stay put until the cause has cleared once.
+                if not self._cleared(self.hold_away, sig):
+                    return
+                self.hold_away = None
             self._check_away(sig)
-        elif self.state is TrackerState.AWAY and self._returned(sig):  # T7
+        elif self.state is TrackerState.AWAY and self._cleared(
+            self.away_cause, sig
+        ):  # T7
             self.cancel_timer(TimerName.AWAY)
             self._back_to_work()
             self._check_away(sig)
-        elif self.state is TrackerState.ASKING and self._returned(sig):  # T12
+        elif self.state is TrackerState.ASKING and self._cleared(  # T12
+            self.away_cause, sig
+        ):
             self._return_during_question(sig.at)
             self._check_away(sig)
 
@@ -495,7 +546,11 @@ class _Run:
         )
 
     def _start_signals(self, sig: Signals) -> None:
-        if not sig.start_ok:  # T2
+        due = self.timers.get(TimerName.START_DEBOUNCE)
+        if due is not None and due <= sig.at and sig.start_ok:  # T3, guard holds
+            self.cancel_timer(TimerName.START_DEBOUNCE)
+            self._open_work(due - self.cfg.start_debounce, SessionSource.DETECTED)
+        elif not sig.start_ok:  # T2
             self.cancel_timer(TimerName.START_DEBOUNCE)
             self.rearm = False
         elif (  # T1
@@ -517,7 +572,9 @@ class _Run:
             self._close_work(act.at, CloseReason.NOW, rearm=True)
         elif kind is ActionKind.CONTINUE and asking:  # T11
             self.cancel_timer(TimerName.AUTO_STOP)
+            cause = self.away_cause
             self._back_to_work()
+            self.hold_away = cause
             self.emit(EventName.RESUMED)
         elif kind is ActionKind.STOP and self.has_session:  # T15
             self._close_work(act.at, CloseReason.MANUAL, rearm=True)
@@ -529,9 +586,7 @@ class _Run:
             self.rearm = True
         elif kind in (ActionKind.BREAK_DEDUCT, ActionKind.BREAK_KEEP):  # T18, T19
             self._answer_break(act)
-        elif kind is ActionKind.EINSATZ_ENDED and (
-            self.einsatz.phase is EinsatzPhase.ACTIVE
-        ):
+        elif kind is ActionKind.EINSATZ_ENDED and self.einsatz.check_pending:
             self._end_call(act.at)
         elif kind is ActionKind.CONFIRM_EINSATZ:
             self._confirm_late(act)
@@ -613,7 +668,8 @@ class _Run:
         self._set_call(call, confirmed=True)
         self.effects.append(ConfirmEinsatz(call.session_id))
         if self.has_session:
-            self._close_work(alarm_at, CloseReason.EINSATZ)
+            start = self.session_start or alarm_at
+            self._close_work(max(alarm_at, start), CloseReason.EINSATZ)
         self.emit(
             EventName.EINSATZ_STARTED, session_id=call.session_id, alarm_at=alarm_at
         )
@@ -662,7 +718,7 @@ class _Run:
         return moment.astimezone(self.cfg.tz).date()
 
     def _midnight(self, day: date) -> datetime:
-        return datetime.combine(day, time(0), tzinfo=self.cfg.tz)
+        return datetime.combine(day, time(0), tzinfo=self.cfg.tz).astimezone(UTC)
 
     def _zone_normalise(self, today: date) -> None:
         if self.zone.day != today:
