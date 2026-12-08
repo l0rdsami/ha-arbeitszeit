@@ -345,6 +345,8 @@ class LearnerState:
     # sum of the base steps so far: samples are stored net of it, so a base step
     # (unlike drift) never shows up in the off / sleep history
     step_total: float = 0.0
+    # the „Schlaf-Last weicht ab“ notice of a pinned sleep_delta was sent
+    pinned_warned: bool = False
     off_samples: tuple[tuple[datetime, float], ...] = ()
     sleep_samples: tuple[tuple[datetime, float], ...] = ()
     monitors: tuple[float, ...] = ()

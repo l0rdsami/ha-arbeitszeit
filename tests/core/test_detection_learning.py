@@ -344,6 +344,57 @@ def test_a_second_step_while_provisional_keeps_the_first_base_to_return_to():
     assert len(notices) == 2
 
 
+def test_a_large_base_step_gives_one_notice_and_goes_straight_to_the_new_value():
+    history = quiet(100, w=41.0)
+    step = quiet(100, w=81.0, start=NIGHT + timedelta(hours=3))[10:]
+    calib, _, notices = feed(history + step)
+    assert calib.base_w == pytest.approx(81.0)
+    assert notices == ["Grundlast geändert: 41 → 81 W"]
+
+
+PINNED = Calibration(sleep_delta_pinned=True)
+WARNING = "Schlaf-Last weicht vom fixierten Wert ab"
+
+
+def test_pinned_sleep_delta_with_a_changed_sleep_draw_never_moves_the_base():
+    specs = [(OFF, 41.0), (SLEEP, 154.0)] * 5
+    calib, learner = PINNED, LearnerState()
+    notices = []
+    for sample_ in nights(*specs):
+        result = learn(calib, learner, sample_, CFG)
+        calib, learner = result.calib, result.learner
+        notices += [result.notice] if result.notice else []
+        assert calib.base_w == pytest.approx(41.0)
+    assert calib.sleep_delta_w == pytest.approx(93.0)
+    assert len(notices) <= 2
+    assert notices.count(WARNING) <= 1
+
+
+def test_pinned_sleep_delta_starting_with_a_sleep_night_stays_within_two_notices():
+    specs = [(SLEEP, 154.0), (OFF, 41.0)] * 5
+    calib, _, notices = feed(nights(*specs), calib=PINNED)
+    assert calib.base_w == pytest.approx(41.0)
+    assert calib.sleep_delta_w == pytest.approx(93.0)
+    assert len(notices) <= 2
+
+
+def test_pinned_sleep_delta_still_follows_a_base_step_seen_in_pc_off_samples():
+    specs = [(OFF, 41.0), (OFF, 61.0), (SLEEP, 154.0)]
+    calib, _, notices = feed(nights(*specs), calib=PINNED)
+    assert calib.base_w == pytest.approx(61.0)
+    assert notices == ["Grundlast geändert: 41 → 61 W"]
+
+
+def test_pinned_sleep_delta_with_few_off_samples_warns_once_and_keeps_the_base():
+    samples = (
+        quiet(20)
+        + quiet(100, w=154.0, state=SLEEP, start=NIGHT + timedelta(hours=1))[10:]
+    )
+    calib, _, notices = feed(samples, calib=PINNED)
+    assert calib.base_w == pytest.approx(41.0)
+    assert notices == [WARNING]
+
+
 # -- labelled learning --
 
 
