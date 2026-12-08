@@ -534,6 +534,7 @@ class LearnerStore:
             hass, LEARNER_VERSION, LEARNER_KEY, atomic_writes=True
         )
         self._readonly = False
+        self._pending = False
 
     async def async_load(self) -> tuple[Calibration, LearnerState]:
         try:
@@ -546,5 +547,27 @@ class LearnerStore:
         return learner_codec.decode(raw)
 
     async def async_save(self, calib: Calibration, learner: LearnerState) -> None:
+        self._pending = False
         if not self._readonly:
             await self._store.async_save(learner_codec.encode(calib, learner))
+
+    def schedule_save(
+        self,
+        current: Callable[[], tuple[Calibration, LearnerState]],
+        delay: float,
+    ) -> None:
+        """One delayed write; later calls while it waits do nothing.
+
+        `Store.async_delay_save` restarts its timer on every call, so a call per
+        reading would never write. The data is encoded when the write runs, and
+        HA flushes a waiting write on shutdown (a restart does not unload entries).
+        """
+        if self._readonly or self._pending:
+            return
+        self._pending = True
+
+        def data() -> dict[str, Any]:
+            self._pending = False
+            return learner_codec.encode(*current())
+
+        self._store.async_delay_save(data, delay)

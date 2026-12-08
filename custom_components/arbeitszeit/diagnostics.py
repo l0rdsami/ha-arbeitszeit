@@ -27,6 +27,13 @@ REDACT = set(DETECTION_SOURCES) | {
 LOG_ENTRIES = 50
 
 
+def _redacted(reason: str, serials: list[str]) -> str:
+    """The reasons name monitors by serial; the download must not."""
+    for serial in sorted(serials, key=len, reverse=True):
+        reason = reason.replace(serial, "<monitor>")
+    return reason
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ArbeitszeitConfigEntry
 ) -> dict[str, Any]:
@@ -77,10 +84,11 @@ async def async_get_config_entry_diagnostics(
         "monitors": len(learner.monitors),
     }
     if engine.last is not None:
+        serials = engine.monitor_serials()
         out["detection"] = {
             "verdict": engine.verdict,
             "signals": signal_values(engine.last.signals),
-            "reasons": list(engine.last.reasons),
+            "reasons": [_redacted(r, serials) for r in engine.last.reasons],
             "adjusted_w": engine.last.adjusted_w,
         }
     out["detection_log"] = [

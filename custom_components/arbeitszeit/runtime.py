@@ -428,10 +428,13 @@ class Runtime:
             open_session=self._open_work(),
             needs_credit_day=ledger.needs_credit_day(),
             needs_manual=ledger.needs_manual_handling(),
+            # in shadow mode nothing is booked: Status follows the real sessions
             tracker_state=self.engine.snapshot.state
-            if self.engine
+            if self.engine and not self.engine.shadow
             else TrackerState.IDLE,
-            away_since=self.engine.snapshot.away_since if self.engine else None,
+            away_since=self.engine.snapshot.away_since
+            if self.engine and not self.engine.shadow
+            else None,
         )
 
     # -- work sessions -------------------------------------------------
@@ -615,6 +618,10 @@ class Runtime:
             ]
         else:
             real_id = uuid.uuid4().hex
+            now_local = dt_util.now()
+            for moment in (start, end):
+                if moment is not None:
+                    validation.check_not_future(self._aware(moment), now_local)
             if decision == "confirm":
                 reviewed, session = shadow_rules.confirm(shadow, real_id, now)
             else:

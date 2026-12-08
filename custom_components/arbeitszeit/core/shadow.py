@@ -76,6 +76,13 @@ def _guard(shadow: ShadowSession) -> None:
         raise ValidationError("shadow_still_open")
 
 
+def _clipped(breaks: list[Break], begin: datetime, finish: datetime) -> list[Break]:
+    clipped = [
+        replace(b, start=max(b.start, begin), end=min(b.end, finish)) for b in breaks
+    ]
+    return [b for b in clipped if b.start < b.end]
+
+
 def _deducted(breaks: list[Break]) -> list[Break]:
     return [replace(b, status=BreakStatus.DEDUCTED) for b in breaks]
 
@@ -130,10 +137,9 @@ def correct(
         start=begin,
         end=finish,
         source=SessionSource.EDITED,
-        # a break outside the corrected span has nothing to deduct from
-        breaks=_deducted(
-            [b for b in detected.breaks if b.start >= begin and b.end <= finish]
-        ),
+        # a break outside the corrected span has nothing to deduct from; one that
+        # reaches over its edge is cut to the span
+        breaks=_deducted(_clipped(detected.breaks, begin, finish)),
     )
     reviewed = replace(
         shadow,

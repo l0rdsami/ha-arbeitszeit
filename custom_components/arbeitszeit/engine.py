@@ -94,8 +94,15 @@ def configured_sources(options: Any) -> dict[str, str]:
     return {key: options[key] for key in DETECTION_SOURCES if options.get(key)}
 
 
+KVM_KEY = "kvm"
+# Live booking waits for PR 12: the manual services still bypass the tracker, so a
+# detected live session could be overwritten by a late tracker close.
+LIVE_AVAILABLE = False
+
+
 def detection_mode(options: Any) -> DetectionMode:
-    return DetectionMode(options.get(OPT_MODE, DetectionMode.SHADOW))
+    mode = DetectionMode(options.get(OPT_MODE, DetectionMode.SHADOW))
+    return mode if LIVE_AVAILABLE else DetectionMode.SHADOW
 
 
 def detection_signature(options: Any) -> tuple[Any, ...]:
@@ -181,13 +188,27 @@ def _monitor_inputs(state: Any) -> dict[str, str] | None:
         return None
     if not isinstance(parsed, dict):
         return None
-    return {str(serial): str(value) for serial, value in parsed.items()}
+    return {
+        str(serial): str(value)
+        for serial, value in parsed.items()
+        if serial != KVM_KEY  # the KVM position is not a monitor
+    }
 
 
 def _kvm(state: Any) -> str | None:
+    """The KVM position: the "kvm" key of the JSON state (an attribute also works)."""
     if state is None or state.state in UNKNOWN:
         return None
-    value = str(state.attributes.get("kvm", "")).lower()
+    value: Any = None
+    try:
+        parsed = json.loads(state.state)
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict):
+        value = parsed.get(KVM_KEY)
+    if value is None:
+        value = state.attributes.get(KVM_KEY)
+    value = str(value).lower()
     return value if value in ("pc", "laptop") else None
 
 
@@ -200,6 +221,10 @@ class Engine:
         options = runtime.entry.options
         self.sources = configured_sources(options)
         self.mode = detection_mode(options)
+        if DetectionMode(options.get(OPT_MODE, DetectionMode.SHADOW)) != self.mode:
+            _LOGGER.warning(
+                "Detection mode live is not available yet; running in shadow mode"
+            )
         self.signature = detection_signature(options)
         tz: ZoneInfo = runtime.tz
         self.det_cfg = DetectionConfig(tz=tz)
@@ -217,7 +242,6 @@ class Engine:
         self.last: Evaluation | None = None
         self.verdict: str | None = None
         self._learner_store = LearnerStore(self.hass)
-        self._learner_dirty = False
         self._timers: dict[str, Callable[[], None]] = {}
         self._due: Callable[[], None] | None = None
         self._unsubs: list[Callable[[], None]] = []
@@ -255,13 +279,6 @@ class Engine:
                 self.hass, self._on_tick, timedelta(seconds=DETECTION_TICK_SECONDS)
             )
         )
-        self._unsubs.append(
-            async_track_time_interval(
-                self.hass,
-                self._on_learner_tick,
-                timedelta(minutes=LEARNER_SAVE_MINUTES),
-            )
-        )
 
     async def async_stop(self) -> None:
         """Stop listening and write everything (snapshot, learner)."""
@@ -277,6 +294,10 @@ class Engine:
             self._due = None
         await self.runtime.async_save()
         await self._learner_store.async_save(self.calib, self.learner)
+
+    def monitor_serials(self) -> list[str]:
+        """The serials of the monitors in the sensor right now (for redaction)."""
+        return list(_monitor_inputs(self._state("monitors")) or {})
 
     # -- readings ------------------------------------------------------------
 
@@ -309,14 +330,6 @@ class Engine:
     @callback
     def _on_tick(self, _now: datetime) -> None:
         self._evaluate(dt_util.utcnow())
-
-    @callback
-    def _on_learner_tick(self, _now: datetime) -> None:
-        if self._learner_dirty:
-            self._learner_dirty = False
-            self.hass.async_create_task(
-                self._learner_store.async_save(self.calib, self.learner)
-            )
 
     def _evaluate(self, at: datetime) -> None:
         if not self._started:
@@ -367,7 +380,11 @@ class Engine:
     def _learn(self, raw: RawSignals, ev: Evaluation) -> None:
         result = learn(self.calib, self.learner, make_sample(raw, ev), self.det_cfg)
         if result.learner.last_at != self.learner.last_at:
-            self._learner_dirty = True  # a sample was taken; the rest is in-memory
+            # a sample was taken: one delayed write (the data is taken when it
+            # runs, and HA flushes it on shutdown), not one per reading
+            self._learner_store.schedule_save(
+                lambda: (self.calib, self.learner), LEARNER_SAVE_MINUTES * 60
+            )
         self.calib, self.learner = result.calib, result.learner
         if result.notice:
             self._notify(result.notice)
@@ -387,7 +404,9 @@ class Engine:
             except Exception:
                 _LOGGER.warning("Could not send the notice: %s", message)
 
-        self.hass.async_create_task(send())
+        self.runtime.entry.async_create_background_task(
+            self.hass, send(), "arbeitszeit_notice"
+        )
 
     # -- tracker -----------------------------------------------------------------
 
@@ -466,12 +485,14 @@ class Engine:
             except Exception:
                 _LOGGER.exception("Could not save the detected sessions")
 
-        self.hass.async_create_task(save())
+        self.runtime.entry.async_create_background_task(
+            self.hass, save(), "arbeitszeit_save"
+        )
 
     # -- sessions (shadow or live) --------------------------------------------
 
     @property
-    def _shadow(self) -> bool:
+    def shadow(self) -> bool:
         return self.mode is DetectionMode.SHADOW
 
     def _is_known(self, session_id: str) -> bool:
@@ -488,7 +509,7 @@ class Engine:
             start=effect.start,
             source=SessionSource.DETECTED,
         )
-        if self._shadow:
+        if self.shadow:
             data.shadow_sessions = [*data.shadow_sessions, ShadowSession(session)]
         else:
             data.sessions = [*data.sessions, session]
@@ -524,7 +545,7 @@ class Engine:
             self._discard(effect.session_id)  # nothing happened: no empty session
             return
         self._update(effect.session_id, lambda s: replace(s, end=effect.end))
-        if self._shadow:
+        if self.shadow:
             self._finish_shadow(effect)
 
     def _finish_shadow(self, effect: tracker.CloseSession) -> None:
@@ -569,7 +590,7 @@ class Engine:
         )
 
     def _set_break_status(self, effect: tracker.SetBreakStatus) -> bool:
-        if self._shadow:
+        if self.shadow:
             return False  # the review decides about a detected session's breaks
         data = self.runtime.data
         for session in data.sessions:
@@ -589,7 +610,7 @@ class Engine:
         return False
 
     def _emit(self, effect: tracker.Emit, at: datetime) -> list[tracker.Event]:
-        if not self._shadow:
+        if not self.shadow:
             self.hass.bus.async_fire(
                 f"arbeitszeit_{effect.event.value}", _plain(effect.payload)
             )
