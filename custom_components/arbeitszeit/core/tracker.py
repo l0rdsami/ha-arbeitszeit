@@ -6,16 +6,27 @@ effects the runtime has to carry out. No clock, no Home Assistant, no I/O.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
+
+from .model import (
+    AwayCause,
+    Break,
+    BreakStatus,
+    EinsatzCall,
+    EinsatzPhase,
+    EinsatzSnapshot,
+    SessionKind,
+    SessionSource,
+    TrackerSnapshot,
+    TrackerState,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from zoneinfo import ZoneInfo
-
-    from .model import Break, BreakStatus, SessionKind, SessionSource, TrackerSnapshot
 
 
 class TimerName(StrEnum):
@@ -227,7 +238,21 @@ def step(
     new_id: Callable[[], str],
 ) -> StepResult:
     """Apply one event. Due timers fire first, in deadline order."""
-    return StepResult(snapshot, ())  # stub: the implementation follows
+    run = _Run(snapshot, config, new_id)
+    if isinstance(event, TimerFired):
+        run.on_timer_fired(event.name)
+    else:
+        run.fire_due(event.at)
+        match event:
+            case Signals():
+                run.on_signals(event)
+            case UserAction():
+                run.on_action(event)
+            case ManualStart():
+                run.on_manual_start(event)
+            case ManualStop():
+                run.on_manual_stop(event)
+    return run.result()
 
 
 def restore(
@@ -238,5 +263,450 @@ def restore(
     *,
     einsatz_alarm: bool | None,
 ) -> StepResult:
-    """Resume after an HA restart (§5.6): fire what fell due, re-arm the rest."""
-    return StepResult(snapshot, ())  # stub: the implementation follows
+    """Resume after an HA restart (§5.6): fire what fell due, re-arm the rest.
+
+    Timers that fell into the downtime fire with their original deadline, so a
+    stop is back-dated to when it really happened, not to the boot time.
+    """
+    run = _Run(snapshot, config, new_id)
+    run.fire_due(at)
+    ein = run.einsatz
+    if (
+        ein.phase is EinsatzPhase.ACTIVE
+        and einsatz_alarm is False
+        and not ein.check_pending
+    ):
+        # The alarm automation's run died with HA: "off" is not an end.
+        run.einsatz = replace(ein, check_pending=True)
+        run.emit(EventName.EINSATZ_CHECK, alarm_at=ein.alarm_at)
+    for name, deadline in sorted(run.timers.items(), key=lambda i: (i[1], i[0])):
+        run.effects.append(SetTimer(name, deadline))
+    return run.result()
+
+
+class _Run:
+    """One step: a mutable working copy of the snapshot plus the effects."""
+
+    def __init__(
+        self,
+        snap: TrackerSnapshot,
+        cfg: TrackerConfig,
+        new_id: Callable[[], str],
+    ) -> None:
+        self.cfg = cfg
+        self.new_id = new_id
+        self.state = snap.state
+        self.open_id = snap.open_session_id
+        self.away_since = snap.away_since
+        self.away_cause = snap.away_cause
+        self.asked_at = snap.asked_at
+        self.rearm = snap.rearm_required
+        self.einsatz = snap.einsatz
+        self.timers = dict(snap.timers)
+        self.reminder = snap.reminder_sent_week
+        self.pending_breaks = list(snap.pending_breaks)
+        self.calls = list(snap.calls)
+        self.zone = snap.zone
+        self.effects: list[Effect] = []
+
+    def result(self) -> StepResult:
+        return StepResult(
+            TrackerSnapshot(
+                state=self.state,
+                open_session_id=self.open_id,
+                away_since=self.away_since,
+                away_cause=self.away_cause,
+                asked_at=self.asked_at,
+                rearm_required=self.rearm,
+                einsatz=self.einsatz,
+                timers=self.timers,
+                reminder_sent_week=self.reminder,
+                pending_breaks=tuple(self.pending_breaks),
+                calls=tuple(self.calls),
+                zone=self.zone,
+            ),
+            tuple(self.effects),
+        )
+
+    # -- small helpers --------------------------------------------------------
+
+    def emit(self, event: EventName, **payload: object) -> None:
+        self.effects.append(Emit(event, payload))
+
+    def log(self, kind: str, **data: object) -> None:
+        self.effects.append(Log(kind, data))
+
+    def ignored(self, kind: StrEnum) -> None:
+        self.log("ignored_action", action=kind.value, state=self.state.value)
+
+    def set_timer(self, name: str, deadline: datetime) -> None:
+        self.timers[name] = deadline
+        self.effects.append(SetTimer(name, deadline))
+
+    def cancel_timer(self, name: str) -> None:
+        if self.timers.pop(name, None) is not None:
+            self.effects.append(CancelTimer(name))
+
+    @property
+    def has_session(self) -> bool:
+        return self.open_id is not None
+
+    # -- timers ---------------------------------------------------------------
+
+    def fire_due(self, at: datetime) -> None:
+        """Fire every timer whose deadline is not after `at`, earliest first.
+
+        A reading at exactly the deadline counts as after it (away 5:00 asks).
+        """
+        while True:
+            due = [(d, n) for n, d in self.timers.items() if d <= at]
+            if not due:
+                return
+            deadline, name = min(due)
+            del self.timers[name]
+            self._timer(name, deadline)
+
+    def on_timer_fired(self, name: str) -> None:
+        deadline = self.timers.pop(name, None)
+        if deadline is None:
+            self.log("ignored_timer", timer=name)
+            return
+        self._timer(name, deadline)
+
+    def _timer(self, name: str, deadline: datetime) -> None:
+        cfg = self.cfg
+        if name == TimerName.START_DEBOUNCE:
+            if self.state is TrackerState.IDLE:
+                self._open_work(deadline - cfg.start_debounce, SessionSource.DETECTED)
+        elif name == TimerName.AWAY:
+            if self.state is TrackerState.AWAY:
+                self.state = TrackerState.ASKING
+                self.asked_at = deadline
+                self.emit(
+                    EventName.LEFT_DESK,
+                    since=self.away_since,
+                    cause=self.away_cause.value if self.away_cause else None,
+                )
+                self.set_timer(TimerName.AUTO_STOP, deadline + cfg.auto_stop)
+        elif name == TimerName.AUTO_STOP:
+            if self.state is TrackerState.ASKING:
+                self._close_work(self.away_since or deadline, CloseReason.AUTO)
+        elif name == TimerName.PC_DEBOUNCE:
+            if self.has_session:
+                self._close_work(deadline - cfg.pc_debounce, CloseReason.PC)
+        elif name == TimerName.EINSATZ_CONFIRM:
+            if self.einsatz.phase is EinsatzPhase.PENDING:
+                self.einsatz = replace(self.einsatz, phase=EinsatzPhase.ACTIVE)
+        elif name == TimerName.BUERO_ZONE:
+            self._zone_tick(deadline)
+        elif name.startswith(EINSATZ_EXPIRE_PREFIX):
+            self._call_expired(name.removeprefix(EINSATZ_EXPIRE_PREFIX))
+
+    # -- work sessions --------------------------------------------------------
+
+    def _open_work(self, start: datetime, source: SessionSource) -> None:
+        sid = self.new_id()
+        self.effects.append(OpenSession(sid, SessionKind.WORK, start, source))
+        self.open_id = sid
+        self.state = TrackerState.WORKING
+        self.cancel_timer(TimerName.START_DEBOUNCE)
+        self.emit(EventName.STARTED, session_id=sid, start=start)
+
+    def _end_work(self) -> str:
+        sid = self.open_id
+        assert sid is not None
+        self.open_id = None
+        self.state = TrackerState.IDLE
+        self.away_since = self.away_cause = self.asked_at = None
+        for name in (TimerName.AWAY, TimerName.AUTO_STOP, TimerName.PC_DEBOUNCE):
+            self.cancel_timer(name)
+        return sid
+
+    def _close_work(
+        self, end: datetime, reason: CloseReason, *, rearm: bool = False
+    ) -> None:
+        sid = self._end_work()
+        self.effects.append(CloseSession(sid, end, reason))
+        self.emit(EventName.STOPPED, session_id=sid, end=end, reason=reason.value)
+        if rearm:
+            self.rearm = True
+
+    def _go_away(self, cause: AwayCause, since: datetime) -> None:
+        self.state = TrackerState.AWAY
+        self.away_cause = cause
+        self.away_since = since
+        self.set_timer(TimerName.AWAY, since + self.cfg.away_delay)
+
+    def _returned(self, sig: Signals) -> bool:
+        if self.away_cause is AwayCause.IDLE:
+            return sig.laptop_in_use is True and sig.at_desk is True
+        return sig.at_desk is True
+
+    # -- signals --------------------------------------------------------------
+
+    def on_signals(self, sig: Signals) -> None:
+        self._einsatz_signals(sig)
+        self._zone_signals(sig)
+        self._pc_signals(sig)
+        self._session_signals(sig)
+
+    def _pc_signals(self, sig: Signals) -> None:
+        if not self.has_session or sig.pc_active is None:
+            return
+        if sig.pc_active:
+            if TimerName.PC_DEBOUNCE not in self.timers:
+                self.set_timer(TimerName.PC_DEBOUNCE, sig.at + self.cfg.pc_debounce)
+        else:
+            self.cancel_timer(TimerName.PC_DEBOUNCE)
+
+    def _session_signals(self, sig: Signals) -> None:
+        if self.state is TrackerState.IDLE:
+            self._start_signals(sig)
+            return
+        if self.state is TrackerState.WORKING:
+            self._check_away(sig)
+        elif self.state is TrackerState.AWAY and self._returned(sig):  # T7
+            self.cancel_timer(TimerName.AWAY)
+            self._back_to_work()
+            self._check_away(sig)
+        elif self.state is TrackerState.ASKING and self._returned(sig):  # T12
+            self._return_during_question(sig.at)
+            self._check_away(sig)
+
+    def _check_away(self, sig: Signals) -> None:
+        if sig.at_desk is False:  # T5
+            self._go_away(AwayCause.DESK, sig.at)
+        elif sig.laptop_in_use is False:  # T6
+            self._go_away(AwayCause.IDLE, sig.at)
+
+    def _back_to_work(self) -> None:
+        self.state = TrackerState.WORKING
+        self.away_since = self.away_cause = self.asked_at = None
+
+    def _return_during_question(self, at: datetime) -> None:
+        assert self.away_since is not None and self.open_id is not None
+        brk = Break(self.new_id(), self.away_since, at, BreakStatus.PENDING)
+        self.cancel_timer(TimerName.AUTO_STOP)
+        self.effects.append(AddBreak(self.open_id, brk))
+        self.pending_breaks.append(brk.id)
+        self._back_to_work()
+        self.emit(EventName.RESUMED)
+        self.emit(
+            EventName.BREAK_QUESTION, break_id=brk.id, start=brk.start, end=brk.end
+        )
+
+    def _start_signals(self, sig: Signals) -> None:
+        if not sig.start_ok:  # T2
+            self.cancel_timer(TimerName.START_DEBOUNCE)
+            self.rearm = False
+        elif (  # T1
+            not self.rearm
+            and self.einsatz.phase is EinsatzPhase.NONE
+            and TimerName.START_DEBOUNCE not in self.timers
+        ):
+            self.set_timer(TimerName.START_DEBOUNCE, sig.at + self.cfg.start_debounce)
+
+    # -- user actions ---------------------------------------------------------
+
+    def on_action(self, act: UserAction) -> None:
+        kind = act.kind
+        asking = self.state is TrackerState.ASKING
+        if kind is ActionKind.STOP_LEFT and asking:  # T9
+            assert self.away_since is not None
+            self._close_work(self.away_since, CloseReason.LEFT, rearm=True)
+        elif kind is ActionKind.STOP_NOW and asking:  # T10
+            self._close_work(act.at, CloseReason.NOW, rearm=True)
+        elif kind is ActionKind.CONTINUE and asking:  # T11
+            self.cancel_timer(TimerName.AUTO_STOP)
+            self._back_to_work()
+            self.emit(EventName.RESUMED)
+        elif kind is ActionKind.STOP and self.has_session:  # T15
+            self._close_work(act.at, CloseReason.MANUAL, rearm=True)
+        elif kind is ActionKind.DISCARD and self.has_session:  # T16
+            sid = self._end_work()
+            self.effects.append(DiscardSession(sid, "false_positive"))
+            self.log("false_positive", session_id=sid)
+            self.emit(EventName.DISCARDED, session_id=sid)
+            self.rearm = True
+        elif kind in (ActionKind.BREAK_DEDUCT, ActionKind.BREAK_KEEP):  # T18, T19
+            self._answer_break(act)
+        elif kind is ActionKind.EINSATZ_ENDED and (
+            self.einsatz.phase is EinsatzPhase.ACTIVE
+        ):
+            self._end_call(act.at)
+        elif kind is ActionKind.CONFIRM_EINSATZ:
+            self._confirm_late(act)
+        else:
+            self.ignored(kind)
+
+    def _answer_break(self, act: UserAction) -> None:
+        if act.break_id not in self.pending_breaks:
+            self.ignored(act.kind)
+            return
+        assert act.break_id is not None
+        self.pending_breaks.remove(act.break_id)
+        status = (
+            BreakStatus.DEDUCTED
+            if act.kind is ActionKind.BREAK_DEDUCT
+            else BreakStatus.KEPT
+        )
+        self.effects.append(SetBreakStatus(act.break_id, status))
+        self.emit(EventName.BREAK_ANSWERED, break_id=act.break_id, status=status.value)
+
+    def on_manual_start(self, ev: ManualStart) -> None:  # T4
+        if self.state is not TrackerState.IDLE:
+            self.log("ignored_action", action="manual_start", state=self.state.value)
+            return
+        self._open_work(ev.start, SessionSource.MANUAL)
+
+    def on_manual_stop(self, ev: ManualStop) -> None:  # T15
+        if not self.has_session:
+            self.log("ignored_action", action="manual_stop", state=self.state.value)
+            return
+        self._close_work(ev.end, CloseReason.MANUAL, rearm=True)
+
+    # -- Einsatz (§5.4) -------------------------------------------------------
+
+    def _open_call(self) -> EinsatzCall | None:
+        return next((c for c in reversed(self.calls) if c.ended_at is None), None)
+
+    def _set_call(self, old: EinsatzCall, **changes: object) -> None:
+        self.calls[self.calls.index(old)] = replace(old, **changes)
+
+    def _einsatz_signals(self, sig: Signals) -> None:
+        ein = self.einsatz
+        if ein.phase is EinsatzPhase.NONE:
+            if sig.einsatz_alarm is True:
+                self._call_starts(sig)
+            return
+        if sig.einsatz_alarm is False and not ein.check_pending:
+            self._end_call(sig.at)
+            return
+        if (
+            ein.phase is EinsatzPhase.PENDING
+            and ein.was_home
+            and sig.person_home is False
+        ):
+            self._call_confirmed_by_leaving()
+        elif ein.check_pending and sig.einsatz_end is True:
+            self._end_call(sig.at)
+
+    def _call_starts(self, sig: Signals) -> None:
+        sid = self.new_id()
+        self.effects.append(
+            OpenSession(sid, SessionKind.EINSATZ, sig.at, SessionSource.DETECTED, False)
+        )
+        self.calls.append(EinsatzCall(sid, sig.at))
+        self.einsatz = EinsatzSnapshot(
+            alarm_at=sig.at,
+            phase=EinsatzPhase.PENDING,
+            was_home=sig.person_home is True,
+        )
+        self.cancel_timer(TimerName.START_DEBOUNCE)
+        self.set_timer(TimerName.EINSATZ_CONFIRM, sig.at + self.cfg.einsatz_confirm)
+
+    def _call_confirmed_by_leaving(self) -> None:  # T17
+        call = self._open_call()
+        alarm_at = self.einsatz.alarm_at
+        assert call is not None and alarm_at is not None
+        self.cancel_timer(TimerName.EINSATZ_CONFIRM)
+        self.einsatz = replace(self.einsatz, phase=EinsatzPhase.ACTIVE)
+        self._set_call(call, confirmed=True)
+        self.effects.append(ConfirmEinsatz(call.session_id))
+        if self.has_session:
+            self._close_work(alarm_at, CloseReason.EINSATZ)
+        self.emit(
+            EventName.EINSATZ_STARTED, session_id=call.session_id, alarm_at=alarm_at
+        )
+
+    def _end_call(self, at: datetime) -> None:
+        call = self._open_call()
+        if call is None:
+            return
+        self.effects.append(CloseSession(call.session_id, at, CloseReason.EINSATZ))
+        self._set_call(call, ended_at=at)
+        self.einsatz = EinsatzSnapshot()
+        self.cancel_timer(TimerName.EINSATZ_CONFIRM)
+        self.set_timer(
+            EINSATZ_EXPIRE_PREFIX + call.session_id, at + self.cfg.einsatz_expire
+        )
+        self.emit(EventName.EINSATZ_ENDED, session_id=call.session_id, end=at)
+
+    def _confirm_late(self, act: UserAction) -> None:
+        wanted = act.alarm_at
+        matches = [
+            c
+            for c in self.calls
+            if wanted is not None and abs(c.alarm_at - wanted) <= self.cfg.einsatz_match
+        ]
+        if not matches:
+            self.log("einsatz_no_match", alarm_at=wanted)
+            return
+        call = min(matches, key=lambda c: abs(c.alarm_at - wanted))  # type: ignore[operator]
+        if call.confirmed:
+            return  # already confirmed (by leaving home): nothing to do
+        self._set_call(call, confirmed=True)
+        self.effects.append(ConfirmEinsatz(call.session_id))
+
+    def _call_expired(self, session_id: str) -> None:
+        call = next((c for c in self.calls if c.session_id == session_id), None)
+        if call is None:
+            return
+        self.calls.remove(call)
+        if not call.confirmed:
+            self.effects.append(DiscardSession(session_id, "einsatz_unconfirmed"))
+            self.log("einsatz_unconfirmed", session_id=session_id)
+
+    # -- Bürotag from the office zone (§5.6b) ---------------------------------
+
+    def _local_day(self, moment: datetime) -> date:
+        return moment.astimezone(self.cfg.tz).date()
+
+    def _midnight(self, day: date) -> datetime:
+        return datetime.combine(day, time(0), tzinfo=self.cfg.tz)
+
+    def _zone_normalise(self, today: date) -> None:
+        if self.zone.day != today:
+            self.zone = replace(self.zone, day=today, seconds=0)
+
+    def _zone_time_today(self, now: datetime) -> timedelta:
+        today = self._local_day(now)
+        total = timedelta(seconds=self.zone.seconds if self.zone.day == today else 0)
+        if self.zone.since is not None:
+            total += now - max(self.zone.since, self._midnight(today))
+        return total
+
+    def _zone_signals(self, sig: Signals) -> None:
+        if sig.in_office_zone is None:
+            return
+        today = self._local_day(sig.at)
+        self._zone_normalise(today)
+        if sig.in_office_zone and self.zone.since is None:
+            self.zone = replace(self.zone, since=sig.at)
+            self._zone_arm(sig.at)
+        elif not sig.in_office_zone and self.zone.since is not None:
+            seconds = int(self._zone_time_today(sig.at).total_seconds())
+            self.zone = replace(self.zone, seconds=seconds, since=None)
+            self.cancel_timer(TimerName.BUERO_ZONE)
+
+    def _zone_arm(self, now: datetime) -> None:
+        today = self._local_day(now)
+        if self.zone.marked_day == today:
+            return
+        remaining = self.cfg.office_zone_min - self._zone_time_today(now)
+        midnight = self._midnight(today + timedelta(days=1))
+        self.set_timer(TimerName.BUERO_ZONE, min(now + remaining, midnight))
+
+    def _zone_tick(self, now: datetime) -> None:
+        if self.zone.since is None:
+            return
+        today = self._local_day(now)
+        self._zone_normalise(today)
+        if self.zone.marked_day == today:
+            return
+        if self._zone_time_today(now) >= self.cfg.office_zone_min:
+            self.zone = replace(self.zone, marked_day=today)
+            self.effects.append(MarkBuerotag(today))
+            self.emit(EventName.BUEROTAG_DETECTED, day=today)
+        else:  # midnight: the new day starts counting from zero
+            self._zone_arm(now)
