@@ -9,6 +9,7 @@ PC as active from 275 W.
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 from typing import Any
 
@@ -75,9 +76,9 @@ def put(hass: HomeAssistant, **states: Any) -> None:
         hass.states.async_set(ENTITY[key], value, attributes)
 
 
-def monitors(inputs: str, kvm: str) -> tuple[str, dict[str, str]]:
-    """The monitor sensor: JSON of serial -> input as state, `kvm` as attribute."""
-    return inputs, {"kvm": kvm}
+def monitors(inputs: str, kvm: str) -> str:
+    """The monitor sensor's state: JSON of serial -> input plus a "kvm" key."""
+    return json.dumps({**json.loads(inputs), "kvm": kvm})
 
 
 async def setup_detection(

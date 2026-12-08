@@ -27,7 +27,7 @@ from ._detect import (
     span,
     utc,
 )
-from ._helpers import hours, local, state
+from ._helpers import call, hours, local, state
 from ._store_data import KEY
 
 # -- a simulated day in shadow mode -------------------------------------------
@@ -95,26 +95,35 @@ async def test_a_review_event_follows_each_detected_session(
     assert "Weg" not in reviews[1].data["text"]  # no break in the second one
 
 
-async def test_the_status_follows_the_tracker(hass, hass_storage, freezer):
+async def test_the_status_ignores_the_detection_in_shadow_mode(
+    hass, hass_storage, freezer
+):
+    """Decision (PR 10 review, finding 5): in shadow mode nothing is booked, so
+    Status comes from the real sessions only; the detection shows on "Erkennung"
+    and the shadow calendar."""
     entry = await setup_detection(hass, freezer)
-    assert state(hass, entry, "status").state == "inaktiv"
-
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await run_to(hass, freezer, "08:05")
-    assert state(hass, entry, "status").state == "arbeitet"
+    assert state(hass, entry, "status").state == "inaktiv"
+    assert state(hass, entry, "status").attributes["sitzung_beginn"] is None
 
     await at(hass, freezer, "10:00", presence="off")
-    await run_to(hass, freezer, "10:03")
-    assert state(hass, entry, "status").state == "weg"
     await run_to(hass, freezer, "10:06")
-    assert state(hass, entry, "status").state == "nachfrage"
-
-    await at(hass, freezer, "10:30", presence="on")
-    assert state(hass, entry, "status").state == "arbeitet"
-
-    await at(hass, freezer, "12:00", presence="off")
-    await run_to(hass, freezer, "13:10")
     assert state(hass, entry, "status").state == "inaktiv"
+    assert state(hass, entry, "status").attributes["weg_seit"] is None
+    assert state(hass, entry, "detection").state != "unknown"
+
+
+async def test_a_manual_session_shows_as_working_whatever_the_detection_says(
+    hass, hass_storage, freezer
+):
+    entry = await setup_detection(hass, freezer)
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await call(hass, "start", start_time="2026-12-07T08:00:00")
+    await at(hass, freezer, "10:00", presence="off")
+    await run_to(hass, freezer, "10:06")  # the detection is "away" and asks
+
+    assert state(hass, entry, "status").state == "arbeitet"
 
 
 async def test_the_detection_log_keeps_changes_not_every_reading(
@@ -165,6 +174,44 @@ async def test_the_kvm_wait_is_re_evaluated_without_a_new_reading(
 
     (running,) = exactly(shadow_sessions(hass_storage), 1)
     assert running["start"] == utc("08:01")
+
+
+async def test_kvm_is_read_from_the_json_state_of_the_monitors_sensor(
+    hass, hass_storage, freezer
+):
+    """The live sensor has no attribute: {serial: input, "kvm": pc|laptop}."""
+    await setup_detection(
+        hass, freezer, presence="on", pc_agent="on", monitors='{"S1":"0x12","kvm":"pc"}'
+    )
+    await at(hass, freezer, "08:00", monitors='{"S1":"0x11","kvm":"laptop"}')
+    await run_to(hass, freezer, "08:05")
+
+    (running,) = exactly(shadow_sessions(hass_storage), 1)
+    assert running["start"] == utc("08:01")
+
+
+async def test_the_kvm_key_is_not_taken_for_a_monitor(hass, hass_storage, freezer):
+    entry = await setup_detection(
+        hass, freezer, presence="on", monitors='{"S1":"0x12","kvm":"pc"}'
+    )
+    await run_to(hass, freezer, "07:55")
+
+    reasons = state(hass, entry, "detection").attributes["gruende"]
+    assert "kvm" not in str(reasons).lower()
+
+
+async def test_a_kvm_attribute_still_works_as_a_fallback(hass, hass_storage, freezer):
+    await setup_detection(
+        hass,
+        freezer,
+        presence="on",
+        pc_agent="on",
+        monitors=('{"S1":"0x12"}', {"kvm": "pc"}),
+    )
+    await at(hass, freezer, "08:00", monitors=('{"S1":"0x11"}', {"kvm": "laptop"}))
+    await run_to(hass, freezer, "08:05")
+
+    assert len(shadow_sessions(hass_storage)) == 1
 
 
 # -- sensor outages never start or stop ----------------------------------------

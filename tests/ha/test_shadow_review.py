@@ -327,3 +327,57 @@ async def test_a_call_out_added_by_hand_is_no_missed_detection(
         hass, "shadow_report", **{"from": "2026-12-07", "to": "2026-12-07"}
     )
     assert report["missed"] == 0
+
+
+async def test_correct_refuses_an_end_in_the_future(hass, hass_storage, freezer):
+    await simulate_day(hass, freezer)  # the clock stands at 17:10
+    _, second = exactly(ids(hass_storage), 2)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await review(hass, second, "correct", end="2026-12-07 23:30:00")
+
+    assert err.value.translation_key == "in_future"
+    assert real_sessions(hass_storage) == []
+    assert shadow_sessions(hass_storage)[1]["review"] == "pending"
+
+
+async def test_correct_refuses_a_start_in_the_future(hass, hass_storage, freezer):
+    await simulate_day(hass, freezer)
+    _, second = exactly(ids(hass_storage), 2)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await review(
+            hass,
+            second,
+            "correct",
+            start="2026-12-07 18:00:00",
+            end="2026-12-07 19:00:00",
+        )
+
+    assert err.value.translation_key == "in_future"
+
+
+async def test_correct_clips_a_partly_overlapping_break_to_the_new_span(
+    hass, hass_storage, freezer
+):
+    """The break 10:00-10:30 reaches into a session corrected to start at 10:15."""
+    await simulate_day(hass, freezer)
+    first, _ = exactly(ids(hass_storage), 2)
+
+    await review(hass, first, "correct", start="2026-12-07 10:15:00")
+
+    (real,) = exactly(real_sessions(hass_storage), 1)
+    assert span(real) == (utc("10:15"), utc("12:00"))
+    assert [(b["start"], b["end"], b["status"]) for b in real["breaks"]] == [
+        (utc("10:15"), utc("10:30"), "deducted")
+    ]
+
+
+async def test_correct_drops_a_break_outside_the_new_span(hass, hass_storage, freezer):
+    await simulate_day(hass, freezer)
+    first, _ = exactly(ids(hass_storage), 2)
+
+    await review(hass, first, "correct", start="2026-12-07 10:45:00")
+
+    (real,) = exactly(real_sessions(hass_storage), 1)
+    assert real["breaks"] == []

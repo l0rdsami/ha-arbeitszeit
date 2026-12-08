@@ -8,8 +8,11 @@ written at most every 30 minutes and when the entry unloads.
 
 from __future__ import annotations
 
+from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
 from homeassistant.helpers.storage import Store
 from pytest_homeassistant_custom_component.common import async_mock_service
+
+from custom_components.arbeitszeit.core import learner_codec
 
 from ._detect import LEARNER_KEY, run_to, setup_detection
 from ._helpers import state
@@ -88,3 +91,19 @@ async def test_an_unreadable_learner_file_falls_back_to_the_defaults(
     entry = await setup_detection(hass, freezer)
 
     assert float(state(hass, entry, "base_load").state) == 41.0
+
+
+async def test_a_restart_without_unloading_loses_no_samples(
+    hass, hass_storage, freezer
+):
+    """HA does not unload entries on shutdown; it fires the final write."""
+    entry = await setup_detection(hass, freezer, "2026-12-07 07:00", **QUIET)
+    await run_to(hass, freezer, "09:40")  # the last 30-minute mark was 09:30
+
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_FINAL_WRITE)
+    await hass.async_block_till_done()
+
+    engine = entry.runtime_data.engine
+    assert hass_storage[LEARNER_KEY]["data"] == learner_codec.encode(
+        engine.calib, engine.learner
+    )
