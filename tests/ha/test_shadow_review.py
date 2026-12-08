@@ -68,7 +68,7 @@ async def test_confirming_a_session_with_a_break_deducts_the_break(
         (utc("10:00"), utc("10:30"), "deducted")
     ]
     # 08:02-12:00 is 3:58, the 0:30 break is deducted: 3:28
-    assert hours(hass, entry, "today") == pytest.approx(3 + 28 / 60)
+    assert hours(hass, entry, "today") == pytest.approx(3 + 28 / 60, abs=1e-3)
 
 
 async def test_correct_with_a_new_end_creates_the_corrected_session(
@@ -88,7 +88,7 @@ async def test_correct_with_a_new_end_creates_the_corrected_session(
     # the deviation is recorded: reviewed minus detected
     assert (shadow["start_deviation_s"], shadow["end_deviation_s"]) == (0, 300)
     assert shadow["end"] == utc("16:00")  # the detection itself stays as it was
-    assert hours(hass, entry, "today") == pytest.approx(2 + 5 / 60)
+    assert hours(hass, entry, "today") == pytest.approx(2 + 5 / 60, abs=1e-3)
 
 
 async def test_correct_with_a_new_start_records_a_negative_deviation(

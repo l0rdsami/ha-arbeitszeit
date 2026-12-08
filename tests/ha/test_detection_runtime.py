@@ -87,6 +87,8 @@ async def test_a_review_event_follows_each_detected_session(
     assert "10:00–10:30" in data["text"]
     assert data["text"].endswith("Stimmt das?")
 
+    await at(hass, freezer, "14:00", presence="on")
+    await at(hass, freezer, "16:00", presence="off")
     await run_to(hass, freezer, "17:10")
     assert len(reviews) == 2
     assert reviews[1].data["session_id"] == shadow_sessions(hass_storage)[1]["id"]
