@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.arbeitszeit.core.model import EinsatzPhase
+from custom_components.arbeitszeit.core.model import AwayCause, EinsatzPhase
 
 from ._store_data import KEY, file_of, populated
 
@@ -27,6 +27,8 @@ EXTRA = {
             "ended_at": None,
         },
     ],
+    "hold_away": "idle",
+    "open_session_start": "2026-12-01T07:12:00+00:00",
     "zone": {
         "day": "2026-12-01",
         "seconds": 1800,
@@ -64,6 +66,8 @@ async def test_extra_tracker_state_is_loaded(
     assert ended.alarm_at == datetime(2026, 12, 1, 19, 0, tzinfo=UTC)
     assert ended.ended_at == datetime(2026, 12, 1, 19, 50, tzinfo=UTC)
     assert (running.confirmed, running.ended_at) == (True, None)
+    assert snap.hold_away is AwayCause.IDLE
+    assert snap.open_session_start == datetime(2026, 12, 1, 7, 12, tzinfo=UTC)
     assert snap.zone.day == date(2026, 12, 1)
     assert snap.zone.seconds == 1800
     assert snap.zone.since == datetime(2026, 12, 1, 12, 0, tzinfo=UTC)

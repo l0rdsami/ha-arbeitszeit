@@ -173,6 +173,10 @@ class TrackerSnapshot:
     pending_breaks: tuple[str, ...] = ()
     calls: tuple[EinsatzCall, ...] = ()
     zone: OfficeZoneSnapshot = field(default_factory=OfficeZoneSnapshot)
+    # After „Weiterarbeiten“: T5/T6 stay off until this cause has cleared once.
+    hold_away: AwayCause | None = None
+    # Start of the open work session (T17 never closes before it).
+    open_session_start: datetime | None = None
 
 
 @dataclass(frozen=True)

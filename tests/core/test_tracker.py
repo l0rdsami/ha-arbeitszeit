@@ -6,7 +6,7 @@ auto-stop 60 min, start debounce 2 min, PC debounce 30 s, Einsatz
 confirmation window 10 min.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 from custom_components.arbeitszeit.core.model import (
     AwayCause,
@@ -36,7 +36,7 @@ from custom_components.arbeitszeit.core.tracker import (
     TimerName,
 )
 
-from .tracker_sim import Sim, h, t
+from .tracker_sim import TZ, Sim, h, t
 
 IDLE, WORKING, AWAY, ASKING = (
     TrackerState.IDLE,
@@ -754,7 +754,7 @@ def test_restart_with_the_alarm_still_on_asks_nothing():
 
 
 def call_while_away_from_home():
-    """The 10 Oct case: the alarm comes while nobody is home."""
+    """The alarm comes while nobody is home."""
     sim = Sim(person_home=False)
     sim.sig(t(14, 0), einsatz_alarm=True)
     sim.advance(t(14, 10))
@@ -955,7 +955,7 @@ def test_zone_time_survives_a_restart():
     assert len(sim.all_of(MarkBuerotag)) == 1
 
 
-def test_a_buerotag_undone_by_the_user_is_not_created_again_that_day():
+def test_a_second_stay_after_the_buerotag_does_not_mark_the_day_again():
     sim = Sim()
     sim.sig(t(8, 0), in_office_zone=True)
     sim.advance(t(9, 0))
@@ -1060,3 +1060,154 @@ def test_an_einsatz_phase_without_its_call_is_cleared_when_the_alarm_ends():
     assert sim.snap.einsatz.phase is EinsatzPhase.NONE
     assert sim.of(CloseSession) == []
     assert sim.snap.timers == {}
+
+
+# --- review round: B-1, S-1, S-2, S-3 and nits ------------------------------
+
+
+def test_continue_holds_even_when_unrelated_readings_arrive():
+    sim = asking_since()  # left the desk 10:05, asked 10:10
+    sim.act(ActionKind.CONTINUE, t(10, 20))
+    for minute in (21, 22, 30, 45):
+        sim.sig(t(10, minute), pc_active=False)  # nothing about the desk changed
+    sim.advance(t(12, 0))
+    assert sim.snap.state is WORKING
+    assert (
+        sim.emitted(EventName.LEFT_DESK, sim.effects).__len__() == 1
+    )  # only the first
+    assert sim.of(CloseSession) == []
+
+
+def test_after_continue_leaving_the_desk_again_follows_the_normal_flow():
+    sim = asking_since()
+    sim.act(ActionKind.CONTINUE, t(10, 20))
+    sim.sig(t(10, 30), pc_active=False)
+    sim.sig(t(10, 40), at_desk=True)  # the cause has cleared once
+    sim.sig(t(11, 0), at_desk=False)
+    assert sim.snap.state is AWAY
+    assert sim.snap.away_since == t(11, 0)
+    sim.advance(t(11, 5))
+    assert sim.snap.state is ASKING
+
+
+def test_continue_for_an_idle_laptop_holds_until_laptop_and_desk_are_back():
+    sim = working_since()
+    sim.sig(t(12, 0), laptop_in_use=False)
+    sim.advance(t(12, 5))
+    sim.act(ActionKind.CONTINUE, t(12, 10))
+    sim.sig(t(12, 11), pc_active=False)
+    assert sim.snap.state is WORKING
+    sim.sig(t(12, 20), laptop_in_use=True)  # at the desk and in use: cleared
+    sim.sig(t(12, 30), laptop_in_use=False)
+    assert sim.snap.state is AWAY
+    assert sim.snap.away_since == t(12, 30)
+
+
+def test_the_continue_hold_ends_with_the_session():
+    sim = asking_since()
+    sim.act(ActionKind.CONTINUE, t(10, 20))
+    sim.act(ActionKind.STOP, t(10, 30))
+    assert sim.snap.hold_away is None
+
+
+def test_leaving_home_closes_work_no_earlier_than_it_started():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    sim.manual_start(at=t(19, 5), start=t(19, 5))
+    sim.sig(t(19, 8), person_home=False)
+    work = next(s for s in sim.sessions.values() if s.kind is SessionKind.WORK)
+    assert work.end == t(19, 5)  # not 19:00, before it began
+
+
+def test_restart_during_the_confirmation_window_does_not_end_the_call():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    sim.restore(t(19, 3), einsatz_alarm=False)  # the alarm run died with HA
+    assert len(sim.emitted(EventName.EINSATZ_CHECK)) == 1
+    sim.sig(t(19, 4), einsatz_alarm=False)
+    assert sim.session().end is None
+    sim.sig(t(19, 5), einsatz_alarm=False, person_home=False)  # leaving confirms
+    assert sim.session().confirmed is True
+    assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
+
+
+def test_restart_with_an_unknown_alarm_reading_is_not_a_startup_reading():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    sim.sig(t(19, 4), person_home=False)
+    sim.restore(t(19, 40), einsatz_alarm=None)  # template sensor still unknown
+    assert len(sim.emitted(EventName.EINSATZ_CHECK)) == 1
+    sim.sig(t(19, 41), einsatz_alarm=None)
+    sim.sig(t(19, 42), einsatz_alarm=False)  # the first known reading: startup
+    assert sim.session().end is None
+    assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
+
+
+def test_the_away_deadline_counts_real_minutes_in_the_fall_back_hour():
+    # Sun 25 Oct 2026: 03:00 CEST becomes 02:00 CET, so 02:xx happens twice.
+    sim = Sim()
+    sim.manual_start(
+        at=datetime(2026, 10, 25, 1, 0, tzinfo=TZ),
+        start=datetime(2026, 10, 25, 1, 0, tzinfo=TZ),
+    )
+    sim.sig(datetime(2026, 10, 25, 2, 58, tzinfo=TZ), at_desk=False)  # CEST
+    assert sim.snap.timers == {TimerName.AWAY: datetime(2026, 10, 25, 1, 3, tzinfo=UTC)}
+
+
+def test_office_zone_minutes_count_real_time_across_the_fall_back_hour():
+    sim = Sim()
+    sim.sig(datetime(2026, 10, 25, 2, 30, tzinfo=TZ), in_office_zone=True)  # CEST
+    assert sim.snap.timers == {
+        TimerName.BUERO_ZONE: datetime(2026, 10, 25, 1, 30, tzinfo=UTC)
+    }
+    sim.advance(datetime(2026, 10, 25, 1, 29, tzinfo=UTC))
+    assert sim.all_of(MarkBuerotag) == []
+    sim.advance(datetime(2026, 10, 25, 1, 30, tzinfo=UTC))  # 02:30 CET: 60 min later
+    assert sim.all_of(MarkBuerotag) == [MarkBuerotag(date(2026, 10, 25))]
+
+
+def test_a_session_over_midnight_ended_by_the_auto_stop_splits_by_day():
+    sim = Sim()
+    sim.manual_start(at=t(23, 0), start=t(23, 0))
+    sim.sig(t(23, 50), at_desk=False)
+    sim.advance(t(23, 55))
+    assert sim.snap.state is ASKING
+    sim.advance(t(0, 55, day=8))  # no answer for an hour
+    assert sim.snap.state is IDLE
+    assert sim.session().end == t(23, 50)
+    assert sim.worked(date(2026, 12, 7)) == h(0, 50)
+    assert sim.worked(date(2026, 12, 8)) == h(0)
+
+
+def test_the_end_action_is_refused_while_the_alarm_is_still_running():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    sim.sig(t(19, 4), person_home=False)
+    sim.act(ActionKind.EINSATZ_ENDED, t(19, 30))
+    assert sim.session().end is None
+    assert len(sim.logged("ignored_action")) == 1
+
+
+def test_a_timer_callback_before_its_deadline_is_ignored():
+    sim = working_since()
+    sim.sig(t(10, 5), at_desk=False)
+    sim.fire(TimerName.AWAY, t(10, 6))
+    assert sim.snap.state is AWAY
+    assert sim.snap.timers == {TimerName.AWAY: t(10, 10)}
+    assert len(sim.logged("ignored_timer")) == 1
+
+
+def test_confirmation_matches_up_to_exactly_two_minutes():
+    sim = call_while_away_from_home()  # alarm 14:00
+    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 0), alarm_at=t(14, 2, 1))
+    assert sim.of(ConfirmEinsatz) == []
+    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 1), alarm_at=t(14, 2))
+    assert len(sim.of(ConfirmEinsatz)) == 1
+
+
+def test_leaving_home_exactly_at_the_end_of_the_window_is_too_late():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    sim.sig(t(19, 10), person_home=False)  # the window closes at 19:10:00
+    assert sim.session().confirmed is False
+    assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
