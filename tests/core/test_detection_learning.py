@@ -1,0 +1,434 @@
+"""Baseline and calibration learning (IMPLEMENTATION §6); hand-written values.
+
+Quiet samples need nobody at the desk for 10 minutes, so every run starts with
+10 lead-in minutes: the sample at minute 10 is the first one that counts.
+"""
+
+from dataclasses import replace
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from custom_components.arbeitszeit.core.detection import (
+    Calibration,
+    DetectionConfig,
+    LearnerState,
+    LearnSample,
+    PcState,
+    RelearnPart,
+    learn,
+    learn_laptop_inputs,
+    reset_learning,
+)
+
+TZ = ZoneInfo("Europe/Berlin")
+CFG = DetectionConfig(tz=TZ)
+NIGHT = datetime(2026, 12, 8, 2, 0, tzinfo=TZ)  # 02:00 local
+NOON = datetime(2026, 12, 8, 14, 0, tzinfo=TZ)
+
+
+def sample(at, **over):
+    fields = {
+        "adjusted_w": 41.0,
+        "pc_state": PcState.OFF,
+        "at_desk": False,
+        "laptop_online": False,
+        "monitor_laptop": False,
+        "denon_off": True,
+    }
+    return LearnSample(at=at, **{**fields, **over})
+
+
+def feed(samples, calib=None, learner=None):
+    """Run samples through `learn`; return (calib, learner, notices)."""
+    calib = calib or Calibration()
+    learner = learner or LearnerState()
+    notices = []
+    for s in samples:
+        result = learn(calib, learner, s, CFG)
+        calib, learner = result.calib, result.learner
+        if result.notice:
+            notices.append(result.notice)
+    return calib, learner, notices
+
+
+def quiet(n, w=41.0, state=PcState.OFF, start=NIGHT, lead=10, **over):
+    """`lead` minutes of nobody at the desk, then n one-minute quiet samples."""
+    fields = {"adjusted_w": w, "pc_state": state, **over}
+    return [sample(start + timedelta(minutes=i), **fields) for i in range(lead + n)]
+
+
+def cycle(n, values, state, start=NIGHT, lead=10):
+    out = quiet(0, start=start, lead=lead, state=state)
+    for i in range(n):
+        out.append(
+            sample(
+                start + timedelta(minutes=lead + i),
+                adjusted_w=values[i % len(values)],
+                pc_state=state,
+            )
+        )
+    return out
+
+
+# -- quiet samples and the base --
+
+
+def test_device_plugged_in_moves_the_base_after_60_quiet_samples():
+    samples = quiet(60, w=61.0)
+    calib, _, notices = feed(samples[:-1])
+    assert calib.base_w == pytest.approx(41.0)
+    assert notices == []
+    calib, _, notices = feed(samples)
+    assert calib.base_w == pytest.approx(61.0)
+    assert notices == ["Grundlast geändert: 41 → 61 W"]
+
+
+def test_step_notice_comes_once():
+    _, _, notices = feed(quiet(100, w=61.0))
+    assert notices == ["Grundlast geändert: 41 → 61 W"]
+
+
+def test_three_nights_of_only_agent_sleep_keep_the_base():
+    # 134 / 135 / 133 W with sleep_delta 93 -> 41 / 42 / 40 W of base
+    samples = cycle(180, [134.0, 135.0, 133.0], PcState.SLEEP)
+    calib, _, notices = feed(samples)
+    assert calib.base_w == pytest.approx(41.0)
+    assert notices == []
+
+
+def test_three_nights_of_agent_sleep_after_a_new_device_move_the_base():
+    samples = cycle(180, [154.0, 155.0, 153.0], PcState.SLEEP)
+    calib, _, notices = feed(samples)
+    assert calib.base_w == pytest.approx(61.0)
+    assert len(notices) == 1
+
+
+def test_slow_drift_follows_the_long_median_without_a_notice():
+    samples = quiet(60, w=41.0) + quiet(130, w=45.0, start=NIGHT + timedelta(hours=2))
+    calib, _, notices = feed(samples)
+    assert calib.base_w == pytest.approx(45.0)
+    assert notices == []
+
+
+def test_fewer_than_60_quiet_samples_change_nothing():
+    calib, learner, _ = feed(quiet(59, w=50.0))
+    assert calib.base_w == pytest.approx(41.0)
+    assert len(learner.quiet) == 59
+
+
+def test_pinned_base_never_changes():
+    calib, _, notices = feed(quiet(120, w=61.0), calib=Calibration(base_pinned=True))
+    assert calib.base_w == pytest.approx(41.0)
+    assert notices == []
+
+
+def test_pinned_sleep_delta_never_changes():
+    samples = []
+    for i in range(240):
+        state = PcState.OFF if i % 2 == 0 else PcState.SLEEP
+        w = 41.0 if state is PcState.OFF else 144.0
+        samples.append(
+            sample(NIGHT + timedelta(minutes=10 + i), adjusted_w=w, pc_state=state)
+        )
+    lead = quiet(0, lead=10)
+    calib, _, _ = feed(lead + samples, calib=Calibration(sleep_delta_pinned=True))
+    assert calib.sleep_delta_w == pytest.approx(93.0)
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"at_desk": True},
+        {"at_desk": None},
+        {"denon_off": False},
+        {"denon_off": None},
+        {"monitor_laptop": True},
+        {"pc_state": PcState.ACTIVE},
+        {"pc_state": None},
+        {"adjusted_w": None},
+        {"laptop_online": None},
+    ],
+)
+def test_samples_that_are_not_quiet_are_never_used(over):
+    _, learner, _ = feed(quiet(100, w=200.0, **over))
+    assert learner.quiet == ()
+
+
+def test_laptop_online_is_quiet_only_between_01_and_05():
+    _, night, _ = feed(quiet(80, laptop_online=True, start=NIGHT))
+    assert len(night.quiet) == 80
+    _, day, _ = feed(quiet(80, laptop_online=True, start=NOON))
+    assert day.quiet == ()
+    edge_in = datetime(2026, 12, 8, 1, 0, tzinfo=TZ)
+    edge_out = datetime(2026, 12, 8, 5, 0, tzinfo=TZ)
+    _, a, _ = feed(quiet(1, laptop_online=True, start=edge_in, lead=10))
+    _, b, _ = feed(quiet(1, laptop_online=True, start=edge_out, lead=10))
+    # 01:10 is inside, 05:10 is outside
+    assert len(a.quiet) == 1
+    assert b.quiet == ()
+
+
+def test_quiet_samples_by_day_count_when_the_laptop_is_offline():
+    _, learner, _ = feed(quiet(30, laptop_online=False, start=NOON))
+    assert len(learner.quiet) == 30
+
+
+def test_someone_at_the_desk_resets_the_ten_minute_wait():
+    first = quiet(20)  # minutes 0..29
+    seat = [sample(NIGHT + timedelta(minutes=30), at_desk=True)]
+    after = [
+        sample(NIGHT + timedelta(minutes=31 + i), adjusted_w=41.0) for i in range(12)
+    ]
+    _, learner, _ = feed(first + seat + after)
+    # 20 quiet before; after sitting down the first quiet one is 10 min later
+    assert len(learner.quiet) == 20 + 2
+
+
+def test_unknown_presence_resets_the_wait_too():
+    first = quiet(5)  # minutes 0..14, 5 quiet
+    unknown = [sample(NIGHT + timedelta(minutes=15), at_desk=None)]
+    after = [
+        sample(NIGHT + timedelta(minutes=16 + i), adjusted_w=41.0) for i in range(5)
+    ]
+    _, learner, _ = feed(first + unknown + after)
+    assert len(learner.quiet) == 5
+
+
+def test_only_one_sample_per_minute_is_used():
+    base = quiet(0)
+    start = NIGHT + timedelta(minutes=10)
+    extra = [
+        sample(start),
+        sample(start + timedelta(seconds=20)),
+        sample(start + timedelta(seconds=59)),
+        sample(start + timedelta(seconds=60)),
+    ]
+    _, learner, _ = feed(base + extra)
+    assert len(learner.quiet) == 2
+
+
+def test_the_quiet_window_keeps_the_last_240_samples():
+    _, learner, _ = feed(quiet(300))
+    assert len(learner.quiet) == 240
+
+
+def test_agent_sleep_samples_are_normalised_by_the_sleep_delta():
+    _, learner, _ = feed(quiet(3, w=134.0, state=PcState.SLEEP))
+    assert learner.quiet == pytest.approx((41.0, 41.0, 41.0))
+
+
+# -- sleep_delta --
+
+
+def two_state_samples(n_off, n_sleep, off_w=41.0, sleep_w=144.0, start=NIGHT):
+    out = quiet(0, start=start, lead=10)
+    t = start + timedelta(minutes=10)
+    for i in range(max(n_off, n_sleep)):
+        if i < n_off:
+            out.append(sample(t, adjusted_w=off_w, pc_state=PcState.OFF))
+            t += timedelta(minutes=1)
+        if i < n_sleep:
+            out.append(sample(t, adjusted_w=sleep_w, pc_state=PcState.SLEEP))
+            t += timedelta(minutes=1)
+    return out
+
+
+def test_sleep_delta_is_the_difference_of_the_medians_with_120_each():
+    calib, _, _ = feed(two_state_samples(120, 120))
+    assert calib.sleep_delta_w == pytest.approx(103.0)
+
+
+def test_sleep_delta_waits_until_both_states_have_120_samples():
+    calib, _, _ = feed(two_state_samples(120, 119))
+    assert calib.sleep_delta_w == pytest.approx(93.0)
+    calib, _, _ = feed(two_state_samples(119, 120))
+    assert calib.sleep_delta_w == pytest.approx(93.0)
+
+
+def test_sleep_delta_ignores_samples_older_than_30_days():
+    old_start = NIGHT - timedelta(days=40)
+    old = two_state_samples(0, 120, start=old_start)
+    new = two_state_samples(120, 119)
+    calib, _, _ = feed(old + new)
+    assert calib.sleep_delta_w == pytest.approx(93.0)
+
+
+# -- labelled learning --
+
+
+def labelled(n, w, state, start=NOON, **over):
+    fields = {"at_desk": True, "laptop_online": True, "monitor_laptop": True}
+    return [
+        sample(
+            start + timedelta(minutes=i),
+            adjusted_w=w,
+            pc_state=state,
+            **{**fields, **over},
+        )
+        for i in range(n)
+    ]
+
+
+def test_monitor_draw_is_learned_from_agent_sleep_at_the_desk():
+    # 249 W adjusted with sleep_w 134 -> monitors 115 W
+    samples = labelled(60, 249.0, PcState.SLEEP)
+    calib, _, _ = feed(samples[:-1])
+    assert calib.monitors_w is None
+    calib, _, _ = feed(samples)
+    assert calib.monitors_w == pytest.approx(115.0)
+
+
+def test_monitor_samples_need_the_monitor_on_the_laptop_and_someone_there():
+    for over in (
+        {"monitor_laptop": False},
+        {"at_desk": False},
+        {"monitor_laptop": None},
+    ):
+        calib, learner, _ = feed(labelled(80, 249.0, PcState.SLEEP, **over))
+        assert calib.monitors_w is None
+        assert learner.monitors == ()
+
+
+def test_monitor_draw_uses_the_median_of_the_last_240():
+    old = labelled(240, 249.0, PcState.SLEEP)
+    new = labelled(240, 284.0, PcState.SLEEP, start=NOON + timedelta(hours=5))
+    calib, learner, _ = feed(old + new)
+    assert len(learner.monitors) == 240
+    assert calib.monitors_w == pytest.approx(150.0)
+
+
+def test_pc_use_is_learned_while_the_pc_is_active_at_the_desk():
+    samples = labelled(100, 0.0, PcState.ACTIVE, monitor_laptop=False)
+    samples = [replace(s, adjusted_w=250.0 + i) for i, s in enumerate(samples)]
+    calib, _, _ = feed(samples)
+    assert calib.pc_use_w == pytest.approx(299.5)  # median of 250..349
+    assert calib.pc_use_p1_w == pytest.approx(250.0)  # 1st percentile, nearest rank
+
+
+def test_pc_use_needs_the_desk_and_an_active_pc():
+    no_desk = labelled(80, 336.0, PcState.ACTIVE, monitor_laptop=False, at_desk=False)
+    asleep = labelled(80, 336.0, PcState.SLEEP, monitor_laptop=False)
+    for samples in (no_desk, asleep):
+        calib, _, _ = feed(samples)
+        assert calib.pc_use_w is None
+        assert calib.pc_use_p1_w is None
+
+
+def test_laptop_sleep_max_is_the_99th_percentile_of_laptop_plus_agent_sleep():
+    samples = [
+        replace(s, adjusted_w=150.0 + i)
+        for i, s in enumerate(labelled(100, 0.0, PcState.SLEEP))
+    ]
+    calib, _, _ = feed(samples)
+    assert calib.laptop_sleep_max_w == pytest.approx(248.0)  # 99th of 150..249
+
+
+def test_laptop_sleep_needs_laptop_online():
+    calib, _, _ = feed(labelled(80, 249.0, PcState.SLEEP, laptop_online=False))
+    assert calib.laptop_sleep_max_w is None
+
+
+def test_labelled_samples_older_than_30_days_drop_out():
+    old = labelled(
+        60, 200.0, PcState.ACTIVE, start=NOON - timedelta(days=40), monitor_laptop=False
+    )
+    new = labelled(60, 336.0, PcState.ACTIVE, monitor_laptop=False)
+    calib, learner, _ = feed(old + new)
+    assert calib.pc_use_p1_w == pytest.approx(336.0)
+    assert len(learner.pc_use) == 60
+
+
+# -- „Neu einlernen“ --
+
+
+def test_relearn_monitors_keeps_the_old_value_until_60_new_samples():
+    calib = Calibration(monitors_w=115.0)
+    _, learner, _ = feed(labelled(10, 249.0, PcState.SLEEP), calib=calib)
+    calib, learner = reset_learning(calib, learner, RelearnPart.MONITORS)
+    assert calib.monitors_w == pytest.approx(115.0)
+    assert learner.monitors == ()
+    new = labelled(60, 284.0, PcState.SLEEP, start=NOON + timedelta(hours=3))
+    calib, learner, _ = feed(new[:-1], calib=calib, learner=learner)
+    assert calib.monitors_w == pytest.approx(115.0)
+    calib, learner, _ = feed(new[-1:], calib=calib, learner=learner)
+    assert calib.monitors_w == pytest.approx(150.0)
+
+
+def test_relearn_pc_hardware_drops_its_samples_and_keeps_the_rest():
+    calib = Calibration(pc_use_w=336.0, pc_use_p1_w=295.0, laptop_sleep_max_w=253.0)
+    mon = labelled(10, 249.0, PcState.SLEEP)
+    use = labelled(
+        10, 336.0, PcState.ACTIVE, start=NOON + timedelta(hours=1), monitor_laptop=False
+    )
+    calib, learner, _ = feed(mon + use, calib=calib)
+    assert learner.pc_use
+    assert learner.laptop_sleep
+    monitors_before = learner.monitors
+    calib2, learner2 = reset_learning(calib, learner, RelearnPart.PC_HARDWARE)
+    assert learner2.pc_use == ()
+    assert learner2.laptop_sleep == ()
+    assert learner2.off_samples == ()
+    assert learner2.sleep_samples == ()
+    assert learner2.monitors == monitors_before
+    assert calib2 == calib  # values stay until new ones arrive
+    new = labelled(
+        60, 300.0, PcState.ACTIVE, start=NOON + timedelta(hours=4), monitor_laptop=False
+    )
+    calib3, _, _ = feed(new, calib=calib2, learner=learner2)
+    assert calib3.pc_use_w == pytest.approx(300.0)
+    assert calib3.pc_use_p1_w == pytest.approx(300.0)
+
+
+def test_relearn_monitors_leaves_the_pc_samples_alone():
+    use = labelled(10, 336.0, PcState.ACTIVE, monitor_laptop=False)
+    calib, learner, _ = feed(use)
+    _, learner2 = reset_learning(calib, learner, RelearnPart.MONITORS)
+    assert learner2.pc_use == learner.pc_use
+
+
+# -- „Laptop-Eingang einlernen“ --
+
+
+def test_only_the_monitor_that_changed_is_stored():
+    before = {"SN-1": "0x05", "SN-2": "0x12", "SN-3": "0x12"}
+    after = {"SN-1": "0x0f", "SN-2": "0x12", "SN-3": "0x12"}
+    calib = learn_laptop_inputs(Calibration(), before, after)
+    assert dict(calib.laptop_inputs) == {"SN-1": "0x0f"}
+    assert calib.unusable_monitors == frozenset()
+
+
+def test_learning_keeps_values_of_other_monitors():
+    calib = Calibration(laptop_inputs={"SN-9": "0x11"})
+    calib = learn_laptop_inputs(calib, {"SN-1": "0x05"}, {"SN-1": "0x0f"})
+    assert dict(calib.laptop_inputs) == {"SN-9": "0x11", "SN-1": "0x0f"}
+
+
+def test_a_monitor_that_goes_aus_is_not_learnable():
+    calib = learn_laptop_inputs(
+        Calibration(), {"SN-S": "0x12", "SN-1": "0x05"}, {"SN-S": "aus", "SN-1": "0x0f"}
+    )
+    assert dict(calib.laptop_inputs) == {"SN-1": "0x0f"}
+    assert calib.unusable_monitors == frozenset({"SN-S"})
+
+
+def test_relearning_a_monitor_replaces_its_value_and_clears_unusable():
+    calib = Calibration(
+        laptop_inputs={"SN-1": "0x11"}, unusable_monitors=frozenset({"SN-S"})
+    )
+    calib = learn_laptop_inputs(
+        calib, {"SN-1": "0x12", "SN-S": "aus"}, {"SN-1": "0x0f", "SN-S": "0x03"}
+    )
+    assert dict(calib.laptop_inputs) == {"SN-1": "0x0f", "SN-S": "0x03"}
+    assert calib.unusable_monitors == frozenset()
+
+
+def test_monitors_present_on_one_side_only_are_ignored():
+    calib = learn_laptop_inputs(
+        Calibration(),
+        {"SN-1": "0x05", "SN-2": "0x12"},
+        {"SN-1": "0x05", "SN-3": "0x0f"},
+    )
+    assert dict(calib.laptop_inputs) == {}
+    assert calib.unusable_monitors == frozenset()
