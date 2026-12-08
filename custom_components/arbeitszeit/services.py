@@ -114,20 +114,14 @@ async def _edit_einsatz(call: ServiceCall) -> dict[str, Any]:
 
 
 async def _review_shadow(call: ServiceCall) -> dict[str, Any]:
-    return {"session_id": None}  # STUB
+    d = call.data
+    return await _runtime(call.hass).review_shadow(
+        d["session_id"], d["decision"], d.get("start"), d.get("end")
+    )
 
 
 async def _shadow_report(call: ServiceCall) -> dict[str, Any]:
-    return {  # STUB
-        "confirmed": 0,
-        "corrected": 0,
-        "rejected": 0,
-        "pending": 0,
-        "missed": 0,
-        "average_start_deviation_min": None,
-        "average_end_deviation_min": None,
-        "false_positive_causes": {},
-    }
+    return _runtime(call.hass).shadow_report(call.data["from"], call.data["to"])
 
 
 def _schema(fields: dict) -> vol.Schema:

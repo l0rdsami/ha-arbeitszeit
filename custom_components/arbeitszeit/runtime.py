@@ -20,6 +20,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, HOLIDAY_REFRESH_DAYS, SIGNAL_UPDATED
+from .core import shadow as shadow_rules
 from .core import validation
 from .core.ledger import DayFigures, Ledger, PeriodFigures
 from .core.model import (
@@ -29,13 +30,18 @@ from .core.model import (
     Adjustment,
     BalanceBase,
     Booking,
+    DetectionLogEntry,
+    DetectionMode,
+    ReviewStatus,
     Schedule,
     Session,
     SessionKind,
     SessionSource,
+    TrackerState,
 )
 from .core.schedule import resolve_holidays, scheduled_minutes, week_start
 from .core.validation import ValidationError
+from .engine import Engine, configured_sources, detection_signature
 from .holidays import async_fetch_year
 
 if TYPE_CHECKING:
@@ -85,6 +91,8 @@ class Summary:
     open_session: Session | None
     needs_credit_day: list[Session]
     needs_manual: list[Session]
+    tracker_state: TrackerState = TrackerState.IDLE
+    away_since: datetime | None = None
 
 
 def _translated[R](
@@ -130,7 +138,12 @@ class Runtime:
         self.calendar_view: bool = calendar_enabled(entry)
         # the session the edit forms act on by default (the select entity)
         self.selected_session_id: str | None = None
+        # the detection, if any sensor is set up (else manual use only)
+        self.engine: Engine | None = None
+        self.detection_signature = detection_signature(entry.options)
         self.summary = self._summarise()
+        if configured_sources(entry.options):
+            self.engine = Engine(self)
 
     # -- plumbing ------------------------------------------------------
 
@@ -415,6 +428,10 @@ class Runtime:
             open_session=self._open_work(),
             needs_credit_day=ledger.needs_credit_day(),
             needs_manual=ledger.needs_manual_handling(),
+            tracker_state=self.engine.snapshot.state
+            if self.engine
+            else TrackerState.IDLE,
+            away_since=self.engine.snapshot.away_since if self.engine else None,
         )
 
     # -- work sessions -------------------------------------------------
@@ -499,7 +516,10 @@ class Runtime:
             source=SessionSource.MANUAL,
             note=note,
         )
-        await self._commit(sessions=[*self.data.sessions, session])
+        changes: dict[str, Any] = {"sessions": [*self.data.sessions, session]}
+        if self._is_missed_detection(kind, begin, finish):
+            changes["missed_detections"] = [*self.data.missed_detections, begin]
+        await self._commit(**changes)
         return session.id
 
     @_translated
@@ -543,6 +563,107 @@ class Runtime:
             sessions=[s for s in self.data.sessions if s.id != current.id]
         )
         return label
+
+    # -- shadow mode ---------------------------------------------------
+
+    def _is_missed_detection(
+        self, kind: SessionKind, start: datetime, end: datetime
+    ) -> bool:
+        """Work added by hand in shadow mode that no detected session covers."""
+        if (
+            self.engine is None
+            or self.engine.mode is not DetectionMode.SHADOW
+            or kind is not SessionKind.WORK
+        ):
+            return False
+        now = dt_util.utcnow()
+        return not any(
+            shadow.session.start < end and (shadow.session.end or now) > start
+            for shadow in self.data.shadow_sessions
+        )
+
+    def _shadow(self, session_id: str) -> int:
+        for index, shadow in enumerate(self.data.shadow_sessions):
+            if shadow.session.id == session_id:
+                return index
+        raise _fail("shadow_not_found")
+
+    @_translated
+    async def review_shadow(
+        self,
+        session_id: str,
+        decision: str,
+        start: datetime | None,
+        end: datetime | None,
+    ) -> dict[str, Any]:
+        """„Stimmt“ / „Korrigieren“ / „Stimmt nicht“ for a detected session."""
+        index = self._shadow(session_id)
+        shadow = self.data.shadow_sessions[index]
+        now = dt_util.utcnow()
+        changes: dict[str, Any] = {}
+        real_id: str | None = None
+        if decision == "reject":
+            reviewed = shadow_rules.reject(shadow, now)
+            changes["detection_log"] = [
+                *self.data.detection_log,
+                DetectionLogEntry(
+                    at=now,
+                    verdict="false_positive",
+                    signals={"session_id": session_id, "cause": shadow.cause},
+                    mode=DetectionMode.SHADOW,
+                ),
+            ]
+        else:
+            real_id = uuid.uuid4().hex
+            if decision == "confirm":
+                reviewed, session = shadow_rules.confirm(shadow, real_id, now)
+            else:
+                reviewed, session = shadow_rules.correct(
+                    shadow,
+                    real_id,
+                    now,
+                    self._aware(start) if start else None,
+                    self._aware(end) if end else None,
+                )
+            validation.check_no_overlap(
+                self.data.sessions, SessionKind.WORK, session.start, session.end
+            )
+            changes["sessions"] = [*self.data.sessions, session]
+        updated = list(self.data.shadow_sessions)
+        updated[index] = reviewed
+        changes["shadow_sessions"] = updated
+        await self._commit(**changes)
+        return {"session_id": real_id}
+
+    def shadow_report(self, first: date, last: date) -> dict[str, Any]:
+        result = shadow_rules.report(
+            self.data.shadow_sessions, self.data.missed_detections, first, last, self.tz
+        )
+        return {
+            "confirmed": result.confirmed,
+            "corrected": result.corrected,
+            "rejected": result.rejected,
+            "pending": result.pending,
+            "missed": result.missed,
+            "average_start_deviation_min": result.average_start_deviation_min,
+            "average_end_deviation_min": result.average_end_deviation_min,
+            "false_positive_causes": result.false_positive_causes,
+        }
+
+    def open_reviews(self) -> list[dict[str, Any]]:
+        """Finished detections still waiting for „Stimmt“ / „Stimmt nicht“."""
+        return [
+            {
+                "id": s.session.id,
+                "start": s.session.start.astimezone(dt_util.UTC).isoformat(),
+                "end": s.session.end.astimezone(dt_util.UTC).isoformat()
+                if s.session.end
+                else None,
+                "text": shadow_rules.review_text(s, self.tz),
+            }
+            for s in self.data.shadow_sessions
+            if s.review is ReviewStatus.PENDING and s.session.end is not None
+        ]
 
     # -- absences ------------------------------------------------------
 

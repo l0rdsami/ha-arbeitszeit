@@ -54,7 +54,12 @@
     "event_einsatz": "Einsatz",
     "holiday_note_friedensfest": "Gilt nur in der Stadt Augsburg",
     "holiday_note_mariae_himmelfahrt": "Gilt nur in Gemeinden mit überwiegend katholischer Bevölkerung",
-    "holiday_note_buss_und_bettag": "Kein gesetzlicher Feiertag, nur schulfrei"
+    "holiday_note_buss_und_bettag": "Kein gesetzlicher Feiertag, nur schulfrei",
+    "shadow_detected": "Erkannt",
+    "shadow_pending": "Offen",
+    "shadow_confirmed": "Bestätigt",
+    "shadow_corrected": "Korrigiert",
+    "shadow_rejected": "Abgelehnt"
   },
   "exceptions": {
     "newer_data": {
@@ -137,6 +142,15 @@
     },
     "no_session_selected": {
       "message": "Es ist keine Sitzung ausgewählt. Bitte zuerst eine Sitzung auswählen."
+    },
+    "shadow_not_found": {
+      "message": "Es gibt keine erkannte Sitzung mit dieser ID."
+    },
+    "shadow_already_reviewed": {
+      "message": "Diese erkannte Sitzung wurde schon geprüft."
+    },
+    "shadow_still_open": {
+      "message": "Diese erkannte Sitzung läuft noch. Prüfe sie, sobald sie beendet ist."
     }
   },
   "entity": {
@@ -183,6 +197,24 @@
       },
       "booked_diff_total": {
         "name": "Abweichung gesamt"
+      },
+      "detection": {
+        "name": "Erkennung",
+        "state": {
+          "arbeit": "Arbeit",
+          "pc_aktiv": "PC aktiv",
+          "unbekannt": "Unbekannt",
+          "keine_arbeit": "Keine Arbeit"
+        }
+      },
+      "base_load": {
+        "name": "Grundlast"
+      },
+      "sleep_delta": {
+        "name": "Schlaf-Last des PCs"
+      },
+      "shadow_open_reviews": {
+        "name": "Offene Prüfungen"
       }
     },
     "switch": {
@@ -198,6 +230,19 @@
     "select": {
       "session": {
         "name": "Sitzung auswählen"
+      }
+    },
+    "binary_sensor": {
+      "laptop_work": {
+        "name": "Laptop-Arbeit erkannt"
+      },
+      "start_ok": {
+        "name": "Startbedingung erfüllt"
+      }
+    },
+    "calendar": {
+      "shadow_calendar": {
+        "name": "Arbeitszeit (Erkennung)"
       }
     }
   },
@@ -215,6 +260,13 @@
       "options": {
         "work": "Arbeit",
         "einsatz": "Einsatz"
+      }
+    },
+    "review_decision": {
+      "options": {
+        "confirm": "Stimmt (buchen)",
+        "correct": "Korrigieren",
+        "reject": "Stimmt nicht (verwerfen)"
       }
     }
   },
@@ -410,6 +462,42 @@
         "clear_employer_credit": {
           "name": "Anrechnung des Arbeitgebers entfernen",
           "description": "Entfernt die Anrechnung des Arbeitgebers wieder, damit die übliche Regel gilt."
+        }
+      }
+    },
+    "review_shadow": {
+      "name": "Erkannte Sitzung prüfen",
+      "description": "Eine im Schattenmodus erkannte Sitzung bestätigen, korrigieren oder verwerfen.",
+      "fields": {
+        "session_id": {
+          "name": "Erkannte Sitzung",
+          "description": "ID der erkannten Sitzung (aus der Benachrichtigung)."
+        },
+        "decision": {
+          "name": "Entscheidung",
+          "description": "So übernehmen, mit neuem Beginn oder Ende korrigieren oder verwerfen."
+        },
+        "start": {
+          "name": "Beginn",
+          "description": "Nur bei einer Korrektur: der richtige Beginn."
+        },
+        "end": {
+          "name": "Ende",
+          "description": "Nur bei einer Korrektur: das richtige Ende."
+        }
+      }
+    },
+    "shadow_report": {
+      "name": "Schattenbericht",
+      "description": "Wie gut die Erkennung zu dem passte, was du bestätigt, korrigiert oder verworfen hast.",
+      "fields": {
+        "from": {
+          "name": "Von",
+          "description": "Erster Tag."
+        },
+        "to": {
+          "name": "Bis",
+          "description": "Letzter Tag."
         }
       }
     }

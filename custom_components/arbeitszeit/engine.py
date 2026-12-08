@@ -1,0 +1,635 @@
+"""Detection at run time: sensor listeners, timers, restore and shadow mode.
+
+Wires the pure cores to Home Assistant and holds none of their rules:
+`core.detection` turns readings into signals, `core.tracker` is the state machine
+(timers included, which this module only schedules), `core.shadow` is the review.
+
+Every reading, every timer and every periodic tick ends in one `step` of the
+tracker whose effects are carried out here. In shadow mode (the default and a
+permanent setting) a detected session is stored separately as a `ShadowSession`
+and nothing is announced on the bus except the review request; in live mode the
+session is a real one and the tracker's events go out as they are.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import uuid
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from enum import Enum
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import (
+    async_track_point_in_utc_time,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    DEFAULT_AUTO_STOP,
+    DEFAULT_AWAY_DELAY,
+    DETECTION_LOG_MAX,
+    DETECTION_TICK_SECONDS,
+    LEARNER_SAVE_MINUTES,
+    OPT_AUTO_STOP,
+    OPT_AWAY_DELAY,
+    OPT_MODE,
+    SIGNAL_DETECTION,
+)
+from .core import tracker
+from .core.detection import (
+    Calibration,
+    DetectionConfig,
+    DetectionState,
+    Evaluation,
+    LearnerState,
+    RawSignals,
+    evaluate,
+    learn,
+    make_sample,
+)
+from .core.model import (
+    DetectionLogEntry,
+    DetectionMode,
+    Session,
+    SessionKind,
+    SessionSource,
+    ShadowSession,
+    TrackerSnapshot,
+    TrackerState,
+)
+from .core.shadow import review_text
+from .store import LearnerStore
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from zoneinfo import ZoneInfo
+
+    from .runtime import Runtime
+
+_LOGGER = logging.getLogger(__name__)
+
+# option key -> RawSignals field it feeds (Einsatz, person and zone come later)
+DETECTION_SOURCES = (
+    "presence",
+    "pc_online",
+    "pc_agent",
+    "power",
+    "laptop_tracker",
+    "monitors",
+    "amp",
+    "amp_music",
+)
+UNKNOWN = ("unknown", "unavailable")
+PINS = {"base_w": "base_pinned", "sleep_delta_w": "sleep_delta_pinned"}
+
+
+def configured_sources(options: Any) -> dict[str, str]:
+    """The detection inputs the user has set up (empty: manual mode only)."""
+    return {key: options[key] for key in DETECTION_SOURCES if options.get(key)}
+
+
+def detection_mode(options: Any) -> DetectionMode:
+    return DetectionMode(options.get(OPT_MODE, DetectionMode.SHADOW))
+
+
+def detection_signature(options: Any) -> tuple[Any, ...]:
+    """What the running detection was built from; a change needs a reload."""
+    return (
+        tuple(sorted(configured_sources(options).items())),
+        detection_mode(options),
+        options.get(OPT_AWAY_DELAY, DEFAULT_AWAY_DELAY),
+        options.get(OPT_AUTO_STOP, DEFAULT_AUTO_STOP),
+        options.get("base_w"),
+        options.get("sleep_delta_w"),
+    )
+
+
+def verdict_of(sig: tracker.Signals) -> str:
+    """One word for the diagnostics sensor and the detection log."""
+    if sig.pc_active:
+        return "pc_aktiv"
+    if sig.start_ok:
+        return "arbeit"
+    if sig.at_desk is None or sig.laptop_in_use is None or sig.pc_active is None:
+        return "unbekannt"
+    return "keine_arbeit"
+
+
+def signal_values(sig: tracker.Signals) -> dict[str, bool | None]:
+    return {
+        "at_desk": sig.at_desk,
+        "laptop_online": sig.laptop_online,
+        "laptop_in_use": sig.laptop_in_use,
+        "pc_active": sig.pc_active,
+        "start_ok": sig.start_ok,
+    }
+
+
+def _plain(value: Any) -> Any:
+    """A bus-event payload: datetimes as UTC ISO strings, enums as their value."""
+    if isinstance(value, datetime):
+        return value.astimezone(UTC).isoformat()
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain(v) for v in value]
+    return value
+
+
+def _binary(state: Any, on: str, off: str) -> bool | None:
+    if state is None or state.state in UNKNOWN:
+        return None
+    if state.state == on:
+        return True
+    return False if state.state == off else None
+
+
+def _number(state: Any) -> float | None:
+    if state is None or state.state in UNKNOWN:
+        return None
+    try:
+        return float(state.state)
+    except ValueError:
+        return None
+
+
+def _text(state: Any) -> str | None:
+    return None if state is None else state.state
+
+
+def _tracker_home(state: Any) -> bool | None:
+    if state is None or state.state in UNKNOWN:
+        return None
+    return state.state == "home"
+
+
+def _monitor_inputs(state: Any) -> dict[str, str] | None:
+    """serial -> input from the JSON in the sensor's state; None = unavailable."""
+    if state is None or state.state in UNKNOWN:
+        return None
+    try:
+        parsed = json.loads(state.state)
+    except ValueError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    return {str(serial): str(value) for serial, value in parsed.items()}
+
+
+def _kvm(state: Any) -> str | None:
+    if state is None or state.state in UNKNOWN:
+        return None
+    value = str(state.attributes.get("kvm", "")).lower()
+    return value if value in ("pc", "laptop") else None
+
+
+class Engine:
+    """Listens to the sensors and drives the tracker."""
+
+    def __init__(self, runtime: Runtime) -> None:
+        self.runtime = runtime
+        self.hass: HomeAssistant = runtime.hass
+        options = runtime.entry.options
+        self.sources = configured_sources(options)
+        self.mode = detection_mode(options)
+        self.signature = detection_signature(options)
+        tz: ZoneInfo = runtime.tz
+        self.det_cfg = DetectionConfig(tz=tz)
+        self.tracker_cfg = tracker.TrackerConfig(
+            tz=tz,
+            away_delay=timedelta(
+                minutes=options.get(OPT_AWAY_DELAY, DEFAULT_AWAY_DELAY)
+            ),
+            auto_stop=timedelta(minutes=options.get(OPT_AUTO_STOP, DEFAULT_AUTO_STOP)),
+        )
+        self.snapshot = TrackerSnapshot()
+        self.calib = Calibration()
+        self.learner = LearnerState()
+        self.det_state = DetectionState()
+        self.last: Evaluation | None = None
+        self.verdict: str | None = None
+        self._learner_store = LearnerStore(self.hass)
+        self._learner_dirty = False
+        self._timers: dict[str, Callable[[], None]] = {}
+        self._due: Callable[[], None] | None = None
+        self._unsubs: list[Callable[[], None]] = []
+        self._started = False
+
+    # -- start / stop --------------------------------------------------------
+
+    async def async_start(self) -> None:
+        """Restore the tracker and the learner, then read every sensor once."""
+        options = self.runtime.entry.options
+        self.calib, self.learner = await self._learner_store.async_load()
+        for option, flag in PINS.items():
+            if options.get(option) is not None:  # pinned: no learning for it
+                self.calib = replace(
+                    self.calib, **{option: float(options[option]), flag: True}
+                )
+        now = dt_util.utcnow()
+        self.snapshot = self.runtime.data.snapshot or TrackerSnapshot()
+        result = tracker.restore(
+            self.snapshot, now, self.tracker_cfg, self._new_id, einsatz_alarm=None
+        )
+        self._started = True
+        self._apply(result, now)
+        self.runtime.refresh()
+        # The first reading after a restart decides what a kept start debounce
+        # does (T3 guard); it also fills the power window again.
+        self._evaluate(now)
+        self._unsubs.append(
+            async_track_state_change_event(
+                self.hass, list(self.sources.values()), self._on_state
+            )
+        )
+        self._unsubs.append(
+            async_track_time_interval(
+                self.hass, self._on_tick, timedelta(seconds=DETECTION_TICK_SECONDS)
+            )
+        )
+        self._unsubs.append(
+            async_track_time_interval(
+                self.hass,
+                self._on_learner_tick,
+                timedelta(minutes=LEARNER_SAVE_MINUTES),
+            )
+        )
+
+    async def async_stop(self) -> None:
+        """Stop listening and write everything (snapshot, learner)."""
+        self._started = False
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        for cancel in self._timers.values():
+            cancel()
+        self._timers.clear()
+        if self._due is not None:
+            self._due()
+            self._due = None
+        await self.runtime.async_save()
+        await self._learner_store.async_save(self.calib, self.learner)
+
+    # -- readings ------------------------------------------------------------
+
+    def _state(self, key: str) -> Any:
+        entity = self.sources.get(key)
+        return None if entity is None else self.hass.states.get(entity)
+
+    def _read(self, at: datetime) -> RawSignals:
+        monitors = self._state("monitors")
+        tracker_home = _tracker_home(self._state("laptop_tracker"))
+        return RawSignals(
+            at=at,
+            presence=_binary(self._state("presence"), "on", "off"),
+            laptop_trackers=()
+            if "laptop_tracker" not in self.sources
+            else (tracker_home,),
+            agent_alive=_binary(self._state("pc_agent"), "on", "off"),
+            pc_online=_binary(self._state("pc_online"), "on", "off"),
+            power_w=_number(self._state("power")),
+            denon_state=_text(self._state("amp")),
+            denon_music_state=_text(self._state("amp_music")),
+            kvm=_kvm(monitors),
+            monitors=_monitor_inputs(monitors),
+        )
+
+    @callback
+    def _on_state(self, event: Event) -> None:
+        self._evaluate(dt_util.utcnow())
+
+    @callback
+    def _on_tick(self, _now: datetime) -> None:
+        self._evaluate(dt_util.utcnow())
+
+    @callback
+    def _on_learner_tick(self, _now: datetime) -> None:
+        if self._learner_dirty:
+            self._learner_dirty = False
+            self.hass.async_create_task(
+                self._learner_store.async_save(self.calib, self.learner)
+            )
+
+    def _evaluate(self, at: datetime) -> None:
+        if not self._started:
+            return
+        raw = self._read(at)
+        ev = evaluate(raw, self.det_cfg, self.calib, self.det_state)
+        self.det_state = ev.state
+        self.last = ev
+        self._learn(raw, ev)
+        verdict = verdict_of(ev.signals)
+        if verdict != self.verdict:
+            self.verdict = verdict
+            self._log(at, verdict, dict(signal_values(ev.signals)), self.mode)
+        self._step(ev.signals, at)
+        self._plan_next(at, ev)
+        async_dispatcher_send(self.hass, SIGNAL_DETECTION)
+
+    def _plan_next(self, at: datetime, ev: Evaluation) -> None:
+        """Wake up when a wait inside the detection ends (no reading comes then).
+
+        The 2-minute power window and the 60 s KVM wait end without any sensor
+        changing, so the state-change listener alone would miss them.
+        """
+        cfg = self.det_cfg
+        due: list[datetime] = []
+        samples = ev.state.power
+        if samples:
+            if samples[0][0] > at - cfg.power_window:
+                due.append(samples[0][0] + cfg.power_window)
+            elif len(samples) > 1:
+                due.append(samples[1][0] + cfg.power_window)
+        since = ev.state.kvm_laptop_since
+        if since is not None and at - since < cfg.kvm_debounce:
+            due.append(since + cfg.kvm_debounce)
+        if self._due is not None:
+            self._due()
+            self._due = None
+        if due and (when := min(due)) > at:
+            self._due = async_track_point_in_utc_time(self.hass, self._on_due, when)
+
+    @callback
+    def _on_due(self, when: datetime) -> None:
+        self._due = None
+        self._evaluate(max(dt_util.utcnow(), when))
+
+    # -- learning --------------------------------------------------------------
+
+    def _learn(self, raw: RawSignals, ev: Evaluation) -> None:
+        result = learn(self.calib, self.learner, make_sample(raw, ev), self.det_cfg)
+        if result.learner.last_at != self.learner.last_at:
+            self._learner_dirty = True  # a sample was taken; the rest is in-memory
+        self.calib, self.learner = result.calib, result.learner
+        if result.notice:
+            self._notify(result.notice)
+
+    def _notify(self, message: str) -> None:
+        async def send() -> None:
+            try:
+                await self.hass.services.async_call(
+                    "persistent_notification",
+                    "create",
+                    {
+                        "title": "Arbeitszeit: Erkennung",
+                        "message": message,
+                        "notification_id": "arbeitszeit_calibration",
+                    },
+                )
+            except Exception:
+                _LOGGER.warning("Could not send the notice: %s", message)
+
+        self.hass.async_create_task(send())
+
+    # -- tracker -----------------------------------------------------------------
+
+    @staticmethod
+    def _new_id() -> str:
+        return uuid.uuid4().hex
+
+    def _step(self, event: tracker.Event, at: datetime) -> None:
+        pending: list[tracker.Event] = [event]
+        while pending:
+            result = tracker.step(
+                self.snapshot, pending.pop(0), self.tracker_cfg, self._new_id
+            )
+            pending.extend(self._apply(result, at))
+
+    def _on_timer(self, name: str, deadline: datetime) -> None:
+        self._timers.pop(name, None)
+        at = max(dt_util.utcnow(), deadline)
+        self._step(tracker.TimerFired(name, at), at)
+
+    def _set_timer(self, name: str, deadline: datetime) -> None:
+        self._cancel_timer(name)
+
+        @callback
+        def fire(_when: datetime) -> None:
+            self._on_timer(name, deadline)
+
+        self._timers[name] = async_track_point_in_utc_time(self.hass, fire, deadline)
+
+    def _cancel_timer(self, name: str) -> None:
+        if cancel := self._timers.pop(name, None):
+            cancel()
+
+    def _apply(self, result: tracker.StepResult, at: datetime) -> list[tracker.Event]:
+        """Carry out the effects; returns events to feed back (shadow answers)."""
+        data = self.runtime.data
+        follow_up: list[tracker.Event] = []
+        changed = False
+        for effect in result.effects:
+            match effect:
+                case tracker.OpenSession() if effect.kind is SessionKind.WORK:
+                    self._open(effect)
+                    changed = True
+                case tracker.CloseSession() if self._is_known(effect.session_id):
+                    self._close(effect)
+                    changed = True
+                case tracker.DiscardSession():
+                    changed |= self._discard(effect.session_id)
+                case tracker.AddBreak():
+                    self._add_break(effect)
+                    changed = True
+                case tracker.SetBreakStatus():
+                    changed |= self._set_break_status(effect)
+                case tracker.SetTimer():
+                    self._set_timer(effect.name, effect.deadline)
+                case tracker.CancelTimer():
+                    self._cancel_timer(effect.name)
+                case tracker.Emit():
+                    follow_up.extend(self._emit(effect, at))
+                case tracker.Log():
+                    self._log(at, effect.kind, _plain(effect.data), self.mode)
+        previous = self.snapshot
+        self.snapshot = data.snapshot = result.snapshot
+        if changed:
+            self._saved_now()
+            self.runtime.refresh()
+        elif result.snapshot != previous:
+            self.runtime.schedule_save()
+            self.runtime.refresh()
+        return follow_up
+
+    def _saved_now(self) -> None:
+        async def save() -> None:
+            try:
+                await self.runtime.async_save()
+            except Exception:
+                _LOGGER.exception("Could not save the detected sessions")
+
+        self.hass.async_create_task(save())
+
+    # -- sessions (shadow or live) --------------------------------------------
+
+    @property
+    def _shadow(self) -> bool:
+        return self.mode is DetectionMode.SHADOW
+
+    def _is_known(self, session_id: str) -> bool:
+        data = self.runtime.data
+        return any(s.session.id == session_id for s in data.shadow_sessions) or any(
+            s.id == session_id for s in data.sessions
+        )
+
+    def _open(self, effect: tracker.OpenSession) -> None:
+        data = self.runtime.data
+        session = Session(
+            id=effect.session_id,
+            kind=SessionKind.WORK,
+            start=effect.start,
+            source=SessionSource.DETECTED,
+        )
+        if self._shadow:
+            data.shadow_sessions = [*data.shadow_sessions, ShadowSession(session)]
+        else:
+            data.sessions = [*data.sessions, session]
+
+    def _update(self, session_id: str, change: Callable[[Session], Session]) -> bool:
+        """Apply `change` to the session wherever it lives; False if unknown."""
+        data = self.runtime.data
+        for index, shadow in enumerate(data.shadow_sessions):
+            if shadow.session.id == session_id:
+                updated = list(data.shadow_sessions)
+                updated[index] = replace(shadow, session=change(shadow.session))
+                data.shadow_sessions = updated
+                return True
+        for index, session in enumerate(data.sessions):
+            if session.id == session_id:
+                real = list(data.sessions)
+                real[index] = change(session)
+                data.sessions = real
+                return True
+        return False
+
+    def _close(self, effect: tracker.CloseSession) -> None:
+        data = self.runtime.data
+        start = next(
+            (
+                s.session.start
+                for s in data.shadow_sessions
+                if s.session.id == effect.session_id
+            ),
+            None,
+        ) or next((s.start for s in data.sessions if s.id == effect.session_id), None)
+        if start is not None and effect.end <= start:
+            self._discard(effect.session_id)  # nothing happened: no empty session
+            return
+        self._update(effect.session_id, lambda s: replace(s, end=effect.end))
+        if self._shadow:
+            self._finish_shadow(effect)
+
+    def _finish_shadow(self, effect: tracker.CloseSession) -> None:
+        data = self.runtime.data
+        for index, shadow in enumerate(data.shadow_sessions):
+            if shadow.session.id != effect.session_id:
+                continue
+            closed = replace(shadow, cause=effect.reason.value)
+            updated = list(data.shadow_sessions)
+            updated[index] = closed
+            data.shadow_sessions = updated
+            session = closed.session
+            self.hass.bus.async_fire(
+                "arbeitszeit_shadow_review",
+                _plain(
+                    {
+                        "session_id": session.id,
+                        "start": session.start,
+                        "end": session.end,
+                        "breaks": [
+                            {"start": b.start, "end": b.end} for b in session.breaks
+                        ],
+                        "text": review_text(closed, self.runtime.tz),
+                    }
+                ),
+            )
+
+    def _discard(self, session_id: str) -> bool:
+        data = self.runtime.data
+        shadows = [s for s in data.shadow_sessions if s.session.id != session_id]
+        real = [s for s in data.sessions if s.id != session_id]
+        found = len(shadows) != len(data.shadow_sessions) or len(real) != len(
+            data.sessions
+        )
+        data.shadow_sessions, data.sessions = shadows, real
+        return found
+
+    def _add_break(self, effect: tracker.AddBreak) -> None:
+        self._update(
+            effect.session_id,
+            lambda s: replace(s, breaks=[*s.breaks, effect.brk]),
+        )
+
+    def _set_break_status(self, effect: tracker.SetBreakStatus) -> bool:
+        if self._shadow:
+            return False  # the review decides about a detected session's breaks
+        data = self.runtime.data
+        for session in data.sessions:
+            if any(b.id == effect.break_id for b in session.breaks):
+                return self._update(
+                    session.id,
+                    lambda s: replace(
+                        s,
+                        breaks=[
+                            replace(b, status=effect.status)
+                            if b.id == effect.break_id
+                            else b
+                            for b in s.breaks
+                        ],
+                    ),
+                )
+        return False
+
+    def _emit(self, effect: tracker.Emit, at: datetime) -> list[tracker.Event]:
+        if not self._shadow:
+            self.hass.bus.async_fire(
+                f"arbeitszeit_{effect.event.value}", _plain(effect.payload)
+            )
+            return []
+        if effect.event is tracker.EventName.BREAK_QUESTION:
+            # nobody answers in shadow mode, and the tracker keeps a break
+            # pending until somebody does: close the question right away
+            return [
+                tracker.UserAction(
+                    tracker.ActionKind.BREAK_KEEP,
+                    at,
+                    break_id=str(effect.payload["break_id"]),
+                )
+            ]
+        return []
+
+    # -- detection log -----------------------------------------------------------
+
+    def _log(
+        self,
+        at: datetime,
+        verdict: str,
+        signals: dict[str, Any],
+        mode: DetectionMode,
+    ) -> None:
+        data = self.runtime.data
+        entry = DetectionLogEntry(
+            at=at,
+            verdict=verdict,
+            signals={
+                k: v if isinstance(v, bool | int | float | str) or v is None else str(v)
+                for k, v in signals.items()
+            },
+            mode=mode,
+        )
+        data.detection_log = [*data.detection_log, entry][-DETECTION_LOG_MAX:]
+        self.runtime.schedule_save()
+
+    # -- what the entities show ----------------------------------------------------
+
+    @property
+    def tracker_state(self) -> TrackerState:
+        return self.snapshot.state
