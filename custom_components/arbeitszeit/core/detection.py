@@ -337,6 +337,11 @@ class LearnerState:
     desk_free_since: datetime | None = None
     last_at: datetime | None = None
     quiet: tuple[float, ...] = ()
+    quiet_off: tuple[bool, ...] = ()  # per quiet sample: PC off (else agent sleep)
+    # base before a step seen in agent-sleep samples only, until PC-off samples
+    # confirm or contradict it; and those PC-off samples since
+    provisional_base: float | None = None
+    provisional_off: tuple[float, ...] = ()
     off_samples: tuple[tuple[datetime, float], ...] = ()
     sleep_samples: tuple[tuple[datetime, float], ...] = ()
     monitors: tuple[float, ...] = ()

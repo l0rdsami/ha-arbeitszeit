@@ -273,6 +273,62 @@ def test_a_base_step_is_not_absorbed_by_sleep_delta_later():
     assert notices == ["Grundlast geändert: 41 → 61 W"]
 
 
+def nights(*specs, per_night=90):
+    """Alternating quiet nights: (state, watts) each, six hours apart."""
+    out = []
+    for i, (state, w) in enumerate(specs):
+        block = quiet(per_night, w=w, state=state, start=NIGHT + timedelta(hours=6 * i))
+        out += block if i == 0 else block[10:]
+    return out
+
+
+OFF, SLEEP = PcState.OFF, PcState.SLEEP
+
+
+def test_a_hardware_change_of_the_sleep_draw_moves_sleep_delta_not_the_base():
+    # agent sleep draws 20 W more, the base is unchanged: sleep at 154, off at 41
+    specs = [(SLEEP, 154.0), (OFF, 41.0)] * 3 + [(SLEEP, 154.0)]
+    calib, _, notices = feed(nights(*specs))
+    assert calib.base_w == pytest.approx(41.0)
+    assert calib.sleep_delta_w == pytest.approx(113.0)
+    assert len(notices) <= 2
+
+
+@pytest.mark.parametrize("first", [SLEEP, OFF])
+def test_a_new_device_then_alternating_nights_moves_only_the_base(first):
+    other = OFF if first is SLEEP else SLEEP
+    watts = {OFF: 61.0, SLEEP: 154.0}
+    specs = [(first, watts[first]), (other, watts[other])] * 3
+    calib, _, notices = feed(nights(*specs))
+    assert calib.base_w == pytest.approx(61.0)
+    assert calib.sleep_delta_w == pytest.approx(93.0)
+    assert notices == ["Grundlast geändert: 41 → 61 W"]
+
+
+def test_the_corrective_notice_names_the_restored_base():
+    _, _, notices = feed(nights((SLEEP, 154.0), (OFF, 41.0)))
+    assert notices == [
+        "Grundlast geändert: 41 → 61 W",
+        "Grundlast korrigiert: 61 → 41 W (Schlaf-Last +20 W)",
+    ]
+
+
+def test_a_sleep_draw_change_with_recent_off_samples_needs_no_provisional_step():
+    # off nights at the base, then sleep nights 20 W higher right after
+    specs = [(OFF, 41.0), (SLEEP, 154.0), (OFF, 41.0), (SLEEP, 154.0)]
+    calib, _, notices = feed(nights(*specs, per_night=90))
+    assert calib.base_w == pytest.approx(41.0)
+    assert len(notices) <= 2
+
+
+def test_pc_hardware_relearn_does_not_leave_a_pending_provisional_step():
+    calib, learner, _ = feed(nights((SLEEP, 154.0)))
+    assert calib.base_w == pytest.approx(61.0)
+    calib, learner = reset_learning(calib, learner, RelearnPart.PC_HARDWARE)
+    assert learner.provisional_base is None
+    assert learner.provisional_off == ()
+
+
 # -- labelled learning --
 
 

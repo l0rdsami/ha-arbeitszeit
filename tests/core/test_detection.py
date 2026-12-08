@@ -663,3 +663,11 @@ def test_denon_standby_counts_as_off():
     # an HA media_player may report "standby" instead of "off"
     ev = watts(150.0, denon_state="standby", denon_music_state="idle")
     assert ev.adjusted_w == pytest.approx(150.0)
+
+
+def test_unknown_kvm_without_a_monitor_match_is_unknown_not_false():
+    # a monitor on its PC input says nothing about the laptop: only the KVM does
+    ev = settle({**ALIVE, "kvm": None, "monitors": {"SN-A": "0x12"}})
+    assert ev.monitor_laptop is None
+    assert ev.signals.laptop_in_use is None
+    assert ev.signals.start_ok is False

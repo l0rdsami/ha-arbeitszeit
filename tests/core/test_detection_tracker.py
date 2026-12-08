@@ -48,8 +48,14 @@ def test_agent_dead_336_watts_closes_the_running_session_at_the_pc_time():
 
 
 def test_monitor_outage_does_not_end_a_running_session():
-    feed = working_feed()
-    for offset in (200, 3600, 7200):
+    feed = Feed()
+    # last good polls: working through the KVM while the monitor shows its PC value
+    pc_value = {**ALIVE, "kvm": "laptop", "monitors": {"SN-A": "0x12"}}
+    feed.read(0, **pc_value)
+    feed.read(70, **pc_value)
+    feed.advance(200)
+    assert feed.sim.snap.state is TrackerState.WORKING
+    for offset in (300, 3600, 7200):
         feed.read(offset, **{**ALIVE, "kvm": None, "monitors": None})
     feed.advance(10_000)
     assert feed.sim.snap.state is TrackerState.WORKING
@@ -58,7 +64,8 @@ def test_monitor_outage_does_not_end_a_running_session():
 
 def test_monitor_outage_does_not_start_a_session():
     feed = Feed()
-    feed.read(0, **{**ALIVE, "kvm": "pc", "monitors": {"SN-A": "0x12"}})
+    # last good poll: the monitor is on its laptop value, the KVM says pc
+    feed.read(0, **{**ALIVE, "kvm": "pc", "monitors": {"SN-A": "0x11"}})
     for offset in (60, 3600, 7200):
         feed.read(offset, **{**ALIVE, "kvm": None, "monitors": {}})
     feed.advance(10_000)
