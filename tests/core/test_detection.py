@@ -241,10 +241,20 @@ def test_short_usb_hub_dropout_restarts_the_kvm_wait():
     assert ev.monitor_laptop is True
 
 
-def test_kvm_unknown_resets_the_wait():
+def test_kvm_unknown_holds_the_wait_and_counts_as_unknown_for_that_poll():
     kw = {**ALIVE, "monitors": None}
-    ev = run([(0, {}), (30, {"kvm": None}), (40, {}), (90, {})], **kw)
-    assert ev.monitor_laptop is False
+    # decided in the PR 9 review: one kvm=None poll must not restart the 60 s wait
+    gap = run([(0, {}), (30, {"kvm": None})], **kw)
+    assert gap.monitor_laptop is None
+    assert gap.signals.laptop_in_use is None
+    ev = run([(0, {}), (30, {"kvm": None}), (40, {}), (70, {})], **kw)
+    assert ev.monitor_laptop is True
+
+
+def test_kvm_pc_still_restarts_the_wait_after_an_unknown_poll():
+    kw = {**ALIVE, "monitors": None}
+    series = [(0, {}), (30, {"kvm": None}), (40, {"kvm": "pc"}), (50, {}), (100, {})]
+    assert run(series, **kw).monitor_laptop is False
 
 
 def test_any_monitor_on_its_laptop_value_counts():
@@ -598,3 +608,58 @@ def test_two_readings_at_the_same_instant_keep_the_later_one():
         **DEAD,
     )
     assert ev.adjusted_w == pytest.approx(60.0)
+
+
+# -- sensor outages are unknown, never stale values (PR 9 review) ----------------
+
+
+@pytest.mark.parametrize("outage", [None, {}])
+def test_monitor_outage_after_a_laptop_poll_is_unknown(outage):
+    ev = run(
+        [(0, {"kvm": "pc", "monitors": {"SN-A": "0x11"}}), (60, {})],
+        **{**ALIVE, "kvm": None, "monitors": outage},
+    )
+    assert ev.monitor_laptop is None
+    assert ev.signals.laptop_in_use is None
+    assert ev.signals.start_ok is False
+
+
+@pytest.mark.parametrize("outage", [None, {}])
+def test_monitor_outage_after_a_pc_poll_is_unknown_not_not_in_use(outage):
+    ev = run(
+        [(0, {"kvm": "pc", "monitors": {"SN-A": "0x12"}}), (60, {})],
+        **{**ALIVE, "kvm": None, "monitors": outage},
+    )
+    assert ev.monitor_laptop is None
+    assert ev.signals.laptop_in_use is None
+
+
+@pytest.mark.parametrize("outage", [None, {}])
+def test_a_long_outage_never_starts_from_the_stale_laptop_value(outage):
+    ev = run(
+        [(0, {"kvm": "pc", "monitors": {"SN-A": "0x11"}}), (3600, {}), (7200, {})],
+        **{**ALIVE, "kvm": None, "monitors": outage},
+    )
+    assert ev.signals.start_ok is False
+    assert ev.signals.laptop_in_use is None
+
+
+def test_the_stored_monitors_still_serve_the_one_missing_serial_rule():
+    calib = Calibration(laptop_inputs={"SN-A": "0x11", "SN-B": "0x0f"})
+    both = {"SN-A": "0x12", "SN-B": "0x0f"}
+    ev = run(
+        [
+            (0, {"monitors": both}),
+            (30, {"monitors": None}),  # outage
+            (60, {"monitors": {"SN-A": "0x12"}}),  # B missing for one poll
+        ],
+        calib=calib,
+        **{**ALIVE, "kvm": "pc"},
+    )
+    assert ev.monitor_laptop is True
+
+
+def test_denon_standby_counts_as_off():
+    # an HA media_player may report "standby" instead of "off"
+    ev = watts(150.0, denon_state="standby", denon_music_state="idle")
+    assert ev.adjusted_w == pytest.approx(150.0)

@@ -255,6 +255,24 @@ def test_sleep_delta_ignores_samples_older_than_30_days():
     assert calib.sleep_delta_w == pytest.approx(93.0)
 
 
+def test_a_base_step_is_not_absorbed_by_sleep_delta_later():
+    # 30 days of history: PC off at 41 W, agent sleep at 134 W (delta 93) ...
+    history = (
+        quiet(300, w=41.0, state=PcState.OFF)
+        + quiet(300, w=134.0, state=PcState.SLEEP, start=NIGHT + timedelta(hours=6))[
+            10:
+        ]
+    )
+    # ... then a +20 W device is plugged in and only agent-sleep nights follow
+    after = quiet(400, w=154.0, state=PcState.SLEEP, start=NIGHT + timedelta(hours=12))[
+        10:
+    ]
+    calib, _, notices = feed(history + after)
+    assert calib.base_w == pytest.approx(61.0)
+    assert calib.sleep_delta_w == pytest.approx(93.0)
+    assert notices == ["Grundlast geändert: 41 → 61 W"]
+
+
 # -- labelled learning --
 
 
