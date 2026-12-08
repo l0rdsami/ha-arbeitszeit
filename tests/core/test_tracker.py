@@ -609,7 +609,7 @@ def test_t17_also_closes_a_session_that_is_away():
     sim.sig(t(10, 5), at_desk=False)
     sim.sig(t(10, 6), einsatz_alarm=True)
     sim.sig(t(10, 8), person_home=False)
-    assert sim.session(0).end == t(10, 6)
+    assert sim.session(0).end == t(10, 5)  # away since 10:05, alarm 10:06
     assert sim.snap.state is IDLE
     assert sim.snap.timers == {}
 
@@ -618,7 +618,7 @@ def test_t17_also_closes_a_session_that_is_being_asked_about():
     sim = asking_since()  # question asked 10:10
     sim.sig(t(10, 20), einsatz_alarm=True)
     sim.sig(t(10, 23), person_home=False)
-    assert sim.session(0).end == t(10, 20)
+    assert sim.session(0).end == t(10, 5)  # away since 10:05, alarm 10:20
     assert sim.snap.state is IDLE
     assert sim.snap.timers == {}
 
