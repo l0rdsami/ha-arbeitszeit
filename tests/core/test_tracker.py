@@ -93,6 +93,7 @@ def test_t1_blocked_while_an_einsatz_phase_runs():
     for phase in (EinsatzPhase.PENDING, EinsatzPhase.ACTIVE):
         sim = Sim(
             snapshot=TrackerSnapshot(einsatz=EinsatzSnapshot(phase=phase)),
+            einsatz_alarm=True,  # a running call means the alarm is still on
         )
         sim.sig(t(8, 0), start_ok=True)
         assert sim.snap.timers == {}, phase
@@ -973,3 +974,89 @@ def test_the_new_snapshot_fields_start_empty():
     assert s.calls == ()
     assert s.zone == OfficeZoneSnapshot()
     assert EinsatzCall("x", t(1)).confirmed is False
+
+
+# --- leftovers and odd input: they must do no harm ---------------------------
+
+
+def test_an_unknown_timer_is_ignored_and_logged():
+    sim = Sim()
+    sim.fire("no_such_timer", t(9, 0))
+    assert [type(e).__name__ for e in sim.last] == ["Log"]
+    assert sim.snap == TrackerSnapshot()
+
+
+def test_timers_left_over_from_an_older_state_change_nothing():
+    """A snapshot saved mid-transition may hold timers that no longer fit."""
+    leftovers = {
+        TimerName.START_DEBOUNCE: t(9, 0),  # but a session is running
+        TimerName.AWAY: t(9, 0),  # but nobody is away
+        TimerName.AUTO_STOP: t(9, 0),  # but no question is open
+        TimerName.EINSATZ_CONFIRM: t(9, 0),  # but there is no call
+        TimerName.BUERO_ZONE: t(9, 0),  # but the person is not in the zone
+        "einsatz_expire:gone": t(9, 0),  # a call nobody knows any more
+        "something_else": t(9, 0),
+    }
+    sim = working_since()
+    snapshot = sim.snap
+    sim.snap = TrackerSnapshot(
+        state=snapshot.state,
+        open_session_id=snapshot.open_session_id,
+        timers=dict(leftovers),
+    )
+    sim.sig(t(9, 30))
+    assert sim.snap.state is WORKING
+    assert sim.snap.open_session_id == snapshot.open_session_id
+    assert sim.snap.timers == {}
+    assert sim.of(CloseSession) == []
+    assert sim.of(OpenSession) == []
+    assert sim.all_of(MarkBuerotag) == []
+
+
+def test_a_pc_debounce_without_a_session_does_nothing():
+    sim = Sim(snapshot=TrackerSnapshot(timers={TimerName.PC_DEBOUNCE: t(9, 0)}))
+    sim.sig(t(9, 1))
+    assert sim.snap.state is IDLE
+    assert sim.of(CloseSession) == []
+
+
+def test_a_zone_timer_after_the_day_was_already_marked_changes_nothing():
+    zone = OfficeZoneSnapshot(
+        day=date(2026, 12, 7),
+        since=t(8, 0),
+        marked_day=date(2026, 12, 7),
+    )
+    sim = Sim(
+        snapshot=TrackerSnapshot(zone=zone, timers={TimerName.BUERO_ZONE: t(9, 0)}),
+        in_office_zone=True,
+    )
+    sim.sig(t(9, 1))
+    assert sim.all_of(MarkBuerotag) == []
+    assert sim.snap.timers == {}
+
+
+def test_a_second_pc_reading_does_not_move_the_debounce_deadline():
+    sim = working_since()
+    sim.sig(t(10, 0), pc_active=True)
+    sim.sig(t(10, 0, 20), pc_active=True)
+    assert sim.snap.timers == {TimerName.PC_DEBOUNCE: t(10, 0, 30)}
+
+
+def test_manual_stop_without_a_session_is_ignored_and_logged():
+    sim = Sim()
+    sim.manual_stop(at=t(12, 5), end=t(12, 0))
+    assert sim.of(CloseSession) == []
+    assert sim.snap.rearm_required is False
+    assert len(sim.logged("ignored_action")) == 1
+
+
+def test_an_einsatz_phase_without_its_call_is_cleared_when_the_alarm_ends():
+    sim = Sim(
+        snapshot=TrackerSnapshot(
+            einsatz=EinsatzSnapshot(phase=EinsatzPhase.ACTIVE, alarm_at=t(19, 0))
+        ),
+    )
+    sim.sig(t(20, 0), einsatz_alarm=False)
+    assert sim.snap.einsatz.phase is EinsatzPhase.NONE
+    assert sim.of(CloseSession) == []
+    assert sim.snap.timers == {}
