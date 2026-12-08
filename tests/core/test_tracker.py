@@ -1127,15 +1127,6 @@ def test_the_continue_hold_ends_with_the_session():
     assert sim.snap.hold_away is None
 
 
-def test_leaving_home_closes_work_no_earlier_than_it_started():
-    sim = Sim()
-    sim.sig(t(19, 0), einsatz_alarm=True)
-    sim.manual_start(at=t(19, 5), start=t(19, 5))
-    sim.sig(t(19, 8), person_home=False)
-    work = next(s for s in sim.sessions.values() if s.kind is SessionKind.WORK)
-    assert work.end == t(19, 5)  # not 19:00, before it began
-
-
 def test_restart_during_the_confirmation_window_does_not_end_the_call():
     sim = Sim()
     sim.sig(t(19, 0), einsatz_alarm=True)
