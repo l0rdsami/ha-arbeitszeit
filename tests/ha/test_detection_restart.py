@@ -39,7 +39,8 @@ async def test_a_running_session_continues_across_a_restart(
     await run_to(hass, freezer, "09:00")
 
     await restart(hass, entry, freezer, "09:10")
-    assert state(hass, entry, "status").state == "arbeitet"
+    # the detection itself is "unbekannt" while the power window refills
+    assert entry.runtime_data.engine.snapshot.state.value == "working"
 
     await at(hass, freezer, "12:00", presence="off")
     await run_to(hass, freezer, "13:10")
