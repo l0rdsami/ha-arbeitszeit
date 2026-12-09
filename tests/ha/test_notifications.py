@@ -17,6 +17,7 @@ from homeassistant.helpers.translation import async_get_translations
 from pytest_homeassistant_custom_component.common import async_mock_service
 
 from ._detect import (
+    _moment,
     exactly,
     real_sessions,
     run_to,
@@ -612,3 +613,54 @@ async def test_an_options_change_clears_no_question(hass, hass_storage, freezer)
 
     assert cleared(phone) == []
     assert shadow_sessions(hass_storage)[0]["review"] == "pending"
+
+
+# -- a session that closes while the integration starts ------------------------------
+
+
+async def test_a_session_that_closes_during_startup_is_asked(
+    hass, hass_storage, freezer
+):
+    """HA was down past the auto-stop: the restore closes the session, and the
+    question for it must still reach the phone."""
+    phone = phone_of(hass)
+    entry = await simulate_day(hass, freezer, until="12:30", options=ON)
+    assert asked(phone) == []  # still open: the auto-stop is pending
+    assert entry.runtime_data.open_reviews() == []
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    freezer.move_to(_moment("13:30"))
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    (session,) = exactly(shadow_sessions(hass_storage), 1)
+    (question,) = exactly(asked(phone), 1)
+    assert question.data["data"]["tag"] == f"arbeitszeit_review_{session['id']}"
+
+
+async def test_a_restart_does_not_ask_a_second_time_for_an_answered_question_set(
+    hass, hass_storage, freezer
+):
+    """Two restarts in a row: the question that was sent is not sent again."""
+    phone = phone_of(hass)
+    entry = await simulate_day(hass, freezer, until="13:10", options=ON)
+    for _ in range(2):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert len(asked(phone)) == 1
+
+
+async def test_a_target_typed_with_the_notify_prefix_still_works(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    entry = await simulate_day(hass, freezer, until="10:00")
+    result = await open_step(hass, entry, "notifications")
+
+    await submit(hass, result, {"notify_targets": [f"notify.{PHONE}"]})
+
+    assert entry.options["notify_targets"] == [PHONE]
+    await run_to(hass, freezer, "13:10")
+    assert len(asked(phone)) == 1
