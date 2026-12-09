@@ -85,3 +85,30 @@ export interface Hass {
     data?: Record<string, unknown>,
   ): Promise<unknown>;
 }
+
+export interface Figures {
+  worked_h: number;
+  credit_h: number;
+  target_h: number;
+  delta_h: number;
+}
+
+/** `arbeitszeit/summary` */
+export interface SummaryData {
+  status: "inaktiv" | "arbeitet" | "weg" | "nachfrage" | "einsatz";
+  running_since: string | null;
+  today: Figures;
+  week: Figures;
+  balance_h: number;
+  balance_incl_today_h: number;
+}
+
+/** `arbeitszeit/detection` */
+export interface DetectionData {
+  verdict: "arbeit" | "pc_aktiv" | "unbekannt" | "keine_arbeit";
+  mode: "shadow" | "live";
+  reasons: string[];
+  signals: Record<string, boolean | null>;
+  power_w: number | null;
+  baseline_w: number | null;
+}

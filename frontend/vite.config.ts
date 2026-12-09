@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 // One self-contained ES module, committed under custom_components/arbeitszeit/frontend/.
-// The same build serves the sidebar panel and (PR 10d) the Lovelace cards.
+// The same build serves the sidebar panel and (PR 14) the Lovelace cards.
 export default defineConfig({
   build: {
     outDir: "../custom_components/arbeitszeit/frontend",

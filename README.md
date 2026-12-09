@@ -26,6 +26,13 @@ sonst, Fehler erscheinen an Ort und Stelle). Offene Erkennungs-Rückfragen und
 Pausenfragen werden dort beantwortet; die Formular-Skripte (Blueprints oben) öffnen
 per Knopf, sobald sie als Skripte angelegt sind.
 
+## Lovelace-Karten
+
+Dieselbe Datei bringt fünf Karten mit (`arbeitszeit-summary`, `-week`, `-sessions`,
+`-reviews`, `-detection`); sie sind im Karten-Dialog auswählbar und brauchen keine
+manuelle Ressource. Alle laden bei Änderungen sofort nach; die Erkennungs-Karte
+(Messwerte ändern sich ständig) aktualisiert sich alle 60 s.
+
 ### Frontend entwickeln
 
 Der Quellcode liegt in `frontend/` (TypeScript + Lit). Das gebaute Bundle
