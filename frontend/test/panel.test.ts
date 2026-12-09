@@ -22,6 +22,7 @@ const WEEK: WeekData = {
           kind: "work",
           date: "2026-12-07",
           start_time: "08:00",
+          end_date: "2026-12-07",
           end_time: "12:00",
           note: "",
           source: "manual",
@@ -47,6 +48,10 @@ const WEEK: WeekData = {
       start: "2026-12-07T07:02:00+00:00",
       end: "2026-12-07T11:00:00+00:00",
       text: "Erkannt 08:02-12:00",
+      date: "2026-12-07",
+      start_time: "08:02",
+      end_date: "2026-12-07",
+      end_time: "12:00",
     },
   ],
   pending_breaks: [
@@ -62,15 +67,52 @@ const WEEK: WeekData = {
   forms: { sitzung_nachtragen: "script.late" },
 };
 
+// what HA's frontend would answer for the integration's backend translations
+const GERMAN: Record<string, string> = {
+  "component.arbeitszeit.exceptions.session_overlap.message":
+    "Die Sitzung überschneidet sich mit einer anderen Sitzung",
+};
+const validationError = {
+  code: "service_validation_error",
+  message: "Validation error: The session overlaps an existing session",
+  translation_domain: "arbeitszeit",
+  translation_key: "session_overlap",
+  translation_placeholders: {},
+};
+
 function fakeHass(week: WeekData = WEEK) {
   const callWS = vi.fn(async (msg: Record<string, unknown>) => {
     if (msg.type === "arbeitszeit/week") return structuredClone(week);
     return {};
   });
   const callService = vi.fn(async () => ({}));
-  return { callWS, callService } as unknown as Hass & {
+  const unsubscribe = vi.fn();
+  let push: (message: unknown) => void = () => {};
+  const subscribeMessage = vi.fn(
+    async (callback: (message: unknown) => void) => {
+      push = callback;
+      return unsubscribe;
+    },
+  );
+  const localize = vi.fn((key: string) => GERMAN[key] ?? "");
+  const loadBackendTranslation = vi.fn(async () => localize);
+  return {
+    callWS,
+    callService,
+    localize,
+    loadBackendTranslation,
+    connection: { subscribeMessage },
+    // test handles
+    changed: () => push({}),
+    unsubscribe,
+    subscribeMessage,
+  } as unknown as Hass & {
     callWS: typeof callWS;
     callService: typeof callService;
+    loadBackendTranslation: typeof loadBackendTranslation;
+    changed: () => void;
+    unsubscribe: typeof unsubscribe;
+    subscribeMessage: typeof subscribeMessage;
   };
 }
 
@@ -166,9 +208,7 @@ describe("the panel", () => {
 
   it("shows the integration's validation error inline and keeps the form open", async () => {
     const hass = fakeHass();
-    hass.callService.mockRejectedValueOnce({
-      message: "Überschneidung mit einer anderen Sitzung",
-    });
+    hass.callService.mockRejectedValueOnce(validationError);
     const el = await mount(hass);
 
     click(el, "[data-session=s1] [data-action=edit]");
@@ -181,7 +221,9 @@ describe("the panel", () => {
     click(el, "[data-action=save]");
     await settle(el);
 
-    expect(errorText(el)).toContain("Überschneidung mit einer anderen Sitzung");
+    expect(errorText(el)).toBe(
+      "Die Sitzung überschneidet sich mit einer anderen Sitzung",
+    );
     field(el, "start");
   });
 
@@ -294,5 +336,155 @@ describe("the panel", () => {
     await settle(el);
 
     expect(el.hasAttribute("narrow")).toBe(true);
+  });
+});
+
+describe("review fixes", () => {
+  it("loads the integration's translations once, to show errors in German", async () => {
+    const hass = fakeHass();
+    await mount(hass);
+
+    expect(hass.loadBackendTranslation).toHaveBeenCalledTimes(1);
+    expect(hass.loadBackendTranslation).toHaveBeenCalledWith(
+      "exceptions",
+      "arbeitszeit",
+    );
+  });
+
+  it("edits the end of a session that ran past midnight on its own day", async () => {
+    const night = structuredClone(WEEK);
+    night.days[1].sessions = [
+      {
+        id: "n1",
+        kind: "einsatz",
+        date: "2026-12-08",
+        start_time: "23:30",
+        end_date: "2026-12-09",
+        end_time: "00:40",
+        note: "",
+        source: "manual",
+        running: false,
+        breaks: [],
+      },
+    ];
+    const hass = fakeHass(night);
+    const el = await mount(hass);
+
+    click(el, "[data-session=n1] [data-action=edit]");
+    await settle(el);
+    const end = field(el, "end");
+    end.value = "00:50";
+    end.dispatchEvent(new Event("input"));
+    click(el, "[data-action=save]");
+    await settle(el);
+
+    expect(hass.callService).toHaveBeenCalledWith(
+      "arbeitszeit",
+      "edit_session",
+      {
+        session_id: "n1",
+        end: "2026-12-09 00:50:00",
+      },
+    );
+  });
+
+  it("corrects a review inline with exact times", async () => {
+    const hass = fakeHass();
+    const el = await mount(hass);
+
+    click(el, "[data-review=r1] [data-action=correct]");
+    await settle(el);
+    expect(field(el, "start").value).toBe("08:02");
+    expect(field(el, "end").value).toBe("12:00");
+    const start = field(el, "start");
+    start.value = "08:05";
+    start.dispatchEvent(new Event("input"));
+    const end = field(el, "end");
+    end.value = "12:10";
+    end.dispatchEvent(new Event("input"));
+    click(el, "[data-review=r1] [data-action=save-correction]");
+    await settle(el);
+
+    expect(hass.callService).toHaveBeenCalledWith(
+      "arbeitszeit",
+      "review_shadow",
+      {
+        session_id: "r1",
+        decision: "correct",
+        start: "2026-12-07 08:05:00",
+        end: "2026-12-07 12:10:00",
+      },
+    );
+  });
+
+  it("shows a refused correction inline and keeps the fields", async () => {
+    const hass = fakeHass();
+    hass.callService.mockRejectedValueOnce(validationError);
+    const el = await mount(hass);
+
+    click(el, "[data-review=r1] [data-action=correct]");
+    await settle(el);
+    click(el, "[data-review=r1] [data-action=save-correction]");
+    await settle(el);
+
+    expect(errorText(el)).toContain("überschneidet sich");
+    field(el, "start");
+  });
+
+  it("refuses an unreadable correction time without calling the service", async () => {
+    const hass = fakeHass();
+    const el = await mount(hass);
+
+    click(el, "[data-review=r1] [data-action=correct]");
+    await settle(el);
+    const end = field(el, "end");
+    end.value = "";
+    end.dispatchEvent(new Event("input"));
+    click(el, "[data-review=r1] [data-action=save-correction]");
+    await settle(el);
+
+    expect(hass.callService).not.toHaveBeenCalled();
+    errorText(el);
+  });
+
+  it("keeps the form script only as a fallback next to the inline correction", async () => {
+    const withScript = structuredClone(WEEK);
+    withScript.forms.erkennung_korrigieren = "script.fix";
+    const hass = fakeHass(withScript);
+    const el = await mount(hass);
+    const opened = vi.fn();
+    el.addEventListener("hass-more-info", (e) =>
+      opened((e as CustomEvent).detail),
+    );
+
+    click(el, "[data-review=r1] [data-action=correct]"); // inline, not the script
+    expect(opened).not.toHaveBeenCalled();
+    click(el, "[data-review=r1] [data-action=correct-form]");
+
+    expect(opened).toHaveBeenCalledWith({ entityId: "script.fix" });
+  });
+
+  it("reloads when the integration says the data changed", async () => {
+    const hass = fakeHass();
+    const el = await mount(hass);
+    expect(hass.connection.subscribeMessage).toHaveBeenCalledWith({
+      type: "arbeitszeit/subscribe",
+    });
+    hass.callWS.mockClear();
+
+    hass.changed();
+    await settle(el);
+
+    expect(hass.callWS).toHaveBeenCalledWith({ type: "arbeitszeit/week" });
+  });
+
+  it("stops listening when the panel goes away", async () => {
+    const hass = fakeHass();
+    const el = await mount(hass);
+
+    el.remove();
+    await settle(el);
+
+    expect(hass.unsubscribe).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildEditSession, errorMessage, validTime } from "../src/logic/edit";
 import type { SessionView } from "../src/types";
 
@@ -7,6 +7,7 @@ const session: SessionView = {
   kind: "work",
   date: "2026-12-07",
   start_time: "08:00",
+  end_date: "2026-12-07",
   end_time: "12:00",
   note: "",
   source: "manual",
@@ -74,5 +75,75 @@ describe("errorMessage", () => {
   it("says it in German when there is nothing to show", () => {
     expect(errorMessage(undefined)).toBe("Unbekannter Fehler");
     expect(errorMessage({})).toBe("Unbekannter Fehler");
+  });
+});
+
+describe("overnight sessions", () => {
+  const night: SessionView = {
+    ...session,
+    date: "2026-12-08",
+    start_time: "23:30",
+    end_date: "2026-12-09",
+    end_time: "00:40",
+    kind: "einsatz",
+  };
+  it("sends the end on the day the session ended", () => {
+    expect(
+      buildEditSession(night, { start: "23:30", end: "00:50", note: "" }),
+    ).toEqual({ session_id: "abc", end: "2026-12-09 00:50:00" });
+  });
+  it("sends the start on the day it began", () => {
+    expect(
+      buildEditSession(night, { start: "23:15", end: "00:40", note: "" }),
+    ).toEqual({ session_id: "abc", start: "2026-12-08 23:15:00" });
+  });
+  it("keeps a running session's end alone", () => {
+    const running = {
+      ...session,
+      end_date: null,
+      end_time: null,
+      running: true,
+    };
+    expect(
+      buildEditSession(running, { start: "08:00", end: "09:00", note: "" }),
+    ).toEqual({ session_id: "abc", end: "2026-12-07 09:00:00" });
+  });
+});
+
+describe("errorMessage with the real shape of a service validation error", () => {
+  const real = {
+    code: "service_validation_error",
+    message: "Validation error: The session overlaps an existing session",
+    translation_domain: "arbeitszeit",
+    translation_key: "session_overlap",
+    translation_placeholders: { name: "x" },
+  };
+  it("shows the translation of the integration in the user's language", () => {
+    const localize = vi.fn((key: string) =>
+      key === "component.arbeitszeit.exceptions.session_overlap.message"
+        ? "Die Sitzung überschneidet sich mit einer anderen"
+        : "",
+    );
+    expect(errorMessage(real, localize)).toBe(
+      "Die Sitzung überschneidet sich mit einer anderen",
+    );
+    expect(localize).toHaveBeenCalledWith(
+      "component.arbeitszeit.exceptions.session_overlap.message",
+      { name: "x" },
+    );
+  });
+  it("falls back to the message without the prefix", () => {
+    expect(errorMessage(real, () => "")).toBe(
+      "The session overlaps an existing session",
+    );
+    expect(errorMessage(real)).toBe("The session overlaps an existing session");
+  });
+  it("leaves other integrations' translation keys alone", () => {
+    const localize = vi.fn(() => "falsch");
+    const other = { ...real, translation_domain: "other" };
+    expect(errorMessage(other, localize)).toBe(
+      "The session overlaps an existing session",
+    );
+    expect(localize).not.toHaveBeenCalled();
   });
 });

@@ -10,6 +10,7 @@ export interface SessionView {
   kind: "work" | "einsatz";
   date: string;
   start_time: string;
+  end_date: string | null;
   end_time: string | null;
   note: string;
   source: string;
@@ -33,6 +34,10 @@ export interface OpenReview {
   start: string;
   end: string | null;
   text: string;
+  date: string;
+  start_time: string;
+  end_date: string;
+  end_time: string;
 }
 
 export interface PendingBreak {
@@ -62,6 +67,17 @@ export interface WeekData {
 
 /** The part of Home Assistant's `hass` object the panel uses. */
 export interface Hass {
+  localize(key: string, values?: Record<string, unknown>): string;
+  loadBackendTranslation(
+    category: string,
+    integration?: string,
+  ): Promise<unknown>;
+  connection: {
+    subscribeMessage<T>(
+      callback: (message: T) => void,
+      subscribeMessage: Record<string, unknown>,
+    ): Promise<() => void>;
+  };
   callWS<T>(message: Record<string, unknown>): Promise<T>;
   callService(
     domain: string,

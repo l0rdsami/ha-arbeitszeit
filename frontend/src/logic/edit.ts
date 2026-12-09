@@ -36,7 +36,10 @@ export function buildEditSession(
 }
 
 /** A message for the screen from whatever a failed call threw. */
-export function errorMessage(err: unknown): string {
+export function errorMessage(
+  err: unknown,
+  _localize?: (key: string, values?: Record<string, unknown>) => string,
+): string {
   if (typeof err === "string" && err) return err;
   if (err instanceof Error && err.message) return err.message;
   if (typeof err === "object" && err !== null) {

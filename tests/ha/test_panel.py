@@ -472,3 +472,81 @@ async def test_forms_lists_the_scripts_made_from_the_blueprints(
         "sitzung_nachtragen": "script.my_late_entry",
         "saldo_korrektur": "script.my_balance",
     }
+
+
+# -- review fixes: overnight sessions, inline correction, live updates --------
+
+
+async def test_sessions_carry_the_date_their_end_falls_on(
+    hass, hass_ws_client, freezer
+):
+    await setup(hass, freezer, NOW)
+    await call(
+        hass,
+        "add_session",
+        date="2026-12-08",
+        start="23:30",
+        end="00:40",
+        end_date="2026-12-09",
+        kind="einsatz",
+    )
+    await call(hass, "add_session", date="2026-12-10", start="08:00", end="12:00")
+    await call(hass, "start", start_time="2026-12-11 14:30:00")
+    client = await admin_client(hass, hass_ws_client)
+
+    days = (await ok_week(client))["days"]
+
+    (overnight,) = exactly(days[1]["sessions"], 1)
+    assert (overnight["date"], overnight["end_date"]) == ("2026-12-08", "2026-12-09")
+    assert (overnight["start_time"], overnight["end_time"]) == ("23:30", "00:40")
+    assert days[3]["sessions"][0]["end_date"] == "2026-12-10"
+    assert days[4]["sessions"][0]["end_date"] is None
+
+
+async def test_open_reviews_carry_local_date_and_times_for_the_correction(
+    hass, hass_ws_client, freezer
+):
+    await simulate_day(hass, freezer)
+    client = await admin_client(hass, hass_ws_client)
+
+    reviews = (await ok_week(client))["open_reviews"]
+
+    assert [
+        (r["date"], r["start_time"], r["end_date"], r["end_time"]) for r in reviews
+    ] == [
+        ("2026-12-07", "08:02", "2026-12-07", "12:00"),
+        ("2026-12-07", "14:00", "2026-12-07", "16:00"),
+    ]
+
+
+async def next_event(client) -> dict:
+    msg = await client.receive_json()
+    assert msg["type"] == "event", msg
+    return msg
+
+
+async def test_a_subscriber_hears_about_changes_from_anywhere(
+    hass, hass_ws_client, freezer
+):
+    await setup(hass, freezer, NOW)
+    client = await non_admin_client(hass, hass_ws_client)
+    await client.send_json_auto_id({"type": "arbeitszeit/subscribe"})
+    assert (await client.receive_json())["success"]
+
+    await call(hass, "add_session", date="2026-12-10", start="08:00", end="12:00")
+
+    await next_event(client)
+
+
+async def test_a_subscriber_hears_when_a_review_is_answered_elsewhere(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    await simulate_day(hass, freezer)
+    client = await admin_client(hass, hass_ws_client)
+    await client.send_json_auto_id({"type": "arbeitszeit/subscribe"})
+    assert (await client.receive_json())["success"]
+    first = shadow_sessions(hass_storage)[0]["id"]
+
+    await call(hass, "review_shadow", session_id=first, decision="confirm")
+
+    await next_event(client)
