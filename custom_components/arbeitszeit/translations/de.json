@@ -268,6 +268,17 @@
         "correct": "Korrigieren",
         "reject": "Stimmt nicht (verwerfen)"
       }
+    },
+    "detection_mode": {
+      "options": {
+        "shadow": "Schattenmodus (du bestätigst jede Sitzung)"
+      }
+    },
+    "relearn_part": {
+      "options": {
+        "pc_hardware": "PC-Hardware",
+        "monitors": "Monitore"
+      }
     }
   },
   "services": {
@@ -509,6 +520,7 @@
         "menu_options": {
           "schedule": "Arbeitszeitmodell",
           "sensors": "Sensoren",
+          "detection": "Erkennung",
           "behaviour": "Verhalten",
           "holidays": "Feiertage",
           "balance": "Saldo"
@@ -583,14 +595,47 @@
           "office_zone": "Büro-Zone"
         }
       },
+      "detection": {
+        "title": "Erkennung",
+        "description": "Einstellungen der Erkennung, Neu einlernen und Laptop-Eingang.",
+        "menu_options": {
+          "detection_settings": "Einstellungen",
+          "relearn": "Neu einlernen",
+          "learn_inputs": "Laptop-Eingang einlernen"
+        }
+      },
+      "detection_settings": {
+        "title": "Erkennung: Einstellungen",
+        "description": "Im Schattenmodus sind erkannte Sitzungen nur Vorschläge: Du bestätigst jede einzelne. Der Live-Modus ist noch nicht verfügbar. Ein fixierter Grundwert wird nicht mehr gelernt; ein leeres Feld lässt die Erkennung ihn lernen.",
+        "data": {
+          "detection_mode": "Modus",
+          "base_w": "Fixierte Grundlast (W)",
+          "sleep_delta_w": "Fixierte Schlaf-Last des PCs (W)"
+        }
+      },
+      "relearn": {
+        "title": "Neu einlernen",
+        "description": "Vergisst die gelernten Messwerte eines Teils und lernt ihn neu. Die bisherigen Werte bleiben in Gebrauch, bis genug neue Messwerte da sind.",
+        "data": {
+          "part": "Was hat sich geändert? (PC-Hardware oder Monitore)"
+        }
+      },
+      "learn_inputs": {
+        "title": "Laptop-Eingang einlernen",
+        "description": "Stelle jetzt einen Monitor auf den Laptop und drücke dann auf Senden. Gespeichert wird der Eingang, den jeder Monitor jetzt zeigt, und zwar für jeden Monitor, der sich seit dem Öffnen dieser Seite geändert hat. Ein Monitor, der dunkel wird („aus“), ist nicht auswertbar und wird so markiert."
+      },
       "behaviour": {
         "title": "Verhalten",
         "description": "Wie Einsatzzeit behandelt wird und ob die Kalenderansicht angezeigt wird.",
         "data": {
           "crediting": "Einsätze anrechnen",
-          "calendar_view": "Kalenderansicht"
+          "calendar_view": "Kalenderansicht",
+          "away_delay": "Minuten weg bis zur Nachfrage",
+          "auto_stop": "Minuten bis eine unbeantwortete Nachfrage die Sitzung beendet"
         },
         "data_description": {
+          "away_delay": "Wie lange du vom Schreibtisch weg sein darfst, bevor nachgefragt wird.",
+          "auto_stop": "Die Sitzung endet dann, als du gegangen bist.",
           "calendar_view": "Zeigt die Sitzungen als Termine in einem Kalender. Ausgeschaltet verschwindet der Kalender, die Daten bleiben."
         }
       },
@@ -626,12 +671,16 @@
       "day_too_long": "Ein Tag hat höchstens 24 Stunden.",
       "invalid_hours": "Keine gültige Stundenangabe (z. B. 7:15, -2,5).",
       "confirm_required": "Bitte das Kästchen zur Bestätigung ankreuzen.",
-      "save_failed": "Speichern fehlgeschlagen, es wurde nichts geändert."
+      "save_failed": "Speichern fehlgeschlagen, es wurde nichts geändert.",
+      "nothing_changed": "Kein Monitor hat seinen Eingang geändert. Stelle zuerst einen Monitor auf den Laptop.",
+      "no_monitors": "Die Monitore liefern gerade keinen Messwert."
     },
     "abort": {
       "no_editable_versions": "Keine Version kann geändert werden: Nur Versionen ab dieser Woche sind änderbar.",
       "no_holidays_yet": "Es wurden noch keine Feiertage geladen. Bitte später erneut versuchen.",
-      "not_loaded": "Die Integration ist nicht geladen. Bitte neu laden und erneut versuchen."
+      "not_loaded": "Die Integration ist nicht geladen. Bitte neu laden und erneut versuchen.",
+      "no_detection": "Die Erkennung ist nicht eingerichtet. Wähle zuerst die Sensoren.",
+      "no_monitors": "Die Monitore liefern gerade keinen Messwert. Versuche es noch einmal, wenn sie antworten."
     }
   }
 }

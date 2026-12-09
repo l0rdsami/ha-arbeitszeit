@@ -1,24 +1,77 @@
 blueprint:
   name: "Arbeitszeit: Erkannte Sitzung korrigieren"
-  description: "Stub (PR 10b)."
+  description: >-
+    Formular, um eine erkannte Sitzung mit anderen Zeiten zu übernehmen („Korrigieren“
+    in der Frage aufs Handy). Beginn und Ende sind vorbelegt mit den erkannten
+    Zeiten: ein leeres Feld behält die erkannte Zeit. Ohne Angabe einer Sitzung
+    gilt die älteste offene Prüfung. Die Meldung nennt die erkannte Sitzung.
   domain: script
   input:
     open_reviews:
       name: Offene Prüfungen
+      description: Der Sensor „Offene Prüfungen“ der Integration Arbeitszeit.
       selector:
         entity:
           domain: sensor
+          integration: arbeitszeit
 alias: "Arbeitszeit: Erkannte Sitzung korrigieren"
+icon: mdi:clock-check-outline
 mode: single
 fields:
   beginn:
     name: Beginn
+    description: Leer lassen, um den erkannten Beginn zu behalten.
     required: false
     selector:
       datetime:
   ende:
     name: Ende
+    description: Leer lassen, um das erkannte Ende zu behalten.
     required: false
     selector:
       datetime:
-sequence: []
+  sitzung:
+    name: Sitzung
+    description: >-
+      Kennung der erkannten Sitzung. Leer lassen für die älteste offene
+      Prüfung.
+    required: false
+    selector:
+      text:
+variables:
+  offene: !input open_reviews
+sequence:
+  - variables:
+      liste: "{{ state_attr(offene, 'sitzungen') or [] }}"
+      gewaehlt: "{{ sitzung if sitzung is defined and sitzung else (liste[0].id if liste else '') }}"
+      erkannt: "{{ (liste | selectattr('id', 'eq', gewaehlt) | map(attribute='text') | first | default('')) | replace('. Stimmt das?', '') }}"
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ gewaehlt == '' or erkannt == '' }}"
+        sequence:
+          - action: persistent_notification.create
+            data:
+              notification_id: arbeitszeit_erkennung
+              title: Arbeitszeit
+              message: "Keine offene Prüfung gefunden."
+          - stop: Keine offene Prüfung
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ not (beginn is defined and beginn) and not (ende is defined and ende) }}
+        sequence:
+          - action: persistent_notification.create
+            data:
+              notification_id: arbeitszeit_erkennung
+              title: Arbeitszeit
+              message: "Beginn oder Ende angeben, sonst bleibt alles wie erkannt ({{ erkannt }}). Zum Übernehmen „Stimmt“ in der Frage wählen."
+          - stop: Nichts zu ändern
+  - action: arbeitszeit.review_shadow
+    data: >-
+      {% set d = {'session_id': gewaehlt, 'decision': 'correct'} %}{% if beginn is defined and beginn %}{% set d = dict(d, start=beginn) %}{% endif %}{% if ende is defined and ende %}{% set d = dict(d, end=ende) %}{% endif %}{{ d }}
+  - action: persistent_notification.create
+    data:
+      notification_id: arbeitszeit_erkennung
+      title: Arbeitszeit
+      message: "Korrigiert – {{ erkannt }}"

@@ -15,3 +15,12 @@ Unter `blueprints/script/` liegen sechs Formulare: Abwesenheit eintragen, Sitzun
 „Sitzung korrigieren“ und „Einsatz bearbeiten“ wirken auf die Sitzung, die in der Auswahl „Sitzung auswählen“ (Entität `select.*`, der Name der Entität-ID hängt von der Sprache ab) gewählt ist: die letzten 14 Tage, neueste zuerst. Dieselbe Auswahl gilt für die Dienste `edit_session`, `delete_session` und `edit_einsatz`, wenn sie ohne `session_id` aufgerufen werden. Nach dem Ändern oder Löschen nennt eine Meldung die betroffene Sitzung.
 
 Tipp: die Auswahl als Entitäten-Karte direkt neben die Buttons der beiden Formulare setzen, damit man vor dem Öffnen des Formulars sieht, welche Sitzung gewählt ist.
+
+## Schattenwoche: Prüf-Benachrichtigung
+
+Im Schattenmodus (Standard) sind erkannte Sitzungen nur Vorschläge. Zwei Blueprints führen durch die Prüfung:
+
+- `blueprints/automation/erkennung_pruefen.yaml` (Automatisierung): schickt nach jeder erkannten Sitzung eine Frage aufs Handy mit „Stimmt“, „Stimmt nicht“ und „Korrigieren“ und gibt die Antwort an `arbeitszeit.review_shadow` weiter. Als „Handy“ den Dienst der Companion-App eintragen, z. B. `notify.mobile_app_mein_handy`.
+- `blueprints/script/erkennung_korrigieren.yaml` (Skript): das Formular hinter „Korrigieren“. Beginn und Ende leer lassen heißt: erkannte Zeit behalten. Ohne Sitzungskennung gilt die älteste offene Prüfung.
+
+In den Optionen unter „Erkennung“: Einstellungen (Modus, fixierte Grundwerte), „Neu einlernen“ (PC-Hardware oder Monitore) und „Laptop-Eingang einlernen“. Die Wartezeiten stehen unter „Verhalten“.
