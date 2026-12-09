@@ -4,5 +4,14 @@
     "local>l0rdsami/renovate-config",
     "local>l0rdsami/renovate-config:tested",
     ":semanticCommits"
+  ],
+  "packageRules": [
+    {
+      "description": "The panel bundle is committed: a frontend update needs a rebuild by hand, so it is never merged automatically",
+      "matchFileNames": [
+        "frontend/package.json"
+      ],
+      "automerge": false
+    }
   ]
 }

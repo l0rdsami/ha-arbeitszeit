@@ -64,6 +64,11 @@ WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 
 
+def _hours(value: timedelta) -> float:
+    """Hours rounded like the sensors' (4 decimals)."""
+    return round(value.total_seconds() / 3600, 4)
+
+
 @dataclass(frozen=True)
 class WeekDay:
     day: date
@@ -437,6 +442,102 @@ class Runtime:
             else None,
         )
 
+    def week_view(self, any_day: date) -> dict[str, Any]:
+        """The week of `any_day` for the sidebar panel.
+
+        Figures come from the same ledger as the sensors; the sessions are shown
+        in local wall-clock time on the day they started.
+        """
+        monday = week_start(any_day)
+        ledger = self._ledger(dt_util.now())
+        bookings = {b.date: b.minutes for b in self.data.bookings}
+        absences = {a.date: a.kind.value for a in self.data.absences}
+        by_day: dict[date, list[Session]] = {}
+        for session in sorted(self.data.sessions, key=lambda s: s.start):
+            by_day.setdefault(session.start.astimezone(self.tz).date(), []).append(
+                session
+            )
+        days = []
+        for offset in range(7):
+            day = monday + timedelta(days=offset)
+            fig = ledger.day(day)
+            diff = ledger.booked_diff(day)
+            days.append(
+                {
+                    "date": day.isoformat(),
+                    "target_h": _hours(fig.target),
+                    "worked_h": _hours(fig.worked),
+                    "einsatz_credit_h": _hours(fig.credit),
+                    "booked_h": _hours(timedelta(minutes=bookings[day]))
+                    if day in bookings
+                    else None,
+                    "diff_h": None if diff is None else _hours(diff),
+                    "absence": absences.get(day),
+                    "sessions": [self._session_view(s) for s in by_day.get(day, [])],
+                }
+            )
+        total = ledger.week(monday)
+        return {
+            "week_start": monday.isoformat(),
+            "week_end": (monday + timedelta(days=6)).isoformat(),
+            "today": self.today.isoformat(),
+            "totals": {
+                "worked_h": _hours(total.worked),
+                "credit_h": _hours(total.credit),
+                "target_h": _hours(total.target),
+                "delta_h": _hours(total.delta),
+            },
+            "days": days,
+            "open_reviews": self.open_reviews(),
+            "pending_breaks": self.pending_breaks(),
+            "detection_mode": self.engine.mode.value if self.engine else None,
+        }
+
+    def _session_view(self, session: Session) -> dict[str, Any]:
+        def clock(moment: datetime) -> str:
+            return moment.astimezone(self.tz).strftime("%H:%M")
+
+        return {
+            "id": session.id,
+            "kind": session.kind.value,
+            "date": session.start.astimezone(self.tz).date().isoformat(),
+            "start_time": clock(session.start),
+            "end_date": session.end.astimezone(self.tz).date().isoformat()
+            if session.end
+            else None,
+            "end_time": clock(session.end) if session.end else None,
+            "note": session.note,
+            "source": session.source.value,
+            "running": session.end is None,
+            "breaks": [
+                {
+                    "id": b.id,
+                    "start_time": clock(b.start),
+                    "end_time": clock(b.end),
+                    "status": b.status.value,
+                }
+                for b in session.breaks
+            ],
+        }
+
+    def pending_breaks(self) -> list[dict[str, Any]]:
+        """Breaks of real sessions that still wait for „abziehen?“."""
+        if self.engine is None:
+            return []
+        waiting = set(self.engine.snapshot.pending_breaks)
+        return [
+            {
+                "id": b.id,
+                "session_id": s.id,
+                "date": b.start.astimezone(self.tz).date().isoformat(),
+                "start_time": b.start.astimezone(self.tz).strftime("%H:%M"),
+                "end_time": b.end.astimezone(self.tz).strftime("%H:%M"),
+            }
+            for s in sorted(self.data.sessions, key=lambda s: s.start)
+            for b in s.breaks
+            if b.id in waiting
+        ]
+
     # -- work sessions -------------------------------------------------
 
     @_translated
@@ -667,6 +768,11 @@ class Runtime:
                 if s.session.end
                 else None,
                 "text": shadow_rules.review_text(s, self.tz),
+                # local wall-clock fields, for correcting it in the panel
+                "date": s.session.start.astimezone(self.tz).date().isoformat(),
+                "start_time": s.session.start.astimezone(self.tz).strftime("%H:%M"),
+                "end_date": s.session.end.astimezone(self.tz).date().isoformat(),
+                "end_time": s.session.end.astimezone(self.tz).strftime("%H:%M"),
             }
             for s in self.data.shadow_sessions
             if s.review is ReviewStatus.PENDING and s.session.end is not None
