@@ -105,7 +105,8 @@ async def test_the_summary_equals_the_sensors(hass, hass_ws_client, freezer):
         state(hass, entry, "balance_incl_today").state
     )
     assert result["status"] == state(hass, entry, "status").state == "arbeitet"
-    assert result["week"]["worked_h"] == pytest.approx(7.5 + 3.5 + 8)
+    # Mon 7.5, Tue 3.5, Thu 8 and the running session since 14:30 (1.5 h at 16:00)
+    assert result["week"]["worked_h"] == pytest.approx(7.5 + 3.5 + 8 + 1.5)
 
 
 async def test_the_summary_says_when_the_running_session_started(
