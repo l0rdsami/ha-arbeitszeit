@@ -12,7 +12,7 @@ export function validTime(text: string): boolean {
   return TIME.test(text);
 }
 
-function pad(text: string): string {
+export function padTime(text: string): string {
   return text.length === 4 ? `0${text}` : text;
 }
 
@@ -26,25 +26,52 @@ export function buildEditSession(
   edit: Edit,
 ): Record<string, unknown> | null {
   const data: Record<string, unknown> = { session_id: session.id };
-  const start = pad(edit.start);
-  const end = pad(edit.end);
+  const start = padTime(edit.start);
+  const end = padTime(edit.end);
   if (start !== session.start_time) data.start = `${session.date} ${start}:00`;
   if (end !== "" && end !== session.end_time)
-    data.end = `${session.date} ${end}:00`;
+    data.end = `${session.end_date ?? session.date} ${end}:00`;
   if (edit.note !== session.note) data.note = edit.note;
   return Object.keys(data).length > 1 ? data : null;
 }
 
-/** A message for the screen from whatever a failed call threw. */
+const DOMAIN = "arbeitszeit";
+const PREFIX = "Validation error: ";
+
+/**
+ * A message for the screen from whatever a failed call threw. A service
+ * validation error carries the integration's translation key: that text, in the
+ * user's language, wins over HA's English `message`.
+ */
 export function errorMessage(
   err: unknown,
-  _localize?: (key: string, values?: Record<string, unknown>) => string,
+  localize?: (key: string, values?: Record<string, unknown>) => string,
 ): string {
   if (typeof err === "string" && err) return err;
   if (err instanceof Error && err.message) return err.message;
   if (typeof err === "object" && err !== null) {
-    const message = (err as { message?: unknown }).message;
-    if (typeof message === "string" && message) return message;
+    const error = err as {
+      message?: unknown;
+      translation_domain?: unknown;
+      translation_key?: unknown;
+      translation_placeholders?: Record<string, unknown>;
+    };
+    if (
+      localize &&
+      error.translation_domain === DOMAIN &&
+      typeof error.translation_key === "string"
+    ) {
+      const text = localize(
+        `component.${DOMAIN}.exceptions.${error.translation_key}.message`,
+        error.translation_placeholders ?? {},
+      );
+      if (text) return text;
+    }
+    if (typeof error.message === "string" && error.message) {
+      return error.message.startsWith(PREFIX)
+        ? error.message.slice(PREFIX.length)
+        : error.message;
+    }
   }
   return "Unbekannter Fehler";
 }

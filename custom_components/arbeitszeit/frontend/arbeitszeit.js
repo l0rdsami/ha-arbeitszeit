@@ -253,34 +253,34 @@ var v = class extends HTMLElement {
 };
 v.elementStyles = [], v.shadowRootOptions = { mode: "open" }, v[m("elementProperties")] = /* @__PURE__ */ new Map(), v[m("finalized")] = /* @__PURE__ */ new Map(), ie?.({ ReactiveElement: v }), (f.reactiveElementVersions ??= []).push("2.1.2");
 // node_modules/lit-html/lit-html.js
-var y = globalThis, ae = (e) => e, b = y.trustedTypes, x = b ? b.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, S = "$lit$", C = `lit$${Math.random().toFixed(9).slice(2)}$`, w = "?" + C, oe = `<${w}>`, T = document, E = () => T.createComment(""), D = (e) => e === null || typeof e != "object" && typeof e != "function", O = Array.isArray, se = (e) => O(e) || typeof e?.[Symbol.iterator] == "function", k = "[ 	\n\f\r]", A = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, j = /-->/g, ce = />/g, M = RegExp(`>|${k}(?:([^\\s"'>=/]+)(${k}*=${k}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), le = /'/g, N = /"/g, P = /^(?:script|style|textarea|title)$/i, F = ((e) => (t, ...n) => ({
+var y = globalThis, ae = (e) => e, b = y.trustedTypes, x = b ? b.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, S = "$lit$", C = `lit$${Math.random().toFixed(9).slice(2)}$`, w = "?" + C, oe = `<${w}>`, T = document, E = () => T.createComment(""), D = (e) => e === null || typeof e != "object" && typeof e != "function", O = Array.isArray, se = (e) => O(e) || typeof e?.[Symbol.iterator] == "function", k = "[ 	\n\f\r]", A = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, j = /-->/g, ce = />/g, M = RegExp(`>|${k}(?:([^\\s"'>=/]+)(${k}*=${k}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), le = /'/g, ue = /"/g, N = /^(?:script|style|textarea|title)$/i, P = ((e) => (t, ...n) => ({
 	_$litType$: e,
 	strings: t,
 	values: n
-}))(1), I = Symbol.for("lit-noChange"), L = Symbol.for("lit-nothing"), R = /* @__PURE__ */ new WeakMap(), z = T.createTreeWalker(T, 129);
-function B(e, t) {
+}))(1), F = Symbol.for("lit-noChange"), I = Symbol.for("lit-nothing"), L = /* @__PURE__ */ new WeakMap(), R = T.createTreeWalker(T, 129);
+function z(e, t) {
 	if (!O(e) || !e.hasOwnProperty("raw")) throw Error("invalid template strings array");
 	return x === void 0 ? t : x.createHTML(t);
 }
-var ue = (e, t) => {
+var de = (e, t) => {
 	let n = e.length - 1, r = [], i, a = t === 2 ? "<svg>" : t === 3 ? "<math>" : "", o = A;
 	for (let t = 0; t < n; t++) {
 		let n = e[t], s, c, l = -1, u = 0;
-		for (; u < n.length && (o.lastIndex = u, c = o.exec(n), c !== null);) u = o.lastIndex, o === A ? c[1] === "!--" ? o = j : c[1] === void 0 ? c[2] === void 0 ? c[3] !== void 0 && (o = M) : (P.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = M) : o = ce : o === M ? c[0] === ">" ? (o = i ?? A, l = -1) : c[1] === void 0 ? l = -2 : (l = o.lastIndex - c[2].length, s = c[1], o = c[3] === void 0 ? M : c[3] === "\"" ? N : le) : o === N || o === le ? o = M : o === j || o === ce ? o = A : (o = M, i = void 0);
+		for (; u < n.length && (o.lastIndex = u, c = o.exec(n), c !== null);) u = o.lastIndex, o === A ? c[1] === "!--" ? o = j : c[1] === void 0 ? c[2] === void 0 ? c[3] !== void 0 && (o = M) : (N.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = M) : o = ce : o === M ? c[0] === ">" ? (o = i ?? A, l = -1) : c[1] === void 0 ? l = -2 : (l = o.lastIndex - c[2].length, s = c[1], o = c[3] === void 0 ? M : c[3] === "\"" ? ue : le) : o === ue || o === le ? o = M : o === j || o === ce ? o = A : (o = M, i = void 0);
 		let d = o === M && e[t + 1].startsWith("/>") ? " " : "";
 		a += o === A ? n + oe : l >= 0 ? (r.push(s), n.slice(0, l) + S + n.slice(l) + C + d) : n + C + (l === -2 ? t : d);
 	}
-	return [B(e, a + (e[n] || "<?>") + (t === 2 ? "</svg>" : t === 3 ? "</math>" : "")), r];
-}, V = class e {
+	return [z(e, a + (e[n] || "<?>") + (t === 2 ? "</svg>" : t === 3 ? "</math>" : "")), r];
+}, B = class e {
 	constructor({ strings: t, _$litType$: n }, r) {
 		let i;
 		this.parts = [];
-		let a = 0, o = 0, s = t.length - 1, c = this.parts, [l, u] = ue(t, n);
-		if (this.el = e.createElement(l, r), z.currentNode = this.el.content, n === 2 || n === 3) {
+		let a = 0, o = 0, s = t.length - 1, c = this.parts, [l, u] = de(t, n);
+		if (this.el = e.createElement(l, r), R.currentNode = this.el.content, n === 2 || n === 3) {
 			let e = this.el.content.firstChild;
 			e.replaceWith(...e.childNodes);
 		}
-		for (; (i = z.nextNode()) !== null && c.length < s;) {
+		for (; (i = R.nextNode()) !== null && c.length < s;) {
 			if (i.nodeType === 1) {
 				if (i.hasAttributes()) for (let e of i.getAttributeNames()) if (e.endsWith(S)) {
 					let t = u[o++], n = i.getAttribute(e).split(C), r = /([.?@])?(.*)/.exec(t);
@@ -289,17 +289,17 @@ var ue = (e, t) => {
 						index: a,
 						name: r[2],
 						strings: n,
-						ctor: r[1] === "." ? fe : r[1] === "?" ? pe : r[1] === "@" ? me : W
+						ctor: r[1] === "." ? pe : r[1] === "?" ? me : r[1] === "@" ? he : U
 					}), i.removeAttribute(e);
 				} else e.startsWith(C) && (c.push({
 					type: 6,
 					index: a
 				}), i.removeAttribute(e));
-				if (P.test(i.tagName)) {
+				if (N.test(i.tagName)) {
 					let e = i.textContent.split(C), t = e.length - 1;
 					if (t > 0) {
 						i.textContent = b ? b.emptyScript : "";
-						for (let n = 0; n < t; n++) i.append(e[n], E()), z.nextNode(), c.push({
+						for (let n = 0; n < t; n++) i.append(e[n], E()), R.nextNode(), c.push({
 							type: 2,
 							index: ++a
 						});
@@ -327,12 +327,12 @@ var ue = (e, t) => {
 		return n.innerHTML = e, n;
 	}
 };
-function H(e, t, n = e, r) {
-	if (t === I) return t;
+function V(e, t, n = e, r) {
+	if (t === F) return t;
 	let i = r === void 0 ? n._$Cl : n._$Co?.[r], a = D(t) ? void 0 : t._$litDirective$;
-	return i?.constructor !== a && (i?._$AO?.(!1), a === void 0 ? i = void 0 : (i = new a(e), i._$AT(e, n, r)), r === void 0 ? n._$Cl = i : (n._$Co ??= [])[r] = i), i !== void 0 && (t = H(e, i._$AS(e, t.values), i, r)), t;
+	return i?.constructor !== a && (i?._$AO?.(!1), a === void 0 ? i = void 0 : (i = new a(e), i._$AT(e, n, r)), r === void 0 ? n._$Cl = i : (n._$Co ??= [])[r] = i), i !== void 0 && (t = V(e, i._$AS(e, t.values), i, r)), t;
 }
-var de = class {
+var fe = class {
 	constructor(e, t) {
 		this._$AV = [], this._$AN = void 0, this._$AD = e, this._$AM = t;
 	}
@@ -344,27 +344,27 @@ var de = class {
 	}
 	u(e) {
 		let { el: { content: t }, parts: n } = this._$AD, r = (e?.creationScope ?? T).importNode(t, !0);
-		z.currentNode = r;
-		let i = z.nextNode(), a = 0, o = 0, s = n[0];
+		R.currentNode = r;
+		let i = R.nextNode(), a = 0, o = 0, s = n[0];
 		for (; s !== void 0;) {
 			if (a === s.index) {
 				let t;
-				s.type === 2 ? t = new U(i, i.nextSibling, this, e) : s.type === 1 ? t = new s.ctor(i, s.name, s.strings, this, e) : s.type === 6 && (t = new he(i, this, e)), this._$AV.push(t), s = n[++o];
+				s.type === 2 ? t = new H(i, i.nextSibling, this, e) : s.type === 1 ? t = new s.ctor(i, s.name, s.strings, this, e) : s.type === 6 && (t = new ge(i, this, e)), this._$AV.push(t), s = n[++o];
 			}
-			a !== s?.index && (i = z.nextNode(), a++);
+			a !== s?.index && (i = R.nextNode(), a++);
 		}
-		return z.currentNode = T, r;
+		return R.currentNode = T, r;
 	}
 	p(e) {
 		let t = 0;
 		for (let n of this._$AV) n !== void 0 && (n.strings === void 0 ? n._$AI(e[t]) : (n._$AI(e, n, t), t += n.strings.length - 2)), t++;
 	}
-}, U = class e {
+}, H = class e {
 	get _$AU() {
 		return this._$AM?._$AU ?? this._$Cv;
 	}
 	constructor(e, t, n, r) {
-		this.type = 2, this._$AH = L, this._$AN = void 0, this._$AA = e, this._$AB = t, this._$AM = n, this.options = r, this._$Cv = r?.isConnected ?? !0;
+		this.type = 2, this._$AH = I, this._$AN = void 0, this._$AA = e, this._$AB = t, this._$AM = n, this.options = r, this._$Cv = r?.isConnected ?? !0;
 	}
 	get parentNode() {
 		let e = this._$AA.parentNode, t = this._$AM;
@@ -377,7 +377,7 @@ var de = class {
 		return this._$AB;
 	}
 	_$AI(e, t = this) {
-		e = H(this, e, t), D(e) ? e === L || e == null || e === "" ? (this._$AH !== L && this._$AR(), this._$AH = L) : e !== this._$AH && e !== I && this._(e) : e._$litType$ === void 0 ? e.nodeType === void 0 ? se(e) ? this.k(e) : this._(e) : this.T(e) : this.$(e);
+		e = V(this, e, t), D(e) ? e === I || e == null || e === "" ? (this._$AH !== I && this._$AR(), this._$AH = I) : e !== this._$AH && e !== F && this._(e) : e._$litType$ === void 0 ? e.nodeType === void 0 ? se(e) ? this.k(e) : this._(e) : this.T(e) : this.$(e);
 	}
 	O(e) {
 		return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -386,19 +386,19 @@ var de = class {
 		this._$AH !== e && (this._$AR(), this._$AH = this.O(e));
 	}
 	_(e) {
-		this._$AH !== L && D(this._$AH) ? this._$AA.nextSibling.data = e : this.T(T.createTextNode(e)), this._$AH = e;
+		this._$AH !== I && D(this._$AH) ? this._$AA.nextSibling.data = e : this.T(T.createTextNode(e)), this._$AH = e;
 	}
 	$(e) {
-		let { values: t, _$litType$: n } = e, r = typeof n == "number" ? this._$AC(e) : (n.el === void 0 && (n.el = V.createElement(B(n.h, n.h[0]), this.options)), n);
+		let { values: t, _$litType$: n } = e, r = typeof n == "number" ? this._$AC(e) : (n.el === void 0 && (n.el = B.createElement(z(n.h, n.h[0]), this.options)), n);
 		if (this._$AH?._$AD === r) this._$AH.p(t);
 		else {
-			let e = new de(r, this), n = e.u(this.options);
+			let e = new fe(r, this), n = e.u(this.options);
 			e.p(t), this.T(n), this._$AH = e;
 		}
 	}
 	_$AC(e) {
-		let t = R.get(e.strings);
-		return t === void 0 && R.set(e.strings, t = new V(e)), t;
+		let t = L.get(e.strings);
+		return t === void 0 && L.set(e.strings, t = new B(e)), t;
 	}
 	k(t) {
 		O(this._$AH) || (this._$AH = [], this._$AR());
@@ -415,7 +415,7 @@ var de = class {
 	setConnected(e) {
 		this._$AM === void 0 && (this._$Cv = e, this._$AP?.(e));
 	}
-}, W = class {
+}, U = class {
 	get tagName() {
 		return this.element.tagName;
 	}
@@ -423,47 +423,47 @@ var de = class {
 		return this._$AM._$AU;
 	}
 	constructor(e, t, n, r, i) {
-		this.type = 1, this._$AH = L, this._$AN = void 0, this.element = e, this.name = t, this._$AM = r, this.options = i, n.length > 2 || n[0] !== "" || n[1] !== "" ? (this._$AH = Array(n.length - 1).fill(/* @__PURE__ */ new String()), this.strings = n) : this._$AH = L;
+		this.type = 1, this._$AH = I, this._$AN = void 0, this.element = e, this.name = t, this._$AM = r, this.options = i, n.length > 2 || n[0] !== "" || n[1] !== "" ? (this._$AH = Array(n.length - 1).fill(/* @__PURE__ */ new String()), this.strings = n) : this._$AH = I;
 	}
 	_$AI(e, t = this, n, r) {
 		let i = this.strings, a = !1;
-		if (i === void 0) e = H(this, e, t, 0), a = !D(e) || e !== this._$AH && e !== I, a && (this._$AH = e);
+		if (i === void 0) e = V(this, e, t, 0), a = !D(e) || e !== this._$AH && e !== F, a && (this._$AH = e);
 		else {
 			let r = e, o, s;
-			for (e = i[0], o = 0; o < i.length - 1; o++) s = H(this, r[n + o], t, o), s === I && (s = this._$AH[o]), a ||= !D(s) || s !== this._$AH[o], s === L ? e = L : e !== L && (e += (s ?? "") + i[o + 1]), this._$AH[o] = s;
+			for (e = i[0], o = 0; o < i.length - 1; o++) s = V(this, r[n + o], t, o), s === F && (s = this._$AH[o]), a ||= !D(s) || s !== this._$AH[o], s === I ? e = I : e !== I && (e += (s ?? "") + i[o + 1]), this._$AH[o] = s;
 		}
 		a && !r && this.j(e);
 	}
 	j(e) {
-		e === L ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
+		e === I ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
 	}
-}, fe = class extends W {
+}, pe = class extends U {
 	constructor() {
 		super(...arguments), this.type = 3;
 	}
 	j(e) {
-		this.element[this.name] = e === L ? void 0 : e;
+		this.element[this.name] = e === I ? void 0 : e;
 	}
-}, pe = class extends W {
+}, me = class extends U {
 	constructor() {
 		super(...arguments), this.type = 4;
 	}
 	j(e) {
-		this.element.toggleAttribute(this.name, !!e && e !== L);
+		this.element.toggleAttribute(this.name, !!e && e !== I);
 	}
-}, me = class extends W {
+}, he = class extends U {
 	constructor(e, t, n, r, i) {
 		super(e, t, n, r, i), this.type = 5;
 	}
 	_$AI(e, t = this) {
-		if ((e = H(this, e, t, 0) ?? L) === I) return;
-		let n = this._$AH, r = e === L && n !== L || e.capture !== n.capture || e.once !== n.once || e.passive !== n.passive, i = e !== L && (n === L || r);
+		if ((e = V(this, e, t, 0) ?? I) === F) return;
+		let n = this._$AH, r = e === I && n !== I || e.capture !== n.capture || e.once !== n.once || e.passive !== n.passive, i = e !== I && (n === I || r);
 		r && this.element.removeEventListener(this.name, this, n), i && this.element.addEventListener(this.name, this, e), this._$AH = e;
 	}
 	handleEvent(e) {
 		typeof this._$AH == "function" ? this._$AH.call(this.options?.host ?? this.element, e) : this._$AH.handleEvent(e);
 	}
-}, he = class {
+}, ge = class {
 	constructor(e, t, n) {
 		this.element = e, this.type = 6, this._$AN = void 0, this._$AM = t, this.options = n;
 	}
@@ -471,18 +471,18 @@ var de = class {
 		return this._$AM._$AU;
 	}
 	_$AI(e) {
-		H(this, e);
+		V(this, e);
 	}
 };
-(0, y.litHtmlPolyfillSupport)?.(V, U), (y.litHtmlVersions ??= []).push("3.3.3");
-var ge = (e, t, n) => {
+(0, y.litHtmlPolyfillSupport)?.(B, H), (y.litHtmlVersions ??= []).push("3.3.3");
+var _e = (e, t, n) => {
 	let r = n?.renderBefore ?? t, i = r._$litPart$;
 	if (i === void 0) {
 		let e = n?.renderBefore ?? null;
-		r._$litPart$ = i = new U(t.insertBefore(E(), e), e, void 0, n ?? {});
+		r._$litPart$ = i = new H(t.insertBefore(E(), e), e, void 0, n ?? {});
 	}
 	return i._$AI(e), i;
-}, G = globalThis, K = class extends v {
+}, W = globalThis, G = class extends v {
 	constructor() {
 		super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
 	}
@@ -492,7 +492,7 @@ var ge = (e, t, n) => {
 	}
 	update(e) {
 		let t = this.render();
-		this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = ge(t, this.renderRoot, this.renderOptions);
+		this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = _e(t, this.renderRoot, this.renderOptions);
 	}
 	connectedCallback() {
 		super.connectedCallback(), this._$Do?.setConnected(!0);
@@ -501,33 +501,38 @@ var ge = (e, t, n) => {
 		super.disconnectedCallback(), this._$Do?.setConnected(!1);
 	}
 	render() {
-		return I;
+		return F;
 	}
 };
-K._$litElement$ = !0, K.finalized = !0, G.litElementHydrateSupport?.({ LitElement: K }), (0, G.litElementPolyfillSupport)?.({ LitElement: K }), (G.litElementVersions ??= []).push("4.2.2");
+G._$litElement$ = !0, G.finalized = !0, W.litElementHydrateSupport?.({ LitElement: G }), (0, W.litElementPolyfillSupport)?.({ LitElement: G }), (W.litElementVersions ??= []).push("4.2.2");
 // src/logic/edit.ts
-var _e = /^([01]?\d|2[0-3]):[0-5]\d$/;
-function q(e) {
-	return _e.test(e);
+var ve = /^([01]?\d|2[0-3]):[0-5]\d$/;
+function K(e) {
+	return ve.test(e);
 }
-function J(e) {
+function q(e) {
 	return e.length === 4 ? `0${e}` : e;
 }
-function ve(e, t) {
-	let n = { session_id: e.id }, r = J(t.start), i = J(t.end);
-	return r !== e.start_time && (n.start = `${e.date} ${r}:00`), i !== "" && i !== e.end_time && (n.end = `${e.date} ${i}:00`), t.note !== e.note && (n.note = t.note), Object.keys(n).length > 1 ? n : null;
+function ye(e, t) {
+	let n = { session_id: e.id }, r = q(t.start), i = q(t.end);
+	return r !== e.start_time && (n.start = `${e.date} ${r}:00`), i !== "" && i !== e.end_time && (n.end = `${e.end_date ?? e.date} ${i}:00`), t.note !== e.note && (n.note = t.note), Object.keys(n).length > 1 ? n : null;
 }
-function Y(e) {
+var J = "arbeitszeit", be = "Validation error: ";
+function xe(e, t) {
 	if (typeof e == "string" && e) return e;
 	if (e instanceof Error && e.message) return e.message;
 	if (typeof e == "object" && e) {
-		let t = e.message;
-		if (typeof t == "string" && t) return t;
+		let n = e;
+		if (t && n.translation_domain === J && typeof n.translation_key == "string") {
+			let e = t(`component.${J}.exceptions.${n.translation_key}.message`, n.translation_placeholders ?? {});
+			if (e) return e;
+		}
+		if (typeof n.message == "string" && n.message) return n.message.startsWith(be) ? n.message.slice(18) : n.message;
 	}
 	return "Unbekannter Fehler";
 }
 // src/logic/format.ts
-var ye = [
+var Se = [
 	"Mo",
 	"Di",
 	"Mi",
@@ -535,48 +540,48 @@ var ye = [
 	"Fr",
 	"Sa",
 	"So"
-], be = (e) => String(e).padStart(2, "0");
-function X(e) {
+], Ce = (e) => String(e).padStart(2, "0");
+function Y(e) {
 	return Math.round(e * 60);
 }
+function X(e) {
+	let t = Math.abs(Y(e)), n = `${Math.floor(t / 60)}:${Ce(t % 60)}`;
+	return Y(e) < 0 ? `−${n}` : n;
+}
 function Z(e) {
-	let t = Math.abs(X(e)), n = `${Math.floor(t / 60)}:${be(t % 60)}`;
-	return X(e) < 0 ? `−${n}` : n;
+	let t = Y(e);
+	return t === 0 ? "±0:00" : `${t > 0 ? "+" : ""}${X(e)}`;
+}
+function we(e) {
+	return Se[e] ?? "";
 }
 function Q(e) {
-	let t = X(e);
-	return t === 0 ? "±0:00" : `${t > 0 ? "+" : ""}${Z(e)}`;
-}
-function xe(e) {
-	return ye[e] ?? "";
-}
-function $(e) {
 	let [, t, n] = e.split("-");
 	return `${n}.${t}.`;
 }
-function Se(e) {
+function Te(e) {
 	let [t, n, r] = e.split("-").map(Number), i = new Date(Date.UTC(t, n - 1, r)), a = i.getUTCDay() || 7;
 	i.setUTCDate(i.getUTCDate() + 4 - a);
 	let o = Date.UTC(i.getUTCFullYear(), 0, 1);
 	return Math.ceil(((i.getTime() - o) / 864e5 + 1) / 7);
 }
-function Ce(e, t) {
-	return `KW ${Se(e)} · ${$(e)}–${$(t)}${t.slice(0, 4)}`;
+function Ee(e, t) {
+	return `KW ${Te(e)} · ${Q(e)}–${Q(t)}${t.slice(0, 4)}`;
 }
-function we(e) {
+function De(e) {
 	let [t, n, r] = e.split("-").map(Number);
 	return (new Date(Date.UTC(t, n - 1, r)).getUTCDay() + 6) % 7;
 }
 // src/logic/week.ts
-function Te(e, t) {
+function $(e, t) {
 	let [n, r, i] = e.split("-").map(Number);
 	return new Date(Date.UTC(n, r - 1, i + 7 * t)).toISOString().slice(0, 10);
 }
-function Ee(e, t) {
-	return t >= e && t < Te(e, 1);
+function Oe(e, t) {
+	return t >= e && t < $(e, 1);
 }
 // src/panel.ts
-var De = {
+var ke = {
 	sitzung_nachtragen: "Sitzung nachtragen",
 	sitzung_korrigieren: "Sitzung korrigieren",
 	abwesenheit_eintragen: "Urlaub / Krank",
@@ -584,16 +589,16 @@ var De = {
 	saldo_korrektur: "Saldo-Korrektur",
 	einsatz_bearbeiten: "Einsatz bearbeiten",
 	erkennung_korrigieren: "Erkennung korrigieren"
-}, Oe = 6e4, ke = {
+}, Ae = 6e4, je = {
 	work: "Arbeit",
 	einsatz: "Einsatz"
-}, Ae = {
+}, Me = {
 	urlaub: "Urlaub",
 	krank: "Krank",
 	gleittag: "Gleittag",
 	sonstiges: "Sonstiges",
 	buerotag: "Bürotag"
-}, je = class extends K {
+}, Ne = class extends G {
 	static properties = {
 		hass: { attribute: !1 },
 		narrow: {
@@ -605,42 +610,66 @@ var De = {
 		_editing: { state: !0 },
 		_editError: { state: !0 },
 		_confirmDelete: { state: !0 },
-		_actionError: { state: !0 }
+		_actionError: { state: !0 },
+		_correcting: { state: !0 },
+		_correctError: { state: !0 }
 	};
 	_weekStart;
 	_loaded = !1;
 	_timer;
+	_unsubscribe;
+	_subscribing = !1;
 	constructor() {
 		super(), this.narrow = !1;
 	}
 	connectedCallback() {
 		super.connectedCallback(), this._timer = setInterval(() => {
 			this._editing || this._load();
-		}, Oe);
+		}, Ae), this._loaded && this._subscribe();
 	}
 	disconnectedCallback() {
-		super.disconnectedCallback(), clearInterval(this._timer);
+		super.disconnectedCallback(), clearInterval(this._timer), this._unsubscribe?.(), this._unsubscribe = void 0;
+	}
+	async _subscribe() {
+		if (!(!this.hass || this._unsubscribe || this._subscribing)) {
+			this._subscribing = !0;
+			try {
+				let e = await this.hass.connection.subscribeMessage(() => void this._load(), { type: "arbeitszeit/subscribe" });
+				this.isConnected ? this._unsubscribe = e : e();
+			} catch {} finally {
+				this._subscribing = !1;
+			}
+		}
+	}
+	_message(e) {
+		return xe(e, (e, t) => this.hass.localize(e, t));
 	}
 	willUpdate(e) {
-		e.has("hass") && this.hass && !this._loaded && (this._loaded = !0, this._load());
+		e.has("hass") && this.hass && !this._loaded && (this._loaded = !0, this._start());
+	}
+	async _start() {
+		try {
+			await this.hass.loadBackendTranslation("exceptions", "arbeitszeit");
+		} catch {}
+		this._subscribe(), await this._load();
 	}
 	async _load() {
 		if (this.hass) try {
 			let e = { type: "arbeitszeit/week" };
 			this._weekStart && (e.week_start = this._weekStart), this._week = await this.hass.callWS(e), this._loadError = void 0;
 		} catch (e) {
-			this._loadError = Y(e);
+			this._loadError = this._message(e);
 		}
 	}
 	async _go(e) {
-		this._week && (this._weekStart = e === "today" ? void 0 : Te(this._week.week_start, e), this._editing = void 0, this._confirmDelete = void 0, await this._load());
+		this._week && (this._weekStart = e === "today" ? void 0 : $(this._week.week_start, e), this._editing = void 0, this._confirmDelete = void 0, await this._load());
 	}
 	async _act(e) {
 		this._actionError = void 0;
 		try {
 			await e();
 		} catch (e) {
-			return this._actionError = Y(e), !1;
+			return this._actionError = this._message(e), !1;
 		}
 		return await this._load(), !0;
 	}
@@ -661,10 +690,16 @@ var De = {
 			[e]: t
 		};
 	}
+	_setCorrection(e, t) {
+		this._correcting &&= {
+			...this._correcting,
+			[e]: t
+		};
+	}
 	async _save(e) {
 		let t = this._editing;
 		if (!t) return;
-		if (!q(t.start) || t.end !== "" && !q(t.end)) {
+		if (!K(t.start) || t.end !== "" && !K(t.end)) {
 			this._editError = "Bitte die Uhrzeit als HH:MM eingeben.";
 			return;
 		}
@@ -672,14 +707,14 @@ var De = {
 			this._editError = "Bitte ein Ende eingeben.";
 			return;
 		}
-		let n = ve(e, t);
+		let n = ye(e, t);
 		if (!n) this._editError = "Nichts geändert.";
 		else {
 			this._editError = void 0;
 			try {
 				await this._service("edit_session", n);
 			} catch (e) {
-				this._editError = Y(e);
+				this._editError = this._message(e);
 				return;
 			}
 			this._editing = void 0, await this._load();
@@ -693,6 +728,35 @@ var De = {
 			session_id: e.id,
 			decision: t
 		}));
+	}
+	_startCorrection(e) {
+		this._correcting = {
+			id: e.id,
+			start: e.start_time,
+			end: e.end_time,
+			note: ""
+		}, this._correctError = void 0, this._editing = void 0;
+	}
+	async _saveCorrection(e) {
+		let t = this._correcting;
+		if (t) {
+			if (!K(t.start) || !K(t.end)) this._correctError = "Bitte die Uhrzeit als HH:MM eingeben.";
+			else {
+				this._correctError = void 0;
+				try {
+					await this._service("review_shadow", {
+						session_id: e.id,
+						decision: "correct",
+						start: `${e.date} ${q(t.start)}:00`,
+						end: `${e.end_date} ${q(t.end)}:00`
+					});
+				} catch (e) {
+					this._correctError = this._message(e);
+					return;
+				}
+				this._correcting = void 0, await this._load();
+			}
+		}
 	}
 	_answerBreak(e, t) {
 		return this._act(() => this.hass.callWS({
@@ -709,11 +773,11 @@ var De = {
 		}));
 	}
 	_renderError(e) {
-		return e ? F`<div class="error" data-error role="alert">${e}</div>` : L;
+		return e ? P`<div class="error" data-error role="alert">${e}</div>` : I;
 	}
 	_renderSession(e) {
 		let t = this._editing?.id === e.id ? this._editing : void 0;
-		if (t) return F`<li class="session editing" data-session=${e.id}>
+		if (t) return P`<li class="session editing" data-session=${e.id}>
         <div class="fields">
           <label
             >Beginn
@@ -760,18 +824,18 @@ var De = {
         </div>
       </li>`;
 		let n = this._confirmDelete === e.id;
-		return F`<li class="session" data-session=${e.id}>
+		return P`<li class="session" data-session=${e.id}>
       <span class="times">
         ${e.start_time}–${e.end_time ?? "läuft"}
       </span>
-      <span class="kind ${e.kind}">${ke[e.kind]}</span>
-      ${e.note ? F`<span class="note-text">${e.note}</span>` : L}
-      ${e.breaks.map((e) => F`<span class="break"
+      <span class="kind ${e.kind}">${je[e.kind]}</span>
+      ${e.note ? P`<span class="note-text">${e.note}</span>` : I}
+      ${e.breaks.map((e) => P`<span class="break"
             >Pause ${e.start_time}–${e.end_time}
             ${e.status === "deducted" ? "(abgezogen)" : ""}</span
           >`)}
       <span class="buttons">
-        ${n ? F`<button
+        ${n ? P`<button
                   data-action="confirm-delete"
                   class="danger"
                   @click=${() => this._delete(e)}
@@ -783,7 +847,7 @@ var De = {
                   @click=${() => this._confirmDelete = void 0}
                 >
                   Nein
-                </button>` : F`<button
+                </button>` : P`<button
                   data-action="edit"
                   @click=${() => this._startEdit(e)}
                 >
@@ -801,66 +865,111 @@ var De = {
     </li>`;
 	}
 	_renderDay(e, t) {
-		let n = we(e.date), r = e.worked_h + e.einsatz_credit_h, i = e.target_h > 0 ? Math.min(r / e.target_h, 1) : +(r > 0);
-		return F`<section
+		let n = De(e.date), r = e.worked_h + e.einsatz_credit_h, i = e.target_h > 0 ? Math.min(r / e.target_h, 1) : +(r > 0);
+		return P`<section
       class="day ${e.date === t ? "today" : ""}"
       data-day=${e.date}
     >
       <header>
-        <strong>${xe(n)} ${$(e.date)}</strong>
-        ${e.absence ? F`<span class="badge"
-                >${Ae[e.absence] ?? e.absence}</span
-              >` : L}
+        <strong>${we(n)} ${Q(e.date)}</strong>
+        ${e.absence ? P`<span class="badge"
+                >${Me[e.absence] ?? e.absence}</span
+              >` : I}
         <span class="figures">
-          Ist ${Z(r)} · Soll ${Z(e.target_h)}
-          ${e.target_h > 0 || r > 0 ? F`· ${Q(r - e.target_h)}` : L}
+          Ist ${X(r)} · Soll ${X(e.target_h)}
+          ${e.target_h > 0 || r > 0 ? P`· ${Z(r - e.target_h)}` : I}
         </span>
       </header>
       <div class="bar">
         <div style="width:${Math.round(i * 100)}%"></div>
       </div>
-      ${e.einsatz_credit_h > 0 ? F`<div class="meta">
-              Einsatz angerechnet ${Z(e.einsatz_credit_h)}
-            </div>` : L}
-      ${e.booked_h === null ? L : F`<div class="meta">
-              Gebucht ${Z(e.booked_h)}
-              ${e.diff_h === null ? L : F`(${Q(e.diff_h)})`}
+      ${e.einsatz_credit_h > 0 ? P`<div class="meta">
+              Einsatz angerechnet ${X(e.einsatz_credit_h)}
+            </div>` : I}
+      ${e.booked_h === null ? I : P`<div class="meta">
+              Gebucht ${X(e.booked_h)}
+              ${e.diff_h === null ? I : P`(${Z(e.diff_h)})`}
             </div>`}
-      ${e.sessions.length ? F`<ul>
+      ${e.sessions.length ? P`<ul>
               ${e.sessions.map((e) => this._renderSession(e))}
-            </ul>` : L}
+            </ul>` : I}
     </section>`;
 	}
-	_renderQuestions(e) {
-		return !e.open_reviews.length && !e.pending_breaks.length ? L : F`<section class="questions">
-      <h2>Offene Fragen</h2>
-      ${e.open_reviews.map((t) => F`<div class="question" data-review=${t.id}>
-            <span>${t.text}</span>
-            <span class="buttons">
+	_renderReview(e, t) {
+		let n = this._correcting?.id === e.id ? this._correcting : void 0, r = t.forms.erkennung_korrigieren;
+		return P`<div class="question" data-review=${e.id}>
+      <span>${e.text}</span>
+      ${n ? P`<div class="fields">
+                <label
+                  >Beginn
+                  <input
+                    type="time"
+                    data-field="start"
+                    .value=${n.start}
+                    @input=${(e) => this._setCorrection("start", e.target.value)}
+                /></label>
+                <label
+                  >Ende
+                  <input
+                    type="time"
+                    data-field="end"
+                    .value=${n.end}
+                    @input=${(e) => this._setCorrection("end", e.target.value)}
+                /></label>
+              </div>
+              ${this._renderError(this._correctError)}
+              <span class="buttons">
+                <button
+                  class="primary"
+                  data-action="save-correction"
+                  @click=${() => this._saveCorrection(e)}
+                >
+                  Korrektur speichern
+                </button>
+                <button
+                  data-action="cancel-correction"
+                  @click=${() => {
+			this._correcting = void 0, this._correctError = void 0;
+		}}
+                >
+                  Abbrechen
+                </button>
+              </span>` : P`<span class="buttons">
               <button
                 class="primary"
                 data-action="confirm"
-                @click=${() => this._review(t, "confirm")}
+                @click=${() => this._review(e, "confirm")}
               >
                 Stimmt
               </button>
               <button
                 data-action="reject"
-                @click=${() => this._review(t, "reject")}
+                @click=${() => this._review(e, "reject")}
               >
                 Stimmt nicht
               </button>
-              ${e.forms.erkennung_korrigieren ? F`<button
-                      data-action="correct"
-                      @click=${() => this._openForm(e.forms.erkennung_korrigieren)}
+              <button
+                data-action="correct"
+                @click=${() => this._startCorrection(e)}
+              >
+                Korrigieren
+              </button>
+              ${r ? P`<button
+                      data-action="correct-form"
+                      @click=${() => this._openForm(r)}
                     >
-                      Korrigieren
-                    </button>` : L}
-            </span>
-          </div>`)}
-      ${e.pending_breaks.map((e) => F`<div class="question" data-break=${e.id}>
+                      Formular
+                    </button>` : I}
+            </span>`}
+    </div>`;
+	}
+	_renderQuestions(e) {
+		return !e.open_reviews.length && !e.pending_breaks.length ? I : P`<section class="questions">
+      <h2>Offene Fragen</h2>
+      ${e.open_reviews.map((t) => this._renderReview(t, e))}
+      ${e.pending_breaks.map((e) => P`<div class="question" data-break=${e.id}>
             <span>
-              Pause ${$(e.date)} ${e.start_time}–${e.end_time} abziehen?
+              Pause ${Q(e.date)} ${e.start_time}–${e.end_time} abziehen?
             </span>
             <span class="buttons">
               <button
@@ -881,17 +990,17 @@ var De = {
     </section>`;
 	}
 	_renderForms(e) {
-		let t = Object.keys(De).filter((t) => e.forms[t] && t !== "erkennung_korrigieren");
-		return F`<section class="forms">
+		let t = Object.keys(ke).filter((t) => e.forms[t] && t !== "erkennung_korrigieren");
+		return P`<section class="forms">
       <h2>Formulare</h2>
-      ${t.length ? F`<div class="buttons">
-              ${t.map((t) => F`<button
+      ${t.length ? P`<div class="buttons">
+              ${t.map((t) => P`<button
                     data-form=${t}
                     @click=${() => this._openForm(e.forms[t])}
                   >
-                    ${De[t]}
+                    ${ke[t]}
                   </button>`)}
-            </div>` : F`<p class="meta">
+            </div>` : P`<p class="meta">
               Noch keine Formular-Skripte angelegt (Blueprints „Arbeitszeit:
               …“).
             </p>`}
@@ -899,7 +1008,7 @@ var De = {
 	}
 	render() {
 		let e = this._week;
-		return F`
+		return P`
       <div class="topbar">
         <ha-menu-button
           .hass=${this.hass}
@@ -910,7 +1019,7 @@ var De = {
       <main>
         ${this._renderError(this._loadError)}
         ${this._renderError(this._actionError)}
-        ${e ? F`
+        ${e ? P`
                 <nav class="weeknav">
                   <button
                     data-action="prev-week"
@@ -920,7 +1029,7 @@ var De = {
                     ‹
                   </button>
                   <span class="label"
-                    >${Ce(e.week_start, e.week_end)}</span
+                    >${Ee(e.week_start, e.week_end)}</span
                   >
                   <button
                     data-action="next-week"
@@ -929,7 +1038,7 @@ var De = {
                   >
                     ›
                   </button>
-                  ${Ee(e.week_start, e.today) ? L : F`<button
+                  ${Oe(e.week_start, e.today) ? I : P`<button
                           data-action="this-week"
                           @click=${() => this._go("today")}
                         >
@@ -939,19 +1048,19 @@ var De = {
                 <div class="totals">
                   <div>
                     <small>Ist</small
-                    >${Z(e.totals.worked_h + e.totals.credit_h)}
+                    >${X(e.totals.worked_h + e.totals.credit_h)}
                   </div>
                   <div>
-                    <small>Soll</small>${Z(e.totals.target_h)}
+                    <small>Soll</small>${X(e.totals.target_h)}
                   </div>
                   <div>
-                    <small>Differenz</small>${Q(e.totals.delta_h)}
+                    <small>Differenz</small>${Z(e.totals.delta_h)}
                   </div>
                 </div>
                 ${this._renderQuestions(e)}
                 ${e.days.map((t) => this._renderDay(t, e.today))}
                 ${this._renderForms(e)}
-              ` : this._loadError ? L : F`<p class="meta">Lädt …</p>`}
+              ` : this._loadError ? I : P`<p class="meta">Lädt …</p>`}
       </main>
     `;
 	}
@@ -1164,4 +1273,4 @@ var De = {
   `;
 };
 // src/main.ts
-customElements.get("arbeitszeit-panel") || customElements.define("arbeitszeit-panel", je);
+customElements.get("arbeitszeit-panel") || customElements.define("arbeitszeit-panel", Ne);

@@ -502,6 +502,9 @@ class Runtime:
             "kind": session.kind.value,
             "date": session.start.astimezone(self.tz).date().isoformat(),
             "start_time": clock(session.start),
+            "end_date": session.end.astimezone(self.tz).date().isoformat()
+            if session.end
+            else None,
             "end_time": clock(session.end) if session.end else None,
             "note": session.note,
             "source": session.source.value,
@@ -765,6 +768,11 @@ class Runtime:
                 if s.session.end
                 else None,
                 "text": shadow_rules.review_text(s, self.tz),
+                # local wall-clock fields, for correcting it in the panel
+                "date": s.session.start.astimezone(self.tz).date().isoformat(),
+                "start_time": s.session.start.astimezone(self.tz).strftime("%H:%M"),
+                "end_date": s.session.end.astimezone(self.tz).date().isoformat(),
+                "end_time": s.session.end.astimezone(self.tz).strftime("%H:%M"),
             }
             for s in self.data.shadow_sessions
             if s.review is ReviewStatus.PENDING and s.session.end is not None

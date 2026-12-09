@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from "lit";
 import {
   buildEditSession,
   errorMessage,
+  padTime,
   validTime,
   type Edit,
 } from "./logic/edit";
@@ -56,6 +57,8 @@ export class ArbeitszeitPanel extends LitElement {
     _editError: { state: true },
     _confirmDelete: { state: true },
     _actionError: { state: true },
+    _correcting: { state: true },
+    _correctError: { state: true },
   };
 
   // `declare`: reactive properties must not be class fields (Lit's accessors)
@@ -67,9 +70,13 @@ export class ArbeitszeitPanel extends LitElement {
   declare private _editError?: string;
   declare private _confirmDelete?: string;
   declare private _actionError?: string;
+  declare private _correcting?: Editing;
+  declare private _correctError?: string;
   private _weekStart?: string;
   private _loaded = false;
   private _timer?: ReturnType<typeof setInterval>;
+  private _unsubscribe?: () => void;
+  private _subscribing = false;
 
   constructor() {
     super();
@@ -81,18 +88,54 @@ export class ArbeitszeitPanel extends LitElement {
     this._timer = setInterval(() => {
       if (!this._editing) void this._load();
     }, REFRESH_MS);
+    if (this._loaded) void this._subscribe();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     clearInterval(this._timer);
+    this._unsubscribe?.();
+    this._unsubscribe = undefined;
+  }
+
+  /** Reload as soon as the integration reports a change (e.g. an answer on the phone). */
+  private async _subscribe() {
+    if (!this.hass || this._unsubscribe || this._subscribing) return;
+    this._subscribing = true;
+    try {
+      const stop = await this.hass.connection.subscribeMessage(
+        () => void this._load(),
+        { type: "arbeitszeit/subscribe" },
+      );
+      if (this.isConnected) this._unsubscribe = stop;
+      else stop();
+    } catch {
+      // the timer still refreshes
+    } finally {
+      this._subscribing = false;
+    }
+  }
+
+  private _message(err: unknown): string {
+    return errorMessage(err, (key, values) => this.hass!.localize(key, values));
   }
 
   willUpdate(changed: Map<string, unknown>) {
     if (changed.has("hass") && this.hass && !this._loaded) {
       this._loaded = true;
-      void this._load();
+      void this._start();
     }
+  }
+
+  private async _start() {
+    try {
+      // the integration's German error texts
+      await this.hass!.loadBackendTranslation("exceptions", "arbeitszeit");
+    } catch {
+      // errors then show HA's own text
+    }
+    void this._subscribe();
+    await this._load();
   }
 
   private async _load() {
@@ -103,7 +146,7 @@ export class ArbeitszeitPanel extends LitElement {
       this._week = await this.hass.callWS<WeekData>(message);
       this._loadError = undefined;
     } catch (err) {
-      this._loadError = errorMessage(err);
+      this._loadError = this._message(err);
     }
   }
 
@@ -122,7 +165,7 @@ export class ArbeitszeitPanel extends LitElement {
     try {
       await call();
     } catch (err) {
-      this._actionError = errorMessage(err);
+      this._actionError = this._message(err);
       return false;
     }
     await this._load();
@@ -148,6 +191,11 @@ export class ArbeitszeitPanel extends LitElement {
     if (this._editing) this._editing = { ...this._editing, [field]: value };
   }
 
+  private _setCorrection(field: "start" | "end", value: string) {
+    if (this._correcting)
+      this._correcting = { ...this._correcting, [field]: value };
+  }
+
   private async _save(session: SessionView) {
     const edit = this._editing;
     if (!edit) return;
@@ -168,7 +216,7 @@ export class ArbeitszeitPanel extends LitElement {
     try {
       await this._service("edit_session", data);
     } catch (err) {
-      this._editError = errorMessage(err);
+      this._editError = this._message(err);
       return;
     }
     this._editing = undefined;
@@ -186,6 +234,40 @@ export class ArbeitszeitPanel extends LitElement {
     return this._act(() =>
       this._service("review_shadow", { session_id: review.id, decision }),
     );
+  }
+
+  private _startCorrection(review: OpenReview) {
+    this._correcting = {
+      id: review.id,
+      start: review.start_time,
+      end: review.end_time,
+      note: "",
+    };
+    this._correctError = undefined;
+    this._editing = undefined;
+  }
+
+  private async _saveCorrection(review: OpenReview) {
+    const fix = this._correcting;
+    if (!fix) return;
+    if (!validTime(fix.start) || !validTime(fix.end)) {
+      this._correctError = "Bitte die Uhrzeit als HH:MM eingeben.";
+      return;
+    }
+    this._correctError = undefined;
+    try {
+      await this._service("review_shadow", {
+        session_id: review.id,
+        decision: "correct",
+        start: `${review.date} ${padTime(fix.start)}:00`,
+        end: `${review.end_date} ${padTime(fix.end)}:00`,
+      });
+    } catch (err) {
+      this._correctError = this._message(err);
+      return;
+    }
+    this._correcting = undefined;
+    await this._load();
   }
 
   private _answerBreak(brk: PendingBreak, deduct: boolean) {
@@ -378,42 +460,100 @@ export class ArbeitszeitPanel extends LitElement {
     </section>`;
   }
 
-  private _renderQuestions(week: WeekData) {
-    if (!week.open_reviews.length && !week.pending_breaks.length)
-      return nothing;
-    return html`<section class="questions">
-      <h2>Offene Fragen</h2>
-      ${week.open_reviews.map(
-        (r) =>
-          html`<div class="question" data-review=${r.id}>
-            <span>${r.text}</span>
-            <span class="buttons">
+  private _renderReview(review: OpenReview, week: WeekData) {
+    const fix =
+      this._correcting?.id === review.id ? this._correcting : undefined;
+    const script = week.forms.erkennung_korrigieren;
+    return html`<div class="question" data-review=${review.id}>
+      <span>${review.text}</span>
+      ${
+        fix
+          ? html`<div class="fields">
+                <label
+                  >Beginn
+                  <input
+                    type="time"
+                    data-field="start"
+                    .value=${fix.start}
+                    @input=${(e: Event) =>
+                      this._setCorrection(
+                        "start",
+                        (e.target as HTMLInputElement).value,
+                      )}
+                /></label>
+                <label
+                  >Ende
+                  <input
+                    type="time"
+                    data-field="end"
+                    .value=${fix.end}
+                    @input=${(e: Event) =>
+                      this._setCorrection(
+                        "end",
+                        (e.target as HTMLInputElement).value,
+                      )}
+                /></label>
+              </div>
+              ${this._renderError(this._correctError)}
+              <span class="buttons">
+                <button
+                  class="primary"
+                  data-action="save-correction"
+                  @click=${() => this._saveCorrection(review)}
+                >
+                  Korrektur speichern
+                </button>
+                <button
+                  data-action="cancel-correction"
+                  @click=${() => {
+                    this._correcting = undefined;
+                    this._correctError = undefined;
+                  }}
+                >
+                  Abbrechen
+                </button>
+              </span>`
+          : html`<span class="buttons">
               <button
                 class="primary"
                 data-action="confirm"
-                @click=${() => this._review(r, "confirm")}
+                @click=${() => this._review(review, "confirm")}
               >
                 Stimmt
               </button>
               <button
                 data-action="reject"
-                @click=${() => this._review(r, "reject")}
+                @click=${() => this._review(review, "reject")}
               >
                 Stimmt nicht
               </button>
+              <button
+                data-action="correct"
+                @click=${() => this._startCorrection(review)}
+              >
+                Korrigieren
+              </button>
               ${
-                week.forms.erkennung_korrigieren
+                script
                   ? html`<button
-                      data-action="correct"
-                      @click=${() => this._openForm(week.forms.erkennung_korrigieren)}
+                      data-action="correct-form"
+                      @click=${() => this._openForm(script)}
                     >
-                      Korrigieren
+                      Formular
                     </button>`
                   : nothing
               }
-            </span>
-          </div>`,
-      )}
+            </span>`
+      }
+    </div>`;
+  }
+
+  private _renderQuestions(week: WeekData) {
+    if (!week.open_reviews.length && !week.pending_breaks.length)
+      return nothing;
+    return html`<section class="questions">
+      <h2>Offene Fragen</h2>
+      ${week.open_reviews.map((r) => this._renderReview(r, week))}
       ${week.pending_breaks.map(
         (b) =>
           html`<div class="question" data-break=${b.id}>
