@@ -622,7 +622,7 @@
       },
       "learn_inputs": {
         "title": "Learn laptop input",
-        "description": "Switch a monitor to the laptop now, then press Submit. The input every monitor shows now is stored as its laptop input, for every monitor that changed since this page opened. A monitor that goes dark (off) cannot be evaluated and is marked as such."
+        "description": "Switch a monitor to the laptop now, wait a moment until the monitors report the new input, then press Submit. The input every monitor shows now is stored as its laptop input, for every monitor that changed since this page opened. A monitor that goes dark (off) cannot be evaluated and is marked as such."
       },
       "behaviour": {
         "title": "Behaviour",

@@ -622,7 +622,7 @@
       },
       "learn_inputs": {
         "title": "Laptop-Eingang einlernen",
-        "description": "Stelle jetzt einen Monitor auf den Laptop und drücke dann auf Senden. Gespeichert wird der Eingang, den jeder Monitor jetzt zeigt, und zwar für jeden Monitor, der sich seit dem Öffnen dieser Seite geändert hat. Ein Monitor, der dunkel wird („aus“), ist nicht auswertbar und wird so markiert."
+        "description": "Stelle jetzt einen Monitor auf den Laptop (kurz warten, bis die Monitore den neuen Eingang melden) und drücke dann auf Senden. Gespeichert wird der Eingang, den jeder Monitor jetzt zeigt, und zwar für jeden Monitor, der sich seit dem Öffnen dieser Seite geändert hat. Ein Monitor, der dunkel wird („aus“), ist nicht auswertbar und wird so markiert."
       },
       "behaviour": {
         "title": "Verhalten",
