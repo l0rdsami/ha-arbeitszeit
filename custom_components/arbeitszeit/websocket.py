@@ -57,6 +57,8 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_week)
     websocket_api.async_register_command(hass, ws_answer_break)
     websocket_api.async_register_command(hass, ws_subscribe)
+    websocket_api.async_register_command(hass, ws_summary)
+    websocket_api.async_register_command(hass, ws_detection)
 
 
 @websocket_api.websocket_command(
@@ -120,3 +122,21 @@ def ws_subscribe(
         hass, SIGNAL_UPDATED, changed
     )
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({vol.Required("type"): "arbeitszeit/summary"})
+@callback
+def ws_summary(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Today, week and balance for the summary card (STUB)."""
+    connection.send_result(msg["id"], {})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "arbeitszeit/detection"})
+@callback
+def ws_detection(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Verdict, reasons and signals for the detection card (STUB)."""
+    connection.send_result(msg["id"], {})

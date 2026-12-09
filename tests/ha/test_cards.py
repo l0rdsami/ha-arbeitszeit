@@ -1,0 +1,168 @@
+"""PR 13: the Lovelace cards of the integration.
+
+The cards are one bundle (shared with the sidebar panel). What the integration
+owes them: loading the bundle in every frontend session without manual resource
+setup, and two read commands (`arbeitszeit/summary`, `arbeitszeit/detection`)
+whose numbers equal the sensors. Reviews and edits use the panel's paths.
+"""
+
+from __future__ import annotations
+
+import pytest
+from homeassistant.components import frontend
+from homeassistant.core import HomeAssistant
+
+from ._detect import at, setup_detection
+from ._helpers import call, setup, state
+from .test_panel import NOW, admin_client, non_admin_client, scripted_week
+
+
+async def send(client, type_: str, **extra) -> dict:
+    await client.send_json_auto_id({"type": type_, **extra})
+    return await client.receive_json()
+
+
+async def ok(client, type_: str, **extra) -> dict:
+    msg = await send(client, type_, **extra)
+    assert msg["success"], msg
+    return msg["result"]
+
+
+def module_urls(hass: HomeAssistant) -> set[str]:
+    return set(hass.data[frontend.DATA_EXTRA_MODULE_URL].urls)
+
+
+async def with_frontend(hass: HomeAssistant) -> None:
+    """The frontend integration itself needs the `hass_frontend` package, which the
+    tests do not install; what it provides to integrations is this manager."""
+    hass.data[frontend.DATA_EXTRA_MODULE_URL] = frontend.UrlManager(lambda *_: None, [])
+
+
+# -- resource registration ----------------------------------------------------
+
+
+async def test_the_bundle_is_loaded_in_every_frontend_session(hass, freezer):
+    await with_frontend(hass)
+    await setup(hass, freezer, NOW)
+
+    urls = [u for u in module_urls(hass) if "arbeitszeit" in u]
+    assert len(urls) == 1, urls
+    assert urls[0].startswith("/arbeitszeit_static/arbeitszeit.js?v=")
+
+
+async def test_the_resource_is_the_url_the_panel_uses(hass, freezer):
+    await with_frontend(hass)
+    await setup(hass, freezer, NOW)
+    panel = hass.data[frontend.DATA_PANELS]["arbeitszeit"]
+
+    assert panel.config["_panel_custom"]["module_url"] in module_urls(hass)
+
+
+async def test_the_resource_is_removed_on_unload_and_back_after_reload(hass, freezer):
+    await with_frontend(hass)
+    entry = await setup(hass, freezer, NOW)
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not [u for u in module_urls(hass) if "arbeitszeit" in u]
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert len([u for u in module_urls(hass) if "arbeitszeit" in u]) == 1
+
+
+async def test_setup_works_when_the_frontend_is_not_loaded(hass, freezer):
+    entry = await setup(hass, freezer, NOW)
+
+    assert entry.state.value == "loaded"
+
+
+# -- summary ------------------------------------------------------------------
+
+
+async def test_the_summary_equals_the_sensors(hass, hass_ws_client, freezer):
+    entry = await scripted_week(hass, freezer)
+    await call(hass, "start", start_time="2026-12-11 14:30:00")
+    client = await non_admin_client(hass, hass_ws_client)
+
+    result = await ok(client, "arbeitszeit/summary")
+
+    today, week = state(hass, entry, "today"), state(hass, entry, "week")
+    assert result["today"] == {
+        "worked_h": today.attributes["worked"],
+        "credit_h": today.attributes["credit"],
+        "target_h": today.attributes["target"],
+        "delta_h": today.attributes["delta"],
+    }
+    assert result["week"] == {
+        "worked_h": week.attributes["worked"],
+        "credit_h": week.attributes["credit"],
+        "target_h": week.attributes["target"],
+        "delta_h": week.attributes["delta"],
+    }
+    assert result["balance_h"] == float(state(hass, entry, "balance").state)
+    assert result["balance_incl_today_h"] == float(
+        state(hass, entry, "balance_incl_today").state
+    )
+    assert result["status"] == state(hass, entry, "status").state == "arbeitet"
+    assert result["week"]["worked_h"] == pytest.approx(7.5 + 3.5 + 8)
+
+
+async def test_the_summary_says_when_the_running_session_started(
+    hass, hass_ws_client, freezer
+):
+    await setup(hass, freezer, NOW)
+    client = await admin_client(hass, hass_ws_client)
+    assert (await ok(client, "arbeitszeit/summary"))["running_since"] is None
+
+    await call(hass, "start", start_time="2026-12-11 14:30:00")
+
+    assert (await ok(client, "arbeitszeit/summary"))["running_since"] == (
+        "2026-12-11T13:30:00+00:00"
+    )
+
+
+async def test_the_summary_without_a_loaded_entry_says_so(
+    hass, hass_ws_client, freezer
+):
+    entry = await setup(hass, freezer, NOW)
+    client = await admin_client(hass, hass_ws_client)
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    msg = await send(client, "arbeitszeit/summary")
+
+    assert msg["success"] is False
+    assert msg["error"]["code"] == "not_loaded"
+
+
+# -- detection ----------------------------------------------------------------
+
+
+async def test_the_detection_equals_the_diagnostic_sensor(
+    hass, hass_ws_client, freezer
+):
+    entry = await setup_detection(hass, freezer)
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    client = await non_admin_client(hass, hass_ws_client)
+
+    result = await ok(client, "arbeitszeit/detection")
+
+    sensor = state(hass, entry, "detection")
+    assert result["verdict"] == sensor.state
+    assert result["reasons"] == sensor.attributes["gruende"]
+    assert result["signals"] == sensor.attributes["signale"]
+    assert result["power_w"] == sensor.attributes["leistung_w"]
+    assert result["baseline_w"] == sensor.attributes["grundlast_w"]
+    assert result["mode"] == sensor.attributes["modus"] == "shadow"
+    assert result["reasons"], "a scripted state has reasons"
+
+
+async def test_without_detection_the_command_says_so(hass, hass_ws_client, freezer):
+    await setup(hass, freezer, NOW)
+    client = await admin_client(hass, hass_ws_client)
+
+    msg = await send(client, "arbeitszeit/detection")
+
+    assert msg["success"] is False
+    assert msg["error"]["code"] == "not_available"
