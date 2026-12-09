@@ -51,7 +51,8 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
       <div class="head">
         <span>${weekLabel(week.week_start, week.week_end)}</span>
         <span class="meta"
-          >Ist ${formatHours(week.totals.worked_h + week.totals.credit_h)} ·
+          >Ist
+          ${formatHours(week.days.reduce((sum, d) => sum + credited(d), 0))} ·
           Soll ${formatHours(week.totals.target_h)}</span
         >
       </div>

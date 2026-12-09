@@ -23,8 +23,7 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
       <small>${label}</small>
       <strong>${formatHours(credited)}</strong>
       <span class="meta"
-        >Soll ${formatHours(f.target_h)} ·
-        ${formatDelta(credited - f.target_h)}</span
+        >Soll ${formatHours(f.target_h)} · ${formatDelta(f.delta_h)}</span
       >
     </div>`;
   }

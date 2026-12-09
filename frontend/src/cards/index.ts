@@ -65,7 +65,8 @@ const DEFINITIONS: Definition[] = [
     tag: "arbeitszeit-detection",
     card: ArbeitszeitDetectionCard,
     name: "Arbeitszeit: Erkennung",
-    description: "Urteil, Gründe und Signale der Erkennung.",
+    description:
+      "Urteil, Gründe und Signale der Erkennung (aktualisiert sich alle 60 s).",
     switches: [
       { name: "show_signals", label: "Signale anzeigen", fallback: true },
     ],
