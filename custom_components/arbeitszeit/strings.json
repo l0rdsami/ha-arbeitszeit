@@ -242,7 +242,7 @@
     },
     "calendar": {
       "shadow_calendar": {
-        "name": "Work time (detection)"
+        "name": "Detection"
       }
     }
   },

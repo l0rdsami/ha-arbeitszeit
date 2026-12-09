@@ -609,6 +609,20 @@ class Engine:
                 )
         return False
 
+    def answer_break(self, break_id: str, deduct: bool) -> bool:
+        """Answer „Pause abziehen?“ (the panel's alternative to the notification).
+
+        False if the question is not open (any more).
+        """
+        if break_id not in self.snapshot.pending_breaks:
+            return False
+        at = dt_util.utcnow()
+        kind = (
+            tracker.ActionKind.BREAK_DEDUCT if deduct else tracker.ActionKind.BREAK_KEEP
+        )
+        self._step(tracker.UserAction(kind, at, break_id=break_id), at)
+        return True
+
     def _emit(self, effect: tracker.Emit, at: datetime) -> list[tracker.Event]:
         if not self.shadow:
             self.hass.bus.async_fire(

@@ -51,6 +51,7 @@ async def async_setup_entry(
 ) -> None:
     engine = entry.runtime_data.engine
     if engine is not None and engine.mode is DetectionMode.SHADOW:
+        _fix_doubled_id(hass, entry)
         async_add_entities([ShadowCalendar(entry.runtime_data)])
     else:
         remove_stale(hass, entry, "calendar", (SHADOW_KEY,))
@@ -63,6 +64,25 @@ async def async_setup_entry(
         "calendar", DOMAIN, f"{entry.entry_id}_{KEY}"
     ):
         registry.async_remove(existing)
+
+
+OLD_SHADOW_ID = "calendar.arbeitszeit_arbeitszeit_erkennung"
+NEW_SHADOW_ID = "calendar.arbeitszeit_erkennung"
+
+
+def _fix_doubled_id(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) -> None:
+    """Early installs got `calendar.arbeitszeit_arbeitszeit_erkennung`.
+
+    HA never renames an existing entity when its name changes, so the registry
+    entry is renamed here, but only if it still has the generated ID (the user did
+    not choose one) and the new ID is free.
+    """
+    registry = er.async_get(hass)
+    current = registry.async_get_entity_id(
+        "calendar", DOMAIN, f"{entry.entry_id}_{SHADOW_KEY}"
+    )
+    if current == OLD_SHADOW_ID and registry.async_get(NEW_SHADOW_ID) is None:
+        registry.async_update_entity(current, new_entity_id=NEW_SHADOW_ID)
 
 
 def _unsupported() -> ServiceValidationError:

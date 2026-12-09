@@ -1,7 +1,15 @@
 {
   "domain": "arbeitszeit",
   "name": "Arbeitszeit",
-  "codeowners": ["@l0rdsami"],
+  "after_dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "script"
+  ],
+  "codeowners": [
+    "@l0rdsami"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/l0rdsami/ha-arbeitszeit",
   "integration_type": "service",

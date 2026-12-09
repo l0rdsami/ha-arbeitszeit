@@ -13,9 +13,11 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, HOLIDAY_CHECK_INTERVAL_HOURS, UPDATE_INTERVAL_SECONDS
 from .engine import detection_signature
+from .panel import async_register_panel, async_remove_panel
 from .runtime import Runtime, calendar_enabled
 from .services import async_register_services
 from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
+from .websocket import async_register_commands
 
 type ArbeitszeitConfigEntry = ConfigEntry[Runtime]
 
@@ -27,6 +29,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the services once, independent of config entries."""
     async_register_services(hass)
+    async_register_commands(hass)
     return True
 
 
@@ -78,6 +81,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
         )
     )
     entry.async_on_unload(entry.add_update_listener(_options_updated))
+    await async_register_panel(hass)
+    entry.async_on_unload(lambda: async_remove_panel(hass))
     return True
 
 
