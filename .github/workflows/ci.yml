@@ -8,7 +8,7 @@ permissions:
 jobs:
   lint:
     name: lint
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/ruff-action@v4.1.0
@@ -21,7 +21,7 @@ jobs:
           args: format --check
   tests:
     name: tests
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-python@v7.1.0
@@ -37,12 +37,14 @@ jobs:
           fi
   hassfest:
     name: hassfest
+    # Docker action: the self-hosted runners have no Docker socket, so this job stays on GitHub's runners
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: home-assistant/actions/hassfest@2026.11.0
   validate:
     name: validate
+    # Docker action: the self-hosted runners have no Docker socket, so this job stays on GitHub's runners
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
