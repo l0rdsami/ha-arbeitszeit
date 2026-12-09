@@ -1,6 +1,12 @@
 blueprint:
   name: "Arbeitszeit: Erkannte Sitzung prüfen"
   description: >-
+    Nur nötig, wenn die Integration nicht selbst benachrichtigen soll: Arbeitszeit
+    schickt die Frage aufs Handy inzwischen selbst (Optionen → Benachrichtigungen).
+    Nutzt du diesen Blueprint zusätzlich, kommt jede Frage doppelt. Schalte dann
+    dort die Benachrichtigungen aus.
+
+
     Im Schattenmodus fragt die Erkennung nach jeder erkannten Sitzung, ob sie
     stimmt. Diese Automatisierung schickt die Frage aufs Handy mit den Antworten
     „Stimmt“, „Stimmt nicht“ und „Korrigieren“ und gibt die Antwort an

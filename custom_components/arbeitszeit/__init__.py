@@ -13,6 +13,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, HOLIDAY_CHECK_INTERVAL_HOURS, UPDATE_INTERVAL_SECONDS
 from .engine import detection_signature
+from .notifier import Notifier
 from .runtime import Runtime, calendar_enabled
 from .services import async_register_services
 from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
@@ -50,6 +51,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     if runtime.engine is not None:
         await runtime.engine.async_start()
+
+    notifier = Notifier(hass, entry, runtime)
+    notifier.start()
+    entry.async_on_unload(notifier.stop)
 
     # Today's and a running session's figures move with the clock.
     @callback

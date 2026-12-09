@@ -521,6 +521,7 @@
           "schedule": "Arbeitszeitmodell",
           "sensors": "Sensoren",
           "detection": "Erkennung",
+          "notifications": "Benachrichtigungen",
           "behaviour": "Verhalten",
           "holidays": "Feiertage",
           "balance": "Saldo"
@@ -663,6 +664,15 @@
         "description": "Setzt den Saldo auf 0 und das Startdatum auf heute. Sitzungen bleiben erhalten.",
         "data": {
           "confirm": "Ja, Saldo zurücksetzen"
+        }
+      },
+      "notifications": {
+        "title": "Benachrichtigungen",
+        "description": "Mit einem Ziel fragt Arbeitszeit nach jeder erkannten Sitzung selbst aufs Handy: „Stimmt“, „Stimmt nicht“ oder „Korrigieren“. Wähle die Benachrichtigungsdienste der Companion-App (notify.mobile_app_…). „Korrigieren“ öffnet das Skript aus dem Blueprint „Erkannte Sitzung korrigieren“, wenn du es hier wählst; ohne eines öffnet es den Aktionen-Tester. Nutzt du zusätzlich den Blueprint „Erkannte Sitzung prüfen“, schalte diese Benachrichtigungen aus, sonst kommt jede Frage doppelt.",
+        "data": {
+          "notify_targets": "Handys (Benachrichtigungsdienste)",
+          "notifications": "Benachrichtigungen",
+          "correction_form": "Korrektur-Formular (Skript)"
         }
       }
     },

@@ -43,7 +43,10 @@ from .const import (
     DOMAIN,
     OPT_AUTO_STOP,
     OPT_AWAY_DELAY,
+    OPT_FORM,
     OPT_MODE,
+    OPT_NOTIFY,
+    OPT_NOTIFY_TARGETS,
 )
 from .core.detection import RelearnPart
 from .core.model import BalanceBase, DetectionMode, Schedule
@@ -238,6 +241,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                 "schedule",
                 "sensors",
                 "detection",
+                "notifications",
                 "behaviour",
                 "holidays",
                 "balance",
@@ -447,6 +451,51 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             )
         kept = {k: v for k, v in options.items() if k not in SENSORS}
         return self.async_create_entry(data={**kept, **_chosen_sensors(user_input)})
+
+    async def async_step_notifications(self, user_input=None) -> ConfigFlowResult:
+        """Where the review question goes (the phones of the Companion app)."""
+        options = self.config_entry.options
+        if user_input is not None:
+            kept = {
+                k: v
+                for k, v in options.items()
+                if k not in (OPT_NOTIFY_TARGETS, OPT_NOTIFY, OPT_FORM)
+            }
+            chosen = {
+                k: user_input[k]
+                for k in (OPT_NOTIFY_TARGETS, OPT_NOTIFY, OPT_FORM)
+                if user_input.get(k) not in (None, "", [])
+            }
+            return self.async_create_entry(data={**kept, **chosen})
+        services = self.hass.services.async_services_for_domain("notify")
+        names = sorted(
+            {n for n in services if n.startswith("mobile_app_")}
+            | set(options.get(OPT_NOTIFY_TARGETS, []))
+        )
+
+        def suggestion(key: str) -> dict | None:
+            return {"suggested_value": options[key]} if key in options else None
+
+        schema = {
+            vol.Optional(
+                OPT_NOTIFY_TARGETS, description=suggestion(OPT_NOTIFY_TARGETS)
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=[SelectOptionDict(value=n, label=n) for n in names],
+                    multiple=True,
+                    custom_value=True,
+                )
+            ),
+            vol.Required(
+                OPT_NOTIFY, default=options.get(OPT_NOTIFY, True)
+            ): BooleanSelector(),
+            vol.Optional(OPT_FORM, description=suggestion(OPT_FORM)): EntitySelector(
+                EntitySelectorConfig(domain="script")
+            ),
+        }
+        return self.async_show_form(
+            step_id="notifications", data_schema=vol.Schema(schema)
+        )
 
     async def async_step_behaviour(self, user_input=None) -> ConfigFlowResult:
         if user_input is None:
