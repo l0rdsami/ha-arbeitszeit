@@ -67,6 +67,7 @@ export interface WeekData {
 
 /** The part of Home Assistant's `hass` object the panel uses. */
 export interface Hass {
+  config?: { time_zone?: string };
   localize(key: string, values?: Record<string, unknown>): string;
   loadBackendTranslation(
     category: string,

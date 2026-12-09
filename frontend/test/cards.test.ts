@@ -499,18 +499,6 @@ describe("arbeitszeit-reviews", () => {
     );
   });
 
-  it("opens the correction form of the script", async () => {
-    const el = await mount("arbeitszeit-reviews", fakeHass());
-    const seen = vi.fn();
-    el.addEventListener("hass-more-info", (e) =>
-      seen((e as CustomEvent).detail),
-    );
-
-    click(el, "[data-review=r1] [data-action=correct]");
-
-    expect(seen).toHaveBeenCalledWith({ entityId: "script.fix" });
-  });
-
   it.each([
     ["deduct", true],
     ["keep", false],
@@ -647,4 +635,186 @@ describe("the editors", () => {
       });
     },
   );
+});
+
+describe("service errors in German", () => {
+  const KEY = "component.arbeitszeit.exceptions.end_before_start.message";
+  const failure = {
+    code: "service_validation_error",
+    message: "Validation error: End is before start",
+    translation_domain: "arbeitszeit",
+    translation_key: "end_before_start",
+    translation_placeholders: {},
+  };
+
+  function germanHass() {
+    const hass = fakeHass();
+    const localize = vi.fn((key: string) =>
+      key === KEY ? "Ende liegt vor Beginn" : "",
+    );
+    const loadBackendTranslation = vi.fn(async () => localize);
+    Object.assign(hass, {
+      localize,
+      loadBackendTranslation,
+      config: { time_zone: "Europe/Berlin" },
+    });
+    return { hass, localize, loadBackendTranslation };
+  }
+
+  it("loads the integration's exception texts", async () => {
+    const { hass, loadBackendTranslation } = germanHass();
+    await mount("arbeitszeit-sessions", hass);
+
+    expect(loadBackendTranslation).toHaveBeenCalledWith(
+      "exceptions",
+      "arbeitszeit",
+    );
+  });
+
+  it("shows the translated text of a refused edit, not the English one", async () => {
+    const { hass } = germanHass();
+    hass.callService.mockRejectedValueOnce(failure);
+    const el = await mount("arbeitszeit-sessions", hass);
+
+    click(el, "[data-session=s1] [data-action=edit]");
+    await settle(el);
+    type(el, "end", "07:00");
+    click(el, "[data-action=save]");
+    await settle(el);
+
+    expect(t(q(el, "[data-error]"))).toContain("Ende liegt vor Beginn");
+    expect(t(q(el, "[data-error]"))).not.toContain("Validation error");
+  });
+
+  it("shows the translated text of a refused review answer", async () => {
+    const { hass } = germanHass();
+    hass.callService.mockRejectedValueOnce(failure);
+    const el = await mount("arbeitszeit-reviews", hass);
+
+    click(el, "[data-review=r1] [data-action=confirm]");
+    await settle(el);
+
+    expect(t(q(el, "[data-error]"))).toContain("Ende liegt vor Beginn");
+  });
+
+  it("falls back to the message when there is no translation", async () => {
+    const { hass } = germanHass();
+    hass.callService.mockRejectedValueOnce({
+      ...failure,
+      translation_key: "unknown_key",
+      message: "Etwas ging schief",
+    });
+    const el = await mount("arbeitszeit-reviews", hass);
+
+    click(el, "[data-review=r1] [data-action=reject]");
+    await settle(el);
+
+    expect(t(q(el, "[data-error]"))).toContain("Etwas ging schief");
+  });
+});
+
+describe("Korrigieren inline in the reviews card", () => {
+  function berlin() {
+    const hass = fakeHass();
+    Object.assign(hass, { config: { time_zone: "Europe/Berlin" } });
+    return hass;
+  }
+
+  it("shows time fields prefilled with the detected local times", async () => {
+    const el = await mount("arbeitszeit-reviews", berlin());
+
+    click(el, "[data-review=r1] [data-action=correct]");
+    await settle(el);
+
+    expect((q(el, "[data-field=start]") as HTMLInputElement).value).toBe(
+      "08:02",
+    );
+    expect((q(el, "[data-field=end]") as HTMLInputElement).value).toBe("12:00");
+  });
+
+  it("calls review_shadow with decision correct and the exact new times", async () => {
+    const hass = berlin();
+    const el = await mount("arbeitszeit-reviews", hass);
+
+    click(el, "[data-review=r1] [data-action=correct]");
+    await settle(el);
+    type(el, "end", "11:30");
+    click(el, "[data-action=save-correction]");
+    await settle(el);
+
+    expect(hass.callService).toHaveBeenCalledWith(
+      "arbeitszeit",
+      "review_shadow",
+      {
+        session_id: "r1",
+        decision: "correct",
+        start: "2026-12-07 08:02:00",
+        end: "2026-12-07 11:30:00",
+      },
+    );
+  });
+
+  it("rejects a malformed time without calling the service", async () => {
+    const hass = berlin();
+    const el = await mount("arbeitszeit-reviews", hass);
+
+    click(el, "[data-review=r1] [data-action=correct]");
+    await settle(el);
+    type(el, "start", "8h");
+    click(el, "[data-action=save-correction]");
+    await settle(el);
+
+    expect(hass.callService).not.toHaveBeenCalled();
+    expect(q(el, "[data-error]")).not.toBeNull();
+  });
+
+  it("keeps the end on the next day for a session across midnight", async () => {
+    const hass = berlin();
+    const overnight = {
+      ...WEEK,
+      open_reviews: [
+        {
+          id: "r2",
+          start: "2026-12-07T21:00:00+00:00", // 22:00 local
+          end: "2026-12-07T23:30:00+00:00", // 00:30 local, next day
+          text: "Erkannt 22:00-00:30",
+        },
+      ],
+      pending_breaks: [],
+    };
+    Object.assign(hass, {
+      callWS: vi.fn(async () => structuredClone(overnight)),
+    });
+    const el = await mount("arbeitszeit-reviews", hass);
+
+    click(el, "[data-review=r2] [data-action=correct]");
+    await settle(el);
+    type(el, "end", "01:00");
+    click(el, "[data-action=save-correction]");
+    await settle(el);
+
+    expect(hass.callService).toHaveBeenCalledWith(
+      "arbeitszeit",
+      "review_shadow",
+      {
+        session_id: "r2",
+        decision: "correct",
+        start: "2026-12-07 22:00:00",
+        end: "2026-12-08 01:00:00",
+      },
+    );
+  });
+
+  it("can be cancelled", async () => {
+    const hass = berlin();
+    const el = await mount("arbeitszeit-reviews", hass);
+
+    click(el, "[data-review=r1] [data-action=correct]");
+    await settle(el);
+    click(el, "[data-action=cancel-correction]");
+    await settle(el);
+
+    expect(q(el, "[data-field=start]")).toBeNull();
+    expect(hass.callService).not.toHaveBeenCalled();
+  });
 });
