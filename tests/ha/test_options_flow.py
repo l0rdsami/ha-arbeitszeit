@@ -76,6 +76,7 @@ async def test_the_options_menu_lists_the_settings(hass, hass_storage, freezer):
         "schedule",
         "sensors",
         "detection",
+        "notifications",
         "behaviour",
         "holidays",
         "balance",

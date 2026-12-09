@@ -127,7 +127,9 @@ async def at(hass: HomeAssistant, freezer, when: str, **states: Any) -> None:
     await hass.async_block_till_done()
 
 
-async def simulate_day(hass: HomeAssistant, freezer, until: str = "17:10"):
+async def simulate_day(
+    hass: HomeAssistant, freezer, until: str = "17:10", options: dict | None = None
+):
     """Mon 7 Dec: two detected sessions, the first with a break.
 
     08:00 arrive (laptop draws 160 W)        -> in use from 08:02 (2-min minimum)
@@ -136,7 +138,7 @@ async def simulate_day(hass: HomeAssistant, freezer, until: str = "17:10"):
     14:00 back                               -> second session from 14:00
     16:00 leave                              -> asked 16:05, closed 17:05 at 16:00
     """
-    entry = await setup_detection(hass, freezer)
+    entry = await setup_detection(hass, freezer, options=options)
     for when, states in (
         ("08:00", {"presence": "on", "power": "160.0"}),
         ("10:00", {"presence": "off"}),

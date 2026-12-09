@@ -160,6 +160,14 @@ def test_the_review_blueprint_is_a_german_automation_blueprint():
         assert item.get("name"), f"input {key} has no label"
 
 
+def test_the_blueprint_warns_that_the_built_in_notifications_make_it_double():
+    """PR 11: the integration asks itself; both together ask twice."""
+    description = load("automation", "erkennung_pruefen")["blueprint"]["description"]
+
+    assert "Benachrichtigungen" in description
+    assert "doppelt" in description
+
+
 def test_the_correction_form_is_a_german_script_blueprint_with_labelled_fields():
     doc = load("script", "erkennung_korrigieren")
 
