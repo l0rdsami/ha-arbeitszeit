@@ -168,6 +168,11 @@ async function mount(
 
 const text = (el: HTMLElement) =>
   el.shadowRoot!.textContent!.replace(/\s+/g, " ");
+/** Text of an element inside a card's shadow root. */
+const t = (node: Element | null) => {
+  expect(node, "element not found").not.toBeNull();
+  return node!.textContent!.replace(/\s+/g, " ");
+};
 const q = (el: HTMLElement, selector: string) =>
   el.shadowRoot!.querySelector(selector) as HTMLElement | null;
 const qa = (el: HTMLElement, selector: string) =>
@@ -293,19 +298,19 @@ describe("arbeitszeit-summary", () => {
     const el = await mount("arbeitszeit-summary", hass);
 
     expect(hass.callWS).toHaveBeenCalledWith({ type: "arbeitszeit/summary" });
-    expect(text(q(el, "[data-tile=today]")!)).toContain("4:00");
-    expect(text(q(el, "[data-tile=today]")!)).toContain("7:00"); // Soll
-    expect(text(q(el, "[data-tile=today]")!)).toContain("−3:00");
-    expect(text(q(el, "[data-tile=week]")!)).toContain("8:15"); // worked + credit
-    expect(text(q(el, "[data-tile=week]")!)).toContain("35:00");
-    expect(text(q(el, "[data-tile=balance]")!)).toContain("3:30");
-    expect(text(q(el, "[data-tile=balance]")!)).toContain("0:30"); // incl. today
+    expect(t(q(el, "[data-tile=today]"))).toContain("4:00");
+    expect(t(q(el, "[data-tile=today]"))).toContain("7:00"); // Soll
+    expect(t(q(el, "[data-tile=today]"))).toContain("−3:00");
+    expect(t(q(el, "[data-tile=week]"))).toContain("8:15"); // worked + credit
+    expect(t(q(el, "[data-tile=week]"))).toContain("35:00");
+    expect(t(q(el, "[data-tile=balance]"))).toContain("3:30");
+    expect(t(q(el, "[data-tile=balance]"))).toContain("0:30"); // incl. today
   });
 
   it("shows that a session is running", async () => {
     const el = await mount("arbeitszeit-summary", fakeHass());
 
-    expect(text(q(el, "[data-status]")!)).toContain("Arbeitet");
+    expect(t(q(el, "[data-status]"))).toContain("Arbeitet");
   });
 
   it("can hide tiles", async () => {
@@ -324,11 +329,10 @@ describe("arbeitszeit-week", () => {
 
     expect(qa(el, "[data-day]")).toHaveLength(7);
     const monday = q(el, "[data-day=2026-12-07]")!;
-    const worked =
-      q(monday, "[data-worked]") ?? monday.querySelector("[data-worked]");
+    const worked = monday.querySelector("[data-worked]");
     expect(worked).not.toBeNull();
     expect(monday.querySelector("[data-target]")).not.toBeNull();
-    expect(text(monday)).toContain("4:00");
+    expect(t(monday)).toContain("4:00");
     const w = (n: Element) =>
       parseFloat(
         (n as HTMLElement).style.height || (n as HTMLElement).style.width,
@@ -342,9 +346,9 @@ describe("arbeitszeit-week", () => {
   it("stacks the Einsatz credit separately, only where there is one", async () => {
     const el = await mount("arbeitszeit-week", fakeHass());
 
-    expect(q(q(el, "[data-day=2026-12-08]")!, "[data-einsatz]")).not.toBeNull();
-    expect(q(q(el, "[data-day=2026-12-07]")!, "[data-einsatz]")).toBeNull();
-    expect(text(q(el, "[data-day=2026-12-08]")!)).toContain("0:45");
+    expect(q(el, "[data-day=2026-12-08] [data-einsatz]")).not.toBeNull();
+    expect(q(el, "[data-day=2026-12-07] [data-einsatz]")).toBeNull();
+    expect(t(q(el, "[data-day=2026-12-08]"))).toContain("0:45");
   });
 
   it("shows the week totals and the label", async () => {
@@ -369,9 +373,9 @@ describe("arbeitszeit-sessions", () => {
     const el = await mount("arbeitszeit-sessions", fakeHass());
 
     expect(qa(el, "[data-session]")).toHaveLength(3);
-    expect(text(q(el, "[data-session=s2]")!)).toContain("08:30");
-    expect(text(q(el, "[data-session=s2]")!)).toContain("Plan");
-    expect(text(q(el, "[data-session=s3]")!)).toContain("Einsatz");
+    expect(t(q(el, "[data-session=s2]"))).toContain("08:30");
+    expect(t(q(el, "[data-session=s2]"))).toContain("Plan");
+    expect(t(q(el, "[data-session=s3]"))).toContain("Einsatz");
   });
 
   it("says so when there are none", async () => {
@@ -416,7 +420,7 @@ describe("arbeitszeit-sessions", () => {
     click(el, "[data-action=save]");
     await settle(el);
 
-    expect(text(q(el, "[data-error]")!)).toContain("Ende liegt vor Beginn");
+    expect(t(q(el, "[data-error]"))).toContain("Ende liegt vor Beginn");
     expect(q(el, "[data-action=save]")).not.toBeNull();
   });
 
@@ -471,8 +475,8 @@ describe("arbeitszeit-reviews", () => {
   it("lists open shadow reviews and break questions", async () => {
     const el = await mount("arbeitszeit-reviews", fakeHass());
 
-    expect(text(q(el, "[data-review=r1]")!)).toContain("Erkannt 08:02-12:00");
-    expect(text(q(el, "[data-break=b1]")!)).toContain("10:00–10:30");
+    expect(t(q(el, "[data-review=r1]"))).toContain("Erkannt 08:02-12:00");
+    expect(t(q(el, "[data-break=b1]"))).toContain("10:00–10:30");
   });
 
   it.each([
@@ -541,7 +545,7 @@ describe("arbeitszeit-reviews", () => {
     click(el, "[data-break=b1] [data-action=keep]");
     await settle(el);
 
-    expect(text(q(el, "[data-error]")!)).toContain("nicht mehr offen");
+    expect(t(q(el, "[data-error]"))).toContain("nicht mehr offen");
   });
 
   it("says that nothing is open", async () => {
@@ -571,12 +575,12 @@ describe("arbeitszeit-detection", () => {
     const el = await mount("arbeitszeit-detection", hass);
 
     expect(hass.callWS).toHaveBeenCalledWith({ type: "arbeitszeit/detection" });
-    expect(text(q(el, "[data-verdict]")!)).toContain("Arbeit");
+    expect(t(q(el, "[data-verdict]"))).toContain("Arbeit");
     expect(text(el)).toContain("Laptop in Benutzung");
     expect(text(el)).toContain("Anwesend am Schreibtisch");
-    expect(text(q(el, "[data-signal=at_desk]")!)).toMatch(/Ja/);
-    expect(text(q(el, "[data-signal=pc_active]")!)).toMatch(/Nein/);
-    expect(text(q(el, "[data-signal=start_ok]")!)).toMatch(/Unbekannt/);
+    expect(t(q(el, "[data-signal=at_desk]"))).toMatch(/Ja/);
+    expect(t(q(el, "[data-signal=pc_active]"))).toMatch(/Nein/);
+    expect(t(q(el, "[data-signal=start_ok]"))).toMatch(/Unbekannt/);
     expect(text(el)).toContain("160");
   });
 
