@@ -1,0 +1,71 @@
+export interface BreakView {
+  id: string;
+  start_time: string;
+  end_time: string;
+  status: "pending" | "deducted" | "kept";
+}
+
+export interface SessionView {
+  id: string;
+  kind: "work" | "einsatz";
+  date: string;
+  start_time: string;
+  end_time: string | null;
+  note: string;
+  source: string;
+  running: boolean;
+  breaks: BreakView[];
+}
+
+export interface DayView {
+  date: string;
+  target_h: number;
+  worked_h: number;
+  einsatz_credit_h: number;
+  booked_h: number | null;
+  diff_h: number | null;
+  absence: string | null;
+  sessions: SessionView[];
+}
+
+export interface OpenReview {
+  id: string;
+  start: string;
+  end: string | null;
+  text: string;
+}
+
+export interface PendingBreak {
+  id: string;
+  session_id: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+}
+
+export interface WeekData {
+  week_start: string;
+  week_end: string;
+  today: string;
+  totals: {
+    worked_h: number;
+    credit_h: number;
+    target_h: number;
+    delta_h: number;
+  };
+  days: DayView[];
+  open_reviews: OpenReview[];
+  pending_breaks: PendingBreak[];
+  detection_mode: "shadow" | "live" | null;
+  forms: Record<string, string>;
+}
+
+/** The part of Home Assistant's `hass` object the panel uses. */
+export interface Hass {
+  callWS<T>(message: Record<string, unknown>): Promise<T>;
+  callService(
+    domain: string,
+    service: string,
+    data?: Record<string, unknown>,
+  ): Promise<unknown>;
+}
