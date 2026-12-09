@@ -466,6 +466,10 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                 for k in (OPT_NOTIFY_TARGETS, OPT_NOTIFY, OPT_FORM)
                 if user_input.get(k) not in (None, "", [])
             }
+            if OPT_NOTIFY_TARGETS in chosen:  # „notify.mobile_app_x“ is the same
+                chosen[OPT_NOTIFY_TARGETS] = [
+                    t.removeprefix("notify.") for t in chosen[OPT_NOTIFY_TARGETS]
+                ]
             return self.async_create_entry(data={**kept, **chosen})
         services = self.hass.services.async_services_for_domain("notify")
         names = sorted(

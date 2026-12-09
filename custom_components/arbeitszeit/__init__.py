@@ -48,13 +48,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     runtime = Runtime(hass, entry, store)
     entry.runtime_data = runtime
     await runtime.async_initialise()
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    if runtime.engine is not None:
-        await runtime.engine.async_start()
-
+    # before the engine: its restore may close a session, and that question must
+    # not be missed (what is open now was asked before)
     notifier = Notifier(hass, entry, runtime)
     notifier.start()
     entry.async_on_unload(notifier.stop)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if runtime.engine is not None:
+        await runtime.engine.async_start()
 
     # Today's and a running session's figures move with the clock.
     @callback
