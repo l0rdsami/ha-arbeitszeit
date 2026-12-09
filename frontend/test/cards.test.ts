@@ -92,6 +92,10 @@ const WEEK: WeekData = {
       start: "2026-12-07T07:02:00+00:00",
       end: "2026-12-07T11:00:00+00:00",
       text: "Erkannt 08:02-12:00",
+      date: "2026-12-07",
+      start_time: "08:02",
+      end_date: "2026-12-07",
+      end_time: "12:00",
     },
   ],
   pending_breaks: [
@@ -119,6 +123,9 @@ const EMPTY_WEEK: WeekData = {
 type FakeHass = Hass & {
   callWS: ReturnType<typeof vi.fn>;
   callService: ReturnType<typeof vi.fn>;
+  subscribeMessage: ReturnType<typeof vi.fn>;
+  unsubscribe: ReturnType<typeof vi.fn>;
+  changed(): void;
 };
 
 function fakeHass(
@@ -137,7 +144,22 @@ function fakeHass(
     return structuredClone(data[type] ?? {});
   });
   const callService = vi.fn(async () => ({}));
-  return { callWS, callService } as unknown as FakeHass;
+  const unsubscribe = vi.fn();
+  let push: (message: unknown) => void = () => {};
+  const subscribeMessage = vi.fn(
+    async (callback: (message: unknown) => void) => {
+      push = callback;
+      return unsubscribe;
+    },
+  );
+  return {
+    callWS,
+    callService,
+    connection: { subscribeMessage },
+    changed: () => push({}),
+    unsubscribe,
+    subscribeMessage,
+  } as unknown as FakeHass;
 }
 
 type CardEl = HTMLElement & {
@@ -778,6 +800,10 @@ describe("Korrigieren inline in the reviews card", () => {
           start: "2026-12-07T21:00:00+00:00", // 22:00 local
           end: "2026-12-07T23:30:00+00:00", // 00:30 local, next day
           text: "Erkannt 22:00-00:30",
+          date: "2026-12-07",
+          start_time: "22:00",
+          end_date: "2026-12-08",
+          end_time: "00:30",
         },
       ],
       pending_breaks: [],
@@ -816,5 +842,71 @@ describe("Korrigieren inline in the reviews card", () => {
 
     expect(q(el, "[data-field=start]")).toBeNull();
     expect(hass.callService).not.toHaveBeenCalled();
+  });
+});
+
+describe("live refresh", () => {
+  it.each([
+    ["arbeitszeit-summary", "arbeitszeit/summary"],
+    ["arbeitszeit-reviews", "arbeitszeit/week"],
+  ])("%s reloads when the integration reports a change", async (tag, type) => {
+    const hass = fakeHass();
+    const el = await mount(tag, hass);
+    expect(hass.subscribeMessage).toHaveBeenCalledWith(expect.any(Function), {
+      type: "arbeitszeit/subscribe",
+    });
+    hass.callWS.mockClear();
+
+    hass.changed();
+    await settle(el);
+
+    expect(hass.callWS).toHaveBeenCalledWith(
+      expect.objectContaining({ type }),
+    );
+  });
+
+  it("stops listening when the card goes away", async () => {
+    const hass = fakeHass();
+    const el = await mount("arbeitszeit-week", hass);
+
+    el.remove();
+    await settle(el);
+
+    expect(hass.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("subscribes again when a card is moved and attached anew", async () => {
+    const hass = fakeHass();
+    const el = await mount("arbeitszeit-week", hass);
+    el.remove();
+    await settle(el);
+    document.body.appendChild(el);
+    await settle(el);
+
+    expect(hass.subscribeMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it("still shows the data when the subscription fails", async () => {
+    const hass = fakeHass();
+    hass.subscribeMessage.mockRejectedValueOnce(new Error("no"));
+    const el = await mount("arbeitszeit-summary", hass);
+
+    expect(q(el, "[data-tile=today]")).not.toBeNull();
+    expect(q(el, "[data-unavailable]")).toBeNull();
+  });
+
+  it("does not reload under an open correction form", async () => {
+    const hass = fakeHass();
+    const el = await mount("arbeitszeit-reviews", hass);
+    click(el, "[data-review=r1] [data-action=correct]");
+    await settle(el);
+    type(el, "end", "11:30");
+    hass.callWS.mockClear();
+
+    hass.changed();
+    await settle(el);
+
+    expect(hass.callWS).not.toHaveBeenCalled();
+    expect((q(el, "[data-field=end]") as HTMLInputElement).value).toBe("11:30");
   });
 });
