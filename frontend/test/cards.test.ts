@@ -291,9 +291,27 @@ describe.each(CARDS)("%s (shared behaviour)", (tag) => {
   });
 
   it("goes back to the data when the integration comes back", async () => {
-    const hass = fakeHass();
+    const notLoaded = {
+      code: "not_loaded",
+      message: "Arbeitszeit ist nicht geladen.",
+    };
+    const failing: Record<string, unknown> = {
+      "arbeitszeit/week": notLoaded,
+      "arbeitszeit/summary": notLoaded,
+      "arbeitszeit/detection": notLoaded,
+    };
+    const hass = fakeHass({}, failing);
     const el = await mount(tag, hass);
+    expect(q(el, "[data-unavailable]")).not.toBeNull();
+
+    for (const key of Object.keys(failing)) delete failing[key];
+    hass.changed();
+    await settle(el);
+
     expect(q(el, "[data-unavailable]")).toBeNull();
+    expect(text(el)).not.toContain("nicht geladen");
+    expect(el.shadowRoot!.querySelector("[data-error]")).toBeNull();
+    expect(text(el).length).toBeGreaterThan(20);
   });
 
   it("uses a container query so it fits a phone-width column", () => {
@@ -327,6 +345,21 @@ describe("arbeitszeit-summary", () => {
     expect(t(q(el, "[data-tile=week]"))).toContain("35:00");
     expect(t(q(el, "[data-tile=balance]"))).toContain("3:30");
     expect(t(q(el, "[data-tile=balance]"))).toContain("0:30"); // incl. today
+  });
+
+  it("shows the delta the integration sent, not one recomputed from rounded figures", async () => {
+    const el = await mount(
+      "arbeitszeit-summary",
+      fakeHass({
+        "arbeitszeit/summary": {
+          ...SUMMARY,
+          today: { worked_h: 4, credit_h: 0, target_h: 7, delta_h: -2.5 },
+        },
+      }),
+    );
+
+    expect(t(q(el, "[data-tile=today]"))).toContain("−2:30");
+    expect(t(q(el, "[data-tile=today]"))).not.toContain("−3:00");
   });
 
   it("shows that a session is running", async () => {
@@ -379,6 +412,15 @@ describe("arbeitszeit-week", () => {
     expect(text(el)).toContain("KW 50");
     expect(text(el)).toContain("8:15");
     expect(text(el)).toContain("35:00");
+  });
+
+  it("leaves the Einsatz credit out of the header when show_einsatz is off", async () => {
+    const el = await mount("arbeitszeit-week", fakeHass(), {
+      show_einsatz: false,
+    });
+
+    expect(text(el)).toContain("7:30");
+    expect(text(el)).not.toContain("8:15");
   });
 
   it("marks today", async () => {
