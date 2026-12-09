@@ -23,6 +23,27 @@ STATIC_URL = f"/{DOMAIN}_static"
 BUNDLE = "arbeitszeit.js"
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 _STATIC_DONE = f"{DOMAIN}_static_registered"
+_CARDS_URL = f"{DOMAIN}_cards_url"
+
+
+async def _module_url(hass: HomeAssistant) -> str:
+    integration = await async_get_integration(hass, DOMAIN)
+    return f"{STATIC_URL}/{BUNDLE}?v={integration.version}"
+
+
+async def async_register_cards(hass: HomeAssistant) -> None:
+    """Load the bundle (it also defines the Lovelace cards) in every frontend
+    session, so no manual dashboard resource is needed."""
+    if frontend.DATA_EXTRA_MODULE_URL in hass.data:
+        url = await _module_url(hass)
+        hass.data[_CARDS_URL] = url
+        frontend.add_extra_js_url(hass, url)
+
+
+def async_remove_cards(hass: HomeAssistant) -> None:
+    url = hass.data.pop(_CARDS_URL, None)
+    if url and frontend.DATA_EXTRA_MODULE_URL in hass.data:
+        frontend.remove_extra_js_url(hass, url)
 
 
 async def async_register_panel(hass: HomeAssistant) -> None:
@@ -32,14 +53,14 @@ async def async_register_panel(hass: HomeAssistant) -> None:
             [StaticPathConfig(STATIC_URL, str(FRONTEND_DIR), cache_headers=False)]
         )
         hass.data[_STATIC_DONE] = True
-    integration = await async_get_integration(hass, DOMAIN)
+    module_url = await _module_url(hass)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_PATH,
         webcomponent_name="arbeitszeit-panel",
         sidebar_title="Arbeitszeit",
         sidebar_icon="mdi:briefcase-clock-outline",
-        module_url=f"{STATIC_URL}/{BUNDLE}?v={integration.version}",
+        module_url=module_url,
         require_admin=False,
     )
 

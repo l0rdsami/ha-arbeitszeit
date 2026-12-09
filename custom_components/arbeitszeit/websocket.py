@@ -7,7 +7,7 @@ validation.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +19,8 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL_UPDATED
+from .engine import signal_values
+from .sensor import TRACKER_STATUS, h
 
 if TYPE_CHECKING:
     from .runtime import Runtime
@@ -129,8 +131,37 @@ def ws_subscribe(
 def ws_summary(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Today, week and balance for the summary card (STUB)."""
-    connection.send_result(msg["id"], {})
+    """Today, week and balance for the summary card (the sensors' numbers)."""
+    runtime = _runtime(hass)
+    if runtime is None:
+        connection.send_error(msg["id"], "not_loaded", "Arbeitszeit ist nicht geladen.")
+        return
+    s = runtime.summary
+    session = s.open_session
+    connection.send_result(
+        msg["id"],
+        {
+            "status": TRACKER_STATUS.get(
+                s.tracker_state, "arbeitet" if session else "inaktiv"
+            ),
+            "running_since": session.start.astimezone(UTC).isoformat()
+            if session
+            else None,
+            "today": _figures(s.today),
+            "week": _figures(s.week),
+            "balance_h": h(s.balance),
+            "balance_incl_today_h": h(s.balance_incl_today),
+        },
+    )
+
+
+def _figures(p: Any) -> dict[str, float]:
+    return {
+        "worked_h": h(p.worked),
+        "credit_h": h(p.credit),
+        "target_h": h(p.target),
+        "delta_h": h(p.delta),
+    }
 
 
 @websocket_api.websocket_command({vol.Required("type"): "arbeitszeit/detection"})
@@ -138,5 +169,26 @@ def ws_summary(
 def ws_detection(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Verdict, reasons and signals for the detection card (STUB)."""
-    connection.send_result(msg["id"], {})
+    """Verdict, reasons and signals for the detection card."""
+    runtime = _runtime(hass)
+    if runtime is None:
+        connection.send_error(msg["id"], "not_loaded", "Arbeitszeit ist nicht geladen.")
+        return
+    engine = runtime.engine
+    if engine is None:
+        connection.send_error(
+            msg["id"], "not_available", "Erkennung ist nicht eingerichtet."
+        )
+        return
+    ev = engine.last
+    connection.send_result(
+        msg["id"],
+        {
+            "verdict": engine.verdict or "unbekannt",
+            "mode": engine.mode.value,
+            "reasons": list(ev.reasons) if ev else [],
+            "signals": signal_values(ev.signals) if ev else {},
+            "power_w": ev.adjusted_w if ev else None,
+            "baseline_w": ev.baseline_w if ev else None,
+        },
+    )

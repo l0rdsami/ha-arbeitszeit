@@ -14,7 +14,12 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN, HOLIDAY_CHECK_INTERVAL_HOURS, UPDATE_INTERVAL_SECONDS
 from .engine import detection_signature
 from .notifier import Notifier
-from .panel import async_register_panel, async_remove_panel
+from .panel import (
+    async_register_cards,
+    async_register_panel,
+    async_remove_cards,
+    async_remove_panel,
+)
 from .runtime import Runtime, calendar_enabled
 from .services import async_register_services
 from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
@@ -89,6 +94,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     entry.async_on_unload(entry.add_update_listener(_options_updated))
     await async_register_panel(hass)
     entry.async_on_unload(lambda: async_remove_panel(hass))
+    await async_register_cards(hass)
+    entry.async_on_unload(lambda: async_remove_cards(hass))
     return True
 
 
