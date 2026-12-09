@@ -18,7 +18,7 @@ from homeassistant.components.script import blueprint_in_script
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .const import DOMAIN, SIGNAL_DETECTION, SIGNAL_UPDATED
+from .const import DOMAIN, SIGNAL_UPDATED
 
 if TYPE_CHECKING:
     from .runtime import Runtime
@@ -107,16 +107,16 @@ def ws_answer_break(
 def ws_subscribe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """An (empty) event whenever the figures or the open questions may have changed,
+    """An (empty) event whenever the data changed (figures, reviews, break questions),
     so the panel reloads at once instead of waiting for its timer."""
 
     @callback
     def changed() -> None:
         connection.send_message(websocket_api.event_message(msg["id"], {}))
 
-    unsubscribe = [
-        async_dispatcher_connect(hass, SIGNAL_UPDATED, changed),
-        async_dispatcher_connect(hass, SIGNAL_DETECTION, changed),
-    ]
-    connection.subscriptions[msg["id"]] = lambda: [stop() for stop in unsubscribe]
+    # SIGNAL_UPDATED covers every change of the data; the detection signal fires on
+    # every sensor reading and would make the panel reload all the time.
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(
+        hass, SIGNAL_UPDATED, changed
+    )
     connection.send_result(msg["id"])
