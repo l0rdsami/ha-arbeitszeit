@@ -295,9 +295,9 @@ async def test_the_diagnostics_hide_serials_that_are_missing_from_the_latest_pol
     engine.calib = replace(
         engine.calib,
         laptop_inputs={"SN-LEARNED": "0x0f"},
-        unusable_monitors=frozenset({"SN-GONE", "SN-DARK"}),
+        unusable_monitors=frozenset({"SN-DARK"}),
     )
-    at_poll = '{"SN-STAYS":"0x12","SN-DARK":"0x05"}'
+    at_poll = '{"SN-STAYS":"0x12"}'
     await at(hass, freezer, "07:56", monitors=at_poll)  # SN-GONE missed once
     reasons = state(hass, entry, "detection").attributes["gruende"]
     assert "SN-GONE" in str(reasons)  # the premise: the reasons name a vanished one
