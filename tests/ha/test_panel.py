@@ -567,3 +567,57 @@ async def test_a_sensor_reading_that_changes_no_data_sends_no_event(
     await client.send_json_auto_id({"type": "ping"})
 
     assert (await client.receive_json())["type"] == "pong"
+
+
+# -- the panel and the built-in review notification (PR 11) ---------------------
+
+
+async def answer_in_panel(client, session_id: str, decision: str, **times) -> dict:
+    """What the panel does: the `review_shadow` service over the websocket."""
+    await client.send_json_auto_id(
+        {
+            "type": "call_service",
+            "domain": "arbeitszeit",
+            "service": "review_shadow",
+            "service_data": {"session_id": session_id, "decision": decision, **times},
+        }
+    )
+    return await client.receive_json()
+
+
+@pytest.mark.parametrize(
+    ("decision", "times", "review"),
+    [
+        ("confirm", {}, "confirmed"),
+        ("reject", {}, "rejected"),
+        (
+            "correct",
+            {"start": "2026-12-07 08:05:00", "end": "2026-12-07 12:10:00"},
+            "corrected",
+        ),
+    ],
+)
+async def test_a_review_answered_in_the_panel_clears_the_question_on_the_phone(
+    hass, hass_ws_client, hass_storage, freezer, decision, times, review
+):
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    phone = async_mock_service(hass, "notify", "mobile_app_test_phone")
+    await simulate_day(
+        hass,
+        freezer,
+        until="13:10",
+        options={"notify_targets": ["mobile_app_test_phone"]},
+    )
+    (session,) = exactly(shadow_sessions(hass_storage), 1)
+    client = await non_admin_client(hass, hass_ws_client)
+
+    msg = await answer_in_panel(client, session["id"], decision, **times)
+    await hass.async_block_till_done()
+
+    assert msg["success"], msg
+    assert shadow_sessions(hass_storage)[0]["review"] == review
+    (gone,) = exactly(
+        [c for c in phone if c.data.get("message") == "clear_notification"], 1
+    )
+    assert gone.data["data"]["tag"] == f"arbeitszeit_review_{session['id']}"
