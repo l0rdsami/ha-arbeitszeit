@@ -550,3 +550,20 @@ async def test_a_subscriber_hears_when_a_review_is_answered_elsewhere(
     await call(hass, "review_shadow", session_id=first, decision="confirm")
 
     await next_event(client)
+
+
+async def test_a_sensor_reading_that_changes_no_data_sends_no_event(
+    hass, hass_ws_client, freezer
+):
+    from ._detect import put
+
+    await setup_detection(hass, freezer)
+    client = await admin_client(hass, hass_ws_client)
+    await client.send_json_auto_id({"type": "arbeitszeit/subscribe"})
+    assert (await client.receive_json())["success"]
+
+    put(hass, power="42.0")  # a reading, nothing is booked
+    await hass.async_block_till_done()
+    await client.send_json_auto_id({"type": "ping"})
+
+    assert (await client.receive_json())["type"] == "pong"
