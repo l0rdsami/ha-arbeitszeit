@@ -50,3 +50,21 @@ export function weekdayIndex(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
   return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
 }
+
+/** An ISO instant as local date and HH:MM in `timeZone` (default: the browser's). */
+export function localParts(
+  iso: string,
+  timeZone?: string,
+): { date: string; time: string } {
+  const text = new Intl.DateTimeFormat("sv-SE", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
+  const [date, time] = text.split(" ");
+  return { date, time };
+}

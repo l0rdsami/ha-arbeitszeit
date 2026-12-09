@@ -83,8 +83,7 @@ export class ArbeitszeitSessionsCard extends ArbeitszeitCard<WeekData> {
     try {
       await this._service("edit_session", data);
     } catch (err) {
-      this._editError =
-        (err as { message?: string })?.message ?? "Unbekannter Fehler";
+      this._editError = this._errorText(err);
       return;
     }
     this._editing = undefined;

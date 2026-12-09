@@ -6,7 +6,7 @@ import {
   type CSSResultGroup,
   type TemplateResult,
 } from "lit";
-import { errorMessage } from "../logic/edit";
+import { errorMessage, translatedError } from "../logic/edit";
 import type { Hass } from "../types";
 
 export interface CardConfig {
@@ -125,6 +125,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   declare protected _data?: Data;
   declare protected _error?: string;
   declare protected _actionError?: string;
+  private _localize?: (key: string, ...placeholders: string[]) => string;
   private _timer?: ReturnType<typeof setInterval>;
   private _started = false;
 
@@ -168,6 +169,17 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
 
   protected async _load() {
     if (!this.hass || !this._config) return;
+    if (!this._started) {
+      try {
+        this._localize =
+          ((await this.hass.loadBackendTranslation?.(
+            "exceptions",
+            "arbeitszeit",
+          )) as typeof this._localize) ?? undefined;
+      } catch {
+        // the texts are a nicety: the message of the error is the fallback
+      }
+    }
     this._started = true;
     try {
       this._data = await this.hass.callWS<Data>(this.message());
@@ -177,13 +189,18 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     }
   }
 
+  /** The German text of a failed call. */
+  protected _errorText(err: unknown): string {
+    return translatedError(err, this._localize ?? this.hass?.localize);
+  }
+
   /** Run a change; an error stays on screen, success reloads the data. */
   protected async _act(call: () => Promise<unknown>): Promise<boolean> {
     this._actionError = undefined;
     try {
       await call();
     } catch (err) {
-      this._actionError = errorMessage(err);
+      this._actionError = this._errorText(err);
       return false;
     }
     await this._load();
