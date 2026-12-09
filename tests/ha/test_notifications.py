@@ -579,3 +579,36 @@ async def test_the_notification_step_has_german_texts(hass, hass_storage, freeze
     for key in ("notify_targets", "notifications", "correction_form"):
         assert texts[f"{prefix}.step.notifications.data.{key}"]
     assert texts[f"{prefix}.step.notifications.description"]
+
+
+# -- a reload is not an answer -------------------------------------------------------
+
+
+async def test_a_reload_clears_no_question_and_the_review_stays_pending(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    entry = await simulate_day(hass, freezer, until="13:10", options=ON)
+    (session,) = exactly(shadow_sessions(hass_storage), 1)
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert cleared(phone) == []
+    assert shadow_sessions(hass_storage)[0]["review"] == "pending"
+    assert len(asked(phone)) == 1  # not asked a second time
+    await tapped(hass, "OK", session["id"])  # the old question still works
+    assert len(real_sessions(hass_storage)) == 1
+
+
+async def test_an_options_change_clears_no_question(hass, hass_storage, freezer):
+    phone = phone_of(hass)
+    entry = await simulate_day(hass, freezer, until="13:10", options=ON)
+
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "away_delay": 7}
+    )  # a detection setting: the entry reloads
+    await hass.async_block_till_done()
+
+    assert cleared(phone) == []
+    assert shadow_sessions(hass_storage)[0]["review"] == "pending"

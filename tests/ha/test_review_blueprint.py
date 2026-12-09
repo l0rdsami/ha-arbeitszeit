@@ -616,3 +616,40 @@ async def test_a_refused_stimmt_does_not_stop_the_next_taps(
         "pending",
     ]
     assert len(refused(phone)) == 1
+
+
+# -- a reload is not an answer -------------------------------------------------------
+
+
+async def test_a_reload_keeps_the_open_questions_on_the_phone(
+    hass, hass_storage, freezer
+):
+    """The sensor goes unavailable while the integration reloads; that is not an
+    answer, so no question is cleared and the review stays pending."""
+    phone = await install_review(hass)
+    entry = await simulate_day(hass, freezer, until="13:10")
+    (session,) = exactly(shadow_sessions(hass_storage), 1)
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert cleared(phone) == []
+    assert shadow_sessions(hass_storage)[0]["review"] == "pending"
+    assert len(asked(phone)) == 1  # and nothing is asked a second time
+    await tapped(hass, "OK", session["id"])  # the old question still works
+    assert len(real_sessions(hass_storage)) == 1
+
+
+async def test_an_options_change_does_not_clear_the_questions(
+    hass, hass_storage, freezer
+):
+    phone = await install_review(hass)
+    entry = await simulate_day(hass, freezer, until="13:10")
+
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "away_delay": 7}
+    )  # a detection setting: the entry reloads
+    await hass.async_block_till_done()
+
+    assert cleared(phone) == []
+    assert shadow_sessions(hass_storage)[0]["review"] == "pending"
