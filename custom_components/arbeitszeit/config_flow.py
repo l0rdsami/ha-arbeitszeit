@@ -365,7 +365,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         )
 
     async def async_step_detection_settings(self, user_input=None) -> ConfigFlowResult:
-        """Mode (live is not offered before PR 12) and the pinned base values."""
+        """Mode (live is not offered before PR 16) and the pinned base values."""
         options = self.config_entry.options
         if user_input is not None:
             kept = {k: v for k, v in options.items() if k not in PIN_OPTIONS}

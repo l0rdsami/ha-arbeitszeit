@@ -231,7 +231,7 @@ async def test_live_mode_runs_as_shadow_until_pr_12(
     hass, hass_storage, freezer, caplog
 ):
     """PR 10 review, finding 3: the manual services bypass the tracker, so a live
-    booking could be overwritten later. Until PR 12 `live` runs as shadow."""
+    booking could be overwritten later. Until PR 16 `live` runs as shadow."""
     captured = {n: async_capture_events(hass, f"arbeitszeit_{n}") for n in LIVE_EVENTS}
     entry = await setup_detection(
         hass, freezer, options={**OPTIONS, "detection_mode": "live"}
