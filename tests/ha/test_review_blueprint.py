@@ -377,22 +377,36 @@ async def test_the_form_corrects_both_times(hass, hass_storage, freezer):
     assert span(real) == (utc("08:10"), utc("12:15"))
 
 
-async def test_the_form_takes_the_oldest_open_review_and_tells_which(
+async def test_the_form_refuses_to_guess_between_several_open_reviews(
     hass, hass_storage, freezer
 ):
     entry = await simulate_day(hass, freezer)
     await install_form(hass, entry)
-    first, second = exactly(shadow_sessions(hass_storage), 2)
+    exactly(shadow_sessions(hass_storage), 2)
 
     await run_form(hass, ende="2026-12-07 11:30:00")
 
+    assert real_sessions(hass_storage) == []
     assert [s["review"] for s in shadow_sessions(hass_storage)] == [
-        "corrected",
+        "pending",
         "pending",
     ]
     (toast,) = hass.data["toasts"]
+    assert "Mo 08:02" in toast.data["message"]  # lists the candidates
+    assert "Mo 14:00" in toast.data["message"]
+
+
+async def test_the_form_takes_the_only_open_review_and_tells_which(
+    hass, hass_storage, freezer
+):
+    entry = await simulate_day(hass, freezer, until="13:10")
+    await install_form(hass, entry)
+
+    await run_form(hass, ende="2026-12-07 11:30:00")
+
+    assert [s["review"] for s in shadow_sessions(hass_storage)] == ["corrected"]
+    (toast,) = hass.data["toasts"]
     assert "Mo 08:02" in toast.data["message"]
-    assert first["id"] != second["id"]
 
 
 async def test_the_form_can_name_the_session(hass, hass_storage, freezer):
