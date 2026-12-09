@@ -1,4 +1,4 @@
-"""PR 13: the Lovelace cards of the integration.
+"""PR 14: the Lovelace cards of the integration.
 
 The cards are one bundle (shared with the sidebar panel). What the integration
 owes them: loading the bundle in every frontend session without manual resource
