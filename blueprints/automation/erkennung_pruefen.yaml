@@ -1,0 +1,19 @@
+blueprint:
+  name: "Arbeitszeit: Erkannte Sitzung prüfen"
+  description: "Stub (PR 10b)."
+  domain: automation
+  input:
+    notify_service:
+      name: Benachrichtigungsdienst
+      selector:
+        text:
+    correction_form:
+      name: Korrektur-Formular
+      default: ""
+      selector:
+        text:
+triggers:
+  - trigger: event
+    event_type: arbeitszeit_shadow_review
+actions: []
+mode: queued

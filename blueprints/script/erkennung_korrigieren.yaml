@@ -1,0 +1,24 @@
+blueprint:
+  name: "Arbeitszeit: Erkannte Sitzung korrigieren"
+  description: "Stub (PR 10b)."
+  domain: script
+  input:
+    open_reviews:
+      name: Offene Prüfungen
+      selector:
+        entity:
+          domain: sensor
+alias: "Arbeitszeit: Erkannte Sitzung korrigieren"
+mode: single
+fields:
+  beginn:
+    name: Beginn
+    required: false
+    selector:
+      datetime:
+  ende:
+    name: Ende
+    required: false
+    selector:
+      datetime:
+sequence: []

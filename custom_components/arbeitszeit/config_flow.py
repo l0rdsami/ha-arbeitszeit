@@ -206,7 +206,14 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             return self.async_abort(reason="not_loaded")
         return self.async_show_menu(
             step_id="init",
-            menu_options=["schedule", "sensors", "behaviour", "holidays", "balance"],
+            menu_options=[
+                "schedule",
+                "sensors",
+                "detection",
+                "behaviour",
+                "holidays",
+                "balance",
+            ],
         )
 
     # -- schedule versions ----------------------------------------------
@@ -313,6 +320,23 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             return self._version_picker("schedule_delete")
         return self._done()
 
+    # -- detection (stubs, PR 10b) ---------------------------------------
+
+    async def async_step_detection(self, user_input=None) -> ConfigFlowResult:
+        return self.async_show_menu(
+            step_id="detection",
+            menu_options=["detection_settings", "relearn", "learn_inputs"],
+        )
+
+    async def async_step_detection_settings(self, user_input=None):
+        return self.async_abort(reason="not_implemented")
+
+    async def async_step_relearn(self, user_input=None):
+        return self.async_abort(reason="not_implemented")
+
+    async def async_step_learn_inputs(self, user_input=None):
+        return self.async_abort(reason="not_implemented")
+
     # -- sensors, behaviour, holidays -----------------------------------
 
     async def async_step_sensors(self, user_input=None) -> ConfigFlowResult:
@@ -338,6 +362,8 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                         vol.Required(
                             "calendar_view", default=options.get("calendar_view", True)
                         ): BooleanSelector(),
+                        vol.Required("away_delay", default=5): int,
+                        vol.Required("auto_stop", default=60): int,
                     }
                 ),
             )
