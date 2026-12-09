@@ -21,6 +21,6 @@ Tipp: die Auswahl als Entitäten-Karte direkt neben die Buttons der beiden Formu
 Im Schattenmodus (Standard) sind erkannte Sitzungen nur Vorschläge. Zwei Blueprints führen durch die Prüfung:
 
 - `blueprints/automation/erkennung_pruefen.yaml` (Automatisierung): schickt nach jeder erkannten Sitzung eine Frage aufs Handy mit „Stimmt“, „Stimmt nicht“ und „Korrigieren“ und gibt die Antwort an `arbeitszeit.review_shadow` weiter. Als „Handy“ den Dienst der Companion-App eintragen, z. B. `notify.mobile_app_mein_handy`.
-- `blueprints/script/erkennung_korrigieren.yaml` (Skript): das Formular hinter „Korrigieren“. Beginn und Ende leer lassen heißt: erkannte Zeit behalten. Ohne Sitzungskennung gilt die älteste offene Prüfung.
+- `blueprints/script/erkennung_korrigieren.yaml` (Skript): das Formular hinter „Korrigieren“. Beginn und Ende leer lassen heißt: erkannte Zeit behalten. Ist genau eine Prüfung offen, gilt sie; bei mehreren rät das Formular nicht, sondern listet sie (Kennung ins Feld „Sitzung“).
 
 In den Optionen unter „Erkennung“: Einstellungen (Modus, fixierte Grundwerte), „Neu einlernen“ (PC-Hardware oder Monitore) und „Laptop-Eingang einlernen“. Die Wartezeiten stehen unter „Verhalten“.

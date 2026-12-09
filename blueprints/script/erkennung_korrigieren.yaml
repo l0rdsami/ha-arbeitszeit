@@ -3,8 +3,9 @@ blueprint:
   description: >-
     Formular, um eine erkannte Sitzung mit anderen Zeiten zu übernehmen („Korrigieren“
     in der Frage aufs Handy). Beginn und Ende sind vorbelegt mit den erkannten
-    Zeiten: ein leeres Feld behält die erkannte Zeit. Ohne Angabe einer Sitzung
-    gilt die älteste offene Prüfung. Die Meldung nennt die erkannte Sitzung.
+    Zeiten: ein leeres Feld behält die erkannte Zeit. Ist genau eine Prüfung
+    offen, gilt sie; sind mehrere offen, wird nichts geraten: die Meldung listet
+    sie, und die Kennung kommt ins Feld „Sitzung“.
   domain: script
   input:
     open_reviews:
@@ -33,8 +34,8 @@ fields:
   sitzung:
     name: Sitzung
     description: >-
-      Kennung der erkannten Sitzung. Leer lassen für die älteste offene
-      Prüfung.
+      Kennung der erkannten Sitzung. Nur nötig, wenn mehrere Prüfungen offen
+      sind (die Meldung listet sie).
     required: false
     selector:
       text:
@@ -43,9 +44,21 @@ variables:
 sequence:
   - variables:
       liste: "{{ state_attr(offene, 'sitzungen') or [] }}"
-      gewaehlt: "{{ sitzung if sitzung is defined and sitzung else (liste[0].id if liste else '') }}"
+      gewaehlt: "{{ sitzung if sitzung is defined and sitzung else (liste[0].id if liste | length == 1 else '') }}"
       erkannt: "{{ (liste | selectattr('id', 'eq', gewaehlt) | map(attribute='text') | first | default('')) | replace('. Stimmt das?', '') }}"
   - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ liste | length > 1 and not (sitzung is defined and sitzung) }}"
+        sequence:
+          - action: persistent_notification.create
+            data:
+              notification_id: arbeitszeit_erkennung
+              title: Arbeitszeit
+              message: >-
+                Mehrere Prüfungen sind offen, nichts wurde geändert. Kennung ins Feld „Sitzung“:
+                {% for r in liste %}{{ r.text | replace('. Stimmt das?', '') }} = {{ r.id }}{{ '; ' if not loop.last }}{% endfor %}
+          - stop: Mehrere offene Prüfungen
       - conditions:
           - condition: template
             value_template: "{{ gewaehlt == '' or erkannt == '' }}"
