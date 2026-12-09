@@ -2013,13 +2013,11 @@ var Ue = class extends $ {
 		return { type: "arbeitszeit/summary" };
 	}
 	_period(e, t, n) {
-		let r = n.worked_h + n.credit_h;
 		return A`<div class="tile" data-tile=${e}>
       <small>${t}</small>
-      <strong>${G(r)}</strong>
+      <strong>${G(n.worked_h + n.credit_h)}</strong>
       <span class="meta"
-        >Soll ${G(n.target_h)} ·
-        ${K(r - n.target_h)}</span
+        >Soll ${G(n.target_h)} · ${K(n.delta_h)}</span
       >
     </div>`;
 	}
@@ -2097,7 +2095,8 @@ var Ue = class extends $ {
       <div class="head">
         <span>${Y(e.week_start, e.week_end)}</span>
         <span class="meta"
-          >Ist ${G(e.totals.worked_h + e.totals.credit_h)} ·
+          >Ist
+          ${G(e.days.reduce((e, t) => e + n(t), 0))} ·
           Soll ${G(e.totals.target_h)}</span
         >
       </div>
@@ -2245,7 +2244,7 @@ var Ue = class extends $ {
 		tag: "arbeitszeit-detection",
 		card: Be,
 		name: "Arbeitszeit: Erkennung",
-		description: "Urteil, Gründe und Signale der Erkennung.",
+		description: "Urteil, Gründe und Signale der Erkennung (aktualisiert sich alle 60 s).",
 		switches: [{
 			name: "show_signals",
 			label: "Signale anzeigen",

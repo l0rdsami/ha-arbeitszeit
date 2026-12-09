@@ -17,7 +17,6 @@ from .notifier import Notifier
 from .panel import (
     async_register_cards,
     async_register_panel,
-    async_remove_cards,
     async_remove_panel,
 )
 from .runtime import Runtime, calendar_enabled
@@ -36,6 +35,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the services once, independent of config entries."""
     async_register_services(hass)
     async_register_commands(hass)
+    await async_register_cards(hass)
     return True
 
 
@@ -94,8 +94,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     entry.async_on_unload(entry.add_update_listener(_options_updated))
     await async_register_panel(hass)
     entry.async_on_unload(lambda: async_remove_panel(hass))
-    await async_register_cards(hass)
-    entry.async_on_unload(lambda: async_remove_cards(hass))
     return True
 
 
