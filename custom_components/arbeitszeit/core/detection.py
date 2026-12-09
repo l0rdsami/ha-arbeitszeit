@@ -654,8 +654,9 @@ def learn_laptop_inputs(
     """„Laptop-Eingang einlernen“: store the input of every monitor that changed."""
     inputs = dict(calib.laptop_inputs)
     unusable = set(calib.unusable_monitors)
-    for serial, value in after.items():
-        if serial not in before or before[serial] == value:
+    for serial, was in before.items():
+        value = after.get(serial, "aus")  # left out of the reading = not answering
+        if was == value:
             continue
         if value == "aus":  # stops answering on another input: not learnable
             inputs.pop(serial, None)

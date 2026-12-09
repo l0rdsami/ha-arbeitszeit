@@ -13,6 +13,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, HOLIDAY_CHECK_INTERVAL_HOURS, UPDATE_INTERVAL_SECONDS
 from .engine import detection_signature
+from .notifier import Notifier
 from .panel import async_register_panel, async_remove_panel
 from .runtime import Runtime, calendar_enabled
 from .services import async_register_services
@@ -50,6 +51,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     runtime = Runtime(hass, entry, store)
     entry.runtime_data = runtime
     await runtime.async_initialise()
+    # before the engine: its restore may close a session, and that question must
+    # not be missed (what is open now was asked before)
+    notifier = Notifier(hass, entry, runtime)
+    notifier.start()
+    entry.async_on_unload(notifier.stop)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     if runtime.engine is not None:
         await runtime.engine.async_start()

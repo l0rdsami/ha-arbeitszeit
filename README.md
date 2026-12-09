@@ -41,3 +41,13 @@ npm run build   # schreibt das Bundle; mit einchecken
 ```
 
 Dasselbe Bundle liefert später auch die Lovelace-Karten.
+
+## Schattenwoche: Prüf-Benachrichtigung
+
+Im Schattenmodus (Standard) sind erkannte Sitzungen nur Vorschläge. Arbeitszeit fragt nach jeder erkannten Sitzung selbst aufs Handy, ganz ohne Automatisierung:
+
+- **Optionen → Benachrichtigungen**: ein oder mehrere Dienste der Companion-App wählen (`notify.mobile_app_…`). Mit einem Ziel sind die Benachrichtigungen an (Schalter „Benachrichtigungen“). Die Frage hat „Stimmt“, „Stimmt nicht“ und „Korrigieren“. Die Integration beantwortet die Taps selbst und räumt die Frage vom Handy, sobald die Sitzung geprüft ist (auch per Formular, Dashboard oder Dienstaufruf). Lehnt sie eine Antwort ab (z. B. wegen einer Überschneidung), meldet das Handy „Nicht übernommen: …“ und die Frage bleibt.
+- **„Korrigieren“** öffnet das Skript aus dem Blueprint `blueprints/script/erkennung_korrigieren.yaml`, wenn du es bei den Benachrichtigungen als „Korrektur-Formular“ wählst. Beginn und Ende leer lassen heißt: erkannte Zeit behalten. Ist genau eine Prüfung offen, gilt sie; bei mehreren rät das Formular nicht, sondern listet sie (Kennung ins Feld „Sitzung“). Ohne Formular öffnet „Korrigieren“ den Aktionen-Tester (`/developer-tools/action`), dort lässt sich `arbeitszeit.review_shadow` mit `decision: correct` ausführen.
+- `blueprints/automation/erkennung_pruefen.yaml` ist nur noch eine Alternative für Leute, die die Frage selbst bauen wollen. Wer ihn zusätzlich zu den eingebauten Benachrichtigungen nutzt, bekommt jede Frage doppelt: dann die eingebauten ausschalten.
+
+In den Optionen unter „Erkennung“: Einstellungen (Modus, fixierte Grundwerte), „Neu einlernen“ (PC-Hardware oder Monitore) und „Laptop-Eingang einlernen“. Die Wartezeiten stehen unter „Verhalten“.

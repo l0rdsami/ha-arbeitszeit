@@ -5,6 +5,7 @@ the shadow / live setting (IMPLEMENTATION §5.5, §7.1).
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime
 
 from homeassistant.helpers import entity_registry as er
@@ -274,3 +275,36 @@ async def test_the_diagnostics_reasons_do_not_name_the_monitor_serials(
 
     assert "ZX99SERIAL" not in json.dumps(data, default=str)
     assert data["detection"]["reasons"]  # the reasons themselves stay
+
+
+async def test_the_diagnostics_hide_serials_that_are_missing_from_the_latest_poll(
+    hass, hass_storage, freezer
+):
+    """PR 10 recheck R1: the detection keeps a serial for one poll after it
+    vanished from the JSON, and its reasons still name it. Serials of the learned
+    calibration (laptop inputs, unusable monitors) are hidden the same way."""
+    entry = await setup_detection(
+        hass,
+        freezer,
+        presence="on",
+        pc_agent="on",
+        monitors='{"SN-GONE":"0x11","SN-STAYS":"0x12"}',
+    )
+    await run_to(hass, freezer, "07:55")
+    engine = entry.runtime_data.engine
+    engine.calib = replace(
+        engine.calib,
+        laptop_inputs={"SN-LEARNED": "0x0f"},
+        unusable_monitors=frozenset({"SN-DARK"}),
+    )
+    at_poll = '{"SN-STAYS":"0x12"}'
+    await at(hass, freezer, "07:56", monitors=at_poll)  # SN-GONE missed once
+    reasons = state(hass, entry, "detection").attributes["gruende"]
+    assert "SN-GONE" in str(reasons)  # the premise: the reasons name a vanished one
+
+    data = await async_get_config_entry_diagnostics(hass, entry)
+
+    text = json.dumps(data, default=str)
+    for serial in ("SN-GONE", "SN-STAYS", "SN-LEARNED", "SN-DARK"):
+        assert serial not in text, serial
+    assert data["detection"]["reasons"]
