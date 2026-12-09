@@ -1,4 +1,4 @@
-"""PR 10c: the sidebar panel „Arbeitszeit“ and its websocket data.
+"""PR 12: the sidebar panel „Arbeitszeit“ and its websocket data.
 
 The panel is registered by the integration (once, removed on unload) and visible
 to everybody; the week data comes from `arbeitszeit/week`, which must show the

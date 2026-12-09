@@ -95,7 +95,7 @@ def configured_sources(options: Any) -> dict[str, str]:
 
 
 KVM_KEY = "kvm"
-# Live booking waits for PR 12: the manual services still bypass the tracker, so a
+# Live booking waits for PR 15: the manual services still bypass the tracker, so a
 # detected live session could be overwritten by a late tracker close.
 LIVE_AVAILABLE = False
 
