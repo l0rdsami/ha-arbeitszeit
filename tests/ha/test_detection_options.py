@@ -342,6 +342,22 @@ async def test_a_monitor_going_dark_is_marked_not_evaluable(
     assert "nicht auswertbar" in reasons
 
 
+async def test_a_monitor_missing_from_the_reading_counts_as_aus(
+    hass, hass_storage, freezer
+):
+    """It stops answering on the other input and LNXlink leaves it out."""
+    entry = await agent_setup(hass, freezer)
+    result = await open_step(hass, entry, "detection", "learn_inputs")
+
+    put(hass, monitors=monitors('{"SN-B":"0x05"}', "pc"))  # SN-A is gone
+    result = await submit(hass, result, {})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    calib, _ = stored_learner(hass_storage)
+    assert dict(calib.laptop_inputs) == {}
+    assert calib.unusable_monitors == frozenset({"SN-A"})
+
+
 async def test_two_monitors_can_be_learned_at_once(hass, hass_storage, freezer):
     entry = await agent_setup(hass, freezer)
     result = await open_step(hass, entry, "detection", "learn_inputs")
@@ -473,6 +489,10 @@ async def test_the_detection_steps_have_german_texts(hass, hass_storage, freezer
     for key in ("away_delay", "auto_stop"):
         assert texts[f"{prefix}.step.behaviour.data.{key}"]
     assert texts[f"{prefix}.step.learn_inputs.description"]
+    assert (
+        "kurz warten, bis die Monitore den neuen Eingang melden"
+        in texts[f"{prefix}.step.learn_inputs.description"]
+    )
     for error in ("nothing_changed", "no_monitors"):
         assert texts[f"{prefix}.error.{error}"]
     for reason in ("no_detection", "no_monitors"):

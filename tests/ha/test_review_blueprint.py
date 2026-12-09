@@ -35,6 +35,7 @@ from ._helpers import entity_id
 
 ROOT = Path(__file__).parents[2] / "blueprints"
 FORM = "script.test_correct_detected"
+OPEN = "sensor.arbeitszeit_open_reviews"
 ACTIONS = ("OK", "NO", "FIX")
 TITLES = {"OK": "Stimmt", "NO": "Stimmt nicht", "FIX": "Korrigieren"}
 
@@ -68,6 +69,7 @@ async def install_review(hass, **inputs):
                     "input": {
                         "notify_service": "notify.mobile_app_test_phone",
                         "correction_form": FORM,
+                        "open_reviews": OPEN,
                         **inputs,
                     },
                 }
@@ -104,8 +106,20 @@ async def install_form(hass, entry) -> None:
 
 
 def asked(phone) -> list:
-    """The review questions (not the clear_notification calls)."""
-    return [c for c in phone if c.data.get("message") != "clear_notification"]
+    """The review questions (not the clear_notification calls or refusals)."""
+    return [
+        c
+        for c in phone
+        if c.data.get("message") != "clear_notification"
+        and not c.data.get("message", "").startswith("Nicht übernommen")
+    ]
+
+
+def refused(phone) -> list:
+    """The „Nicht übernommen: …“ notices."""
+    return [
+        c for c in phone if c.data.get("message", "").startswith("Nicht übernommen")
+    ]
 
 
 def cleared(phone) -> list:
@@ -461,3 +475,136 @@ async def test_the_form_shows_a_refusal_as_the_error_of_the_service(
     assert err.value.translation_key == "end_before_start"
     assert real_sessions(hass_storage) == []
     assert shadow_sessions(hass_storage)[0]["review"] == "pending"
+
+
+# -- the question goes away however the review is answered ---------------------------
+
+
+async def review_by_service(hass, session_id: str, decision: str, **times) -> None:
+    await hass.services.async_call(
+        "arbeitszeit",
+        "review_shadow",
+        {"session_id": session_id, "decision": decision, **times},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+
+async def test_a_correction_in_the_form_clears_the_question(
+    hass, hass_storage, freezer
+):
+    phone = await install_review(hass)
+    entry = await simulate_day(hass, freezer, until="13:10")
+    await install_form(hass, entry)
+    (session,) = exactly(shadow_sessions(hass_storage), 1)
+
+    await run_form(hass, ende="2026-12-07 11:30:00")
+
+    (gone,) = exactly(cleared(phone), 1)
+    assert gone.data["data"]["tag"] == f"arbeitszeit_review_{session['id']}"
+
+
+async def test_a_review_answered_by_a_service_call_clears_the_question(
+    hass, hass_storage, freezer
+):
+    phone = await install_review(hass)
+    await simulate_day(hass, freezer, until="13:10")
+    (session,) = exactly(shadow_sessions(hass_storage), 1)
+
+    await review_by_service(hass, session["id"], "reject")
+
+    (gone,) = exactly(cleared(phone), 1)
+    assert gone.data["data"]["tag"] == f"arbeitszeit_review_{session['id']}"
+
+
+async def test_only_the_answered_question_is_cleared(hass, hass_storage, freezer):
+    phone = await install_review(hass)
+    await simulate_day(hass, freezer)
+    first, second = exactly(shadow_sessions(hass_storage), 2)
+
+    await review_by_service(hass, second["id"], "confirm")
+
+    (gone,) = exactly(cleared(phone), 1)
+    assert gone.data["data"]["tag"] == f"arbeitszeit_review_{second['id']}"
+    assert first["id"] != second["id"]
+
+
+async def test_a_new_question_is_not_cleared_by_the_next_detection(
+    hass, hass_storage, freezer
+):
+    phone = await install_review(hass)
+    await simulate_day(hass, freezer)  # a second detection comes after the first
+
+    assert cleared(phone) == []
+
+
+async def test_a_tap_on_a_question_that_was_answered_elsewhere_only_clears_it(
+    hass, hass_storage, freezer
+):
+    phone = await install_review(hass)
+    await simulate_day(hass, freezer, until="13:10")
+    (session,) = exactly(shadow_sessions(hass_storage), 1)
+    await review_by_service(hass, session["id"], "reject")
+    before = len(cleared(phone))
+
+    await tapped(hass, "OK", session["id"])  # the question was still on the phone
+
+    assert real_sessions(hass_storage) == []  # nothing is booked
+    assert shadow_sessions(hass_storage)[0]["review"] == "rejected"
+    assert len(cleared(phone)) > before
+    assert refused(phone) == []
+
+
+# -- a refused answer says so --------------------------------------------------------
+
+
+async def overlap_the_second_session(hass) -> None:
+    await hass.services.async_call(
+        "arbeitszeit",
+        "add_session",
+        {
+            "date": "2026-12-07",
+            "start": "14:30:00",
+            "end": "15:00:00",
+            "kind": "work",
+        },
+        blocking=True,
+    )
+
+
+async def test_a_refused_stimmt_tells_the_phone_why_and_keeps_the_question(
+    hass, hass_storage, freezer
+):
+    phone = await install_review(hass)
+    await simulate_day(hass, freezer)
+    _, second = exactly(shadow_sessions(hass_storage), 2)
+    await overlap_the_second_session(hass)
+
+    await tapped(hass, "OK", second["id"])
+
+    (notice,) = exactly(refused(phone), 1)
+    assert notice.data["message"].startswith("Nicht übernommen: ")
+    assert "überschneidet" in notice.data["message"]  # the German error text
+    assert shadow_sessions(hass_storage)[1]["review"] == "pending"
+    assert len(real_sessions(hass_storage)) == 1  # only the one added by hand
+    assert [
+        c.data["data"]["tag"] for c in cleared(phone)
+    ] == []  # the question stays, „Korrigieren“ is still possible
+
+
+async def test_a_refused_stimmt_does_not_stop_the_next_taps(
+    hass, hass_storage, freezer
+):
+    phone = await install_review(hass)
+    await simulate_day(hass, freezer)
+    first, second = exactly(shadow_sessions(hass_storage), 2)
+    await overlap_the_second_session(hass)
+    await tapped(hass, "OK", second["id"])  # refused
+
+    await tapped(hass, "OK", first["id"])
+
+    assert [s["review"] for s in shadow_sessions(hass_storage)] == [
+        "confirmed",
+        "pending",
+    ]
+    assert len(refused(phone)) == 1
