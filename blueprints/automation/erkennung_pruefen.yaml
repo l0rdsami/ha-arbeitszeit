@@ -115,6 +115,10 @@ actions:
       - conditions:
           - condition: trigger
             id: offen
+          # Ein Neuladen setzt den Sensor auf „nicht verfügbar“: das ist keine Antwort.
+          - condition: template
+            value_template: >-
+              {{ trigger.from_state is not none and trigger.to_state is not none and trigger.from_state.state not in ['unavailable', 'unknown'] and trigger.to_state.state not in ['unavailable', 'unknown'] }}
         sequence:
           - variables:
               weg: >-
