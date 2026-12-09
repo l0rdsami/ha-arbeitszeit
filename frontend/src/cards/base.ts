@@ -6,7 +6,7 @@ import {
   type CSSResultGroup,
   type TemplateResult,
 } from "lit";
-import { errorMessage, translatedError } from "../logic/edit";
+import { errorMessage } from "../logic/edit";
 import type { Hass } from "../types";
 
 export interface CardConfig {
@@ -125,7 +125,8 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   declare protected _data?: Data;
   declare protected _error?: string;
   declare protected _actionError?: string;
-  private _localize?: (key: string, ...placeholders: string[]) => string;
+  private _unsubscribe?: () => void;
+  private _subscribing = false;
   private _timer?: ReturnType<typeof setInterval>;
   private _started = false;
 
@@ -156,26 +157,49 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     this._timer = setInterval(() => {
       if (!this.busy()) void this._load();
     }, REFRESH_MS);
+    void this._subscribe();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     clearInterval(this._timer);
+    this._unsubscribe?.();
+    this._unsubscribe = undefined;
+  }
+
+  /** Reload as soon as the integration reports a change; the timer is the fallback. */
+  private async _subscribe() {
+    const hass = this.hass;
+    if (!hass?.connection || this._unsubscribe || this._subscribing) return;
+    this._subscribing = true;
+    try {
+      const stop = await hass.connection.subscribeMessage(
+        () => {
+          if (!this.busy()) void this._load();
+        },
+        { type: "arbeitszeit/subscribe" },
+      );
+      if (this.isConnected) this._unsubscribe = stop;
+      else stop();
+    } catch {
+      // the timer still refreshes
+    } finally {
+      this._subscribing = false;
+    }
   }
 
   willUpdate(changed: Map<string, unknown>) {
-    if (changed.has("hass") && this.hass && !this._started) void this._load();
+    if (changed.has("hass") && this.hass) {
+      void this._subscribe();
+      if (!this._started) void this._load();
+    }
   }
 
   protected async _load() {
     if (!this.hass || !this._config) return;
     if (!this._started) {
       try {
-        this._localize =
-          ((await this.hass.loadBackendTranslation?.(
-            "exceptions",
-            "arbeitszeit",
-          )) as typeof this._localize) ?? undefined;
+        await this.hass.loadBackendTranslation("exceptions", "arbeitszeit");
       } catch {
         // the texts are a nicety: the message of the error is the fallback
       }
@@ -191,7 +215,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
 
   /** The German text of a failed call. */
   protected _errorText(err: unknown): string {
-    return translatedError(err, this._localize ?? this.hass?.localize);
+    return errorMessage(err, (key, values) => this.hass!.localize(key, values));
   }
 
   /** Run a change; an error stays on screen, success reloads the data. */

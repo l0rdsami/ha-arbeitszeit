@@ -1,6 +1,6 @@
 import { css, html, nothing } from "lit";
 import { validTime } from "../logic/edit";
-import { formatDay, localParts } from "../logic/format";
+import { formatDay } from "../logic/format";
 import type { OpenReview, PendingBreak, WeekData } from "../types";
 import { ArbeitszeitCard, cardStyles } from "./base";
 
@@ -57,15 +57,13 @@ export class ArbeitszeitReviewsCard extends ArbeitszeitCard<WeekData> {
   }
 
   private _startCorrection(r: OpenReview) {
-    const tz = this.hass?.config?.time_zone;
-    const start = localParts(r.start, tz);
-    const end = r.end ? localParts(r.end, tz) : undefined;
+    // the integration sends the detected local dates and times
     this._correcting = {
       id: r.id,
-      startDate: start.date,
-      endDate: end?.date ?? start.date,
-      start: start.time,
-      end: end?.time ?? "",
+      startDate: r.date,
+      endDate: r.end_date,
+      start: r.start_time,
+      end: r.end_time,
     };
     this._correctError = undefined;
   }

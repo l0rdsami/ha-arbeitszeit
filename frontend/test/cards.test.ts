@@ -860,9 +860,7 @@ describe("live refresh", () => {
     hass.changed();
     await settle(el);
 
-    expect(hass.callWS).toHaveBeenCalledWith(
-      expect.objectContaining({ type }),
-    );
+    expect(hass.callWS).toHaveBeenCalledWith(expect.objectContaining({ type }));
   });
 
   it("stops listening when the card goes away", async () => {
