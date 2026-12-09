@@ -467,9 +467,10 @@ describe("review fixes", () => {
   it("reloads when the integration says the data changed", async () => {
     const hass = fakeHass();
     const el = await mount(hass);
-    expect(hass.connection.subscribeMessage).toHaveBeenCalledWith({
-      type: "arbeitszeit/subscribe",
-    });
+    expect(hass.connection.subscribeMessage).toHaveBeenCalledWith(
+      expect.any(Function),
+      { type: "arbeitszeit/subscribe" },
+    );
     hass.callWS.mockClear();
 
     hass.changed();
