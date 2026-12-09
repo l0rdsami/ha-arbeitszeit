@@ -58,17 +58,49 @@ async def test_the_resource_is_the_url_the_panel_uses(hass, freezer):
     assert panel.config["_panel_custom"]["module_url"] in module_urls(hass)
 
 
-async def test_the_resource_is_removed_on_unload_and_back_after_reload(hass, freezer):
+def ours(hass: HomeAssistant) -> list[str]:
+    return [u for u in module_urls(hass) if "arbeitszeit" in u]
+
+
+async def test_the_resource_stays_after_unload_and_is_not_added_twice(hass, freezer):
+    """Registered once with the integration (not per entry), so a disabled or
+    unloaded entry still lets the cards show their own message instead of HA's
+    "Custom element doesn't exist"."""
     await with_frontend(hass)
     entry = await setup(hass, freezer, NOW)
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    assert not [u for u in module_urls(hass) if "arbeitszeit" in u]
+    assert len(ours(hass)) == 1
 
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert len([u for u in module_urls(hass) if "arbeitszeit" in u]) == 1
+    assert len(ours(hass)) == 1
+
+
+async def test_a_failed_setup_still_loads_the_cards_and_they_say_not_loaded(
+    hass, hass_ws_client, hass_storage
+):
+    from homeassistant.config_entries import ConfigEntryState
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.arbeitszeit.const import DOMAIN
+
+    from ._store_data import KEY, file_of
+
+    await with_frontend(hass)
+    hass_storage[KEY] = file_of({"future": "format"}, version=2)
+    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    client = await non_admin_client(hass, hass_ws_client)
+
+    msg = await send(client, "arbeitszeit/summary")
+
+    assert len(ours(hass)) == 1
+    assert msg["error"]["code"] == "not_loaded"
 
 
 async def test_setup_works_when_the_frontend_is_not_loaded(hass, freezer):
