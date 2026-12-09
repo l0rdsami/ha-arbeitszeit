@@ -13,7 +13,9 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import pytest
 import yaml
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
     async_capture_events,
@@ -433,13 +435,15 @@ async def test_the_form_with_nothing_to_review_says_so(hass, hass_storage, freez
     assert "Prüfung" in toast.data["message"]
 
 
-async def test_the_form_shows_a_refusal_as_a_toast(hass, hass_storage, freezer):
+async def test_the_form_shows_a_refusal_as_the_error_of_the_service(
+    hass, hass_storage, freezer
+):
     entry = await simulate_day(hass, freezer, until="13:10")
     await install_form(hass, entry)
 
-    await run_form(hass, ende="2026-12-07 07:00:00")  # before the start
+    with pytest.raises(ServiceValidationError) as err:
+        await run_form(hass, ende="2026-12-07 07:00:00")  # before the start
 
+    assert err.value.translation_key == "end_before_start"
     assert real_sessions(hass_storage) == []
     assert shadow_sessions(hass_storage)[0]["review"] == "pending"
-    (toast,) = hass.data["toasts"]
-    assert toast.data["message"]
