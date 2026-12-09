@@ -15,3 +15,29 @@ Unter `blueprints/script/` liegen sechs Formulare: Abwesenheit eintragen, Sitzun
 „Sitzung korrigieren“ und „Einsatz bearbeiten“ wirken auf die Sitzung, die in der Auswahl „Sitzung auswählen“ (Entität `select.*`, der Name der Entität-ID hängt von der Sprache ab) gewählt ist: die letzten 14 Tage, neueste zuerst. Dieselbe Auswahl gilt für die Dienste `edit_session`, `delete_session` und `edit_einsatz`, wenn sie ohne `session_id` aufgerufen werden. Nach dem Ändern oder Löschen nennt eine Meldung die betroffene Sitzung.
 
 Tipp: die Auswahl als Entitäten-Karte direkt neben die Buttons der beiden Formulare setzen, damit man vor dem Öffnen des Formulars sieht, welche Sitzung gewählt ist.
+
+## Seitenleiste „Arbeitszeit“
+
+Die Integration legt einen eigenen Eintrag „Arbeitszeit“ in der Seitenleiste an
+(für alle Benutzer sichtbar, auch in der Companion-App). Er zeigt die Woche mit
+Sitzungen, Pausen, Einsätzen und Soll/Ist je Tag, mit Wochen-Navigation; Sitzungen
+lassen sich direkt bearbeiten und löschen (dieselben Dienste und Prüfungen wie
+sonst, Fehler erscheinen an Ort und Stelle). Offene Erkennungs-Rückfragen und
+Pausenfragen werden dort beantwortet; die Formular-Skripte (Blueprints oben) öffnen
+per Knopf, sobald sie als Skripte angelegt sind.
+
+### Frontend entwickeln
+
+Der Quellcode liegt in `frontend/` (TypeScript + Lit). Das gebaute Bundle
+`custom_components/arbeitszeit/frontend/arbeitszeit.js` ist **eingecheckt**, damit
+eine Installation über den Marketplace ohne Build-Schritt funktioniert; der
+CI-Job `frontend` prüft, dass es zum Quellcode passt.
+
+```bash
+cd frontend
+npm ci
+npm run lint && npm test
+npm run build   # schreibt das Bundle; mit einchecken
+```
+
+Dasselbe Bundle liefert später auch die Lovelace-Karten.

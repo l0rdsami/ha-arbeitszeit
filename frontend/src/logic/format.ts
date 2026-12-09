@@ -1,15 +1,52 @@
-export function formatHours(_hours: number): string {
-  return "";
+const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function minutes(hours: number): number {
+  return Math.round(hours * 60);
 }
-export function formatDelta(_hours: number): string {
-  return "";
+
+/** 7.25 -> "7:15" (rounded to whole minutes). */
+export function formatHours(hours: number): string {
+  const total = Math.abs(minutes(hours));
+  const text = `${Math.floor(total / 60)}:${pad(total % 60)}`;
+  return minutes(hours) < 0 ? `−${text}` : text;
 }
-export function weekdayShort(_index: number): string {
-  return "";
+
+/** Signed difference: "+0:12", "−0:40", "±0:00". */
+export function formatDelta(hours: number): string {
+  const total = minutes(hours);
+  if (total === 0) return "±0:00";
+  return `${total > 0 ? "+" : ""}${formatHours(hours)}`;
 }
-export function formatDay(_iso: string): string {
-  return "";
+
+/** 0 = Monday. */
+export function weekdayShort(index: number): string {
+  return WEEKDAYS[index] ?? "";
 }
-export function weekLabel(_start: string, _end: string): string {
-  return "";
+
+/** "2026-12-07" -> "07.12." */
+export function formatDay(iso: string): string {
+  const [, month, day] = iso.split("-");
+  return `${day}.${month}.`;
+}
+
+function isoWeek(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  const weekday = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - weekday); // the Thursday of the week
+  const yearStart = Date.UTC(date.getUTCFullYear(), 0, 1);
+  return Math.ceil(((date.getTime() - yearStart) / 86400000 + 1) / 7);
+}
+
+/** "KW 50 · 07.12.–13.12.2026" */
+export function weekLabel(start: string, end: string): string {
+  return `KW ${isoWeek(start)} · ${formatDay(start)}–${formatDay(end)}${end.slice(0, 4)}`;
+}
+
+/** 0 = Monday weekday of an ISO date. */
+export function weekdayIndex(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
 }

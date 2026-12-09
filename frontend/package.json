@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "lint": "eslint src test && tsc --noEmit",
+    "lint": "eslint src test && tsc --noEmit && prettier --check src test",
     "test": "vitest run"
   },
   "dependencies": {
