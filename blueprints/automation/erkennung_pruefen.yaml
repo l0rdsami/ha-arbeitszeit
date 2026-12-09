@@ -1,0 +1,135 @@
+blueprint:
+  name: "Arbeitszeit: Erkannte Sitzung prüfen"
+  description: >-
+    Nur nötig, wenn die Integration nicht selbst benachrichtigen soll: Arbeitszeit
+    schickt die Frage aufs Handy inzwischen selbst (Optionen → Benachrichtigungen).
+    Nutzt du diesen Blueprint zusätzlich, kommt jede Frage doppelt. Schalte dann
+    dort die Benachrichtigungen aus.
+
+
+    Im Schattenmodus fragt die Erkennung nach jeder erkannten Sitzung, ob sie
+    stimmt. Diese Automatisierung schickt die Frage aufs Handy mit den Antworten
+    „Stimmt“, „Stimmt nicht“ und „Korrigieren“ und gibt die Antwort an
+    Arbeitszeit weiter. Eine offene Frage bleibt beantwortbar, auch Tage später.
+    Wird eine Sitzung anders geprüft (Formular, Dashboard, Dienstaufruf), räumt
+    die Automatisierung die Frage vom Handy. Lehnt Arbeitszeit eine Antwort ab,
+    meldet das Handy „Nicht übernommen“ und die Frage bleibt für „Korrigieren“.
+    „Korrigieren“ öffnet das Formular „Arbeitszeit: Erkannte Sitzung
+    korrigieren“ (als Skript aus dem Blueprint angelegt).
+  domain: automation
+  input:
+    notify_service:
+      name: Handy
+      description: >-
+        Der Benachrichtigungsdienst der Companion-App des Handys, z. B.
+        notify.mobile_app_mein_handy.
+      selector:
+        text:
+    open_reviews:
+      name: Offene Prüfungen
+      description: >-
+        Der Sensor „Offene Prüfungen“ von Arbeitszeit. Daran erkennt die
+        Automatisierung, welche Fragen schon beantwortet sind.
+      selector:
+        entity:
+          domain: sensor
+          integration: arbeitszeit
+    correction_form:
+      name: Korrektur-Formular
+      description: >-
+        Das Skript aus dem Blueprint „Arbeitszeit: Erkannte Sitzung korrigieren“.
+        Leer lassen, dann hat „Korrigieren“ keinen Link.
+      default: ""
+      selector:
+        entity:
+          domain: script
+variables:
+  form: !input correction_form
+  open_sensor: !input open_reviews
+triggers:
+  - trigger: event
+    event_type: arbeitszeit_shadow_review
+    id: frage
+  - trigger: event
+    event_type: mobile_app_notification_action
+    id: antwort
+  - trigger: state
+    entity_id: !input open_reviews
+    id: offen
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: frage
+        sequence:
+          - action: !input notify_service
+            data:
+              title: Arbeitszeit
+              message: "{{ trigger.event.data.text }}"
+              data:
+                tag: "arbeitszeit_review_{{ trigger.event.data.session_id }}"
+                channel: Arbeitszeit
+                actions: >-
+                  {% set id = trigger.event.data.session_id %}{% set fix = {'action': 'ARBEITSZEIT_REVIEW_FIX_' ~ id, 'title': 'Korrigieren'} %}{% if form %}{% set fix = dict(fix, uri='entityId:' ~ form) %}{% endif %}{{ [{'action': 'ARBEITSZEIT_REVIEW_OK_' ~ id, 'title': 'Stimmt'}, {'action': 'ARBEITSZEIT_REVIEW_NO_' ~ id, 'title': 'Stimmt nicht'}, fix] }}
+      - conditions:
+          - condition: trigger
+            id: antwort
+          - condition: template
+            value_template: >-
+              {% set a = trigger.event.data.get('action', '') | string %}{{ a.startswith('ARBEITSZEIT_REVIEW_OK_') or a.startswith('ARBEITSZEIT_REVIEW_NO_') }}
+        sequence:
+          - variables:
+              antwort: "{{ trigger.event.data.action }}"
+              sitzung: "{{ trigger.event.data.action.split('_', 3)[3] }}"
+              noch_offen: >-
+                {{ sitzung in (state_attr(open_sensor, 'sitzungen') or []) | map(attribute='id') | list }}
+          - if:
+              - condition: template
+                value_template: "{{ noch_offen }}"
+            then:
+              - action: arbeitszeit.review_shadow
+                continue_on_error: true
+                response_variable: ergebnis
+                data:
+                  session_id: "{{ sitzung }}"
+                  decision: "{{ 'confirm' if antwort.startswith('ARBEITSZEIT_REVIEW_OK_') else 'reject' }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ ergebnis is not defined }}"
+                then:
+                  - action: !input notify_service
+                    data:
+                      title: Arbeitszeit
+                      message: >-
+                        Nicht übernommen: Die Sitzung konnte nicht gebucht werden, vielleicht überschneidet sie sich mit einer vorhandenen. Die Frage bleibt, mit „Korrigieren“ kannst du die Zeiten anpassen.
+                      data:
+                        channel: Arbeitszeit
+            else:
+              # Schon anders beantwortet: die Frage nur wegräumen. Nach einer
+              # Antwort räumt der Zustandswechsel unten die Frage ab.
+              - action: !input notify_service
+                data:
+                  message: clear_notification
+                  data:
+                    tag: "arbeitszeit_review_{{ sitzung }}"
+      - conditions:
+          - condition: trigger
+            id: offen
+          # Ein Neuladen setzt den Sensor auf „nicht verfügbar“: das ist keine Antwort.
+          - condition: template
+            value_template: >-
+              {{ trigger.from_state is not none and trigger.to_state is not none and trigger.from_state.state not in ['unavailable', 'unknown'] and trigger.to_state.state not in ['unavailable', 'unknown'] }}
+        sequence:
+          - variables:
+              weg: >-
+                {% set vorher = (trigger.from_state.attributes.get('sitzungen') or []) if trigger.from_state else [] %}{% set jetzt = (trigger.to_state.attributes.get('sitzungen') or []) if trigger.to_state else [] %}{{ vorher | map(attribute='id') | reject('in', jetzt | map(attribute='id') | list) | list }}
+          - repeat:
+              for_each: "{{ weg }}"
+              sequence:
+                - action: !input notify_service
+                  data:
+                    message: clear_notification
+                    data:
+                      tag: "arbeitszeit_review_{{ repeat.item }}"
+mode: queued
+max_exceeded: silent

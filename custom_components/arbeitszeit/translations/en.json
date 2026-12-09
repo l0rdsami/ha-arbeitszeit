@@ -268,6 +268,17 @@
         "correct": "Correct it",
         "reject": "Wrong (discard it)"
       }
+    },
+    "detection_mode": {
+      "options": {
+        "shadow": "Shadow (you confirm every session)"
+      }
+    },
+    "relearn_part": {
+      "options": {
+        "pc_hardware": "PC hardware",
+        "monitors": "Monitors"
+      }
     }
   },
   "services": {
@@ -509,6 +520,8 @@
         "menu_options": {
           "schedule": "Work schedule",
           "sensors": "Sensors",
+          "detection": "Detection",
+          "notifications": "Notifications",
           "behaviour": "Behaviour",
           "holidays": "Holidays",
           "balance": "Balance"
@@ -583,14 +596,47 @@
           "office_zone": "Office zone"
         }
       },
+      "detection": {
+        "title": "Detection",
+        "description": "Settings of the detection, relearning and the laptop input.",
+        "menu_options": {
+          "detection_settings": "Settings",
+          "relearn": "Relearn",
+          "learn_inputs": "Learn laptop input"
+        }
+      },
+      "detection_settings": {
+        "title": "Detection settings",
+        "description": "Detected sessions are only proposals in shadow mode: you confirm each one. Live mode is not available yet. A pinned base value is not learned any more; leave a field empty to let the detection learn it.",
+        "data": {
+          "detection_mode": "Mode",
+          "base_w": "Pinned base load (W)",
+          "sleep_delta_w": "Pinned sleep draw of the PC (W)"
+        }
+      },
+      "relearn": {
+        "title": "Relearn",
+        "description": "Forgets the learned samples of one part and learns it anew. The previous values stay in use until enough new samples exist.",
+        "data": {
+          "part": "What changed?"
+        }
+      },
+      "learn_inputs": {
+        "title": "Learn laptop input",
+        "description": "Switch a monitor to the laptop now, wait a moment until the monitors report the new input, then press Submit. The input every monitor shows now is stored as its laptop input, for every monitor that changed since this page opened. A monitor that goes dark (off) cannot be evaluated and is marked as such."
+      },
       "behaviour": {
         "title": "Behaviour",
         "description": "How call-out time is treated and whether the calendar view is shown.",
         "data": {
           "crediting": "Credit call-outs",
-          "calendar_view": "Calendar view"
+          "calendar_view": "Calendar view",
+          "away_delay": "Minutes away until the question",
+          "auto_stop": "Minutes until an unanswered question ends the session"
         },
         "data_description": {
+          "away_delay": "How long you may be away from the desk before you are asked.",
+          "auto_stop": "The session then ends when you left.",
           "calendar_view": "Shows the sessions as events in a calendar. Switching it off removes the calendar; the data stays."
         }
       },
@@ -619,6 +665,15 @@
         "data": {
           "confirm": "Yes, reset the balance"
         }
+      },
+      "notifications": {
+        "title": "Notifications",
+        "description": "With a target set, every detected session sends the question „Is this right?“ to the phone, with the answers Right, Wrong and Correct. Choose the notify services of the Companion app (notify.mobile_app_…). „Correct“ opens the script of the blueprint „Correct detected session“ if you choose it here; without one it opens the action tester. If you also use the blueprint „Check detected session“, switch these notifications off, otherwise every question comes twice.",
+        "data": {
+          "notify_targets": "Phones (notify services)",
+          "notifications": "Notifications",
+          "correction_form": "Correction form (script)"
+        }
       }
     },
     "error": {
@@ -626,12 +681,16 @@
       "day_too_long": "A day has at most 24 hours.",
       "invalid_hours": "Not a valid number of hours (e.g. 7:15, -2,5).",
       "confirm_required": "Tick the box to confirm.",
-      "save_failed": "Saving failed, nothing was changed."
+      "save_failed": "Saving failed, nothing was changed.",
+      "nothing_changed": "No monitor has changed its input. Switch a monitor to the laptop first.",
+      "no_monitors": "The monitors give no reading right now."
     },
     "abort": {
       "no_editable_versions": "No version can be changed: only versions starting in this week or later can.",
       "no_holidays_yet": "No holidays have been loaded yet. Try again later.",
-      "not_loaded": "The integration is not loaded. Reload it and try again."
+      "not_loaded": "The integration is not loaded. Reload it and try again.",
+      "no_detection": "The detection is not set up. Choose the sensors first.",
+      "no_monitors": "The monitors give no reading right now. Try again when they answer."
     }
   }
 }

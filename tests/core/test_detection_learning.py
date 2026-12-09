@@ -564,11 +564,20 @@ def test_relearning_a_monitor_replaces_its_value_and_clears_unusable():
     assert calib.unusable_monitors == frozenset()
 
 
-def test_monitors_present_on_one_side_only_are_ignored():
+def test_a_monitor_that_only_appears_afterwards_is_ignored():
     calib = learn_laptop_inputs(
-        Calibration(),
-        {"SN-1": "0x05", "SN-2": "0x12"},
-        {"SN-1": "0x05", "SN-3": "0x0f"},
+        Calibration(), {"SN-1": "0x05"}, {"SN-1": "0x05", "SN-3": "0x0f"}
     )
     assert dict(calib.laptop_inputs) == {}
     assert calib.unusable_monitors == frozenset()
+
+
+def test_a_monitor_that_drops_out_of_the_reading_counts_as_aus():
+    """It stops answering on the other input; LNXlink leaves it out of the JSON."""
+    calib = learn_laptop_inputs(
+        Calibration(laptop_inputs={"SN-2": "0x11"}),
+        {"SN-1": "0x05", "SN-2": "0x12"},
+        {"SN-1": "0x0f"},
+    )
+    assert dict(calib.laptop_inputs) == {"SN-1": "0x0f"}
+    assert calib.unusable_monitors == frozenset({"SN-2"})

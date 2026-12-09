@@ -192,11 +192,16 @@ async def test_kvm_is_read_from_the_json_state_of_the_monitors_sensor(
 
 async def test_the_kvm_key_is_not_taken_for_a_monitor(hass, hass_storage, freezer):
     entry = await setup_detection(
-        hass, freezer, presence="on", monitors='{"S1":"0x12","kvm":"pc"}'
+        hass,
+        freezer,
+        presence="on",
+        pc_agent="on",
+        monitors='{"S1":"0x12","kvm":"pc"}',
     )
     await run_to(hass, freezer, "07:55")
 
     reasons = state(hass, entry, "detection").attributes["gruende"]
+    assert "Monitor S1" in str(reasons)  # the premise: monitors are judged at all
     assert "kvm" not in str(reasons).lower()
 
 

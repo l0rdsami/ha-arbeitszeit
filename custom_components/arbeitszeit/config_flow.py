@@ -27,6 +27,9 @@ from homeassistant.helpers.selector import (
     DurationSelectorConfig,
     EntitySelector,
     EntitySelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -34,8 +37,19 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.translation import async_get_translations
 
-from .const import DOMAIN
-from .core.model import BalanceBase, Schedule
+from .const import (
+    DEFAULT_AUTO_STOP,
+    DEFAULT_AWAY_DELAY,
+    DOMAIN,
+    OPT_AUTO_STOP,
+    OPT_AWAY_DELAY,
+    OPT_FORM,
+    OPT_MODE,
+    OPT_NOTIFY,
+    OPT_NOTIFY_TARGETS,
+)
+from .core.detection import RelearnPart
+from .core.model import BalanceBase, DetectionMode, Schedule
 from .core.schedule import (
     drop_version,
     holiday_default,
@@ -73,6 +87,22 @@ SENSORS: dict[str, str] = {
     "person": "person",
     "office_zone": "zone",
 }
+
+
+# options that pin a learned base value (no pin = the learner decides)
+PIN_OPTIONS = ("base_w", "sleep_delta_w")
+
+
+def _minutes_selector(low: int, high: int) -> NumberSelector:
+    return NumberSelector(
+        NumberSelectorConfig(
+            min=low,
+            max=high,
+            step=1,
+            unit_of_measurement="min",
+            mode=NumberSelectorMode.BOX,
+        )
+    )
 
 
 def _duration(minutes: int) -> dict[str, int]:
@@ -193,6 +223,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
 
     def __init__(self) -> None:
         self._editing: date | None = None
+        self._inputs_before: dict[str, str] = {}
 
     @property
     def runtime(self) -> Runtime:
@@ -206,7 +237,15 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             return self.async_abort(reason="not_loaded")
         return self.async_show_menu(
             step_id="init",
-            menu_options=["schedule", "sensors", "behaviour", "holidays", "balance"],
+            menu_options=[
+                "schedule",
+                "sensors",
+                "detection",
+                "notifications",
+                "behaviour",
+                "holidays",
+                "balance",
+            ],
         )
 
     # -- schedule versions ----------------------------------------------
@@ -313,6 +352,94 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             return self._version_picker("schedule_delete")
         return self._done()
 
+    # -- detection ---------------------------------------------------------
+
+    @property
+    def _engine(self):
+        return self.runtime.engine
+
+    async def async_step_detection(self, user_input=None) -> ConfigFlowResult:
+        return self.async_show_menu(
+            step_id="detection",
+            menu_options=["detection_settings", "relearn", "learn_inputs"],
+        )
+
+    async def async_step_detection_settings(self, user_input=None) -> ConfigFlowResult:
+        """Mode (live is not offered before PR 16) and the pinned base values."""
+        options = self.config_entry.options
+        if user_input is not None:
+            kept = {k: v for k, v in options.items() if k not in PIN_OPTIONS}
+            pins = {k: float(user_input[k]) for k in PIN_OPTIONS if k in user_input}
+            return self.async_create_entry(
+                data={**kept, OPT_MODE: user_input[OPT_MODE], **pins}
+            )
+        watts = NumberSelector(
+            NumberSelectorConfig(
+                min=1,
+                max=2000,
+                step=0.1,
+                unit_of_measurement="W",
+                mode=NumberSelectorMode.BOX,
+            )
+        )
+        schema: dict[Any, Any] = {
+            vol.Required(OPT_MODE, default=DetectionMode.SHADOW.value): SelectSelector(
+                SelectSelectorConfig(
+                    options=[DetectionMode.SHADOW.value],
+                    translation_key="detection_mode",
+                )
+            )
+        }
+        for key in PIN_OPTIONS:
+            suggestion = {"suggested_value": options[key]} if key in options else None
+            schema[vol.Optional(key, description=suggestion)] = watts
+        return self.async_show_form(
+            step_id="detection_settings", data_schema=vol.Schema(schema)
+        )
+
+    async def async_step_relearn(self, user_input=None) -> ConfigFlowResult:
+        """„Neu einlernen“: drop the samples of the PC hardware or the monitors."""
+        engine = self._engine
+        if engine is None:
+            return self.async_abort(reason="no_detection")
+        if user_input is not None:
+            await engine.relearn(RelearnPart(user_input["part"]))
+            return self._done()
+        schema = vol.Schema(
+            {
+                vol.Required("part", default=RelearnPart.PC_HARDWARE.value): (
+                    SelectSelector(
+                        SelectSelectorConfig(
+                            options=[p.value for p in RelearnPart],
+                            translation_key="relearn_part",
+                        )
+                    )
+                )
+            }
+        )
+        return self.async_show_form(step_id="relearn", data_schema=schema)
+
+    async def async_step_learn_inputs(self, user_input=None) -> ConfigFlowResult:
+        """„Laptop-Eingang einlernen“: the inputs that changed since the form opened."""
+        engine = self._engine
+        if engine is None:
+            return self.async_abort(reason="no_detection")
+        errors: dict[str, str] = {}
+        if user_input is None:
+            before = engine.monitor_inputs()
+            if before is None:
+                return self.async_abort(reason="no_monitors")
+            self._inputs_before = before
+        elif engine.monitor_inputs() is None:
+            errors["base"] = "no_monitors"
+        elif await engine.learn_laptop_inputs(self._inputs_before):
+            return self._done()
+        else:
+            errors["base"] = "nothing_changed"
+        return self.async_show_form(
+            step_id="learn_inputs", data_schema=vol.Schema({}), errors=errors
+        )
+
     # -- sensors, behaviour, holidays -----------------------------------
 
     async def async_step_sensors(self, user_input=None) -> ConfigFlowResult:
@@ -324,6 +451,55 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             )
         kept = {k: v for k, v in options.items() if k not in SENSORS}
         return self.async_create_entry(data={**kept, **_chosen_sensors(user_input)})
+
+    async def async_step_notifications(self, user_input=None) -> ConfigFlowResult:
+        """Where the review question goes (the phones of the Companion app)."""
+        options = self.config_entry.options
+        if user_input is not None:
+            kept = {
+                k: v
+                for k, v in options.items()
+                if k not in (OPT_NOTIFY_TARGETS, OPT_NOTIFY, OPT_FORM)
+            }
+            chosen = {
+                k: user_input[k]
+                for k in (OPT_NOTIFY_TARGETS, OPT_NOTIFY, OPT_FORM)
+                if user_input.get(k) not in (None, "", [])
+            }
+            if OPT_NOTIFY_TARGETS in chosen:  # „notify.mobile_app_x“ is the same
+                chosen[OPT_NOTIFY_TARGETS] = [
+                    t.removeprefix("notify.") for t in chosen[OPT_NOTIFY_TARGETS]
+                ]
+            return self.async_create_entry(data={**kept, **chosen})
+        services = self.hass.services.async_services_for_domain("notify")
+        names = sorted(
+            {n for n in services if n.startswith("mobile_app_")}
+            | set(options.get(OPT_NOTIFY_TARGETS, []))
+        )
+
+        def suggestion(key: str) -> dict | None:
+            return {"suggested_value": options[key]} if key in options else None
+
+        schema = {
+            vol.Optional(
+                OPT_NOTIFY_TARGETS, description=suggestion(OPT_NOTIFY_TARGETS)
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=[SelectOptionDict(value=n, label=n) for n in names],
+                    multiple=True,
+                    custom_value=True,
+                )
+            ),
+            vol.Required(
+                OPT_NOTIFY, default=options.get(OPT_NOTIFY, True)
+            ): BooleanSelector(),
+            vol.Optional(OPT_FORM, description=suggestion(OPT_FORM)): EntitySelector(
+                EntitySelectorConfig(domain="script")
+            ),
+        }
+        return self.async_show_form(
+            step_id="notifications", data_schema=vol.Schema(schema)
+        )
 
     async def async_step_behaviour(self, user_input=None) -> ConfigFlowResult:
         if user_input is None:
@@ -338,12 +514,22 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                         vol.Required(
                             "calendar_view", default=options.get("calendar_view", True)
                         ): BooleanSelector(),
+                        vol.Required(
+                            OPT_AWAY_DELAY,
+                            default=options.get(OPT_AWAY_DELAY, DEFAULT_AWAY_DELAY),
+                        ): _minutes_selector(1, 120),
+                        vol.Required(
+                            OPT_AUTO_STOP,
+                            default=options.get(OPT_AUTO_STOP, DEFAULT_AUTO_STOP),
+                        ): _minutes_selector(1, 480),
                     }
                 ),
             )
         return self._done(
             crediting=user_input["crediting"],
             calendar_view=user_input["calendar_view"],
+            away_delay=int(user_input[OPT_AWAY_DELAY]),
+            auto_stop=int(user_input[OPT_AUTO_STOP]),
         )
 
     def _regional_holidays(self) -> dict[str, str]:

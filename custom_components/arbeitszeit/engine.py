@@ -49,9 +49,12 @@ from .core.detection import (
     Evaluation,
     LearnerState,
     RawSignals,
+    RelearnPart,
     evaluate,
     learn,
+    learn_laptop_inputs,
     make_sample,
+    reset_learning,
 )
 from .core.model import (
     DetectionLogEntry,
@@ -95,7 +98,7 @@ def configured_sources(options: Any) -> dict[str, str]:
 
 
 KVM_KEY = "kvm"
-# Live booking waits for PR 12: the manual services still bypass the tracker, so a
+# Live booking waits for PR 16: the manual services still bypass the tracker, so a
 # detected live session could be overwritten by a late tracker close.
 LIVE_AVAILABLE = False
 
@@ -242,6 +245,9 @@ class Engine:
         self.last: Evaluation | None = None
         self.verdict: str | None = None
         self._learner_store = LearnerStore(self.hass)
+        # the learned values as the file holds them: a pin overrides them while it
+        # lasts, but never replaces them in the file
+        self._file_calib = Calibration()
         self._timers: dict[str, Callable[[], None]] = {}
         self._due: Callable[[], None] | None = None
         self._unsubs: list[Callable[[], None]] = []
@@ -253,6 +259,7 @@ class Engine:
         """Restore the tracker and the learner, then read every sensor once."""
         options = self.runtime.entry.options
         self.calib, self.learner = await self._learner_store.async_load()
+        self._file_calib = self.calib
         for option, flag in PINS.items():
             if options.get(option) is not None:  # pinned: no learning for it
                 self.calib = replace(
@@ -293,11 +300,62 @@ class Engine:
             self._due()
             self._due = None
         await self.runtime.async_save()
-        await self._learner_store.async_save(self.calib, self.learner)
+        await self._save_learner()
+
+    def _persistable(self) -> Calibration:
+        """The calibration as it goes into the file: pins stay out of it."""
+        changes = {
+            name: getattr(self._file_calib, name)
+            for name, flag in (
+                ("base_w", "base_pinned"),
+                ("sleep_delta_w", "sleep_delta_pinned"),
+            )
+            if getattr(self.calib, flag)
+        }
+        return replace(self.calib, **changes)
+
+    async def _save_learner(self) -> None:
+        await self._learner_store.async_save(self._persistable(), self.learner)
 
     def monitor_serials(self) -> list[str]:
-        """The serials of the monitors in the sensor right now (for redaction)."""
-        return list(_monitor_inputs(self._state("monitors")) or {})
+        """Every monitor serial the detection knows (for redaction).
+
+        The latest poll, the detection's merged map (it keeps a serial for one poll
+        after it vanished from the JSON) and the learned calibration all name
+        monitors, and so can the reasons.
+        """
+        known = set(_monitor_inputs(self._state("monitors")) or {})
+        known |= set(self.det_state.monitors)
+        known |= set(self.calib.laptop_inputs)
+        known |= set(self.calib.unusable_monitors)
+        return sorted(known)
+
+    # -- options flow actions ------------------------------------------------------
+
+    def monitor_inputs(self) -> dict[str, str] | None:
+        """serial -> input right now; None = no reading (unavailable, empty)."""
+        return _monitor_inputs(self._state("monitors")) or None
+
+    async def relearn(self, part: RelearnPart) -> None:
+        """„Neu einlernen“: forget the samples of one part, keep its values."""
+        self.calib, self.learner = reset_learning(self.calib, self.learner, part)
+        await self._save_learner()
+
+    async def learn_laptop_inputs(self, before: dict[str, str]) -> bool:
+        """„Laptop-Eingang einlernen“: store what changed since `before`.
+
+        False when nothing changed or the monitors give no reading.
+        """
+        after = self.monitor_inputs()
+        if after is None:
+            return False
+        learned = learn_laptop_inputs(self.calib, before, after)
+        if learned == self.calib:
+            return False
+        self.calib = learned
+        await self._save_learner()
+        self._evaluate(dt_util.utcnow())
+        return True
 
     # -- readings ------------------------------------------------------------
 
@@ -383,7 +441,7 @@ class Engine:
             # a sample was taken: one delayed write (the data is taken when it
             # runs, and HA flushes it on shutdown), not one per reading
             self._learner_store.schedule_save(
-                lambda: (self.calib, self.learner), LEARNER_SAVE_MINUTES * 60
+                lambda: (self._persistable(), self.learner), LEARNER_SAVE_MINUTES * 60
             )
         self.calib, self.learner = result.calib, result.learner
         if result.notice:
