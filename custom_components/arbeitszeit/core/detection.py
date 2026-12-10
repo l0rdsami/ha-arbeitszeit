@@ -330,6 +330,7 @@ class LearnSample:
     laptop_online: bool | None = None
     monitor_laptop: bool | None = None
     denon_off: bool | None = None
+    person_home: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -396,7 +397,13 @@ def _recent(
 
 
 def _is_quiet(sample: LearnSample, learner: LearnerState, cfg: DetectionConfig) -> bool:
-    """Nobody at the desk, amp off, PC off or asleep, monitors not on the laptop."""
+    """Person home, nobody at the desk, amp off, PC off or asleep, monitors off laptop.
+
+    Away, some sockets are switched off and the draw is lower than the base at
+    home, so only a person known to be home counts (unknown is no sample).
+    """
+    if sample.person_home is not True:
+        return False
     since = learner.desk_free_since
     if since is None or sample.at - since < QUIET_DESK_FREE:
         return False
@@ -602,6 +609,7 @@ def make_sample(raw: RawSignals, ev: Evaluation) -> LearnSample:
         laptop_online=ev.signals.laptop_online,
         monitor_laptop=ev.monitor_laptop,
         denon_off=denon_off,
+        person_home=raw.person_home,
     )
 
 

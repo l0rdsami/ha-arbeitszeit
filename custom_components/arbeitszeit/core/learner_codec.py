@@ -21,7 +21,7 @@ from .detection import Calibration, LearnerState
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-VERSION = 1
+VERSION = 2
 _CALIB_FLOATS = (
     "base_w",
     "sleep_delta_w",
@@ -32,6 +32,30 @@ _CALIB_FLOATS = (
 )
 _HISTORIES = ("off_samples", "sleep_samples", "pc_use", "laptop_sleep")
 _SERIES = ("quiet", "provisional_off", "monitors")
+
+
+# fed by quiet samples; before version 2 these also took samples while the person
+# was away, which can't be told apart afterwards
+_QUIET_FED = (
+    "quiet",
+    "quiet_off",
+    "provisional_base",
+    "provisional_off",
+    "off_samples",
+    "sleep_samples",
+)
+
+
+def migrate_v1(data: dict[str, Any]) -> dict[str, Any]:
+    """Drop the quiet-sample histories, keep the learned values and the rest."""
+    held = data.get("learner")
+    if not isinstance(held, dict):
+        return data
+    return {
+        **data,
+        "version": VERSION,
+        "learner": {k: v for k, v in held.items() if k not in _QUIET_FED},
+    }
 
 
 def _tenths(value: float) -> int:

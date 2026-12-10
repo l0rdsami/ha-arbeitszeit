@@ -27,7 +27,7 @@ MONITORS_BEFORE = monitors('{"SN-A":"0x05","SN-B":"0x05"}', "pc")
 
 def learned_file(hass_storage, calib: Calibration, learner: LearnerState) -> None:
     hass_storage[LEARNER_KEY] = {
-        "version": 1,
+        "version": 2,
         "minor_version": 1,
         "key": LEARNER_KEY,
         "data": learner_codec.encode(calib, learner),

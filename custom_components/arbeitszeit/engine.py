@@ -77,7 +77,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# option key -> RawSignals field it feeds (Einsatz, person and zone come later)
+# option key -> RawSignals field it feeds (Einsatz and zone come later)
 DETECTION_SOURCES = (
     "presence",
     "pc_online",
@@ -87,6 +87,7 @@ DETECTION_SOURCES = (
     "monitors",
     "amp",
     "amp_music",
+    "person",
 )
 UNKNOWN = ("unknown", "unavailable")
 PINS = {"base_w": "base_pinned", "sleep_delta_w": "sleep_delta_pinned"}
@@ -372,6 +373,7 @@ class Engine:
             laptop_trackers=()
             if "laptop_tracker" not in self.sources
             else (tracker_home,),
+            person_home=_tracker_home(self._state("person")),
             agent_alive=_binary(self._state("pc_agent"), "on", "off"),
             pc_online=_binary(self._state("pc_online"), "on", "off"),
             power_w=_number(self._state("power")),
