@@ -671,3 +671,10 @@ def test_unknown_kvm_without_a_monitor_match_is_unknown_not_false():
     assert ev.monitor_laptop is None
     assert ev.signals.laptop_in_use is None
     assert ev.signals.start_ok is False
+
+
+@pytest.mark.parametrize("home", [True, False, None])
+def test_make_sample_carries_whether_the_person_is_home(home):
+    kw = {**DEAD, "person_home": home}
+    ev = settle(kw)
+    assert make_sample(RawSignals(at=ev.signals.at, **kw), ev).person_home is home

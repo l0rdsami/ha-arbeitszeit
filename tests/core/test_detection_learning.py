@@ -36,6 +36,7 @@ def sample(at, **over):
         "laptop_online": False,
         "monitor_laptop": False,
         "denon_off": True,
+        "person_home": True,
     }
     return LearnSample(at=at, **{**fields, **over})
 
@@ -73,6 +74,54 @@ def cycle(n, values, state, start=NIGHT, lead=10):
 
 
 # -- quiet samples and the base --
+
+AWAY_DAY = datetime(2026, 12, 8, 9, 0, tzinfo=TZ)
+HOME_NIGHT = datetime(2026, 12, 9, 1, 30, tzinfo=TZ)
+
+
+def test_an_away_day_with_low_power_does_not_move_the_base():
+    """Sockets turn off while nobody is home: the low readings are not the base."""
+    away = quiet(240, w=14.0, start=AWAY_DAY, person_home=False)
+    calib, learner, notices = feed(away)
+    assert calib.base_w == 41.0
+    assert notices == []
+    assert learner.quiet == ()
+
+
+def test_an_away_day_then_a_home_night_gives_no_step_and_no_notice():
+    away = quiet(240, w=14.0, start=AWAY_DAY, person_home=False)
+    night = quiet(120, w=41.0, start=HOME_NIGHT, person_home=True)
+    calib, learner, notices = feed(away + night)
+    assert calib.base_w == 41.0
+    assert notices == []
+    assert set(learner.quiet) == {41.0}
+
+
+@pytest.mark.parametrize("home", [None, False])
+def test_presence_that_is_not_known_home_gives_no_sample(home):
+    _, learner, _ = feed(quiet(90, w=61.0, person_home=home))
+    assert learner.quiet == ()
+    assert learner.off_samples == ()
+    assert learner.sleep_samples == ()
+
+
+def test_unknown_presence_never_feeds_the_sleep_delta_either():
+    samples = two_state_samples(130, 130, person_home=None)
+    calib, learner, _ = feed(samples)
+    assert calib.sleep_delta_w == Calibration().sleep_delta_w
+    assert learner.sleep_samples == ()
+
+
+def test_coming_home_starts_the_samples_at_once():
+    _, learner, _ = feed(quiet(30, w=41.0, person_home=False))
+    assert learner.quiet == ()
+    away = quiet(15, person_home=False)
+    home = [
+        sample(away[-1].at + timedelta(minutes=1 + i), person_home=True)
+        for i in range(5)
+    ]
+    _, learner, _ = feed(away + home)
+    assert len(learner.quiet) == 5
 
 
 def test_device_plugged_in_moves_the_base_after_60_quiet_samples():
@@ -222,15 +271,15 @@ def test_agent_sleep_samples_are_normalised_by_the_sleep_delta():
 # -- sleep_delta --
 
 
-def two_state_samples(n_off, n_sleep, off_w=41.0, sleep_w=144.0, start=NIGHT):
+def two_state_samples(n_off, n_sleep, off_w=41.0, sleep_w=144.0, start=NIGHT, **over):
     out = quiet(0, start=start, lead=10)
     t = start + timedelta(minutes=10)
     for i in range(max(n_off, n_sleep)):
         if i < n_off:
-            out.append(sample(t, adjusted_w=off_w, pc_state=PcState.OFF))
+            out.append(sample(t, adjusted_w=off_w, pc_state=PcState.OFF, **over))
             t += timedelta(minutes=1)
         if i < n_sleep:
-            out.append(sample(t, adjusted_w=sleep_w, pc_state=PcState.SLEEP))
+            out.append(sample(t, adjusted_w=sleep_w, pc_state=PcState.SLEEP, **over))
             t += timedelta(minutes=1)
     return out
 

@@ -8,11 +8,15 @@ written at most every 30 minutes and when the entry unloads.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
 from homeassistant.helpers.storage import Store
 from pytest_homeassistant_custom_component.common import async_mock_service
 
 from custom_components.arbeitszeit.core import learner_codec
+from custom_components.arbeitszeit.core.detection import Calibration, LearnerState
+from custom_components.arbeitszeit.store import LearnerStore
 
 from ._detect import LEARNER_KEY, run_to, setup_detection
 from ._helpers import state
@@ -20,7 +24,12 @@ from ._store_data import KEY
 
 # nobody at the desk, laptop away, everything else off, 61 W: a quiet night that is
 # 20 W above the default 41 W base -> after 60 quiet samples the base steps to 61
-QUIET = {"presence": "off", "laptop": "not_home", "power": "61.0"}
+QUIET = {
+    "presence": "off",
+    "laptop": "not_home",
+    "person": "home",
+    "power": "61.0",
+}
 
 
 def learner_writes() -> int:
@@ -107,3 +116,83 @@ async def test_a_restart_without_unloading_loses_no_samples(
     assert hass_storage[LEARNER_KEY]["data"] == learner_codec.encode(
         engine.calib, engine.learner
     )
+
+
+async def test_an_away_day_does_not_move_the_base_load(hass, hass_storage, freezer):
+    """Nobody home: sockets are off, so the low reading says nothing of the base."""
+    entry = await setup_detection(
+        hass, freezer, "2026-12-07 07:00", **{**QUIET, "person": "not_home"}
+    )
+    await run_to(hass, freezer, "09:40")
+
+    assert float(state(hass, entry, "base_load").state) == 41.0
+
+
+async def test_unknown_person_state_gives_no_samples(hass, hass_storage, freezer):
+    entry = await setup_detection(
+        hass, freezer, "2026-12-07 07:00", **{**QUIET, "person": "unavailable"}
+    )
+    await run_to(hass, freezer, "09:40")
+
+    assert float(state(hass, entry, "base_load").state) == 41.0
+
+
+def v1_learner_file():
+    calib = Calibration(base_w=33.0, sleep_delta_w=95.0, pc_use_w=330.0)
+    t0 = datetime(2026, 12, 6, 3, 0, tzinfo=UTC)
+    learner = LearnerState(
+        quiet=(14.0,) * 100,
+        quiet_off=(True,) * 100,
+        provisional_base=41.0,
+        provisional_off=(14.0,) * 10,
+        off_samples=tuple((t0 + timedelta(minutes=i), 14.0) for i in range(30)),
+        sleep_samples=tuple((t0 + timedelta(minutes=i), 109.0) for i in range(30)),
+        monitors=(115.0,),
+        pc_use=tuple((t0 + timedelta(minutes=i), 330.0) for i in range(20)),
+        laptop_sleep=tuple((t0 + timedelta(minutes=i), 250.0) for i in range(20)),
+    )
+    return {
+        "version": 1,
+        "minor_version": 1,
+        "key": LEARNER_KEY,
+        "data": learner_codec.encode(calib, learner),
+    }
+
+
+async def test_upgrading_drops_the_quiet_histories_and_keeps_the_values(
+    hass, hass_storage
+):
+    """Away and home samples can't be told apart in an old file: start them over."""
+    hass_storage[LEARNER_KEY] = v1_learner_file()
+    calib, learner = await LearnerStore(hass).async_load()
+
+    assert (learner.quiet, learner.quiet_off) == ((), ())
+    assert (learner.provisional_base, learner.provisional_off) == (None, ())
+    assert (learner.off_samples, learner.sleep_samples) == ((), ())
+    assert (calib.base_w, calib.sleep_delta_w, calib.pc_use_w) == (33.0, 95.0, 330.0)
+    # the samples that don't come from quiet stretches are kept
+    assert learner.monitors == (115.0,)
+    assert len(learner.pc_use) == 20
+    assert len(learner.laptop_sleep) == 20
+
+
+async def test_an_upgraded_file_relearns_the_base_from_home_samples(
+    hass, hass_storage, freezer
+):
+    hass_storage[LEARNER_KEY] = v1_learner_file()
+    entry = await setup_detection(hass, freezer, "2026-12-07 07:00", **QUIET)
+    assert float(state(hass, entry, "base_load").state) == 33.0
+
+    await run_to(hass, freezer, "09:40")
+
+    assert float(state(hass, entry, "base_load").state) == 61.0
+
+
+async def test_upgrading_leaves_a_pinned_base_alone(hass, hass_storage, freezer):
+    hass_storage[LEARNER_KEY] = v1_learner_file()
+    entry = await setup_detection(
+        hass, freezer, "2026-12-07 07:00", options={"base_w": 50.0}, **QUIET
+    )
+    await run_to(hass, freezer, "09:40")
+
+    assert float(state(hass, entry, "base_load").state) == 50.0

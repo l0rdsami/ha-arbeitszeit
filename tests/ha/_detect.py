@@ -32,6 +32,7 @@ ENTITY = {
     "pc_agent": "binary_sensor.test_pc_agent",
     "power": "sensor.test_desk_power",
     "laptop": "device_tracker.test_laptop",
+    "person": "person.test_user",
     "monitors": "sensor.test_monitors",
     "amp": "media_player.test_amp",
     "amp_music": "media_player.test_amp_music",
@@ -42,6 +43,7 @@ OPTIONS = {
     "pc_agent": ENTITY["pc_agent"],
     "power": ENTITY["power"],
     "laptop_tracker": ENTITY["laptop"],
+    "person": ENTITY["person"],
     "monitors": ENTITY["monitors"],
     "amp": ENTITY["amp"],
     "amp_music": ENTITY["amp_music"],
@@ -62,6 +64,7 @@ IDLE_WORLD: dict[str, Any] = {
     "pc_agent": "off",
     "power": "41.0",
     "laptop": "home",
+    "person": "home",
     "amp": "off",
     "amp_music": "idle",
 }
