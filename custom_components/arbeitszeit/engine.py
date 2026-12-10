@@ -67,7 +67,7 @@ from .core.model import (
     TrackerState,
 )
 from .core.shadow import review_text
-from .notifier import async_send, notify_script
+from .notifier import async_send, notify_script, spawn_send
 from .store import LearnerStore
 
 if TYPE_CHECKING:
@@ -91,6 +91,10 @@ DETECTION_SOURCES = (
     "amp_music",
 )
 UNKNOWN = ("unknown", "unavailable")
+# a configured person whose state is missing or unknown for this long is shown in
+# the reasons: without a known person the base load is not learned
+PERSON_UNKNOWN_AFTER = timedelta(minutes=10)
+PERSON_UNKNOWN_REASON = "Person unbekannt – Grundlast lernt nicht"  # noqa: RUF001
 PINS = {"base_w": "base_pinned", "sleep_delta_w": "sleep_delta_pinned"}
 
 
@@ -227,6 +231,8 @@ class Engine:
         options = runtime.entry.options
         self.sources = configured_sources(options)
         self.person: str | None = options.get("person") or None
+        self._person_unknown_since: datetime | None = None
+        self.extra_reasons: tuple[str, ...] = ()
         self.mode = detection_mode(options)
         if DetectionMode(options.get(OPT_MODE, DetectionMode.SHADOW)) != self.mode:
             _LOGGER.warning(
@@ -372,6 +378,10 @@ class Engine:
     def _read(self, at: datetime) -> RawSignals:
         monitors = self._state("monitors")
         tracker_home = _tracker_home(self._state("laptop_tracker"))
+        person_home = _tracker_home(
+            self.hass.states.get(self.person) if self.person else None
+        )
+        self._watch_person(at, person_home)
         return RawSignals(
             at=at,
             presence=_binary(self._state("presence"), "on", "off"),
@@ -379,9 +389,7 @@ class Engine:
             if "laptop_tracker" not in self.sources
             else (tracker_home,),
             person_configured=self.person is not None,
-            person_home=_tracker_home(
-                self.hass.states.get(self.person) if self.person else None
-            ),
+            person_home=person_home,
             agent_alive=_binary(self._state("pc_agent"), "on", "off"),
             pc_online=_binary(self._state("pc_online"), "on", "off"),
             power_w=_number(self._state("power")),
@@ -390,6 +398,17 @@ class Engine:
             kvm=_kvm(monitors),
             monitors=_monitor_inputs(monitors),
         )
+
+    def _watch_person(self, at: datetime, person_home: bool | None) -> None:
+        """Note a configured person that stays unknown (no sample is taken then)."""
+        if self.person is None or person_home is not None:
+            self._person_unknown_since = None
+            self.extra_reasons = ()
+            return
+        if self._person_unknown_since is None:
+            self._person_unknown_since = at
+        long_enough = at - self._person_unknown_since >= PERSON_UNKNOWN_AFTER
+        self.extra_reasons = (PERSON_UNKNOWN_REASON,) if long_enough else ()
 
     @callback
     def _on_state(self, event: Event) -> None:
@@ -482,9 +501,7 @@ class Engine:
             except Exception:
                 _LOGGER.warning("Could not send the notice: %s", message)
 
-        self.runtime.entry.async_create_background_task(
-            self.hass, send(), "arbeitszeit_notice"
-        )
+        spawn_send(self.hass, entry, send(), "notice")
 
     # -- tracker -----------------------------------------------------------------
 

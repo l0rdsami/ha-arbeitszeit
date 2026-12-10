@@ -460,6 +460,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         """Where the review question goes: the notify script and who it tells."""
         options = self.config_entry.options
         keys = (OPT_NOTIFY_SCRIPT, OPT_NOTIFY_PERSONS, OPT_NOTIFY, OPT_FORM)
+        person = options.get("person")
         if user_input is not None:
             kept = {
                 k: v for k, v in options.items() if k not in (*keys, OPT_NOTIFY_TARGETS)
@@ -469,17 +470,19 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                 for k in keys
                 if user_input.get(k) not in (None, "", [])
             }
+            # the configured person is the default: leave it unset, so a change of
+            # the person is followed
+            if chosen.get(OPT_NOTIFY_PERSONS) == ([person] if person else None):
+                del chosen[OPT_NOTIFY_PERSONS]
             return self.async_create_entry(data={**kept, **chosen})
 
-        def field(key: str, default: Any = None):
-            """A stored value is a suggestion (so it can be cleared), else a default."""
-            if key in options:
-                return vol.Optional(key, description={"suggested_value": options[key]})
-            if default:
-                return vol.Optional(key, default=default)
+        def field(key: str, suggestion: Any = None):
+            """Stored or default values are only suggestions, so they can be cleared."""
+            value = options.get(key, suggestion)
+            if value:
+                return vol.Optional(key, description={"suggested_value": value})
             return vol.Optional(key)
 
-        person = options.get("person")
         fallback = (
             DEFAULT_NOTIFY_SCRIPT
             if self.hass.states.get(DEFAULT_NOTIFY_SCRIPT) is not None

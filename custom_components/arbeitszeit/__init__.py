@@ -17,7 +17,6 @@ from .const import (
     DEFAULT_NOTIFY_SCRIPT,
     DOMAIN,
     HOLIDAY_CHECK_INTERVAL_HOURS,
-    OPT_NOTIFY_PERSONS,
     OPT_NOTIFY_SCRIPT,
     OPT_NOTIFY_TARGETS,
     UPDATE_INTERVAL_SECONDS,
@@ -62,9 +61,8 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 hass.states.get(DEFAULT_NOTIFY_SCRIPT) is not None
                 or er.async_get(hass).async_get(DEFAULT_NOTIFY_SCRIPT) is not None
             ):
+                # the persons stay unset: the configured person is the default
                 options[OPT_NOTIFY_SCRIPT] = DEFAULT_NOTIFY_SCRIPT
-                if options.get("person"):
-                    options[OPT_NOTIFY_PERSONS] = [options["person"]]
             else:
                 _LOGGER.warning(
                     "The option notify_targets is gone and %s does not exist: "

@@ -8,8 +8,9 @@ as soon as the review has left the open list, however it was answered.
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, HomeAssistant, callback
@@ -59,6 +60,10 @@ def notify_persons(entry: ArbeitszeitConfigEntry) -> list[str]:
     return chosen or ([person] if person else [])
 
 
+SEND_TIMEOUT = 60  # seconds a send may wait for the end of the script's run
+_LOCK = f"{DOMAIN}_notify_lock"
+
+
 async def async_send(
     hass: HomeAssistant,
     entry: ArbeitszeitConfigEntry,
@@ -68,30 +73,49 @@ async def async_send(
 ) -> bool:
     """Run the notify script with `persons`, `title`, `message` and `data`.
 
+    The script is called as its own service, `script.<id>`, and the call waits for
+    the end of the run (`script.turn_on` returns when it has started, and a script
+    of mode `single` drops a second run that starts meanwhile). So that two sends
+    never overlap, one lock serialises every send of the integration.
+
     False when there is no script (the caller may fall back) or it failed.
     """
     script = notify_script(entry)
     if script is None:
         return False
+    lock = hass.data.setdefault(_LOCK, asyncio.Lock())
     try:
-        await hass.services.async_call(
-            "script",
-            "turn_on",
-            {
-                "entity_id": script,
-                "variables": {
+        async with lock, asyncio.timeout(SEND_TIMEOUT):
+            await hass.services.async_call(
+                "script",
+                script.partition(".")[2],
+                {
                     "persons": notify_persons(entry),
                     "title": title,
                     "message": message,
                     "data": data or {},
                 },
-            },
-            blocking=True,
-        )
+                blocking=True,
+            )
     except HomeAssistantError as err:
         _LOGGER.warning("Notification through %s failed: %s", script, err)
         return False
+    except TimeoutError:
+        _LOGGER.warning(
+            "Notification through %s did not finish within %s s", script, SEND_TIMEOUT
+        )
+        return False
     return True
+
+
+def spawn_send(
+    hass: HomeAssistant,
+    entry: ArbeitszeitConfigEntry,
+    coro: Coroutine[Any, Any, Any],
+    name: str,
+) -> None:
+    """A send runs in the background, so nothing waits for it, not the engine."""
+    entry.async_create_background_task(hass, coro, f"arbeitszeit send {name}")
 
 
 class Notifier:
@@ -133,7 +157,7 @@ class Notifier:
         await async_send(self.hass, self.entry, "Arbeitszeit", message, data)
 
     def _spawn(self, message: str, data: dict[str, Any], name: str) -> None:
-        self.entry.async_create_task(self.hass, self._send(message, data), name)
+        spawn_send(self.hass, self.entry, self._send(message, data), name)
 
     def _clear(self, session_id: str) -> None:
         if self.active:
@@ -200,9 +224,10 @@ class Notifier:
         try:
             await self.runtime.review_shadow(session_id, decision, None, None)
         except HomeAssistantError as err:
-            await self._send(
+            self._spawn(
                 f"Nicht übernommen: {await self._reason(err)}",
                 {"channel": "Arbeitszeit"},
+                "refusal",
             )
         # on success the open list changes and `_on_update` clears the question
 
