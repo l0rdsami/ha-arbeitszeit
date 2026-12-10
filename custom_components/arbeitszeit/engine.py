@@ -67,6 +67,7 @@ from .core.model import (
     TrackerState,
 )
 from .core.shadow import review_text
+from .notifier import async_send, notify_script
 from .store import LearnerStore
 
 if TYPE_CHECKING:
@@ -450,13 +451,23 @@ class Engine:
             self._notify(result.notice)
 
     def _notify(self, message: str) -> None:
+        """Through the notify script; a persistent notice only without a script."""
+        title = "Arbeitszeit: Erkennung"
+        entry = self.runtime.entry
+
         async def send() -> None:
+            if await async_send(
+                self.hass, entry, title, message, {"channel": "Arbeitszeit"}
+            ):
+                return
+            if notify_script(entry) is not None:
+                return  # the script failed and said so; no second notice
             try:
                 await self.hass.services.async_call(
                     "persistent_notification",
                     "create",
                     {
-                        "title": "Arbeitszeit: Erkennung",
+                        "title": title,
                         "message": message,
                         "notification_id": "arbeitszeit_calibration",
                     },

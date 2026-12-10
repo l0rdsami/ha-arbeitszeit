@@ -1,6 +1,6 @@
 """The review question on the phone (IMPLEMENTATION §5.5, §7.4).
 
-With a notification target in the options the integration asks itself after every
+With a notification script in the options the integration asks itself after every
 detected session: „Stimmt“, „Stimmt nicht“, „Korrigieren“. It answers the taps of
 those buttons, tells the phone when an answer is refused and clears the question
 as soon as the review has left the open list, however it was answered.
@@ -17,7 +17,14 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.translation import async_get_translations
 
-from .const import DOMAIN, OPT_FORM, OPT_NOTIFY, OPT_NOTIFY_TARGETS, SIGNAL_UPDATED
+from .const import (
+    DOMAIN,
+    OPT_FORM,
+    OPT_NOTIFY,
+    OPT_NOTIFY_PERSONS,
+    OPT_NOTIFY_SCRIPT,
+    SIGNAL_UPDATED,
+)
 
 if TYPE_CHECKING:
     from . import ArbeitszeitConfigEntry
@@ -37,6 +44,56 @@ def _tag(session_id: str) -> str:
     return f"arbeitszeit_review_{session_id}"
 
 
+def notify_script(entry: ArbeitszeitConfigEntry) -> str | None:
+    """The script every notification goes through; None = notifications are off."""
+    options = entry.options
+    if not options.get(OPT_NOTIFY, True):
+        return None
+    return options.get(OPT_NOTIFY_SCRIPT) or None
+
+
+def notify_persons(entry: ArbeitszeitConfigEntry) -> list[str]:
+    """Who is told: the chosen persons, else the configured person."""
+    chosen = list(entry.options.get(OPT_NOTIFY_PERSONS) or [])
+    person = entry.options.get("person")
+    return chosen or ([person] if person else [])
+
+
+async def async_send(
+    hass: HomeAssistant,
+    entry: ArbeitszeitConfigEntry,
+    title: str,
+    message: str,
+    data: dict[str, Any] | None = None,
+) -> bool:
+    """Run the notify script with `persons`, `title`, `message` and `data`.
+
+    False when there is no script (the caller may fall back) or it failed.
+    """
+    script = notify_script(entry)
+    if script is None:
+        return False
+    try:
+        await hass.services.async_call(
+            "script",
+            "turn_on",
+            {
+                "entity_id": script,
+                "variables": {
+                    "persons": notify_persons(entry),
+                    "title": title,
+                    "message": message,
+                    "data": data or {},
+                },
+            },
+            blocking=True,
+        )
+    except HomeAssistantError as err:
+        _LOGGER.warning("Notification through %s failed: %s", script, err)
+        return False
+    return True
+
+
 class Notifier:
     """Sends the question, answers the taps, clears what was answered."""
 
@@ -50,11 +107,8 @@ class Notifier:
         self._unsubs: list[Callable[[], None]] = []
 
     @property
-    def targets(self) -> list[str]:
-        options = self.entry.options
-        if not options.get(OPT_NOTIFY, True):
-            return []
-        return list(options.get(OPT_NOTIFY_TARGETS) or [])
+    def active(self) -> bool:
+        return notify_script(self.entry) is not None
 
     def start(self) -> None:
         # what is open now was asked before (or never will be): not again
@@ -75,28 +129,23 @@ class Notifier:
 
     # -- sending ---------------------------------------------------------------
 
-    async def _send(self, data: dict[str, Any]) -> None:
-        for service in self.targets:
-            try:
-                await self.hass.services.async_call(
-                    "notify", service, data, blocking=True
-                )
-            except HomeAssistantError as err:
-                _LOGGER.warning("Notification to notify.%s failed: %s", service, err)
+    async def _send(self, message: str, data: dict[str, Any]) -> None:
+        await async_send(self.hass, self.entry, "Arbeitszeit", message, data)
 
-    def _spawn(self, data: dict[str, Any], name: str) -> None:
-        self.entry.async_create_task(self.hass, self._send(data), name)
+    def _spawn(self, message: str, data: dict[str, Any], name: str) -> None:
+        self.entry.async_create_task(self.hass, self._send(message, data), name)
 
     def _clear(self, session_id: str) -> None:
-        if self.targets:
+        if self.active:
             self._spawn(
-                {"message": "clear_notification", "data": {"tag": _tag(session_id)}},
+                "clear_notification",
+                {"tag": _tag(session_id)},
                 "arbeitszeit clear question",
             )
 
     @callback
     def _on_review(self, event: Event) -> None:
-        if not self.targets:
+        if not self.active:
             return
         session_id = event.data["session_id"]
         self._known.add(session_id)
@@ -107,18 +156,15 @@ class Notifier:
             "uri": f"entityId:{form}" if form else TESTER,
         }
         self._spawn(
+            event.data["text"],
             {
-                "title": "Arbeitszeit",
-                "message": event.data["text"],
-                "data": {
-                    "tag": _tag(session_id),
-                    "channel": "Arbeitszeit",
-                    "actions": [
-                        {"action": f"{PREFIX}OK_{session_id}", "title": "Stimmt"},
-                        {"action": f"{PREFIX}NO_{session_id}", "title": "Stimmt nicht"},
-                        fix,
-                    ],
-                },
+                "tag": _tag(session_id),
+                "channel": "Arbeitszeit",
+                "actions": [
+                    {"action": f"{PREFIX}OK_{session_id}", "title": "Stimmt"},
+                    {"action": f"{PREFIX}NO_{session_id}", "title": "Stimmt nicht"},
+                    fix,
+                ],
             },
             "arbeitszeit ask",
         )
@@ -138,7 +184,7 @@ class Notifier:
     @callback
     def _on_tap(self, event: Event) -> None:
         action = str(event.data.get("action", ""))
-        if not self.targets or not action.startswith(PREFIX):
+        if not self.active or not action.startswith(PREFIX):
             return
         kind, _, session_id = action.removeprefix(PREFIX).partition("_")
         if kind not in ANSWERS:  # „Korrigieren“ opens the form, nothing to answer
@@ -155,11 +201,8 @@ class Notifier:
             await self.runtime.review_shadow(session_id, decision, None, None)
         except HomeAssistantError as err:
             await self._send(
-                {
-                    "title": "Arbeitszeit",
-                    "message": f"Nicht übernommen: {await self._reason(err)}",
-                    "data": {"channel": "Arbeitszeit"},
-                }
+                f"Nicht übernommen: {await self._reason(err)}",
+                {"channel": "Arbeitszeit"},
             )
         # on success the open list changes and `_on_update` clears the question
 
