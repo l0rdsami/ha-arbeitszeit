@@ -218,9 +218,9 @@ class DetectionSensor(DetectionEntity, SensorEntity):
         engine = self.runtime.engine
         ev = engine.last
         if ev is None:
-            return {"gruende": [], "signale": {}}
+            return {"gruende": list(engine.extra_reasons), "signale": {}}
         return {
-            "gruende": list(ev.reasons),
+            "gruende": [*ev.reasons, *engine.extra_reasons],
             "signale": signal_values(ev.signals),
             "leistung_w": ev.adjusted_w,
             "grundlast_w": ev.baseline_w,

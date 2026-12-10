@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 
 import homeassistant.helpers.config_validation as cv
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, HOLIDAY_CHECK_INTERVAL_HOURS, UPDATE_INTERVAL_SECONDS
+from .const import (
+    DEFAULT_NOTIFY_SCRIPT,
+    DOMAIN,
+    HOLIDAY_CHECK_INTERVAL_HOURS,
+    OPT_NOTIFY_SCRIPT,
+    OPT_NOTIFY_TARGETS,
+    UPDATE_INTERVAL_SECONDS,
+)
 from .engine import detection_signature
 from .notifier import Notifier
 from .panel import (
@@ -23,6 +32,8 @@ from .runtime import Runtime, calendar_enabled
 from .services import async_register_services
 from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
 from .websocket import async_register_commands
+
+_LOGGER = logging.getLogger(__name__)
 
 type ArbeitszeitConfigEntry = ConfigEntry[Runtime]
 
@@ -36,6 +47,30 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_services(hass)
     async_register_commands(hass)
     await async_register_cards(hass)
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """1.1 -> 1.2: the notify services became a notify script and persons."""
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        options = dict(entry.options)
+        if options.pop(OPT_NOTIFY_TARGETS, None) is not None:
+            if (
+                hass.states.get(DEFAULT_NOTIFY_SCRIPT) is not None
+                or er.async_get(hass).async_get(DEFAULT_NOTIFY_SCRIPT) is not None
+            ):
+                # the persons stay unset: the configured person is the default
+                options[OPT_NOTIFY_SCRIPT] = DEFAULT_NOTIFY_SCRIPT
+            else:
+                _LOGGER.warning(
+                    "The option notify_targets is gone and %s does not exist: "
+                    "notifications are off until a notify script is chosen in the "
+                    "options",
+                    DEFAULT_NOTIFY_SCRIPT,
+                )
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
     return True
 
 

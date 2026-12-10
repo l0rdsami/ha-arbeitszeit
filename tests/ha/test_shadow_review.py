@@ -190,7 +190,7 @@ async def test_open_reviews_are_listed_and_stay_answerable_later(
     await review(hass, second, "confirm")
     assert state(hass, entry, "shadow_open_reviews").state == "1"
 
-    await run_to(hass, freezer, "2026-12-09 09:00")  # two days later
+    await run_to(hass, freezer, "2026-12-09 09:00", step=900)  # two days later
     await review(hass, first, "confirm")
     assert state(hass, entry, "shadow_open_reviews").state == "0"
     assert len(real_sessions(hass_storage)) == 2

@@ -10,7 +10,7 @@ PC as active from 275 W.
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -32,6 +32,7 @@ ENTITY = {
     "pc_agent": "binary_sensor.test_pc_agent",
     "power": "sensor.test_desk_power",
     "laptop": "device_tracker.test_laptop",
+    "person": "person.test_user",
     "monitors": "sensor.test_monitors",
     "amp": "media_player.test_amp",
     "amp_music": "media_player.test_amp_music",
@@ -42,6 +43,7 @@ OPTIONS = {
     "pc_agent": ENTITY["pc_agent"],
     "power": ENTITY["power"],
     "laptop_tracker": ENTITY["laptop"],
+    "person": ENTITY["person"],
     "monitors": ENTITY["monitors"],
     "amp": ENTITY["amp"],
     "amp_music": ENTITY["amp_music"],
@@ -62,6 +64,7 @@ IDLE_WORLD: dict[str, Any] = {
     "pc_agent": "off",
     "power": "41.0",
     "laptop": "home",
+    "person": "home",
     "amp": "off",
     "amp_music": "idle",
 }
@@ -102,7 +105,9 @@ async def setup_detection(
     return entry
 
 
-def _moment(when: str):
+def _moment(when: str | datetime):
+    if isinstance(when, datetime):
+        return when
     return local(when if len(when) > 5 else f"{DAY} {when}")
 
 
@@ -120,9 +125,27 @@ async def run_to(hass: HomeAssistant, freezer, when: str, step: int = 60) -> Non
         await hass.async_block_till_done()
 
 
+# Ten minutes either side of an event are run minute by minute (the 2-minute power
+# window, the debounces and the question timers all work there); the quiet stretch
+# between two events in steps of 10 minutes: a timer due in between fires at the
+# next step instead of 10 times as many ticks that change nothing.
+FINE = timedelta(minutes=10)
+COARSE_STEP = 600
+
+
+async def advance(hass: HomeAssistant, freezer, when: str | datetime) -> None:
+    """`run_to`, but quick through long stretches in which nothing happens."""
+    target = _moment(when)
+    now = dt_util.utcnow()
+    if target - now > 2 * FINE + timedelta(minutes=10):
+        await run_to(hass, freezer, now + FINE)
+        await run_to(hass, freezer, target - FINE, step=COARSE_STEP)
+    await run_to(hass, freezer, target)
+
+
 async def at(hass: HomeAssistant, freezer, when: str, **states: Any) -> None:
     """Run to `when`, then change the fake sensors at that very moment."""
-    await run_to(hass, freezer, when)
+    await advance(hass, freezer, when)
     put(hass, **states)
     await hass.async_block_till_done()
 
@@ -150,7 +173,7 @@ async def simulate_day(
         if _moment(when) > _moment(until):
             break
         await at(hass, freezer, when, **states)
-    await run_to(hass, freezer, until)
+    await advance(hass, freezer, until)
     return entry
 
 

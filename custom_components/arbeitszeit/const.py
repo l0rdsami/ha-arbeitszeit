@@ -17,8 +17,12 @@ DETECTION_LOG_MAX = 5000  # entries kept in memory (the store keeps 30 days)
 OPT_MODE = "detection_mode"  # "shadow" (default, permanent) | "live"
 OPT_AWAY_DELAY = "away_delay"  # minutes until „weg“ turns into the question
 OPT_AUTO_STOP = "auto_stop"  # minutes until an unanswered question stops
-OPT_NOTIFY_TARGETS = "notify_targets"  # notify service names, mobile_app_*
-OPT_NOTIFY = "notifications"  # on by default once a target is set
+OPT_NOTIFY_TARGETS = "notify_targets"  # until 0.11: notify service names (migrated)
+OPT_NOTIFY_SCRIPT = "notify_script"  # script entity every notification goes through
+OPT_NOTIFY_PERSONS = "notify_persons"  # person entities handed to that script
+OPT_NOTIFY = "notifications"  # on by default once a script is set
 OPT_FORM = "correction_form"  # script entity behind „Korrigieren“ (optional)
 DEFAULT_AWAY_DELAY = 5
 DEFAULT_AUTO_STOP = 60
+
+DEFAULT_NOTIFY_SCRIPT = "script.notify_people"

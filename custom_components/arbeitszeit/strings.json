@@ -668,9 +668,10 @@
       },
       "notifications": {
         "title": "Notifications",
-        "description": "With a target set, every detected session sends the question „Is this right?“ to the phone, with the answers Right, Wrong and Correct. Choose the notify services of the Companion app (notify.mobile_app_…). „Correct“ opens the script of the blueprint „Correct detected session“ if you choose it here; without one it opens the action tester. If you also use the blueprint „Check detected session“, switch these notifications off, otherwise every question comes twice.",
+        "description": "With a script, every detected session sends the question „Is this right?“ with the answers Right, Wrong and Correct. All notifications go through your notify script (default: script.notify_people), so you change devices in one place. It receives the variables persons, title, message and data. Without a script nothing is pushed to the phone and detection notices appear as a Home Assistant notification. „Correct“ opens the script of the blueprint „Correct detected session“ if you choose it here; without one it opens the action tester. If you also use the blueprint „Check detected session“, switch these notifications off, otherwise every question comes twice.",
         "data": {
-          "notify_targets": "Phones (notify services)",
+          "notify_script": "Notification script",
+          "notify_persons": "Persons",
           "notifications": "Notifications",
           "correction_form": "Correction form (script)"
         }

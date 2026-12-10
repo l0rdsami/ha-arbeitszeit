@@ -40,12 +40,15 @@ from homeassistant.helpers.translation import async_get_translations
 from .const import (
     DEFAULT_AUTO_STOP,
     DEFAULT_AWAY_DELAY,
+    DEFAULT_NOTIFY_SCRIPT,
     DOMAIN,
     OPT_AUTO_STOP,
     OPT_AWAY_DELAY,
     OPT_FORM,
     OPT_MODE,
     OPT_NOTIFY,
+    OPT_NOTIFY_PERSONS,
+    OPT_NOTIFY_SCRIPT,
     OPT_NOTIFY_TARGETS,
 )
 from .core.detection import RelearnPart
@@ -156,6 +159,7 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the setup of Arbeitszeit (single instance, see manifest)."""
 
     VERSION = 1
+    MINOR_VERSION = 2  # 2: notify_targets became notify_script + notify_persons
 
     def __init__(self) -> None:
         self._fresh = False
@@ -453,49 +457,48 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         return self.async_create_entry(data={**kept, **_chosen_sensors(user_input)})
 
     async def async_step_notifications(self, user_input=None) -> ConfigFlowResult:
-        """Where the review question goes (the phones of the Companion app)."""
+        """Where the review question goes: the notify script and who it tells."""
         options = self.config_entry.options
+        keys = (OPT_NOTIFY_SCRIPT, OPT_NOTIFY_PERSONS, OPT_NOTIFY, OPT_FORM)
+        person = options.get("person")
         if user_input is not None:
             kept = {
-                k: v
-                for k, v in options.items()
-                if k not in (OPT_NOTIFY_TARGETS, OPT_NOTIFY, OPT_FORM)
+                k: v for k, v in options.items() if k not in (*keys, OPT_NOTIFY_TARGETS)
             }
             chosen = {
                 k: user_input[k]
-                for k in (OPT_NOTIFY_TARGETS, OPT_NOTIFY, OPT_FORM)
+                for k in keys
                 if user_input.get(k) not in (None, "", [])
             }
-            if OPT_NOTIFY_TARGETS in chosen:  # „notify.mobile_app_x“ is the same
-                chosen[OPT_NOTIFY_TARGETS] = [
-                    t.removeprefix("notify.") for t in chosen[OPT_NOTIFY_TARGETS]
-                ]
+            # the configured person is the default: leave it unset, so a change of
+            # the person is followed
+            if chosen.get(OPT_NOTIFY_PERSONS) == ([person] if person else None):
+                del chosen[OPT_NOTIFY_PERSONS]
             return self.async_create_entry(data={**kept, **chosen})
-        services = self.hass.services.async_services_for_domain("notify")
-        names = sorted(
-            {n for n in services if n.startswith("mobile_app_")}
-            | set(options.get(OPT_NOTIFY_TARGETS, []))
+
+        def field(key: str, suggestion: Any = None):
+            """Stored or default values are only suggestions, so they can be cleared."""
+            value = options.get(key, suggestion)
+            if value:
+                return vol.Optional(key, description={"suggested_value": value})
+            return vol.Optional(key)
+
+        fallback = (
+            DEFAULT_NOTIFY_SCRIPT
+            if self.hass.states.get(DEFAULT_NOTIFY_SCRIPT) is not None
+            else None
         )
-
-        def suggestion(key: str) -> dict | None:
-            return {"suggested_value": options[key]} if key in options else None
-
         schema = {
-            vol.Optional(
-                OPT_NOTIFY_TARGETS, description=suggestion(OPT_NOTIFY_TARGETS)
-            ): SelectSelector(
-                SelectSelectorConfig(
-                    options=[SelectOptionDict(value=n, label=n) for n in names],
-                    multiple=True,
-                    custom_value=True,
-                )
+            field(OPT_NOTIFY_SCRIPT, fallback): EntitySelector(
+                EntitySelectorConfig(domain="script")
+            ),
+            field(OPT_NOTIFY_PERSONS, [person] if person else None): EntitySelector(
+                EntitySelectorConfig(domain="person", multiple=True)
             ),
             vol.Required(
                 OPT_NOTIFY, default=options.get(OPT_NOTIFY, True)
             ): BooleanSelector(),
-            vol.Optional(OPT_FORM, description=suggestion(OPT_FORM)): EntitySelector(
-                EntitySelectorConfig(domain="script")
-            ),
+            field(OPT_FORM): EntitySelector(EntitySelectorConfig(domain="script")),
         }
         return self.async_show_form(
             step_id="notifications", data_schema=vol.Schema(schema)

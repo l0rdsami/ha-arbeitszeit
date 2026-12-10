@@ -602,12 +602,12 @@ async def test_a_review_answered_in_the_panel_clears_the_question_on_the_phone(
 ):
     from pytest_homeassistant_custom_component.common import async_mock_service
 
-    phone = async_mock_service(hass, "notify", "mobile_app_test_phone")
+    phone = async_mock_service(hass, "script", "test_notify_people")
     await simulate_day(
         hass,
         freezer,
         until="13:10",
-        options={"notify_targets": ["mobile_app_test_phone"]},
+        options={"notify_script": "script.test_notify_people"},
     )
     (session,) = exactly(shadow_sessions(hass_storage), 1)
     client = await non_admin_client(hass, hass_ws_client)
@@ -618,6 +618,7 @@ async def test_a_review_answered_in_the_panel_clears_the_question_on_the_phone(
     assert msg["success"], msg
     assert shadow_sessions(hass_storage)[0]["review"] == review
     (gone,) = exactly(
-        [c for c in phone if c.data.get("message") == "clear_notification"], 1
+        [c for c in phone if c.data.get("message") == "clear_notification"],
+        1,
     )
     assert gone.data["data"]["tag"] == f"arbeitszeit_review_{session['id']}"

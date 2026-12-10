@@ -22,9 +22,17 @@ repos:
       - id: end-of-file-fixer
   - repo: local
     hooks:
+      # pre-push: the pure core tier (seconds) and lint; CI runs everything
+      - id: ruff-check-push
+        name: lint (ruff check, format --check)
+        entry: bash -c '.venv/bin/ruff check . && .venv/bin/ruff format --check .'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
       - id: pytest
-        name: unit tests
-        entry: .venv/bin/pytest -q
+        name: core tests (no Home Assistant)
+        entry: .venv/bin/pytest tests/core tests/scripts -q -n0 -p no:homeassistant
         language: system
         pass_filenames: false
         always_run: true

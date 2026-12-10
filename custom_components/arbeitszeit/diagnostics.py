@@ -88,7 +88,10 @@ async def async_get_config_entry_diagnostics(
         out["detection"] = {
             "verdict": engine.verdict,
             "signals": signal_values(engine.last.signals),
-            "reasons": [_redacted(r, serials) for r in engine.last.reasons],
+            "reasons": [
+                *(_redacted(r, serials) for r in engine.last.reasons),
+                *engine.extra_reasons,
+            ],
             "adjusted_w": engine.last.adjusted_w,
         }
     out["detection_log"] = [
