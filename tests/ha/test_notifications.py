@@ -3,8 +3,9 @@
 No automation is needed: with a notification script in the options, every detected
 session sends the question through that script, the taps are answered by the
 integration and a question that was answered goes away. The script is the boundary:
-`script.turn_on` is replaced (its `variables` are `persons`, `title`, `message`,
-`data`), everything else is the real integration. There is never a `notify.*` call.
+the script's own service is replaced (its fields are `persons`, `title`,
+`message`, `data`), everything else is the real integration. There is never a
+`notify.*` call.
 
 The day (`simulate_day`): two detected sessions, 08:02-12:00 and 14:00-16:00; the
 question of each comes when it has ended (13:05, 17:05).
@@ -13,7 +14,6 @@ question of each comes when it has ended (13:05, 17:05).
 from __future__ import annotations
 
 import pytest
-import voluptuous as vol
 from homeassistant.core import ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
@@ -41,14 +41,14 @@ ON = {"notify_script": SCRIPT, "notify_persons": [PERSON]}
 
 
 def phone_of(hass) -> list:
-    """The notify script (the boundary); returns the `script.turn_on` calls."""
-    return async_mock_service(hass, "script", "turn_on")
+    """The notify script (the boundary); returns the calls of `script.<id>`."""
+    return async_mock_service(hass, "script", "test_notify_people")
 
 
 def v(call) -> dict:
     """What the script receives: persons, title, message, data."""
-    assert call.data["entity_id"] == SCRIPT
-    return call.data["variables"]
+    assert (call.domain, call.service) == ("script", "test_notify_people")
+    return call.data
 
 
 def notify_calls(hass) -> list:
@@ -174,8 +174,7 @@ async def test_a_review_question_has_the_script_variables_and_the_action_data(
     (question,) = exactly(asked(phone), 1)
     assert set(v(question)) == {"persons", "title", "message", "data"}
     assert v(question)["persons"] == [PERSON]
-    assert question.domain == "script"
-    assert question.service == "turn_on"
+    assert (question.domain, question.service) == ("script", "test_notify_people")
 
 
 async def test_there_is_never_a_notify_call(hass, hass_storage, freezer):
@@ -230,7 +229,7 @@ async def test_a_script_that_fails_does_not_break_the_detection(
     async def broken(call: ServiceCall) -> None:
         raise HomeAssistantError("script is gone")
 
-    hass.services.async_register("script", "turn_on", broken)
+    hass.services.async_register("script", "test_notify_people", broken)
     await simulate_day(hass, freezer, until="13:10", options=ON)
 
     assert len(shadow_sessions(hass_storage)) == 1
@@ -631,7 +630,7 @@ async def test_the_persons_default_to_the_configured_person(
     result = await open_step(hass, entry, "notifications")
 
     (persons_key,) = [k for k in result["data_schema"].schema if k == "notify_persons"]
-    assert persons_key.default() == [PERSON]
+    assert persons_key.description["suggested_value"] == [PERSON]
 
 
 async def test_the_script_defaults_to_notify_people_if_it_exists(
@@ -643,7 +642,7 @@ async def test_the_script_defaults_to_notify_people_if_it_exists(
     result = await open_step(hass, entry, "notifications")
 
     (script_key,) = [k for k in result["data_schema"].schema if k == "notify_script"]
-    assert script_key.default() == "script.notify_people"
+    assert script_key.description["suggested_value"] == "script.notify_people"
 
 
 async def test_without_notify_people_there_is_no_default_script(
@@ -654,7 +653,7 @@ async def test_without_notify_people_there_is_no_default_script(
     result = await open_step(hass, entry, "notifications")
 
     (script_key,) = [k for k in result["data_schema"].schema if k == "notify_script"]
-    assert script_key.default is vol.UNDEFINED
+    assert not script_key.description
 
 
 async def test_the_notification_options_keep_the_other_options(
@@ -820,7 +819,7 @@ async def test_old_notify_targets_become_the_script_and_the_person(
     )
 
     assert entry.options["notify_script"] == "script.notify_people"
-    assert entry.options["notify_persons"] == [PERSON]
+    assert "notify_persons" not in entry.options  # the default follows the person
     assert "notify_targets" not in entry.options
 
 

@@ -225,7 +225,7 @@ async def test_a_review_answered_on_a_card_clears_the_question_on_the_phone(
 
     from ._detect import exactly, shadow_sessions, simulate_day
 
-    phone = async_mock_service(hass, "script", "turn_on")
+    phone = async_mock_service(hass, "script", "test_notify_people")
     await simulate_day(
         hass,
         freezer,
@@ -253,13 +253,7 @@ async def test_a_review_answered_on_a_card_clears_the_question_on_the_phone(
     assert msg["success"], msg
     assert shadow_sessions(hass_storage)[0]["review"] == review
     (gone,) = exactly(
-        [
-            c
-            for c in phone
-            if c.data["variables"].get("message") == "clear_notification"
-        ],
+        [c for c in phone if c.data.get("message") == "clear_notification"],
         1,
     )
-    assert (
-        gone.data["variables"]["data"]["tag"] == f"arbeitszeit_review_{session['id']}"
-    )
+    assert gone.data["data"]["tag"] == f"arbeitszeit_review_{session['id']}"
