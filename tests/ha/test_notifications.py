@@ -386,7 +386,7 @@ async def test_an_old_question_can_still_be_answered_days_later(
     await simulate_day(hass, freezer, until="13:10", options=ON)
     (session,) = exactly(shadow_sessions(hass_storage), 1)
 
-    await run_to(hass, freezer, "2026-12-09 09:00")
+    await run_to(hass, freezer, "2026-12-09 09:00", step=900)
     await tapped(hass, "OK", session["id"])
 
     assert len(real_sessions(hass_storage)) == 1

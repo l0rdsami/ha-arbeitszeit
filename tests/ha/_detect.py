@@ -10,7 +10,7 @@ PC as active from 275 W.
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -105,7 +105,9 @@ async def setup_detection(
     return entry
 
 
-def _moment(when: str):
+def _moment(when: str | datetime):
+    if isinstance(when, datetime):
+        return when
     return local(when if len(when) > 5 else f"{DAY} {when}")
 
 
@@ -123,9 +125,27 @@ async def run_to(hass: HomeAssistant, freezer, when: str, step: int = 60) -> Non
         await hass.async_block_till_done()
 
 
+# A quarter of an hour either side of an event is run minute by minute (the 2-minute
+# power window, the debounces and the question timers all work there); the quiet
+# stretch between two events in steps of 5 minutes, which fire every timer at its
+# next 5-minute mark instead of 5 times as many ticks that change nothing.
+FINE = timedelta(minutes=15)
+COARSE_STEP = 300
+
+
+async def advance(hass: HomeAssistant, freezer, when: str | datetime) -> None:
+    """`run_to`, but quick through long stretches in which nothing happens."""
+    target = _moment(when)
+    now = dt_util.utcnow()
+    if target - now > 2 * FINE + timedelta(minutes=10):
+        await run_to(hass, freezer, now + FINE)
+        await run_to(hass, freezer, target - FINE, step=COARSE_STEP)
+    await run_to(hass, freezer, target)
+
+
 async def at(hass: HomeAssistant, freezer, when: str, **states: Any) -> None:
     """Run to `when`, then change the fake sensors at that very moment."""
-    await run_to(hass, freezer, when)
+    await advance(hass, freezer, when)
     put(hass, **states)
     await hass.async_block_till_done()
 
@@ -153,7 +173,7 @@ async def simulate_day(
         if _moment(when) > _moment(until):
             break
         await at(hass, freezer, when, **states)
-    await run_to(hass, freezer, until)
+    await advance(hass, freezer, until)
     return entry
 
 
