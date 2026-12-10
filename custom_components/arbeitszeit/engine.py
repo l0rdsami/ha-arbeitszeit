@@ -78,7 +78,8 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# option key -> RawSignals field it feeds (Einsatz and zone come later)
+# option key -> RawSignals field it feeds (Einsatz and zone come later); the
+# person is no input of its own: it only says who is home
 DETECTION_SOURCES = (
     "presence",
     "pc_online",
@@ -88,7 +89,6 @@ DETECTION_SOURCES = (
     "monitors",
     "amp",
     "amp_music",
-    "person",
 )
 UNKNOWN = ("unknown", "unavailable")
 PINS = {"base_w": "base_pinned", "sleep_delta_w": "sleep_delta_pinned"}
@@ -114,6 +114,7 @@ def detection_signature(options: Any) -> tuple[Any, ...]:
     """What the running detection was built from; a change needs a reload."""
     return (
         tuple(sorted(configured_sources(options).items())),
+        options.get("person") or None,
         detection_mode(options),
         options.get(OPT_AWAY_DELAY, DEFAULT_AWAY_DELAY),
         options.get(OPT_AUTO_STOP, DEFAULT_AUTO_STOP),
@@ -225,6 +226,7 @@ class Engine:
         self.hass: HomeAssistant = runtime.hass
         options = runtime.entry.options
         self.sources = configured_sources(options)
+        self.person: str | None = options.get("person") or None
         self.mode = detection_mode(options)
         if DetectionMode(options.get(OPT_MODE, DetectionMode.SHADOW)) != self.mode:
             _LOGGER.warning(
@@ -280,7 +282,9 @@ class Engine:
         self._evaluate(now)
         self._unsubs.append(
             async_track_state_change_event(
-                self.hass, list(self.sources.values()), self._on_state
+                self.hass,
+                [*self.sources.values(), *([self.person] if self.person else [])],
+                self._on_state,
             )
         )
         self._unsubs.append(
@@ -374,7 +378,10 @@ class Engine:
             laptop_trackers=()
             if "laptop_tracker" not in self.sources
             else (tracker_home,),
-            person_home=_tracker_home(self._state("person")),
+            person_configured=self.person is not None,
+            person_home=_tracker_home(
+                self.hass.states.get(self.person) if self.person else None
+            ),
             agent_alive=_binary(self._state("pc_agent"), "on", "off"),
             pc_online=_binary(self._state("pc_online"), "on", "off"),
             power_w=_number(self._state("power")),

@@ -35,7 +35,9 @@ _SERIES = ("quiet", "provisional_off", "monitors")
 
 
 # fed by quiet samples; before version 2 these also took samples while the person
-# was away, which can't be told apart afterwards
+# was away, which can't be told apart afterwards. Dropped like „Neu einlernen“ does
+# (the step total and the pin warning belong to the dropped samples); the learned
+# values stay.
 _QUIET_FED = (
     "quiet",
     "quiet_off",
@@ -43,6 +45,8 @@ _QUIET_FED = (
     "provisional_off",
     "off_samples",
     "sleep_samples",
+    "step_total",
+    "pinned_warned",
 )
 
 
