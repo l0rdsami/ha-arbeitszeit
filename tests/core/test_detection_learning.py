@@ -36,6 +36,7 @@ def sample(at, **over):
         "laptop_online": False,
         "monitor_laptop": False,
         "denon_off": True,
+        "person_configured": True,
         "person_home": True,
     }
     return LearnSample(at=at, **{**fields, **over})
@@ -103,6 +104,16 @@ def test_presence_that_is_not_known_home_gives_no_sample(home):
     assert learner.quiet == ()
     assert learner.off_samples == ()
     assert learner.sleep_samples == ()
+
+
+@pytest.mark.parametrize("home", [None, True, False])
+def test_without_a_configured_person_the_samples_need_no_presence(home):
+    """No person in the options: nothing to check, quiet samples work as before."""
+    calib, learner, _ = feed(
+        quiet(90, w=61.0, person_configured=False, person_home=home)
+    )
+    assert calib.base_w == 61.0
+    assert len(learner.quiet) == 90
 
 
 def test_unknown_presence_never_feeds_the_sleep_delta_either():

@@ -678,3 +678,11 @@ def test_make_sample_carries_whether_the_person_is_home(home):
     kw = {**DEAD, "person_home": home}
     ev = settle(kw)
     assert make_sample(RawSignals(at=ev.signals.at, **kw), ev).person_home is home
+
+
+@pytest.mark.parametrize("configured", [True, False])
+def test_make_sample_carries_whether_a_person_is_configured(configured):
+    kw = {**DEAD, "person_configured": configured}
+    ev = settle(kw)
+    sample = make_sample(RawSignals(at=ev.signals.at, **kw), ev)
+    assert sample.person_configured is configured
