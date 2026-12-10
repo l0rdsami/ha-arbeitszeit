@@ -19,6 +19,9 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 # one worker per core; `-n0` runs in one process (pdb, a single test)
 addopts = "-n auto"
+markers = [
+    "ha: integration test on a real Home Assistant (hass per test); tests/ha, marked automatically",
+]
 pythonpath = ["."]
 
 [tool.coverage.run]

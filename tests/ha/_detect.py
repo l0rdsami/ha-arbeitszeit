@@ -125,12 +125,12 @@ async def run_to(hass: HomeAssistant, freezer, when: str, step: int = 60) -> Non
         await hass.async_block_till_done()
 
 
-# A quarter of an hour either side of an event is run minute by minute (the 2-minute
-# power window, the debounces and the question timers all work there); the quiet
-# stretch between two events in steps of 5 minutes, which fire every timer at its
-# next 5-minute mark instead of 5 times as many ticks that change nothing.
-FINE = timedelta(minutes=15)
-COARSE_STEP = 300
+# Ten minutes either side of an event are run minute by minute (the 2-minute power
+# window, the debounces and the question timers all work there); the quiet stretch
+# between two events in steps of 10 minutes: a timer due in between fires at the
+# next step instead of 10 times as many ticks that change nothing.
+FINE = timedelta(minutes=10)
+COARSE_STEP = 600
 
 
 async def advance(hass: HomeAssistant, freezer, when: str | datetime) -> None:

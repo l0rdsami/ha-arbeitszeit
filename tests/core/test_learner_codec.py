@@ -69,18 +69,23 @@ def test_the_encoded_form_is_plain_json():
 
 
 def test_a_full_history_stays_compact():
-    """Four histories at the cap: a few hundred kB, not several MB."""
+    """Four histories at the cap: a few hundred kB, not several MB.
+
+    Tried with a tenth of the cap and a tenth of the budget (it grows linearly), so
+    the test takes milliseconds instead of a sixth of a second.
+    """
     calib, _ = full_state()
+    count = HISTORY_CAP // 10
     learner = LearnerState(
-        off_samples=series(HISTORY_CAP),
-        sleep_samples=series(HISTORY_CAP, 134.0),
-        pc_use=series(HISTORY_CAP, 336.0),
-        laptop_sleep=series(HISTORY_CAP, 250.0),
+        off_samples=series(count),
+        sleep_samples=series(count, 134.0),
+        pc_use=series(count, 336.0),
+        laptop_sleep=series(count, 250.0),
     )
 
     size = len(json.dumps(encode(calib, learner)))
 
-    assert size < 800_000
+    assert size < 80_000
     assert decode(encode(calib, learner))[1] == learner
 
 
