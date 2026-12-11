@@ -17,7 +17,7 @@ import json
 import logging
 import uuid
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
@@ -57,6 +57,9 @@ from .core.detection import (
     reset_learning,
 )
 from .core.model import (
+    Absence,
+    AbsenceKind,
+    AbsenceSource,
     DetectionLogEntry,
     DetectionMode,
     Session,
@@ -119,6 +122,7 @@ def detection_signature(options: Any) -> tuple[Any, ...]:
     return (
         tuple(sorted(configured_sources(options).items())),
         options.get("person") or None,
+        options.get("office_zone") or None,
         detection_mode(options),
         options.get(OPT_AWAY_DELAY, DEFAULT_AWAY_DELAY),
         options.get(OPT_AUTO_STOP, DEFAULT_AUTO_STOP),
@@ -231,6 +235,7 @@ class Engine:
         options = runtime.entry.options
         self.sources = configured_sources(options)
         self.person: str | None = options.get("person") or None
+        self.office_zone: str | None = options.get("office_zone") or None
         self._person_unknown_since: datetime | None = None
         self.extra_reasons: tuple[str, ...] = ()
         self.mode = detection_mode(options)
@@ -289,7 +294,11 @@ class Engine:
         self._unsubs.append(
             async_track_state_change_event(
                 self.hass,
-                [*self.sources.values(), *([self.person] if self.person else [])],
+                [
+                    *self.sources.values(),
+                    *([self.person] if self.person else []),
+                    *([self.office_zone] if self.office_zone else []),
+                ],
                 self._on_state,
             )
         )
@@ -390,6 +399,7 @@ class Engine:
             else (tracker_home,),
             person_configured=self.person is not None,
             person_home=person_home,
+            in_office_zone=self._in_office_zone(),
             agent_alive=_binary(self._state("pc_agent"), "on", "off"),
             pc_online=_binary(self._state("pc_online"), "on", "off"),
             power_w=_number(self._state("power")),
@@ -398,6 +408,21 @@ class Engine:
             kvm=_kvm(monitors),
             monitors=_monitor_inputs(monitors),
         )
+
+    def _in_office_zone(self) -> bool | None:
+        """Does the person's state name the office zone? None = cannot tell.
+
+        A person's state is the *name* of the zone they are in, which can differ
+        from the zone's entity id, so the name of the zone entity is compared.
+        """
+        if self.person is None or self.office_zone is None:
+            return None
+        person = self.hass.states.get(self.person)
+        zone = self.hass.states.get(self.office_zone)
+        if person is None or zone is None or person.state in UNKNOWN:
+            return None
+        name = zone.attributes.get("friendly_name") or zone.name
+        return person.state.casefold() == str(name).casefold()
 
     def _watch_person(self, at: datetime, person_home: bool | None) -> None:
         """Note a configured person that stays unknown (no sample is taken then)."""
@@ -555,6 +580,8 @@ class Engine:
                     changed = True
                 case tracker.SetBreakStatus():
                     changed |= self._set_break_status(effect)
+                case tracker.MarkBuerotag():
+                    changed |= self._mark_buerotag(effect.day)
                 case tracker.SetTimer():
                     self._set_timer(effect.name, effect.deadline)
                 case tracker.CancelTimer():
@@ -572,6 +599,21 @@ class Engine:
             self.runtime.schedule_save()
             self.runtime.refresh()
         return follow_up
+
+    def _mark_buerotag(self, day: date) -> bool:
+        """The day counts as a Bürotag, unless an entry for that day exists."""
+        data = self.runtime.data
+        if any(a.date == day for a in data.absences):
+            return False
+        absence = Absence(
+            uuid.uuid4().hex, day, AbsenceKind.BUEROTAG, AbsenceSource.ZONE
+        )
+        data.absences = sorted([*data.absences, absence], key=lambda a: a.date)
+        self._notify(
+            f"Bürotag erkannt: {day.strftime('%d.%m.')} zählt nicht. "
+            "Rückgängig über die Abwesenheiten."
+        )
+        return True
 
     def _saved_now(self) -> None:
         async def save() -> None:
