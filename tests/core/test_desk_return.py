@@ -134,6 +134,7 @@ def test_a_return_that_fails_after_the_question_time_asks_right_away():
     sim.sig(t(10, 9), at_desk=True)
     sim.advance(t(10, 10, 30))  # the question time passed while the return was open
     sim.sig(t(10, 10, 30), at_desk=False)
+    sim.advance(t(10, 10, 30))  # the timer that was set for "now" fires
     assert sim.snap.state is ASKING
     assert len(sim.emitted(EventName.LEFT_DESK)) == 1
     sim.advance(t(12, 0))
@@ -160,16 +161,16 @@ def test_a_return_pending_across_a_restart_counts_after_the_two_minutes():
 def test_a_return_that_fell_due_in_the_downtime_waits_for_the_first_reading():
     away = asking_since_1053()
     away.sig(t(11, 26), at_desk=True)
-    away.restore(t(12, 0))
+    away.restore(t(11, 45))
     assert away.snap.state is ASKING  # nobody has looked at the desk yet
-    away.sig(t(12, 0), at_desk=False)  # the desk is empty again
+    away.sig(t(11, 45), at_desk=False)  # the desk is empty again
     assert away.snap.state is ASKING
     assert away.all_of(AddBreak) == []
 
     back = asking_since_1053()
     back.sig(t(11, 26), at_desk=True)
-    back.restore(t(12, 0))
-    back.sig(t(12, 0), at_desk=True)
+    back.restore(t(11, 45))
+    back.sig(t(11, 45), at_desk=True)
     assert back.snap.state is WORKING
     (add,) = back.all_of(AddBreak)
     assert add.brk.end == t(11, 26)
