@@ -17,7 +17,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
     async_capture_events,
-    async_fire_time_changed,
     async_mock_service,
 )
 from voluptuous import UNDEFINED
@@ -77,8 +76,9 @@ async def settle(hass) -> None:
 
 
 async def let_the_script_run(hass) -> None:
-    for _ in range(5):
-        await hass.async_block_till_done(sends=False)
+    """Give the loop time to run what can run; a stuck send must not be awaited
+    (clears are entry tasks, so `async_block_till_done` would wait for them)."""
+    for _ in range(100):
         await asyncio.sleep(0)
 
 
@@ -306,27 +306,29 @@ async def test_a_clock_that_jumps_over_the_auto_stop_records_the_deadline_times(
     assert datetime.fromisoformat(review.data["end"]) == local("2026-12-07 12:00")
 
 
-async def test_a_timer_that_fires_a_moment_early_is_stamped_with_its_deadline(
+async def test_a_timer_that_fires_a_moment_early_still_asks_at_its_deadline(
     hass, hass_storage, freezer
 ):
-    """The question is asked at 12:05:00 even if the callback comes at 12:04:59.5.
-
-    Without the clamp the tracker sees an early callback, ignores it and the
-    question is never asked. What the timer stamps is `asked_at`.
-    """
+    """The callback of the 12:05:00 timer comes at 12:04:59.5 (the clock of the
+    event loop and the wall clock differ by a hair): the question is still asked,
+    stamped with the deadline. Without the clamp the tracker would see an early
+    callback, ignore it and log "ignored_timer", and nobody would be asked."""
     entry = await setup_detection(hass, freezer)
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await at(hass, freezer, "12:00", presence="off")
     await run_to(hass, freezer, "12:04")
     engine = entry.runtime_data.engine
     assert engine.snapshot.state.value == "away"
+    deadline = local("2026-12-07 12:05:00")
 
     freezer.move_to(local("2026-12-07 12:04:59.500"))
-    async_fire_time_changed(hass, local("2026-12-07 12:05:00"))
-    await hass.async_block_till_done()
+    engine._timers["away"]()  # the real handle: the test makes the call itself
+    engine._on_timer("away", deadline)  # what the event loop's timer calls
 
     assert engine.snapshot.state.value == "asking"
-    assert engine.snapshot.asked_at == local("2026-12-07 12:05:00")
+    assert engine.snapshot.asked_at == deadline
+    log = entry.runtime_data.data.detection_log
+    assert "ignored_timer" not in [e.verdict for e in log]
 
 
 # -- the script service is named after the script's config key ----------------------
