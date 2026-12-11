@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.translation import async_get_translations
 
@@ -60,6 +61,18 @@ def notify_persons(entry: ArbeitszeitConfigEntry) -> list[str]:
     return chosen or ([person] if person else [])
 
 
+def script_service(hass: HomeAssistant, entity_id: str) -> str:
+    """The service of a script is named after its config key, not its entity id.
+
+    The entity id can be renamed in the UI; the registry's `unique_id` stays the
+    key. An entity that is not in the registry is called by its object id.
+    """
+    entry = er.async_get(hass).async_get(entity_id)
+    if entry is not None and entry.unique_id:
+        return entry.unique_id
+    return entity_id.partition(".")[2]
+
+
 SEND_TIMEOUT = 60  # seconds a send may wait for the end of the script's run
 _LOCK = f"{DOMAIN}_notify_lock"
 
@@ -88,7 +101,7 @@ async def async_send(
         async with lock, asyncio.timeout(SEND_TIMEOUT):
             await hass.services.async_call(
                 "script",
-                script.partition(".")[2],
+                script_service(hass, script),
                 {
                     "persons": notify_persons(entry),
                     "title": title,
@@ -116,6 +129,16 @@ def spawn_send(
 ) -> None:
     """A send runs in the background, so nothing waits for it, not the engine."""
     entry.async_create_background_task(hass, coro, f"arbeitszeit send {name}")
+
+
+def spawn_clear(
+    hass: HomeAssistant, entry: ArbeitszeitConfigEntry, coro: Coroutine[Any, Any, Any]
+) -> None:
+    """A clear is an entry task: an unload waits for it instead of cancelling it.
+
+    (A cancelled clear would leave the answered question on the phone.)
+    """
+    entry.async_create_task(hass, coro, "arbeitszeit send clear question")
 
 
 class Notifier:
@@ -161,10 +184,10 @@ class Notifier:
 
     def _clear(self, session_id: str) -> None:
         if self.active:
-            self._spawn(
-                "clear_notification",
-                {"tag": _tag(session_id)},
-                "arbeitszeit clear question",
+            spawn_clear(
+                self.hass,
+                self.entry,
+                self._send("clear_notification", {"tag": _tag(session_id)}),
             )
 
     @callback
