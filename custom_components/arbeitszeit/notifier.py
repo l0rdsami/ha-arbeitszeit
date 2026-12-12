@@ -63,12 +63,16 @@ LIVE_ACTIONS = {
     "CONTINUE": ActionKind.CONTINUE,
     "STOP": ActionKind.STOP,
     "DISCARD": ActionKind.DISCARD,
+    "EINSATZ_ENDED": ActionKind.EINSATZ_ENDED,
 }
 BREAK_ACTIONS = {
     "BREAK_DEDUCT_": ActionKind.BREAK_DEDUCT,
     "BREAK_KEEP_": ActionKind.BREAK_KEEP,
 }
 LIVE_EVENTS = ("started", "left_desk", "resumed", "break_question")
+# The calls are facts, not detections: they are announced in shadow mode too.
+EINSATZ_TAG = "arbeitszeit_einsatz"
+EINSATZ_EVENTS = ("einsatz_started", "einsatz_ended", "einsatz_check")
 NOT_OPEN = "Die Frage ist nicht mehr offen."
 
 
@@ -187,6 +191,8 @@ class Notifier:
         # what the question tag shows: "stop", or the id of the break asked
         self._question_shows: str | None = None
         self._session_sent = False
+        # the phone shows a message about a running call (started or „läuft noch?“)
+        self._einsatz_up = False
         self._unsubs: list[Callable[[], None]] = []
 
     @property
@@ -203,7 +209,7 @@ class Notifier:
             async_dispatcher_connect(self.hass, SIGNAL_UPDATED, self._on_update),
             *(
                 self.hass.bus.async_listen(f"arbeitszeit_{name}", self._on_live)
-                for name in LIVE_EVENTS
+                for name in (*LIVE_EVENTS, *EINSATZ_EVENTS)
             ),
         ]
 
@@ -340,6 +346,50 @@ class Notifier:
             self._send_session()
         elif name == "break_question":
             self._ask_break(event.data)
+        elif name == "einsatz_started":
+            self._einsatz_started(event.data)
+        elif name == "einsatz_check":
+            self._einsatz_check()
+        elif name == "einsatz_ended":
+            self._einsatz_ended(event.data)
+
+    # -- Einsatz (one tag: the next message replaces the one before) -------------
+
+    def _einsatz(self, message: str, actions: list[dict[str, str]], name: str) -> None:
+        data: dict[str, Any] = {"tag": EINSATZ_TAG, "channel": "Arbeitszeit"}
+        if actions:
+            data["actions"] = actions
+        self._spawn(message, data, name)
+
+    def _einsatz_started(self, data: Any) -> None:
+        since = self._moment(data.get("alarm_at"))
+        self._einsatz_up = True
+        when = f" seit {self._local(since)}" if since is not None else ""
+        self._einsatz(f"Einsatz erkannt{when}", [], "arbeitszeit einsatz started")
+
+    def _einsatz_check(self) -> None:
+        self._einsatz_up = True
+        self._einsatz(
+            "Einsatz läuft noch?",
+            [{"action": f"{LIVE_PREFIX}EINSATZ_ENDED", "title": "Beendet (jetzt)"}],
+            "arbeitszeit einsatz check",
+        )
+
+    def _einsatz_ended(self, data: Any) -> None:
+        """Only a call that was announced (or confirmed) is reported as over."""
+        session = next(
+            (s for s in self.runtime.data.sessions if s.id == data.get("session_id")),
+            None,
+        )
+        if not self._einsatz_up and not (session is not None and session.confirmed):
+            return
+        self._einsatz_up = False
+        end = self._moment(data.get("end"))
+        span = ""
+        if end is not None:
+            span = f": {self._local(session.start)}\N{EN DASH}" if session else ": bis "
+            span += self._local(end)
+        self._einsatz(f"Einsatz beendet{span}", [], "arbeitszeit einsatz ended")
 
     def _send_session(self, away_since: datetime | None = None) -> None:
         """The ongoing notification; the same tag replaces it, the timer runs on."""
@@ -432,6 +482,9 @@ class Notifier:
         if engine is None or snap is None:
             return
         real = {s.id for s in self.runtime.data.sessions}
+        self._einsatz_up = snap.einsatz.check_pending or any(
+            c.confirmed and c.ended_at is None for c in snap.calls
+        )
         self._session_up = snap.open_session_id in real
         asking = snap.state is TrackerState.ASKING and snap.open_session_id in real
         self._question_up = bool(snap.pending_breaks) or asking
@@ -543,8 +596,10 @@ class Notifier:
         engine = self.runtime.engine
         assert engine is not None
         # shadow mode asks nothing live: such a tap must not touch a detection
-        stale = engine.shadow and not (
-            engine.tracks_real_session or engine.snapshot.pending_breaks
+        stale = (
+            engine.shadow
+            and kind is not ActionKind.EINSATZ_ENDED
+            and not (engine.tracks_real_session or engine.snapshot.pending_breaks)
         )
         if stale or not engine.user_action(kind, break_id):
             self._spawn(

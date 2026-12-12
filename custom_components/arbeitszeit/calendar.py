@@ -41,7 +41,19 @@ ONE_MINUTE = timedelta(minutes=1)
 # HA's calendar trigger polls 15 minutes ahead; its windows run a little longer
 # when a poll is late, so anything up to twice that counts as trigger-sized.
 TRIGGER_SPAN = timedelta(minutes=30)
-DEFAULT_TITLES = {SessionKind.WORK: "Work", SessionKind.EINSATZ: "Call-out"}
+UNCONFIRMED = "einsatz_unconfirmed"
+DEFAULT_TITLES = {
+    SessionKind.WORK.value: "Work",
+    SessionKind.EINSATZ.value: "Call-out",
+    UNCONFIRMED: "Call-out (unconfirmed)",
+}
+
+
+def title_of(session: Session, titles: dict[str, str]) -> str:
+    """A call that was not confirmed (yet) says so in the calendar."""
+    if session.kind is SessionKind.EINSATZ and not session.confirmed:
+        return titles[UNCONFIRMED]
+    return titles[session.kind.value]
 
 
 async def async_setup_entry(
@@ -149,20 +161,20 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
 
     # -- reading ---------------------------------------------------------
 
-    async def _load_titles(self) -> dict[SessionKind, str]:
+    async def _load_titles(self) -> dict[str, str]:
         texts = await async_get_translations(
             self.hass, self.hass.config.language, "common", [DOMAIN]
         )
         prefix = f"component.{DOMAIN}.common."
         return {
-            kind: texts.get(f"{prefix}event_{kind.value}", default)
-            for kind, default in DEFAULT_TITLES.items()
+            key: texts.get(f"{prefix}event_{key}", default)
+            for key, default in DEFAULT_TITLES.items()
         }
 
     def _event(
         self,
         session: Session,
-        titles: dict[SessionKind, str],
+        titles: dict[str, str],
         now: datetime,
         window: tuple[datetime, datetime],
     ) -> CalendarEvent:
@@ -177,13 +189,13 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         return CalendarEvent(
             start=dt_util.as_local(session.start),
             end=dt_util.as_local(end),
-            summary=titles[session.kind],
+            summary=title_of(session, titles),
             description=session.note or None,
             uid=session.id,
         )
 
     def _events(
-        self, titles: dict[SessionKind, str], window: tuple[datetime, datetime]
+        self, titles: dict[str, str], window: tuple[datetime, datetime]
     ) -> list[CalendarEvent]:
         now = dt_util.now()
         events = [
@@ -253,7 +265,8 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         end = _moment(event["dtend"]) if "dtend" in event else None
         if current is not None:
             titles = await self._load_titles()
-            if event.get("summary", titles[current.kind]) != titles[current.kind]:
+            shown = title_of(current, titles)
+            if event.get("summary", shown) != shown:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="calendar_title_fixed"
                 )

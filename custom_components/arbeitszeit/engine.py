@@ -101,6 +101,24 @@ PERSON_UNKNOWN_REASON = "Person unbekannt – Grundlast lernt nicht"  # noqa: RU
 PINS = {"base_w": "base_pinned", "sleep_delta_w": "sleep_delta_pinned"}
 
 
+EINSATZ_OPTIONS = ("einsatz_alarm", "einsatz_end")
+EINSATZ_EVENTS = (
+    tracker.EventName.EINSATZ_STARTED,
+    tracker.EventName.EINSATZ_ENDED,
+    tracker.EventName.EINSATZ_CHECK,
+)
+
+
+def einsatz_sensors(options: Any) -> dict[str, str]:
+    """The Einsatz sensors that are set up (alarm = start/end, end = fallback)."""
+    return {key: options[key] for key in EINSATZ_OPTIONS if options.get(key)}
+
+
+def engine_wanted(options: Any) -> bool:
+    """Does anything need the tracker: a detection source or an Einsatz sensor?"""
+    return bool(configured_sources(options) or einsatz_sensors(options))
+
+
 def configured_sources(options: Any) -> dict[str, str]:
     """The detection inputs the user has set up (empty: manual mode only)."""
     return {key: options[key] for key in DETECTION_SOURCES if options.get(key)}
@@ -122,6 +140,7 @@ def detection_signature(options: Any) -> tuple[Any, ...]:
     """What the running detection was built from; a change needs a reload."""
     return (
         tuple(sorted(configured_sources(options).items())),
+        tuple(sorted(einsatz_sensors(options).items())),
         options.get("person") or None,
         options.get("office_zone") or None,
         detection_mode(options),
@@ -235,6 +254,7 @@ class Engine:
         self.hass: HomeAssistant = runtime.hass
         options = runtime.entry.options
         self.sources = configured_sources(options)
+        self.einsatz = einsatz_sensors(options)
         self.person: str | None = options.get("person") or None
         self.office_zone: str | None = options.get("office_zone") or None
         self._person_unknown_since: datetime | None = None
@@ -287,7 +307,11 @@ class Engine:
         self.snapshot = self.runtime.data.snapshot or TrackerSnapshot()
         self._reconcile()
         result = tracker.restore(
-            self.snapshot, now, self.tracker_cfg, self._new_id, einsatz_alarm=None
+            self.snapshot,
+            now,
+            self.tracker_cfg,
+            self._new_id,
+            einsatz_alarm=self._einsatz_reading("einsatz_alarm"),
         )
         self._started = True
         self._apply(result, now)
@@ -300,6 +324,7 @@ class Engine:
                 self.hass,
                 [
                     *self.sources.values(),
+                    *self.einsatz.values(),
                     *([self.person] if self.person else []),
                     *([self.office_zone] if self.office_zone else []),
                 ],
@@ -411,6 +436,14 @@ class Engine:
             denon_music_state=_text(self._state("amp_music")),
             kvm=_kvm(monitors),
             monitors=_monitor_inputs(monitors),
+            einsatz_alarm=self._einsatz_reading("einsatz_alarm"),
+            einsatz_end=self._einsatz_reading("einsatz_end"),
+        )
+
+    def _einsatz_reading(self, key: str) -> bool | None:
+        entity = self.einsatz.get(key)
+        return _binary(
+            None if entity is None else self.hass.states.get(entity), "on", "off"
         )
 
     def _in_office_zone(self) -> bool | None:
@@ -565,6 +598,27 @@ class Engine:
         at = dt_util.utcnow()
         effects = self._step(tracker.ManualStop(at, end), at)
         return any(isinstance(e, tracker.CloseSession) for e in effects)
+
+    def confirm_einsatz(self, alarm_at: datetime) -> str:
+        """Late confirmation of the call whose alarm was at `alarm_at` (±2 min).
+
+        "confirmed", "noop" (it was confirmed already) or "no_match". It never
+        touches a work session (IMPLEMENTATION §5.4).
+        """
+        at = dt_util.utcnow()
+        effects = self._step(
+            tracker.UserAction(
+                tracker.ActionKind.CONFIRM_EINSATZ, at, alarm_at=alarm_at
+            ),
+            at,
+        )
+        if any(isinstance(e, tracker.ConfirmEinsatz) for e in effects):
+            return "confirmed"
+        if any(
+            isinstance(e, tracker.Log) and e.kind == "einsatz_no_match" for e in effects
+        ):
+            return "no_match"
+        return "noop"
 
     def user_action(
         self, kind: tracker.ActionKind, break_id: str | None = None
@@ -728,6 +782,13 @@ class Engine:
                 case tracker.OpenSession() if effect.kind is SessionKind.WORK:
                     self._open(effect)
                     changed = True
+                case tracker.OpenSession():  # a call (the work case is above)
+                    self._open_call(effect)
+                    changed = True
+                case tracker.ConfirmEinsatz():
+                    changed |= self._update(
+                        effect.session_id, lambda s: replace(s, confirmed=True)
+                    )
                 case tracker.CloseSession() if self._is_known(effect.session_id):
                     self._close(effect)
                     changed = True
@@ -808,6 +869,19 @@ class Engine:
             data.shadow_sessions = [*data.shadow_sessions, ShadowSession(session)]
         else:
             data.sessions = [*data.sessions, session]
+
+    def _open_call(self, effect: tracker.OpenSession) -> None:
+        """A call is a fact, not a detection: real in shadow mode too."""
+        self.runtime.data.sessions = [
+            *self.runtime.data.sessions,
+            Session(
+                id=effect.session_id,
+                kind=SessionKind.EINSATZ,
+                start=effect.start,
+                source=effect.source,
+                confirmed=effect.confirmed,
+            ),
+        ]
 
     def _update(self, session_id: str, change: Callable[[Session], Session]) -> bool:
         """Apply `change` to the session wherever it lives; False if unknown."""
@@ -931,7 +1005,11 @@ class Engine:
         return payload.get("break_id") in self._real_breaks
 
     def _emit(self, effect: tracker.Emit, at: datetime) -> list[tracker.Event]:
-        if not self.shadow or self._concerns_real(effect):
+        if (
+            not self.shadow
+            or effect.event in EINSATZ_EVENTS
+            or self._concerns_real(effect)
+        ):
             self.hass.bus.async_fire(
                 f"arbeitszeit_{effect.event.value}", _plain(effect.payload)
             )

@@ -147,6 +147,13 @@ delete_booking:
       selector:
         date:
 
+confirm_einsatz:
+  fields:
+    alarm_time:
+      required: true
+      selector:
+        datetime:
+
 edit_einsatz:
   fields:
     session_id:
