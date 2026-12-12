@@ -358,7 +358,25 @@ async def test_an_update_with_no_bookable_day_says_so(
 
     assert result["result"] == "imported"
     assert result["created"] == 0
-    assert len(toasts["create"]) == 1
+    (notice,) = toasts["create"]
+    assert "removed" in notice.data["message"]
+
+
+async def test_a_first_import_with_no_bookable_day_does_not_claim_a_removal(
+    hass, hass_storage, freezer, toasts
+):
+    await setup(hass, freezer)
+
+    await send(
+        hass,
+        invite(
+            start="DTSTART;VALUE=DATE:20261205",
+            end="DTEND;VALUE=DATE:20261207",  # Sa 5, So 6
+        ),
+    )
+
+    (notice,) = toasts["create"]
+    assert "removed" not in notice.data["message"]
 
 
 async def test_a_clashing_update_keeps_the_earlier_import(

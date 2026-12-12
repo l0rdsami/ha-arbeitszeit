@@ -21,6 +21,12 @@ def auto_enable_custom_integrations(enable_custom_integrations):
     return
 
 
+@pytest.fixture
+def hass_config_dir(hass_tmp_config_dir: str) -> str:
+    """A private config folder per test: blueprint copies must not race."""
+    return hass_tmp_config_dir
+
+
 SEND_TASKS = "arbeitszeit send"
 
 
