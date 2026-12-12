@@ -213,10 +213,9 @@ def test_t7_back_after_4_59_means_working_again_and_no_question():
     sim = working_since()
     sim.sig(t(10, 5), at_desk=False)
     sim.sig(t(10, 9, 59), at_desk=True)
+    sim.advance(t(10, 30))  # the return counts after 2 min of presence
     assert sim.snap.state is WORKING
     assert sim.snap.timers == {}
-    assert CancelTimer(TimerName.AWAY) in sim.last
-    sim.advance(t(10, 30))
     assert sim.emitted(EventName.LEFT_DESK) == []
     assert not [e for e in sim.effects if isinstance(e, AddBreak)]
 
@@ -236,10 +235,12 @@ def test_t7_desk_cause_back_but_laptop_idle_goes_straight_to_a_new_away():
     sim = working_since()
     sim.sig(t(10, 5), at_desk=False, laptop_in_use=False)
     sim.sig(t(10, 7), at_desk=True)  # sits down, laptop not in use
+    sim.advance(t(10, 9))  # the return counts, the next reading finds it idle
+    sim.sig(t(10, 9, 30))
     assert sim.snap.state is AWAY
     assert sim.snap.away_cause is AwayCause.IDLE
-    assert sim.snap.away_since == t(10, 7)
-    assert sim.snap.timers == {TimerName.AWAY: t(10, 12)}
+    assert sim.snap.away_since == t(10, 9, 30)
+    assert sim.snap.timers == {TimerName.AWAY: t(10, 14, 30)}
 
 
 def test_t8_exactly_five_minutes_away_asks_the_question():
@@ -257,6 +258,7 @@ def test_a_reading_exactly_at_the_deadline_counts_as_after_it():
     sim = working_since()
     sim.sig(t(10, 5), at_desk=False)
     sim.sig(t(10, 10), at_desk=True)  # 5:00 on the dot
+    sim.advance(t(10, 12))
     assert sim.snap.state is WORKING
     assert len(sim.emitted(EventName.LEFT_DESK, sim.effects)) == 1
     (brk,) = sim.all_of(AddBreak)
@@ -303,6 +305,7 @@ def test_t11_continue_resumes_without_a_break():
 def test_t12_back_at_the_desk_during_the_question_leaves_a_pending_break():
     sim = asking_since()
     sim.sig(t(10, 45), at_desk=True)
+    sim.advance(t(10, 47))
     assert sim.snap.state is WORKING
     assert sim.snap.timers == {}
     (add,) = sim.of(AddBreak)
@@ -462,9 +465,10 @@ def eight_to_four_with_break(answer=None):
     """Session 08:00-16:00 with the 10:05-10:45 break asked about."""
     sim = asking_since()
     sim.sig(t(10, 45), at_desk=True)
+    sim.advance(t(10, 47))
     (add,) = sim.of(AddBreak)
     if answer:
-        sim.act(answer, t(10, 46), break_id=add.brk.id)
+        sim.act(answer, t(10, 48), break_id=add.brk.id)
     return sim, add.brk.id
 
 
@@ -559,8 +563,9 @@ def test_full_day_with_a_lunch_break_deducted():
     sim.sig(t(12, 0), at_desk=False)
     sim.advance(t(12, 5))
     sim.sig(t(12, 45), at_desk=True)
+    sim.advance(t(12, 47))
     (add,) = sim.of(AddBreak)
-    sim.act(ActionKind.BREAK_DEDUCT, t(12, 46), break_id=add.brk.id)
+    sim.act(ActionKind.BREAK_DEDUCT, t(12, 48), break_id=add.brk.id)
     sim.sig(t(16, 30), at_desk=False)
     sim.advance(t(16, 35))
     sim.act(ActionKind.STOP_LEFT, t(17, 0))

@@ -11,10 +11,14 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime
 
+import pytest
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import async_capture_events
+from pytest_homeassistant_custom_component.common import (
+    async_capture_events,
+    async_mock_service,
+)
 from voluptuous import UNDEFINED
 
 from custom_components.arbeitszeit.notifier import async_send
@@ -72,11 +76,16 @@ async def settle(hass) -> None:
 
 
 async def let_the_script_run(hass) -> None:
-    for _ in range(5):
-        await hass.async_block_till_done(sends=False)
+    """Give the loop time to run what can run; a stuck send must not be awaited
+    (clears are entry tasks, so `async_block_till_done` would wait for them)."""
+    for _ in range(100):
         await asyncio.sleep(0)
 
 
+# A regression of the serialisation hangs on the closed gate, and the frozen clock
+# of `freezer` keeps asyncio's own timeouts from ever firing: the test limit is
+# pytest-timeout's, which runs on the real clock.
+@pytest.mark.timeout(30)
 async def test_two_clears_in_one_update_both_reach_a_single_mode_script(
     hass, hass_storage, freezer
 ):
@@ -107,6 +116,7 @@ async def test_two_clears_in_one_update_both_reach_a_single_mode_script(
     assert tags == sorted(f"arbeitszeit_review_{s['id']}" for s in (first, second))
 
 
+@pytest.mark.timeout(30)
 async def test_a_question_and_a_notice_in_the_same_tick_are_both_delivered(
     hass, hass_storage, freezer
 ):
@@ -294,3 +304,90 @@ async def test_a_clock_that_jumps_over_the_auto_stop_records_the_deadline_times(
     assert datetime.fromisoformat(done["end"]) == local("2026-12-07 12:00")
     (review,) = exactly(reviews, 1)
     assert datetime.fromisoformat(review.data["end"]) == local("2026-12-07 12:00")
+
+
+async def test_a_timer_that_fires_a_moment_early_still_asks_at_its_deadline(
+    hass, hass_storage, freezer
+):
+    """The callback of the 12:05:00 timer comes at 12:04:59.5 (the clock of the
+    event loop and the wall clock differ by a hair): the question is still asked,
+    stamped with the deadline. Without the clamp the tracker would see an early
+    callback, ignore it and log "ignored_timer", and nobody would be asked."""
+    entry = await setup_detection(hass, freezer)
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await at(hass, freezer, "12:00", presence="off")
+    await run_to(hass, freezer, "12:04")
+    engine = entry.runtime_data.engine
+    assert engine.snapshot.state.value == "away"
+    deadline = local("2026-12-07 12:05:00")
+
+    freezer.move_to(local("2026-12-07 12:04:59.500"))
+    engine._timers["away"]()  # the real handle: the test makes the call itself
+    engine._on_timer("away", deadline)  # what the event loop's timer calls
+
+    assert engine.snapshot.state.value == "asking"
+    assert engine.snapshot.asked_at == deadline
+    log = entry.runtime_data.data.detection_log
+    assert "ignored_timer" not in [e.verdict for e in log]
+
+
+# -- the script service is named after the script's config key ----------------------
+
+
+async def test_a_renamed_script_entity_is_still_called_by_its_config_key(
+    hass, hass_storage, freezer
+):
+    seen = await real_script(hass)
+    er.async_get(hass).async_update_entity(
+        SCRIPT, new_entity_id="script.renamed_notify"
+    )
+    entry = await setup_detection(
+        hass, freezer, options={"notify_script": "script.renamed_notify"}
+    )
+
+    assert await async_send(hass, entry, "Titel", "Hallo", {"tag": "x"})
+    await settle(hass)
+
+    assert [e.data["message"] for e in seen] == ["Hallo"]
+
+
+async def test_a_script_that_is_not_in_the_registry_falls_back_to_its_object_id(
+    hass, hass_storage, freezer
+):
+    calls = async_mock_service(hass, "script", "plain_one")
+    entry = await setup_detection(
+        hass, freezer, options={"notify_script": "script.plain_one"}
+    )
+
+    assert await async_send(hass, entry, "Titel", "Hallo")
+
+    assert [c.data["message"] for c in calls] == ["Hallo"]
+
+
+# -- a clear belongs to the entry: unloading waits for it --------------------------
+
+
+@pytest.mark.timeout(30)
+async def test_a_clear_that_is_still_running_is_awaited_by_the_unload(
+    hass, hass_storage, freezer
+):
+    seen = await real_script(hass)
+    entry = await simulate_day(hass, freezer, until="13:10", options=ON)
+    (done,) = exactly(shadow_sessions(hass_storage), 1)
+    seen.clear()
+    hass.states.async_set(GATE, "closed")
+    await hass.services.async_call(
+        "arbeitszeit",
+        "review_shadow",
+        {"session_id": done["id"], "decision": "confirm"},
+        blocking=True,
+    )
+    await let_the_script_run(hass)  # the clear is on its way, stuck at the gate
+
+    unloading = hass.async_create_task(hass.config_entries.async_unload(entry.entry_id))
+    await let_the_script_run(hass)
+    assert not unloading.done()  # it waits for the clear instead of cancelling it
+    hass.states.async_set(GATE, "open")
+    assert await unloading
+
+    assert [e.data["message"] for e in seen] == ["clear_notification"]

@@ -36,7 +36,11 @@ class TimerName(StrEnum):
     PC_DEBOUNCE = "pc_debounce"
     EINSATZ_CONFIRM = "einsatz_confirm"
     BUERO_ZONE = "buero_zone"
+    DESK_RETURN = "desk_return"
 
+
+# timers that fell due while nobody listened wait for the next reading (T3 guard)
+READING_TIMERS = (TimerName.START_DEBOUNCE, TimerName.DESK_RETURN)
 
 # one timer per finished call: "einsatz_expire:<session id>"
 EINSATZ_EXPIRE_PREFIX = "einsatz_expire:"
@@ -90,6 +94,8 @@ class TrackerConfig:
     einsatz_expire: timedelta = timedelta(hours=24)
     einsatz_match: timedelta = timedelta(minutes=2)
     office_zone_min: timedelta = timedelta(hours=1)
+    # presence has to stay on this long before a return to the desk counts
+    desk_return_debounce: timedelta = timedelta(minutes=2)
 
 
 # -- events -------------------------------------------------------------------
@@ -244,7 +250,7 @@ def step(
         run.on_timer_fired(event.name, event.at)
     else:
         # A due start debounce waits for this very reading (T3 guard).
-        run.fire_due(event.at, skip=(TimerName.START_DEBOUNCE,))
+        run.fire_due(event.at, skip=READING_TIMERS)
         if isinstance(event, Signals):
             run.on_signals(event)
         elif isinstance(event, UserAction):
@@ -273,7 +279,7 @@ def restore(
     run = _Run(snapshot, config, new_id)
     # A due start debounce is kept for the first reading after the restart: it
     # only opens a session if start_ok still holds (T3 guard), else T2 applies.
-    run.fire_due(at, skip=(TimerName.START_DEBOUNCE,))
+    run.fire_due(at, skip=READING_TIMERS)
     ein = run.einsatz
     if (
         ein.phase is not EinsatzPhase.NONE
@@ -285,7 +291,7 @@ def restore(
         run.einsatz = replace(ein, check_pending=True)
         run.emit(EventName.EINSATZ_CHECK, alarm_at=ein.alarm_at)
     for name, deadline in sorted(run.timers.items(), key=lambda i: (i[1], i[0])):
-        if name == TimerName.START_DEBOUNCE and deadline <= at:
+        if name in READING_TIMERS and deadline <= at:
             continue
         run.effects.append(SetTimer(name, deadline))
     return run.result()
@@ -418,10 +424,10 @@ class _Run:
         if deadline is None or deadline > at:  # unknown, stale or early callback
             self.log("ignored_timer", timer=name)
             return
-        # Earlier deadlines first, then this one. A start debounce that fell due
-        # during downtime only fires on its own callback or on a reading (T3
-        # guard): another timer must not open it blindly.
-        skip = () if name == TimerName.START_DEBOUNCE else (TimerName.START_DEBOUNCE,)
+        # Earlier deadlines first, then this one. A start debounce or a desk
+        # return that fell due during downtime only fires on its own callback or
+        # on a reading (T3 guard): another timer must not decide it blindly.
+        skip = tuple(n for n in READING_TIMERS if n != name)
         self.fire_due(at, skip=skip)
 
     def _timer(self, name: str, deadline: datetime) -> None:
@@ -432,8 +438,12 @@ class _Run:
                 self._open_work(
                     origin or deadline - cfg.start_debounce, SessionSource.DETECTED
                 )
+        elif name == TimerName.DESK_RETURN:
+            self._confirm_return(origin or deadline - cfg.desk_return_debounce)
         elif name == TimerName.AWAY:
-            if self.state is TrackerState.AWAY:
+            if self.state is TrackerState.AWAY and TimerName.DESK_RETURN in self.timers:
+                pass  # back at the desk, waiting to be sure: decided when it resolves
+            elif self.state is TrackerState.AWAY:
                 self.state = TrackerState.ASKING
                 self.asked_at = deadline
                 self.emit(
@@ -443,7 +453,9 @@ class _Run:
                 )
                 self.set_timer(TimerName.AUTO_STOP, deadline + cfg.auto_stop)
         elif name == TimerName.AUTO_STOP:
-            if self.state is TrackerState.ASKING:
+            if TimerName.DESK_RETURN in self.timers:
+                pass  # same: a pending return decides first
+            elif self.state is TrackerState.ASKING:
                 self._close_work(self.away_since or deadline, CloseReason.AUTO)
         elif name == TimerName.PC_DEBOUNCE:
             if self.has_session:
@@ -475,7 +487,12 @@ class _Run:
         self.hold_away = None
         self.state = TrackerState.IDLE
         self.away_since = self.away_cause = self.asked_at = None
-        for name in (TimerName.AWAY, TimerName.AUTO_STOP, TimerName.PC_DEBOUNCE):
+        for name in (
+            TimerName.AWAY,
+            TimerName.AUTO_STOP,
+            TimerName.PC_DEBOUNCE,
+            TimerName.DESK_RETURN,
+        ):
             self.cancel_timer(name)
         return sid
 
@@ -532,17 +549,58 @@ class _Run:
                     return
                 self.hold_away = None
             self._check_away(sig)
-        elif self.state is TrackerState.AWAY and self._cleared(
-            self.away_cause, sig
-        ):  # T7
+        elif self.state in (TrackerState.AWAY, TrackerState.ASKING):
+            if self.away_cause is AwayCause.DESK:
+                self._desk_return_signals(sig)
+            elif self._cleared(self.away_cause, sig):
+                self._confirm_return(sig.at)
+                self._check_away(sig)
+
+    def _desk_return_signals(self, sig: Signals) -> None:
+        """Back at the desk counts once presence has stayed on for the debounce.
+
+        The time of the return is when presence first came back. A reading that
+        says the desk is empty again drops it; an unknown one changes nothing.
+        """
+        due = self.timers.get(TimerName.DESK_RETURN)
+        if sig.at_desk is True:
+            if due is None:
+                self.set_timer(
+                    TimerName.DESK_RETURN,
+                    sig.at + self.cfg.desk_return_debounce,
+                    sig.at,
+                )
+            elif due <= sig.at:  # the debounce ran out unseen: this reading decides
+                origin = self.origins.get(TimerName.DESK_RETURN)
+                self.cancel_timer(TimerName.DESK_RETURN)
+                self._confirm_return(origin or due - self.cfg.desk_return_debounce)
+                self._check_away(sig)
+        elif sig.at_desk is False and due is not None:
+            self.cancel_timer(TimerName.DESK_RETURN)
+            self._rearm_deferred(sig.at)
+
+    def _rearm_deferred(self, now: datetime) -> None:
+        """The return fell through: a timer that came due meanwhile fires now,
+        with its original deadline (so the question and the stop keep their times).
+        """
+        cfg = self.cfg
+        if self.state is TrackerState.AWAY and TimerName.AWAY not in self.timers:
+            assert self.away_since is not None
+            self.set_timer(TimerName.AWAY, self.away_since + cfg.away_delay)
+        elif self.state is TrackerState.ASKING and (
+            TimerName.AUTO_STOP not in self.timers
+        ):
+            assert self.asked_at is not None
+            self.set_timer(TimerName.AUTO_STOP, self.asked_at + cfg.auto_stop)
+        self.fire_due(now, skip=READING_TIMERS)
+
+    def _confirm_return(self, at: datetime) -> None:
+        """The person is back (T7 / T12), `at` being the moment they returned."""
+        if self.state is TrackerState.AWAY:
             self.cancel_timer(TimerName.AWAY)
             self._back_to_work()
-            self._check_away(sig)
-        elif self.state is TrackerState.ASKING and self._cleared(  # T12
-            self.away_cause, sig
-        ):
-            self._return_during_question(sig.at)
-            self._check_away(sig)
+        elif self.state is TrackerState.ASKING:
+            self._return_during_question(at)
 
     def _check_away(self, sig: Signals) -> None:
         if sig.at_desk is False:  # T5
@@ -551,6 +609,7 @@ class _Run:
             self._go_away(AwayCause.IDLE, sig.at)
 
     def _back_to_work(self) -> None:
+        self.cancel_timer(TimerName.DESK_RETURN)
         self.state = TrackerState.WORKING
         self.away_since = self.away_cause = self.asked_at = None
 
