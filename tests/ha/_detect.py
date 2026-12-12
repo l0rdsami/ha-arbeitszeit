@@ -36,6 +36,8 @@ ENTITY = {
     "monitors": "sensor.test_monitors",
     "amp": "media_player.test_amp",
     "amp_music": "media_player.test_amp_music",
+    "einsatz_alarm": "binary_sensor.test_einsatz_aktiv",
+    "einsatz_end": "binary_sensor.test_einsatzende",
 }
 OPTIONS = {
     "presence": ENTITY["presence"],
@@ -67,6 +69,8 @@ IDLE_WORLD: dict[str, Any] = {
     "person": "home",
     "amp": "off",
     "amp_music": "idle",
+    "einsatz_alarm": "off",
+    "einsatz_end": "off",
 }
 
 
