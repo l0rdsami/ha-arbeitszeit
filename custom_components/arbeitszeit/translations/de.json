@@ -60,7 +60,12 @@
     "shadow_confirmed": "Bestätigt",
     "shadow_corrected": "Korrigiert",
     "shadow_rejected": "Abgelehnt",
-    "event_einsatz_unconfirmed": "Einsatz (unbestätigt)"
+    "event_einsatz_unconfirmed": "Einsatz (unbestätigt)",
+    "mail_title": "Arbeitszeit: Urlaubsmail",
+    "mail_invalid": "Die weitergeleitete Mail ist keine brauchbare Kalendereinladung. Es wurde nichts importiert.",
+    "mail_ask_unknown_kind": "Die Einladung „{summary}“ wurde nicht importiert, weil die Art der Abwesenheit unklar ist. Es wurde nichts gespeichert. Trage sie selbst mit arbeitszeit.add_absence ein.",
+    "mail_ask_timed": "Die Einladung „{summary}“ ist kein ganztägiger Termin und wurde nicht importiert, es wurde nichts gespeichert. Wähle die Art der Abwesenheit und trage sie selbst mit arbeitszeit.add_absence ein.",
+    "mail_conflict": "Die Urlaubsmail wurde nicht importiert, weil an diesen Tagen schon eine Abwesenheit oder Arbeit eingetragen ist: {days}. Es wurde nichts geändert. Trage sie selbst mit arbeitszeit.add_absence (force) ein."
   },
   "exceptions": {
     "newer_data": {
@@ -524,6 +529,16 @@
         "alarm_time": {
           "name": "Alarmzeit",
           "description": "Zeitpunkt des Alarms (Ortszeit, wenn ohne Zeitzone)."
+        }
+      }
+    },
+    "import_absence_mail": {
+      "name": "Urlaubsmail importieren",
+      "description": "Bucht, aktualisiert oder entfernt Abwesenheiten aus dem Kalenderteil einer weitergeleiteten Einladung (die UID erkennt sie wieder, eine höhere SEQUENCE ersetzt sie, eine Absage entfernt sie).",
+      "fields": {
+        "calendar": {
+          "name": "Kalenderteil",
+          "description": "Der text/calendar-Teil der Mail, als Text oder base64."
         }
       }
     }

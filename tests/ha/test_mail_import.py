@@ -343,6 +343,11 @@ async def install_automation(hass, text: str | None = None):
     return fetch, seen
 
 
+def as_text(data: dict) -> dict:
+    """The IMAP services take `cv.string`: a template's 7 and 7 as text are the same."""
+    return {key: str(value) for key, value in data.items()}
+
+
 def mail_event(entry_id: str = "imap-entry-1") -> dict:
     return {
         "entry_id": entry_id,
@@ -365,18 +370,18 @@ async def test_the_blueprint_imports_the_invite_and_marks_the_mail_seen(
     hass.bus.async_fire("imap_content", mail_event())
     await hass.async_block_till_done()
 
-    assert [c.data for c in fetch] == [
+    assert [as_text(c.data) for c in fetch] == [
         {"entry": "imap-entry-1", "uid": "7", "part": "1"}
     ]
     assert days(hass_storage) == FULL
-    assert [c.data for c in seen] == [{"entry": "imap-entry-1", "uid": "7"}]
+    assert [as_text(c.data) for c in seen] == [{"entry": "imap-entry-1", "uid": "7"}]
 
 
 async def test_the_blueprint_leaves_a_mail_unseen_that_needs_the_person(
     hass, hass_storage, freezer, toasts
 ):
     await setup(hass, freezer)
-    _fetch, seen = await install_automation(hass)
+    _fetch, seen = await install_automation(hass, invite(summary="Dienstreise"))
     hass.bus.async_fire("imap_content", mail_event())
     await hass.async_block_till_done()
 

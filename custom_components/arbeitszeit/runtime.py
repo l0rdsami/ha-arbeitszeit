@@ -8,6 +8,7 @@ recomputed from the facts after each change and once a minute.
 from __future__ import annotations
 
 import functools
+import hashlib
 import logging
 import uuid
 from collections import Counter
@@ -17,11 +18,12 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, HOLIDAY_REFRESH_DAYS, SIGNAL_UPDATED
+from .core import mail_import, validation
 from .core import shadow as shadow_rules
-from .core import validation
 from .core.ledger import DayFigures, Ledger, PeriodFigures
 from .core.model import (
     Absence,
@@ -32,6 +34,7 @@ from .core.model import (
     Booking,
     DetectionLogEntry,
     DetectionMode,
+    MailImport,
     ReviewStatus,
     Schedule,
     Session,
@@ -889,6 +892,118 @@ class Runtime:
                 if d in holidays and scheduled_minutes(d, schedules) > 0
             ],
         }
+
+    async def import_absence_mail(self, payload: str) -> dict[str, Any]:
+        """Book, update or remove the absences of a forwarded vacation invite.
+
+        A mail that cannot be used (broken, kind unclear, clashes with another
+        absence or a work day) changes nothing and leaves a persistent notice.
+        """
+        try:
+            uid = mail_import.uid_of(payload)
+            known = next((m for m in self.data.mail_imports if m.uid == uid), None)
+            decision = mail_import.evaluate(payload, known.sequence if known else None)
+        except mail_import.MailError as err:
+            _LOGGER.warning("Vacation mail not imported: %s", err.reason)
+            await self._mail_notice("mail_invalid", "invalid")
+            return {"result": "invalid", "created": 0, "removed": 0}
+        match decision:
+            case mail_import.Ignore():
+                return {"result": "ignored", "created": 0, "removed": 0}
+            case mail_import.Ask():
+                key = f"mail_ask_{decision.reason}"
+                await self._mail_notice(
+                    key, decision.uid, summary=decision.summary or "?"
+                )
+                return {"result": "asked", "created": 0, "removed": 0}
+            case mail_import.Remove():
+                gone = set(known.absence_ids) if known else set()
+                kept = [a for a in self.data.absences if a.id not in gone]
+                removed = len(self.data.absences) - len(kept)
+                await self._commit(
+                    absences=kept,
+                    mail_imports=self._mail_record(uid, decision.sequence, ()),
+                )
+                await self._mail_dismiss(uid)
+                return {"result": "removed", "created": 0, "removed": removed}
+        return await self._import_days(decision, known)
+
+    async def _import_days(
+        self, decision: mail_import.Import, known: MailImport | None
+    ) -> dict[str, Any]:
+        own = set(known.absence_ids) if known else set()
+        others = [a for a in self.data.absences if a.id not in own]
+        schedules = self.data.schedules or [DEFAULT_SCHEDULE]
+        days, _skipped = validation.split_absence_days(
+            decision.first, decision.last, schedules, self._holidays(), decision.kind
+        )
+        try:
+            validation.check_absence(
+                days,
+                decision.kind,
+                self.data.sessions,
+                others,
+                self.tz,
+                dt_util.now(),
+                force=False,
+            )
+        except ValidationError as err:
+            await self._mail_notice(
+                "mail_conflict",
+                decision.uid,
+                days=str(err.placeholders.get("days", "")),
+            )
+            return {"result": "conflict", "created": 0, "removed": 0}
+        created = [
+            Absence(uuid.uuid4().hex, day, decision.kind, AbsenceSource.MANUAL)
+            for day in days
+        ]
+        removed = len(self.data.absences) - len(others)
+        await self._commit(
+            absences=sorted([*others, *created], key=lambda a: a.date),
+            mail_imports=self._mail_record(
+                decision.uid, decision.sequence, tuple(a.id for a in created)
+            ),
+        )
+        await self._mail_dismiss(decision.uid)
+        return {"result": "imported", "created": len(created), "removed": removed}
+
+    def _mail_record(
+        self, uid: str, sequence: int, ids: tuple[str, ...]
+    ) -> list[MailImport]:
+        rest = [m for m in self.data.mail_imports if m.uid != uid]
+        return [*rest, MailImport(uid, sequence, ids)]
+
+    @staticmethod
+    def _mail_notice_id(uid: str) -> str:
+        return "arbeitszeit_mail_" + hashlib.sha256(uid.encode()).hexdigest()[:12]
+
+    async def _mail_notice(self, key: str, uid: str, **placeholders: str) -> None:
+        texts = await async_get_translations(
+            self.hass, self.hass.config.language, "common", [DOMAIN]
+        )
+        template = texts.get(f"component.{DOMAIN}.common.{key}", key)
+        title = texts.get(f"component.{DOMAIN}.common.mail_title", "Arbeitszeit")
+        try:
+            message = template.format(**placeholders)
+        except KeyError, IndexError:
+            message = template
+        await self.hass.services.async_call(
+            "persistent_notification",
+            "create",
+            {
+                "title": title,
+                "message": message,
+                "notification_id": self._mail_notice_id(uid),
+            },
+        )
+
+    async def _mail_dismiss(self, uid: str) -> None:
+        await self.hass.services.async_call(
+            "persistent_notification",
+            "dismiss",
+            {"notification_id": self._mail_notice_id(uid)},
+        )
 
     @_translated
     async def delete_absence(self, day: date) -> None:

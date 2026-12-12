@@ -90,6 +90,11 @@ def evaluate(payload: str, known_sequence: int | None) -> Decision:
     return _request(event)
 
 
+def uid_of(payload: str) -> str:
+    """The invite's UID (to look up what was imported before). Raises `MailError`."""
+    return _read(_decode(payload)).uid
+
+
 def _request(event: _Event) -> Decision:
     if event.start is None:
         raise MailError("no_start")
