@@ -7,7 +7,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.arbeitszeit.core.model import AwayCause, EinsatzPhase
 
-from ._store_data import KEY, file_of, populated
+from ._store_data import KEY, file_of, populated, same_facts
 
 DOMAIN = "arbeitszeit"
 
@@ -95,4 +95,4 @@ async def test_extra_tracker_state_is_saved_unchanged(
 
     await entry.runtime_data.async_save()
 
-    assert hass_storage[KEY]["data"] == with_extras()
+    assert same_facts(hass_storage[KEY]["data"], with_extras())

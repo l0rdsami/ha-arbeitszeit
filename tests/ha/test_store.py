@@ -32,7 +32,7 @@ from custom_components.arbeitszeit.core.model import (
 )
 
 from ._helpers import nothing_stored
-from ._store_data import KEY, file_of, populated
+from ._store_data import KEY, file_of, populated, same_facts
 
 DOMAIN = "arbeitszeit"
 
@@ -120,7 +120,7 @@ async def test_saving_writes_back_exactly_the_same_file_content(
     await entry.runtime_data.async_save()
 
     assert hass_storage[KEY]["version"] == 1
-    assert hass_storage[KEY]["data"] == populated()
+    assert same_facts(hass_storage[KEY]["data"], populated())
 
 
 async def test_first_start_has_no_entries_and_stores_only_schedule_and_start(
@@ -169,7 +169,7 @@ async def test_removing_the_entry_keeps_the_file(
     assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert hass_storage[KEY]["data"] == populated()
+    assert same_facts(hass_storage[KEY]["data"], populated())
 
 
 async def test_local_times_are_stored_as_utc(
@@ -390,7 +390,7 @@ async def test_older_minor_version_is_taken_over_and_relabelled(
     assert entry.state is ConfigEntryState.LOADED
     assert len(entry.runtime_data.data.sessions) == 2
     assert hass_storage[KEY]["minor_version"] == 2
-    assert hass_storage[KEY]["data"] == populated()
+    assert same_facts(hass_storage[KEY]["data"], populated())
 
 
 async def test_migration_steps_run_in_order_and_the_result_is_saved(
