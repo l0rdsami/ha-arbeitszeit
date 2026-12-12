@@ -207,25 +207,6 @@ async def test_other_persons_are_stored_and_the_default_follows_the_person(
 # -- the options of older versions: the script is not loaded yet at startup ----------
 
 
-async def test_old_targets_find_the_script_in_the_entity_registry(
-    hass, hass_storage, freezer
-):
-    """HA starts the integrations in no fixed order: the script has no state yet."""
-    registry = er.async_get(hass)
-    registry.async_get_or_create(
-        "script", "script", "notify_people", suggested_object_id="notify_people"
-    )
-    assert hass.states.get("script.notify_people") is None
-
-    entry = await setup_detection(
-        hass, freezer, options={"notify_targets": ["mobile_app_test_phone"]}
-    )
-
-    assert entry.options["notify_script"] == "script.notify_people"
-    assert "notify_persons" not in entry.options
-    assert "notify_targets" not in entry.options
-
-
 # -- a person that stays unknown -----------------------------------------------------
 
 UNKNOWN = "Person unbekannt – Grundlast lernt nicht"

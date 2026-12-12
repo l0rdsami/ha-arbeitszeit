@@ -49,7 +49,6 @@ from .const import (
     OPT_NOTIFY,
     OPT_NOTIFY_PERSONS,
     OPT_NOTIFY_SCRIPT,
-    OPT_NOTIFY_TARGETS,
 )
 from .core.detection import RelearnPart
 from .core.model import BalanceBase, DetectionMode, Schedule
@@ -159,7 +158,7 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the setup of Arbeitszeit (single instance, see manifest)."""
 
     VERSION = 1
-    MINOR_VERSION = 2  # 2: notify_targets became notify_script + notify_persons
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         self._fresh = False
@@ -462,9 +461,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         keys = (OPT_NOTIFY_SCRIPT, OPT_NOTIFY_PERSONS, OPT_NOTIFY, OPT_FORM)
         person = options.get("person")
         if user_input is not None:
-            kept = {
-                k: v for k, v in options.items() if k not in (*keys, OPT_NOTIFY_TARGETS)
-            }
+            kept = {k: v for k, v in options.items() if k not in keys}
             chosen = {
                 k: user_input[k]
                 for k in keys

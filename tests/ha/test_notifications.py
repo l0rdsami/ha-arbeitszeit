@@ -600,7 +600,6 @@ async def test_the_notifications_are_set_in_the_options(hass, hass_storage, free
     assert entry.options["notify_persons"] == [PERSON, OTHER_PERSON]
     assert entry.options["notifications"] is True
     assert entry.options["correction_form"] == FORM
-    assert "notify_targets" not in entry.options
     await run_to(hass, freezer, "13:10")  # no reload needed to start asking
     assert len(asked(phone)) == 1
 
@@ -618,7 +617,6 @@ async def test_the_script_choice_is_a_script_entity_and_persons_are_multiple(
     (persons_key,) = [k for k in schema if k == "notify_persons"]
     assert schema[persons_key].config["multiple"] is True
     assert schema[persons_key].config["domain"] == ["person"]
-    assert "notify_targets" not in {str(k) for k in schema}
 
 
 async def test_the_persons_default_to_the_configured_person(
@@ -784,48 +782,3 @@ async def test_without_a_script_no_review_is_pushed_anywhere(
 
 
 # -- options of older versions -------------------------------------------------------
-
-
-async def migrated(hass, freezer, options, script_exists):
-    """An entry as an older version stored it, set up by the current one."""
-    if script_exists:
-        hass.states.async_set("script.notify_people", "off")
-    entry = await simulate_day(hass, freezer, until="10:00", options=options)
-    return entry
-
-
-async def test_old_notify_targets_become_the_script_and_the_person(
-    hass, hass_storage, freezer
-):
-    entry = await migrated(
-        hass, freezer, {"notify_targets": ["mobile_app_test_phone"]}, True
-    )
-
-    assert entry.options["notify_script"] == "script.notify_people"
-    assert "notify_persons" not in entry.options  # the default follows the person
-    assert "notify_targets" not in entry.options
-
-
-async def test_old_targets_without_the_script_switch_the_notifications_off(
-    hass, hass_storage, freezer, caplog
-):
-    phone = phone_of(hass)
-    entry = await migrated(
-        hass, freezer, {"notify_targets": ["mobile_app_test_phone"]}, False
-    )
-    await run_to(hass, freezer, "13:10")
-
-    assert not entry.options.get("notify_script")
-    assert "notify_targets" not in entry.options
-    assert "notify_targets" in caplog.text
-    assert phone == []
-
-
-async def test_an_entry_without_old_targets_is_left_as_it_is(
-    hass, hass_storage, freezer
-):
-    entry = await migrated(hass, freezer, {"crediting": False}, True)
-
-    assert entry.options["crediting"] is False
-    assert "notify_script" not in entry.options
-    assert "notify_persons" not in entry.options

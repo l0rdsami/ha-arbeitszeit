@@ -394,39 +394,6 @@ def preregister(hass: HomeAssistant, entity_id: str):
     return make
 
 
-async def test_an_untouched_old_id_is_renamed_on_setup(hass, freezer):
-    from ._helpers import entity_id
-
-    entry = await german_detection_entry(hass, freezer, preregister(hass, OLD_ID))
-
-    assert (
-        entity_id(entry, hass, "calendar", "shadow_calendar")
-        == "calendar.arbeitszeit_erkennung"
-    )
-
-
-async def test_an_id_the_user_changed_is_left_alone(hass, freezer):
-    from ._helpers import entity_id
-
-    custom = "calendar.my_own_detection"
-    entry = await german_detection_entry(hass, freezer, preregister(hass, custom))
-
-    assert entity_id(entry, hass, "calendar", "shadow_calendar") == custom
-
-
-async def test_the_old_id_stays_if_the_new_one_is_taken(hass, freezer):
-    from homeassistant.helpers import entity_registry as er
-
-    from ._helpers import entity_id
-
-    er.async_get(hass).async_get_or_create(
-        "calendar", "other", "x", suggested_object_id="arbeitszeit_erkennung"
-    )
-    entry = await german_detection_entry(hass, freezer, preregister(hass, OLD_ID))
-
-    assert entity_id(entry, hass, "calendar", "shadow_calendar") == OLD_ID
-
-
 # -- the form scripts the panel can open --------------------------------------
 
 

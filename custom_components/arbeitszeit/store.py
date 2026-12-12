@@ -531,14 +531,6 @@ LEARNER_KEY = "arbeitszeit.learner"
 LEARNER_VERSION = 2
 
 
-class _LearnerFile(Store[dict[str, Any]]):
-    async def _async_migrate_func(
-        self, old_major_version: int, old_minor_version: int, old_data: dict
-    ) -> dict:
-        # 1 -> 2: quiet samples now need the person home (PR 15)
-        return learner_codec.migrate_v1(old_data) if old_major_version < 2 else old_data
-
-
 class LearnerStore:
     """The learned calibration, apart from the main file and written rarely.
 
@@ -548,7 +540,7 @@ class LearnerStore:
     """
 
     def __init__(self, hass: HomeAssistant) -> None:
-        self._store: Store[dict[str, Any]] = _LearnerFile(
+        self._store: Store[dict[str, Any]] = Store(
             hass, LEARNER_VERSION, LEARNER_KEY, atomic_writes=True
         )
         self._readonly = False

@@ -34,34 +34,6 @@ _HISTORIES = ("off_samples", "sleep_samples", "pc_use", "laptop_sleep")
 _SERIES = ("quiet", "provisional_off", "monitors")
 
 
-# fed by quiet samples; before version 2 these also took samples while the person
-# was away, which can't be told apart afterwards. Dropped like „Neu einlernen“ does
-# (the step total and the pin warning belong to the dropped samples); the learned
-# values stay.
-_QUIET_FED = (
-    "quiet",
-    "quiet_off",
-    "provisional_base",
-    "provisional_off",
-    "off_samples",
-    "sleep_samples",
-    "step_total",
-    "pinned_warned",
-)
-
-
-def migrate_v1(data: dict[str, Any]) -> dict[str, Any]:
-    """Drop the quiet-sample histories, keep the learned values and the rest."""
-    held = data.get("learner")
-    if not isinstance(held, dict):
-        return data
-    return {
-        **data,
-        "version": VERSION,
-        "learner": {k: v for k, v in held.items() if k not in _QUIET_FED},
-    }
-
-
 def _tenths(value: float) -> int:
     return round(value * 10)
 
