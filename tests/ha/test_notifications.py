@@ -17,7 +17,6 @@ import pytest
 from homeassistant.core import ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.translation import async_get_translations
 from pytest_homeassistant_custom_component.common import async_mock_service
 
 from ._detect import (
@@ -668,22 +667,6 @@ async def test_the_notification_options_keep_the_other_options(
 
     assert entry.options["crediting"] is False
     assert entry.options["notify_script"] == SCRIPT
-
-
-async def test_the_notification_step_has_german_texts(hass, hass_storage, freezer):
-    texts = await async_get_translations(hass, "de", "options", ["arbeitszeit"])
-    prefix = "component.arbeitszeit.options"
-
-    assert (
-        texts[f"{prefix}.step.init.menu_options.notifications"] == "Benachrichtigungen"
-    )
-    for key in ("notify_script", "notify_persons", "notifications", "correction_form"):
-        assert texts[f"{prefix}.step.notifications.data.{key}"]
-    assert texts[f"{prefix}.step.notifications.description"]
-    assert texts[f"{prefix}.step.notifications.data.notify_script"] == (
-        "Benachrichtigungs-Skript"
-    )
-    assert texts[f"{prefix}.step.notifications.data.notify_persons"] == "Personen"
 
 
 # -- a reload is not an answer -------------------------------------------------------

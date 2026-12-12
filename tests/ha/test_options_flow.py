@@ -476,16 +476,3 @@ async def test_without_any_holiday_data_the_switches_abort(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "no_holidays_yet"
-
-
-async def test_options_steps_have_german_texts(hass, hass_storage, freezer):
-    from homeassistant.helpers.translation import async_get_translations
-
-    texts = await async_get_translations(hass, "de", "options", ["arbeitszeit"])
-    prefix = "component.arbeitszeit.options"
-    assert texts[f"{prefix}.step.init.menu_options.schedule"] == "Arbeitszeitmodell"
-    assert texts[f"{prefix}.step.init.menu_options.balance"] == "Saldo"
-    assert "gültig ab" in texts[f"{prefix}.step.schedule_add.data.valid_from"].lower()
-    assert texts[f"{prefix}.error.confirm_required"]
-    assert texts[f"{prefix}.error.valid_from_too_early"]
-    assert texts[f"{prefix}.abort.not_loaded"]

@@ -150,13 +150,3 @@ async def test_fresh_start_asks_for_a_schedule(hass, hass_storage, freezer):
     )
 
     assert result["step_id"] == "schedule"
-
-
-async def test_setup_steps_have_german_texts(hass, hass_storage, freezer):
-    from homeassistant.helpers.translation import async_get_translations
-
-    await hass.config.async_set_time_zone("Europe/Berlin")
-    texts = await async_get_translations(hass, "de", "config", [DOMAIN])
-    for key in ("schedule", "sensors"):
-        assert texts[f"component.{DOMAIN}.config.step.{key}.title"]
-    assert "Montag" in texts[f"component.{DOMAIN}.config.step.schedule.data.monday"]

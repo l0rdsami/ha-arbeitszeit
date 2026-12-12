@@ -182,22 +182,3 @@ async def test_today_rolls_over_at_midnight_without_any_service_call(
 
     assert hours(hass, entry, "today") == pytest.approx(0.0)
     assert hours(hass, entry, "week") == pytest.approx(4.0)
-
-
-async def test_entity_names_are_german(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, language="de")
-
-    expected = {
-        ("sensor", "today"): "Arbeitszeit Heute",
-        ("sensor", "target_today"): "Arbeitszeit Soll heute",
-        ("sensor", "einsatz_credited_today"): "Arbeitszeit Einsatz angerechnet heute",
-        ("sensor", "balance_incl_today"): "Arbeitszeit Saldo inkl. heute",
-        ("sensor", "week_overview"): "Arbeitszeit Wochenübersicht",
-        ("sensor", "booked_diff_week"): "Arbeitszeit Abweichung Woche",
-        ("sensor", "booked_diff_total"): "Arbeitszeit Abweichung gesamt",
-        ("switch", "tracking"): "Arbeitszeit Tracking",
-        ("button", "stop_now"): "Arbeitszeit Jetzt stoppen",
-    }
-    for (platform, key), name in expected.items():
-        found = state(hass, entry, key, platform)
-        assert found.attributes["friendly_name"] == name

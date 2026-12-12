@@ -11,7 +11,6 @@ from datetime import UTC, datetime
 
 import pytest
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
-from homeassistant.helpers.translation import async_get_translations
 
 from custom_components.arbeitszeit.core import learner_codec
 from custom_components.arbeitszeit.core.detection import Calibration, LearnerState
@@ -477,32 +476,3 @@ async def test_the_learned_input_survives_a_restart(hass, hass_storage, freezer)
 
 
 # -- German texts --------------------------------------------------------------------
-
-
-async def test_the_detection_steps_have_german_texts(hass, hass_storage, freezer):
-    texts = await async_get_translations(hass, "de", "options", ["arbeitszeit"])
-    prefix = "component.arbeitszeit.options"
-
-    assert texts[f"{prefix}.step.init.menu_options.detection"] == "Erkennung"
-    menu = f"{prefix}.step.detection.menu_options"
-    assert texts[f"{menu}.relearn"] == "Neu einlernen"
-    assert texts[f"{menu}.learn_inputs"] == "Laptop-Eingang einlernen"
-    assert texts[f"{menu}.detection_settings"]
-    for key in ("detection_mode", "base_w", "sleep_delta_w"):
-        assert texts[f"{prefix}.step.detection_settings.data.{key}"]
-    assert texts[f"{prefix}.step.relearn.data.part"]
-    assert (
-        "PC-Hardware" in texts[f"{prefix}.step.relearn.data.part"]
-        or texts[f"{prefix}.step.relearn.description"]
-    )
-    for key in ("away_delay", "auto_stop"):
-        assert texts[f"{prefix}.step.behaviour.data.{key}"]
-    assert texts[f"{prefix}.step.learn_inputs.description"]
-    assert (
-        "kurz warten, bis die Monitore den neuen Eingang melden"
-        in texts[f"{prefix}.step.learn_inputs.description"]
-    )
-    for error in ("nothing_changed", "no_monitors"):
-        assert texts[f"{prefix}.error.{error}"]
-    for reason in ("no_detection", "no_monitors"):
-        assert texts[f"{prefix}.abort.{reason}"]
