@@ -99,6 +99,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     if runtime.engine is not None:
         await runtime.engine.async_start()
+        notifier.resume_live()
 
     # Today's and a running session's figures move with the clock.
     @callback

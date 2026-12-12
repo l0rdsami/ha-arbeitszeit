@@ -268,6 +268,10 @@ def evaluate(
     laptop_in_use = _and(laptop_online, working)
     at_desk = raw.presence
     start_ok = at_desk is True and laptop_in_use is True and pc_active is False
+    # a „no“ that rests on a reading, not on a missing one
+    start_known = (
+        start_ok or at_desk is False or laptop_in_use is False or pc_active is True
+    )
 
     if at_desk is False:
         reasons.append("nicht am Schreibtisch")
@@ -297,6 +301,7 @@ def evaluate(
         laptop_in_use=laptop_in_use,
         pc_active=pc_active,
         start_ok=start_ok,
+        start_known=start_known,
         person_home=raw.person_home,
         einsatz_alarm=raw.einsatz_alarm,
         einsatz_end=raw.einsatz_end,

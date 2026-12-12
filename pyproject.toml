@@ -14,6 +14,7 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 "tests/ha/test_notifications.py" = ["RUF001"]
 "tests/ha/test_notify_script_review.py" = ["RUF001"]
 "tests/core/test_shadow.py" = ["RUF001"]
+"tests/ha/test_live_mode.py" = ["RUF001", "RUF002"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

@@ -84,7 +84,7 @@ async def test_the_detection_menu_lists_its_parts(hass, hass_storage, freezer):
 # -- mode and pins -------------------------------------------------------------------
 
 
-async def test_the_mode_is_shadow_and_live_cannot_be_chosen_yet(
+async def test_the_mode_defaults_to_shadow_and_live_can_be_chosen(
     hass, hass_storage, freezer
 ):
     entry = await setup_detection(hass, freezer, NOW)
@@ -94,11 +94,20 @@ async def test_the_mode_is_shadow_and_live_cannot_be_chosen_yet(
     assert result["type"] is FlowResultType.FORM
     schema = {str(k): k for k in result["data_schema"].schema}
     assert schema["detection_mode"].default() == "shadow"
-    with pytest.raises(InvalidData):
-        await submit(hass, result, {"detection_mode": "live"})
-    result = await submit(hass, result, {"detection_mode": "shadow"})
+    result = await submit(hass, result, {"detection_mode": "live"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["detection_mode"] == "live"
+    result = await open_step(hass, entry, "detection", "detection_settings")
+    result = await submit(hass, result, {"detection_mode": "shadow"})
     assert entry.options["detection_mode"] == "shadow"
+
+
+async def test_an_unknown_mode_is_refused(hass, hass_storage, freezer):
+    entry = await setup_detection(hass, freezer, NOW)
+    result = await open_step(hass, entry, "detection", "detection_settings")
+
+    with pytest.raises(InvalidData):
+        await submit(hass, result, {"detection_mode": "turbo"})
 
 
 async def test_a_pinned_base_load_is_used_and_not_learned(hass, hass_storage, freezer):

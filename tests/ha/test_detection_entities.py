@@ -9,7 +9,6 @@ from dataclasses import replace
 from datetime import datetime
 
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import async_capture_events
 
 from custom_components.arbeitszeit.diagnostics import (
     async_get_config_entry_diagnostics,
@@ -17,17 +16,13 @@ from custom_components.arbeitszeit.diagnostics import (
 
 from ._detect import (
     ENTITY,
-    LIVE_EVENTS,
     OPTIONS,
     at,
     exactly,
-    real_sessions,
     run_to,
     setup_detection,
     shadow_sessions,
     simulate_day,
-    span,
-    utc,
 )
 from ._helpers import (
     call,
@@ -227,29 +222,10 @@ async def test_shadow_mode_is_the_default(hass, hass_storage, freezer):
     assert entry.options.get("detection_mode", "shadow") == "shadow"
 
 
-async def test_live_mode_runs_as_shadow_until_pr_12(
-    hass, hass_storage, freezer, caplog
+async def test_the_detection_calendar_exists_in_shadow_mode_only(
+    hass, hass_storage, freezer
 ):
-    """PR 10 review, finding 3: the manual services bypass the tracker, so a live
-    booking could be overwritten later. Until PR 16 `live` runs as shadow."""
-    captured = {n: async_capture_events(hass, f"arbeitszeit_{n}") for n in LIVE_EVENTS}
-    entry = await setup_detection(
-        hass, freezer, options={**OPTIONS, "detection_mode": "live"}
-    )
-    await at(hass, freezer, "08:00", presence="on", power="160.0")
-    await at(hass, freezer, "12:00", presence="off")
-    await run_to(hass, freezer, "13:10")
-
-    assert real_sessions(hass_storage) == []
-    (detected,) = exactly(shadow_sessions(hass_storage), 1)
-    assert span(detected) == (utc("08:02"), utc("12:00"))
-    assert [n for n, events in captured.items() if events] == []
-    assert entity_id(entry, hass, "calendar", "shadow_calendar") is not None
-    assert "live" in caplog.text.lower()
-    assert "shadow" in caplog.text.lower()
-
-
-async def test_switching_to_live_keeps_the_shadow_entities(hass, hass_storage, freezer):
+    """IMPLEMENTATION §7.1: „Arbeitszeit (Erkennung)“ only in shadow mode."""
     entry = await setup_detection(hass, freezer)
     assert entity_id(entry, hass, "calendar", "shadow_calendar") is not None
 
@@ -257,7 +233,12 @@ async def test_switching_to_live_keeps_the_shadow_entities(hass, hass_storage, f
         entry, options={**entry.options, "detection_mode": "live"}
     )
     await hass.async_block_till_done()
+    assert entity_id(entry, hass, "calendar", "shadow_calendar") is None
 
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "detection_mode": "shadow"}
+    )
+    await hass.async_block_till_done()
     assert entity_id(entry, hass, "calendar", "shadow_calendar") is not None
 
 

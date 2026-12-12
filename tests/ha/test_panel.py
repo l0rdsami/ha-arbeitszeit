@@ -13,8 +13,6 @@ from homeassistant.components import frontend
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
-from custom_components.arbeitszeit import engine
-
 from ._detect import (
     at,
     exactly,
@@ -291,12 +289,8 @@ async def test_without_detection_the_mode_is_none(hass, hass_ws_client, freezer)
     assert result["open_reviews"] == []
 
 
-async def live_break_question(hass, freezer, monkeypatch):
-    """Live detection: away 10:00-10:30, back at 10:30 → a pending break.
-
-    Live mode is not offered yet (`LIVE_AVAILABLE`), so the flag is switched on.
-    """
-    monkeypatch.setattr(engine, "LIVE_AVAILABLE", True)
+async def live_break_question(hass, freezer):
+    """Live detection: away 10:00-10:30, back at 10:30 → a pending break."""
     entry = await setup_detection(hass, freezer, options={"detection_mode": "live"})
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await at(hass, freezer, "10:00", presence="off")
@@ -305,10 +299,8 @@ async def live_break_question(hass, freezer, monkeypatch):
     return entry
 
 
-async def test_a_pending_break_question_is_listed(
-    hass, hass_ws_client, freezer, monkeypatch
-):
-    await live_break_question(hass, freezer, monkeypatch)
+async def test_a_pending_break_question_is_listed(hass, hass_ws_client, freezer):
+    await live_break_question(hass, freezer)
     client = await admin_client(hass, hass_ws_client)
 
     result = await ok_week(client, week_start="2026-12-07")
@@ -322,9 +314,9 @@ async def test_a_pending_break_question_is_listed(
 
 @pytest.mark.parametrize(("deduct", "status"), [(True, "deducted"), (False, "kept")])
 async def test_a_break_question_can_be_answered_in_the_panel(
-    hass, hass_ws_client, hass_storage, freezer, monkeypatch, deduct, status
+    hass, hass_ws_client, hass_storage, freezer, deduct, status
 ):
-    await live_break_question(hass, freezer, monkeypatch)
+    await live_break_question(hass, freezer)
     client = await non_admin_client(hass, hass_ws_client)
     (brk,) = (await ok_week(client, week_start="2026-12-07"))["pending_breaks"]
 
@@ -339,10 +331,8 @@ async def test_a_break_question_can_be_answered_in_the_panel(
     assert (await ok_week(client, week_start="2026-12-07"))["pending_breaks"] == []
 
 
-async def test_answering_an_unknown_break_is_an_error(
-    hass, hass_ws_client, freezer, monkeypatch
-):
-    await live_break_question(hass, freezer, monkeypatch)
+async def test_answering_an_unknown_break_is_an_error(hass, hass_ws_client, freezer):
+    await live_break_question(hass, freezer)
     client = await admin_client(hass, hass_ws_client)
 
     await client.send_json_auto_id(
