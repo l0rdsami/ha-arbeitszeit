@@ -1,11 +1,6 @@
-import { LitElement, css, html, nothing } from "lit";
-import {
-  buildEditSession,
-  errorMessage,
-  padTime,
-  validTime,
-  type Edit,
-} from "./logic/edit";
+import { css, html, nothing } from "lit";
+import { ArbeitszeitWeekCard, type Editing } from "./cards/week-card";
+import { padTime, validTime } from "./logic/edit";
 import {
   formatDay,
   formatDelta,
@@ -14,15 +9,8 @@ import {
   weekdayIndex,
   weekdayShort,
 } from "./logic/format";
-import { isCurrentWeek, shiftWeek } from "./logic/week";
-import type {
-  DayView,
-  Hass,
-  OpenReview,
-  PendingBreak,
-  SessionView,
-  WeekData,
-} from "./types";
+import { isCurrentWeek } from "./logic/week";
+import type { DayView, OpenReview, SessionView, WeekData } from "./types";
 
 const FORM_LABELS: Record<string, string> = {
   sitzung_nachtragen: "Sitzung nachtragen",
@@ -33,7 +21,6 @@ const FORM_LABELS: Record<string, string> = {
   einsatz_bearbeiten: "Einsatz bearbeiten",
   erkennung_korrigieren: "Erkennung korrigieren",
 };
-const REFRESH_MS = 60_000;
 const KIND = { work: "Arbeit", einsatz: "Einsatz" } as const;
 const ABSENCE: Record<string, string> = {
   urlaub: "Urlaub",
@@ -43,197 +30,33 @@ const ABSENCE: Record<string, string> = {
   buerotag: "Bürotag",
 };
 
-interface Editing extends Edit {
-  id: string;
-}
-
-export class ArbeitszeitPanel extends LitElement {
+export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
   static properties = {
-    hass: { attribute: false },
+    ...ArbeitszeitWeekCard.properties,
     narrow: { type: Boolean, reflect: true },
-    _week: { state: true },
-    _loadError: { state: true },
-    _editing: { state: true },
-    _editError: { state: true },
-    _confirmDelete: { state: true },
-    _actionError: { state: true },
     _correcting: { state: true },
     _correctError: { state: true },
   };
 
   // `declare`: reactive properties must not be class fields (Lit's accessors)
-  declare hass?: Hass;
   declare narrow: boolean;
-  declare private _week?: WeekData;
-  declare private _loadError?: string;
-  declare private _editing?: Editing;
-  declare private _editError?: string;
-  declare private _confirmDelete?: string;
-  declare private _actionError?: string;
   declare private _correcting?: Editing;
   declare private _correctError?: string;
-  private _weekStart?: string;
-  private _loaded = false;
-  private _timer?: ReturnType<typeof setInterval>;
-  private _unsubscribe?: () => void;
-  private _subscribing = false;
+  protected readonly defaultTitle = "Arbeitszeit";
 
   constructor() {
     super();
     this.narrow = false;
+    this._config = { type: "panel" }; // the base class loads once it has a config
   }
 
-  connectedCallback() {
-    super.connectedCallback();
-    this._timer = setInterval(() => {
-      if (!this._editing) void this._load();
-    }, REFRESH_MS);
-    if (this._loaded) void this._subscribe();
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    clearInterval(this._timer);
-    this._unsubscribe?.();
-    this._unsubscribe = undefined;
-  }
-
-  /** Reload as soon as the integration reports a change (e.g. an answer on the phone). */
-  private async _subscribe() {
-    if (!this.hass || this._unsubscribe || this._subscribing) return;
-    this._subscribing = true;
-    try {
-      const stop = await this.hass.connection.subscribeMessage(
-        () => void this._load(),
-        { type: "arbeitszeit/subscribe" },
-      );
-      if (this.isConnected) this._unsubscribe = stop;
-      else stop();
-    } catch {
-      // the timer still refreshes
-    } finally {
-      this._subscribing = false;
-    }
-  }
-
-  private _message(err: unknown): string {
-    return errorMessage(err, (key, values) => this.hass!.localize(key, values));
-  }
-
-  willUpdate(changed: Map<string, unknown>) {
-    if (changed.has("hass") && this.hass && !this._loaded) {
-      this._loaded = true;
-      void this._start();
-    }
-  }
-
-  private async _start() {
-    try {
-      // the integration's German error texts
-      await this.hass!.loadBackendTranslation("exceptions", "arbeitszeit");
-    } catch {
-      // errors then show HA's own text
-    }
-    void this._subscribe();
-    await this._load();
-  }
-
-  private async _load() {
-    if (!this.hass) return;
-    try {
-      const message: Record<string, unknown> = { type: "arbeitszeit/week" };
-      if (this._weekStart) message.week_start = this._weekStart;
-      this._week = await this.hass.callWS<WeekData>(message);
-      this._loadError = undefined;
-    } catch (err) {
-      this._loadError = this._message(err);
-    }
-  }
-
-  private async _go(weeks: number | "today") {
-    if (!this._week) return;
-    this._weekStart =
-      weeks === "today" ? undefined : shiftWeek(this._week.week_start, weeks);
-    this._editing = undefined;
-    this._confirmDelete = undefined;
-    await this._load();
-  }
-
-  /** Run a call; an error stays on screen, success reloads the week. */
-  private async _act(call: () => Promise<unknown>): Promise<boolean> {
-    this._actionError = undefined;
-    try {
-      await call();
-    } catch (err) {
-      this._actionError = this._message(err);
-      return false;
-    }
-    await this._load();
-    return true;
-  }
-
-  private _service(service: string, data: Record<string, unknown>) {
-    return this.hass!.callService("arbeitszeit", service, data);
-  }
-
-  private _startEdit(session: SessionView) {
-    this._editing = {
-      id: session.id,
-      start: session.start_time,
-      end: session.end_time ?? "",
-      note: session.note,
-    };
-    this._editError = undefined;
-    this._confirmDelete = undefined;
-  }
-
-  private _setField(field: keyof Edit, value: string) {
-    if (this._editing) this._editing = { ...this._editing, [field]: value };
+  protected body(): never {
+    throw new Error("the panel renders itself");
   }
 
   private _setCorrection(field: "start" | "end", value: string) {
     if (this._correcting)
       this._correcting = { ...this._correcting, [field]: value };
-  }
-
-  private async _save(session: SessionView) {
-    const edit = this._editing;
-    if (!edit) return;
-    if (!validTime(edit.start) || (edit.end !== "" && !validTime(edit.end))) {
-      this._editError = "Bitte die Uhrzeit als HH:MM eingeben.";
-      return;
-    }
-    if (edit.end === "" && !session.running) {
-      this._editError = "Bitte ein Ende eingeben.";
-      return;
-    }
-    const data = buildEditSession(session, edit);
-    if (!data) {
-      this._editError = "Nichts geändert.";
-      return;
-    }
-    this._editError = undefined;
-    try {
-      await this._service("edit_session", data);
-    } catch (err) {
-      this._editError = this._message(err);
-      return;
-    }
-    this._editing = undefined;
-    await this._load();
-  }
-
-  private async _delete(session: SessionView) {
-    this._confirmDelete = undefined;
-    await this._act(() =>
-      this._service("delete_session", { session_id: session.id }),
-    );
-  }
-
-  private _review(review: OpenReview, decision: "confirm" | "reject") {
-    return this._act(() =>
-      this._service("review_shadow", { session_id: review.id, decision }),
-    );
   }
 
   private _startCorrection(review: OpenReview) {
@@ -263,21 +86,11 @@ export class ArbeitszeitPanel extends LitElement {
         end: `${review.end_date} ${padTime(fix.end)}:00`,
       });
     } catch (err) {
-      this._correctError = this._message(err);
+      this._correctError = this._errorText(err);
       return;
     }
     this._correcting = undefined;
     await this._load();
-  }
-
-  private _answerBreak(brk: PendingBreak, deduct: boolean) {
-    return this._act(() =>
-      this.hass!.callWS({
-        type: "arbeitszeit/answer_break",
-        break_id: brk.id,
-        deduct,
-      }),
-    );
   }
 
   private _openForm(entityId: string) {
@@ -288,12 +101,6 @@ export class ArbeitszeitPanel extends LitElement {
         composed: true,
       }),
     );
-  }
-
-  private _renderError(message?: string) {
-    return message
-      ? html`<div class="error" data-error role="alert">${message}</div>`
-      : nothing;
   }
 
   private _renderSession(session: SessionView) {
@@ -608,7 +415,7 @@ export class ArbeitszeitPanel extends LitElement {
   }
 
   render() {
-    const week = this._week;
+    const week = this._data;
     return html`
       <div class="topbar">
         <ha-menu-button
@@ -618,7 +425,7 @@ export class ArbeitszeitPanel extends LitElement {
         <h1>Arbeitszeit</h1>
       </div>
       <main>
-        ${this._renderError(this._loadError)}
+        ${this._renderError(this._error)}
         ${this._renderError(this._actionError)}
         ${
           week
@@ -668,7 +475,7 @@ export class ArbeitszeitPanel extends LitElement {
                 ${week.days.map((d) => this._renderDay(d, week.today))}
                 ${this._renderForms(week)}
               `
-            : this._loadError
+            : this._error
               ? nothing
               : html`<p class="meta">Lädt …</p>`
         }

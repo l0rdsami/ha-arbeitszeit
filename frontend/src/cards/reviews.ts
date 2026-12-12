@@ -1,8 +1,9 @@
 import { css, html, nothing } from "lit";
 import { validTime } from "../logic/edit";
 import { formatDay } from "../logic/format";
-import type { OpenReview, PendingBreak, WeekData } from "../types";
-import { ArbeitszeitCard, cardStyles } from "./base";
+import type { OpenReview, WeekData } from "../types";
+import { cardStyles } from "./base";
+import { ArbeitszeitWeekCard } from "./week-card";
 
 interface Correcting {
   id: string;
@@ -12,9 +13,9 @@ interface Correcting {
   end: string;
 }
 
-export class ArbeitszeitReviewsCard extends ArbeitszeitCard<WeekData> {
+export class ArbeitszeitReviewsCard extends ArbeitszeitWeekCard {
   static properties = {
-    ...ArbeitszeitCard.properties,
+    ...ArbeitszeitWeekCard.properties,
     _correcting: { state: true },
     _correctError: { state: true },
   };
@@ -23,10 +24,6 @@ export class ArbeitszeitReviewsCard extends ArbeitszeitCard<WeekData> {
   declare private _correctError?: string;
 
   protected readonly defaultTitle = "Offene Fragen";
-  protected message() {
-    return { type: "arbeitszeit/week" };
-  }
-
   private _hidden() {
     const empty =
       !!this._data &&
@@ -42,14 +39,6 @@ export class ArbeitszeitReviewsCard extends ArbeitszeitCard<WeekData> {
 
   updated() {
     this.toggleAttribute("hidden", this._hidden());
-  }
-
-  // The same call the notification actions and the panel make, so the
-  // integration clears its notifications on this path too.
-  private _review(review: OpenReview, decision: "confirm" | "reject") {
-    return this._act(() =>
-      this._service("review_shadow", { session_id: review.id, decision }),
-    );
   }
 
   protected busy() {
@@ -127,16 +116,6 @@ export class ArbeitszeitReviewsCard extends ArbeitszeitCard<WeekData> {
           Abbrechen
         </button>
       </span>`;
-  }
-
-  private _answerBreak(brk: PendingBreak, deduct: boolean) {
-    return this._act(() =>
-      this.hass!.callWS({
-        type: "arbeitszeit/answer_break",
-        break_id: brk.id,
-        deduct,
-      }),
-    );
   }
 
   protected body(week: WeekData) {

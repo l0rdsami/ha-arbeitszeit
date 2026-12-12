@@ -1,101 +1,20 @@
 import { css, html, nothing } from "lit";
-import { buildEditSession, validTime, type Edit } from "../logic/edit";
+import type { Edit } from "../logic/edit";
 import {
   formatDay,
   weekLabel,
   weekdayIndex,
   weekdayShort,
 } from "../logic/format";
-import { isCurrentWeek, shiftWeek } from "../logic/week";
+import { isCurrentWeek } from "../logic/week";
 import type { SessionView, WeekData } from "../types";
-import { ArbeitszeitCard, cardStyles } from "./base";
+import { cardStyles } from "./base";
+import { ArbeitszeitWeekCard } from "./week-card";
 
 const KIND = { work: "Arbeit", einsatz: "Einsatz" } as const;
 
-interface Editing extends Edit {
-  id: string;
-}
-
-export class ArbeitszeitSessionsCard extends ArbeitszeitCard<WeekData> {
-  static properties = {
-    ...ArbeitszeitCard.properties,
-    _editing: { state: true },
-    _editError: { state: true },
-    _confirmDelete: { state: true },
-  };
-
-  declare private _editing?: Editing;
-  declare private _editError?: string;
-  declare private _confirmDelete?: string;
-  private _weekStart?: string;
-
+export class ArbeitszeitSessionsCard extends ArbeitszeitWeekCard {
   protected readonly defaultTitle = "Sitzungen";
-  protected message() {
-    const message: Record<string, unknown> = { type: "arbeitszeit/week" };
-    if (this._weekStart) message.week_start = this._weekStart;
-    return message;
-  }
-  protected busy() {
-    return !!this._editing;
-  }
-
-  private async _go(weeks: number | "today") {
-    if (!this._data) return;
-    this._weekStart =
-      weeks === "today" ? undefined : shiftWeek(this._data.week_start, weeks);
-    this._editing = undefined;
-    this._confirmDelete = undefined;
-    await this._load();
-  }
-
-  private _startEdit(s: SessionView) {
-    this._editing = {
-      id: s.id,
-      start: s.start_time,
-      end: s.end_time ?? "",
-      note: s.note,
-    };
-    this._editError = undefined;
-    this._confirmDelete = undefined;
-  }
-
-  private _setField(field: keyof Edit, value: string) {
-    if (this._editing) this._editing = { ...this._editing, [field]: value };
-  }
-
-  private async _save(session: SessionView) {
-    const edit = this._editing;
-    if (!edit) return;
-    if (!validTime(edit.start) || (edit.end !== "" && !validTime(edit.end))) {
-      this._editError = "Bitte die Uhrzeit als HH:MM eingeben.";
-      return;
-    }
-    if (edit.end === "" && !session.running) {
-      this._editError = "Bitte ein Ende eingeben.";
-      return;
-    }
-    const data = buildEditSession(session, edit);
-    if (!data) {
-      this._editError = "Nichts geändert.";
-      return;
-    }
-    this._editError = undefined;
-    try {
-      await this._service("edit_session", data);
-    } catch (err) {
-      this._editError = this._errorText(err);
-      return;
-    }
-    this._editing = undefined;
-    await this._load();
-  }
-
-  private async _delete(session: SessionView) {
-    this._confirmDelete = undefined;
-    await this._act(() =>
-      this._service("delete_session", { session_id: session.id }),
-    );
-  }
 
   private _input(name: keyof Edit, label: string, value: string, type: string) {
     return html`<label
