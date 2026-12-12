@@ -11,6 +11,7 @@ from custom_components.arbeitszeit.core.tracker import (
     CloseReason,
     CloseSession,
     EventName,
+    TimerName,
 )
 
 from .test_tracker import ASKING, AWAY, IDLE, WORKING, working_since
@@ -198,3 +199,92 @@ def test_an_idle_laptop_return_is_not_debounced():
     assert sim.snap.state is ASKING
     sim.sig(t(12, 30), laptop_in_use=True)
     assert sim.snap.state is WORKING
+
+
+# -- timers that come due while a return is pending ---------------------------------
+
+
+def test_the_auto_stop_waits_for_a_pending_return_that_then_counts():
+    sim = asking_since_1053()  # asked 10:58, auto-stop due 11:58
+    sim.sig(t(11, 57), at_desk=True)
+    sim.advance(t(11, 58, 30))  # the auto-stop came due, the return is still open
+    assert sim.snap.state is ASKING
+    assert sim.all_of(CloseSession) == []
+    sim.advance(t(11, 59))
+    assert sim.snap.state is WORKING
+    (add,) = sim.all_of(AddBreak)
+    assert (add.brk.start, add.brk.end) == (t(10, 53), t(11, 57))
+    assert sim.all_of(CloseSession) == []
+
+
+def test_the_auto_stop_that_came_due_meanwhile_closes_at_the_departure_time():
+    sim = asking_since_1053()
+    sim.sig(t(11, 57), at_desk=True)
+    sim.advance(t(11, 58, 30))
+    sim.sig(t(11, 58, 40), at_desk=False)  # gone again within the two minutes
+    assert sim.snap.state is IDLE
+    (close,) = sim.all_of(CloseSession)
+    assert (close.end, close.reason) == (t(10, 53), CloseReason.AUTO)
+    assert sim.all_of(AddBreak) == []
+
+
+def test_a_question_that_came_due_meanwhile_keeps_its_original_time():
+    sim = working_since()
+    sim.sig(t(10, 5), at_desk=False)
+    sim.sig(t(10, 9), at_desk=True)
+    sim.advance(t(10, 10, 30))
+    sim.sig(t(10, 10, 40), at_desk=False)
+    assert sim.snap.state is ASKING
+    assert sim.snap.asked_at == t(10, 10)  # not 10:10:40
+    assert sim.snap.timers == {TimerName.AUTO_STOP: t(11, 10)}
+
+
+def test_an_auto_stop_that_fell_into_the_downtime_waits_for_the_first_reading():
+    gone = asking_since_1053()
+    gone.sig(t(11, 57), at_desk=True)
+    gone.restore(t(12, 0))  # the auto-stop (11:58) and the return (11:59) are due
+    assert gone.snap.state is ASKING
+    assert gone.all_of(CloseSession) == []
+    gone.sig(t(12, 0), at_desk=False)
+    (close,) = gone.all_of(CloseSession)
+    assert close.end == t(10, 53)
+
+    back = asking_since_1053()
+    back.sig(t(11, 57), at_desk=True)
+    back.restore(t(12, 0))
+    back.sig(t(12, 0), at_desk=True)
+    assert back.snap.state is WORKING
+    (add,) = back.all_of(AddBreak)
+    assert add.brk.end == t(11, 57)
+
+
+# -- what stays as it was -----------------------------------------------------------
+
+
+def test_continuing_works_without_debounce_after_the_cause_cleared_once():
+    sim = asking_since_1053()
+    sim.act(ActionKind.CONTINUE, t(11, 0))
+    sim.sig(t(11, 5), at_desk=True)  # the cause has cleared once
+    sim.sig(t(11, 6), at_desk=False)
+    assert sim.snap.state is AWAY
+    assert sim.snap.away_since == t(11, 6)
+
+
+def test_continuing_holds_while_the_desk_stays_empty():
+    sim = asking_since_1053()
+    sim.act(ActionKind.CONTINUE, t(11, 0))
+    sim.advance(t(13, 0))
+    assert sim.snap.state is WORKING
+    assert sim.all_of(CloseSession) == []
+
+
+def test_a_start_debounce_next_to_a_desk_return_is_not_affected():
+    sim = asking_since_1053()
+    sim.act(ActionKind.STOP_NOW, t(11, 1))
+    sim.sig(t(11, 2), at_desk=True, start_ok=False)
+    sim.sig(t(11, 3), start_ok=True)
+    sim.advance(t(11, 4, 59))
+    assert sim.snap.state is IDLE
+    sim.advance(t(11, 5))
+    assert sim.snap.state is WORKING
+    assert sim.sessions[list(sim.sessions)[-1]].start == t(11, 3)
