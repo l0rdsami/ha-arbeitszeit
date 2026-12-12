@@ -969,7 +969,8 @@ class Runtime:
         )
         await self._mail_dismiss(decision.uid)
         if not created:
-            await self._mail_notice("mail_no_days", decision.uid)
+            key = "mail_no_days_removed" if removed else "mail_no_days"
+            await self._mail_notice(key, decision.uid)
         return {"result": "imported", "created": len(created), "removed": removed}
 
     def _mail_record(

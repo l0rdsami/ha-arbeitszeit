@@ -66,7 +66,8 @@
     "mail_ask_unknown_kind": "Die Einladung „{summary}“ wurde nicht importiert, weil die Art der Abwesenheit unklar ist. Es wurde nichts gespeichert. Trage sie selbst mit arbeitszeit.add_absence ein.",
     "mail_ask_timed": "Die Einladung „{summary}“ ist kein ganztägiger Termin und wurde nicht importiert, es wurde nichts gespeichert. Wähle die Art der Abwesenheit und trage sie selbst mit arbeitszeit.add_absence ein.",
     "mail_conflict": "Die Urlaubsmail wurde nicht importiert, weil an diesen Tagen schon eine Abwesenheit oder Arbeit eingetragen ist: {days}. Es wurde nichts geändert. Trage sie selbst mit arbeitszeit.add_absence (force) ein.",
-    "mail_no_days": "An keinem Tag der Urlaubsmail kann Urlaub gebucht werden: Es sind nur Wochenenden, Feiertage oder freie Tage. Frühere Tage dieser Einladung wurden entfernt."
+    "mail_no_days": "An keinem Tag der Urlaubsmail kann Urlaub gebucht werden: Es sind nur Wochenenden, Feiertage oder freie Tage.",
+    "mail_no_days_removed": "An keinem Tag der Urlaubsmail kann Urlaub gebucht werden: Es sind nur Wochenenden, Feiertage oder freie Tage. Frühere Tage dieser Einladung wurden entfernt."
   },
   "exceptions": {
     "newer_data": {
