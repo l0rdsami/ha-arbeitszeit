@@ -925,7 +925,9 @@ class Runtime:
                     mail_imports=self._mail_record(uid, decision.sequence, ()),
                 )
                 await self._mail_dismiss(uid)
-                return {"result": "removed", "created": 0, "removed": removed}
+                # a cancel that came before its request is only remembered
+                result = "removed" if known is not None else "ignored"
+                return {"result": result, "created": 0, "removed": removed}
         return await self._import_days(decision, known)
 
     async def _import_days(
@@ -966,6 +968,8 @@ class Runtime:
             ),
         )
         await self._mail_dismiss(decision.uid)
+        if not created:
+            await self._mail_notice("mail_no_days", decision.uid)
         return {"result": "imported", "created": len(created), "removed": removed}
 
     def _mail_record(

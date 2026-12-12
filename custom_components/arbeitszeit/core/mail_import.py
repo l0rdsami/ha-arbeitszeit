@@ -50,7 +50,7 @@ class Remove:
 @dataclass(frozen=True)
 class Ignore:
     uid: str
-    reason: str  # "stale" | "unknown"
+    reason: str  # "stale"
 
 
 @dataclass(frozen=True)
@@ -83,9 +83,7 @@ def evaluate(payload: str, known_sequence: int | None) -> Decision:
         raise MailError("unsupported_method")
     if event.method == "CANCEL":
         # Outlook often cancels with the SEQUENCE of the last request
-        if known_sequence is None:
-            return Ignore(event.uid, "unknown")
-        if event.sequence < known_sequence:
+        if known_sequence is not None and event.sequence < known_sequence:
             return Ignore(event.uid, "stale")
         return Remove(event.uid, event.sequence)
     if known_sequence is not None and event.sequence <= known_sequence:
