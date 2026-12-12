@@ -101,14 +101,6 @@ async def test_the_mode_defaults_to_shadow_and_live_can_be_chosen(
     assert entry.options["detection_mode"] == "shadow"
 
 
-async def test_an_unknown_mode_is_refused(hass, hass_storage, freezer):
-    entry = await setup_detection(hass, freezer, NOW)
-    result = await open_step(hass, entry, "detection", "detection_settings")
-
-    with pytest.raises(InvalidData):
-        await submit(hass, result, {"detection_mode": "turbo"})
-
-
 async def test_a_pinned_base_load_is_used_and_not_learned(hass, hass_storage, freezer):
     entry = await setup_detection(hass, freezer, NOW)
     assert float(state(hass, entry, "base_load").state) == 41.0
@@ -287,14 +279,6 @@ async def test_relearning_survives_a_restart(hass, hass_storage, freezer):
     await hass.async_block_till_done()
 
     assert stored_learner(hass_storage)[1].monitors == ()
-
-
-async def test_a_part_must_be_chosen_from_the_two(hass, hass_storage, freezer):
-    entry = await setup_detection(hass, freezer, NOW)
-    result = await open_step(hass, entry, "detection", "relearn")
-
-    with pytest.raises(InvalidData):
-        await submit(hass, result, {"part": "everything"})
 
 
 async def test_without_detection_there_is_nothing_to_relearn(

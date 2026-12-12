@@ -13,31 +13,20 @@ from .test_holidays import PAYLOAD_2026, PAYLOAD_2027
 from .test_options_flow import open_step, submit
 
 
-async def start_balance_on(hass, entry, day: str) -> None:
+@pytest.mark.parametrize(
+    ("start", "incl_today"),
+    [("2026-12-08", 0.0), ("2026-12-07", -7.0)],  # tomorrow: nothing; today: counts
+)
+async def test_balance_incl_today_counts_today_only_from_the_start_day_on(
+    hass, hass_storage, freezer, start, incl_today
+):
+    entry = await setup(hass, freezer, "2026-12-07 08:00")
+
     result = await open_step(hass, entry, "balance", "balance_start")
-    await submit(hass, result, {"start_date": day, "start_balance": "0:00"})
-
-
-async def test_balance_with_a_start_tomorrow_shows_nothing_for_today(
-    hass, hass_storage, freezer
-):
-    entry = await setup(hass, freezer, "2026-12-07 08:00")
-
-    await start_balance_on(hass, entry, "2026-12-08")
+    await submit(hass, result, {"start_date": start, "start_balance": "0:00"})
 
     assert hours(hass, entry, "balance") == pytest.approx(0.0)
-    assert hours(hass, entry, "balance_incl_today") == pytest.approx(0.0)
-
-
-async def test_balance_incl_today_counts_today_again_once_the_start_is_today(
-    hass, hass_storage, freezer
-):
-    entry = await setup(hass, freezer, "2026-12-07 08:00")
-
-    await start_balance_on(hass, entry, "2026-12-07")
-
-    assert hours(hass, entry, "balance") == pytest.approx(0.0)
-    assert hours(hass, entry, "balance_incl_today") == pytest.approx(-7.0)
+    assert hours(hass, entry, "balance_incl_today") == pytest.approx(incl_today)
 
 
 @pytest.mark.parametrize(

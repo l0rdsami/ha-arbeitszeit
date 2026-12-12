@@ -70,35 +70,22 @@ async def test_weekend_inside_a_range_is_skipped(hass, hass_storage, freezer):
     }
 
 
-async def test_range_without_a_bookable_day_is_refused(hass, hass_storage, freezer):
+@pytest.mark.parametrize(
+    ("start", "end", "key"),
+    [
+        ("2026-12-12", "2026-12-13", "no_days_to_book"),
+        ("2026-12-09", "2026-12-08", "range_end_before_start"),
+    ],
+)
+async def test_an_unbookable_range_is_refused(
+    hass, hass_storage, freezer, start, end, key
+):
     await setup(hass, freezer)
 
     with pytest.raises(ServiceValidationError) as err:
-        await call(
-            hass,
-            "add_absence",
-            start_date="2026-12-12",
-            end_date="2026-12-13",
-            kind="urlaub",
-        )
+        await call(hass, "add_absence", start_date=start, end_date=end, kind="urlaub")
 
-    assert err.value.translation_key == "no_days_to_book"
-    nothing_stored(hass_storage)
-
-
-async def test_range_end_before_start_is_refused(hass, hass_storage, freezer):
-    await setup(hass, freezer)
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(
-            hass,
-            "add_absence",
-            start_date="2026-12-09",
-            end_date="2026-12-08",
-            kind="urlaub",
-        )
-
-    assert err.value.translation_key == "range_end_before_start"
+    assert err.value.translation_key == key
     nothing_stored(hass_storage)
 
 
