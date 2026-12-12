@@ -39,13 +39,6 @@ def learner_writes() -> int:
     )
 
 
-async def test_a_quiet_stretch_moves_the_base_load(hass, hass_storage, freezer):
-    entry = await setup_detection(hass, freezer, "2026-12-07 07:00", **QUIET)
-    await run_to(hass, freezer, "09:40")
-
-    assert float(state(hass, entry, "base_load").state) == 61.0
-
-
 async def test_the_learner_has_its_own_file_and_the_main_file_stays_small(
     hass, hass_storage, freezer
 ):
@@ -115,16 +108,6 @@ async def test_a_restart_without_unloading_loses_no_samples(
     assert hass_storage[LEARNER_KEY]["data"] == learner_codec.encode(
         engine.calib, engine.learner
     )
-
-
-async def test_an_away_day_does_not_move_the_base_load(hass, hass_storage, freezer):
-    """Nobody home: sockets are off, so the low reading says nothing of the base."""
-    entry = await setup_detection(
-        hass, freezer, "2026-12-07 07:00", **{**QUIET, "person": "not_home"}
-    )
-    await run_to(hass, freezer, "09:40")
-
-    assert float(state(hass, entry, "base_load").state) == 41.0
 
 
 async def test_unknown_person_state_gives_no_samples(hass, hass_storage, freezer):

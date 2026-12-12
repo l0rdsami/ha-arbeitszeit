@@ -125,15 +125,10 @@ def configured_sources(options: Any) -> dict[str, str]:
 
 
 KVM_KEY = "kvm"
-# Live mode is on: the manual services, the switch and the button go through the
-# tracker (`Engine.manual_start` / `manual_stop` / `user_action`), so a detected
-# live session is never overwritten by a late tracker close.
-LIVE_AVAILABLE = True
 
 
 def detection_mode(options: Any) -> DetectionMode:
-    mode = DetectionMode(options.get(OPT_MODE, DetectionMode.SHADOW))
-    return mode if LIVE_AVAILABLE else DetectionMode.SHADOW
+    return DetectionMode(options.get(OPT_MODE, DetectionMode.SHADOW))
 
 
 def detection_signature(options: Any) -> tuple[Any, ...]:
@@ -260,10 +255,6 @@ class Engine:
         self._person_unknown_since: datetime | None = None
         self.extra_reasons: tuple[str, ...] = ()
         self.mode = detection_mode(options)
-        if DetectionMode(options.get(OPT_MODE, DetectionMode.SHADOW)) != self.mode:
-            _LOGGER.warning(
-                "Detection mode live is not available yet; running in shadow mode"
-            )
         self.signature = detection_signature(options)
         tz: ZoneInfo = runtime.tz
         self.det_cfg = DetectionConfig(tz=tz)

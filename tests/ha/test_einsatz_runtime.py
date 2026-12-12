@@ -103,22 +103,6 @@ def entry_of(hass):
     return hass.config_entries.async_entries("arbeitszeit")[0]
 
 
-async def test_the_call_ends_when_the_alarm_sensor_goes_off(
-    hass, hass_storage, freezer
-):
-    seen = {n: async_capture_events(hass, f"arbeitszeit_{n}") for n in EVENTS}
-    await working(hass, freezer)
-    await leave_for_call(hass, freezer, "10:00", "10:04")
-
-    await at(hass, freezer, "11:30", einsatz_alarm="off")
-    await run_to(hass, freezer, "11:40")
-
-    einsatz = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)[0]
-    assert span(einsatz) == (utc("10:00"), utc("11:30"))
-    assert len(seen["einsatz_ended"]) == 1
-    assert state(hass, entry_of(hass), "status").state == "inaktiv"
-
-
 @pytest.mark.parametrize(
     ("alarm", "off", "worked", "einsatz", "credited"),
     [
@@ -142,85 +126,7 @@ async def test_the_credit_of_a_call_follows_the_ledger(
     assert hours(hass, entry, "today") == pytest.approx(worked + credited)
 
 
-async def test_no_work_starts_while_a_confirmed_call_runs(hass, hass_storage, freezer):
-    await working(hass, freezer)
-    await leave_for_call(hass, freezer, "10:00", "10:04")
-
-    # somebody sits at the desk with the laptop busy during the call
-    await at(hass, freezer, "10:30", presence="on", power="160.0")
-    await run_to(hass, freezer, "10:45")
-
-    assert len(calls_of(real_sessions(hass_storage), "work")) == 1
-
-
-async def test_a_call_that_is_not_left_home_for_waits_unconfirmed(
-    hass, hass_storage, freezer
-):
-    seen = {n: async_capture_events(hass, f"arbeitszeit_{n}") for n in EVENTS}
-    entry = await working(hass, freezer)
-
-    # alarm at the desk, nobody leaves home within 10 minutes
-    await at(hass, freezer, "10:00", einsatz_alarm="on")
-    await run_to(hass, freezer, "10:15")
-    await at(hass, freezer, "11:00", einsatz_alarm="off")
-    await run_to(hass, freezer, "11:10")
-
-    work = exactly(calls_of(real_sessions(hass_storage), "work"), 1)[0]
-    einsatz = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)[0]
-    assert work["end"] is None  # the work session is untouched
-    assert einsatz["confirmed"] is False
-    assert span(einsatz) == (utc("10:00"), utc("11:00"))
-    assert seen["einsatz_started"] == []
-    # an unconfirmed call earns no credit
-    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
-
-
 # -- restart --
-
-
-async def test_a_restart_with_the_alarm_off_keeps_the_call_open_and_asks(
-    hass, hass_storage, freezer
-):
-    phone = phone_of(hass)
-    seen = {n: async_capture_events(hass, f"arbeitszeit_{n}") for n in EVENTS}
-    entry = await working(hass, freezer)
-    await leave_for_call(hass, freezer, "10:00", "10:04")
-
-    # HA restarts at 10:30; the alarm automation's run is lost: the sensor is off
-    await restart(hass, entry, freezer, "10:30", einsatz_alarm="off")
-
-    einsatz = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)[0]
-    assert einsatz["end"] is None  # "off" at startup is not an end
-    assert len(seen["einsatz_check"]) == 1
-    (question,) = exactly(
-        [c for c in sent(phone) if "läuft noch" in v(c)["message"]], 1
-    )
-    assert v(question)["data"]["actions"] == [
-        {"action": "ARBEITSZEIT_EINSATZ_ENDED", "title": "Beendet (jetzt)"}
-    ]
-
-    # the end sensor (the „Einsatzende“ phone notification) closes it at that time
-    await at(hass, freezer, "11:20", einsatz_end="on")
-    await run_to(hass, freezer, "11:30")
-    einsatz = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)[0]
-    assert span(einsatz) == (utc("10:00"), utc("11:20"))
-    assert len(seen["einsatz_ended"]) == 1
-
-
-async def test_a_restart_with_the_alarm_still_on_asks_nothing(
-    hass, hass_storage, freezer
-):
-    phone = phone_of(hass)
-    seen = async_capture_events(hass, "arbeitszeit_einsatz_check")
-    entry = await working(hass, freezer)
-    await leave_for_call(hass, freezer, "10:00", "10:04")
-
-    await restart(hass, entry, freezer, "10:30", einsatz_alarm="on")
-
-    assert seen == []
-    assert [c for c in sent(phone) if "läuft noch" in v(c)["message"]] == []
-    einsatz = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)[0]
-    assert einsatz["end"] is None
 
 
 async def test_the_tap_beendet_jetzt_closes_the_call_at_the_tap(

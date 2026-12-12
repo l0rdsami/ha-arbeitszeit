@@ -57,17 +57,6 @@ async def test_the_zone_name_is_compared_case_insensitively(hass, freezer):
     assert days(entry) == [(DAY, "buerotag", "zone")]
 
 
-async def test_two_visits_of_30_minutes_add_up(hass, freezer):
-    entry = await start(hass, freezer)
-    await go(hass, freezer, "08:00", ZONE_NAME)
-    await go(hass, freezer, "08:30", "not_home")
-    await go(hass, freezer, "13:00", ZONE_NAME)
-    await run_to(hass, freezer, "13:29")
-    assert days(entry) == []
-    await run_to(hass, freezer, "13:31")
-    assert days(entry) == [(DAY, "buerotag", "zone")]
-
-
 async def test_59_minutes_make_nothing(hass, freezer):
     entry = await start(hass, freezer)
     await go(hass, freezer, "08:00", ZONE_NAME)

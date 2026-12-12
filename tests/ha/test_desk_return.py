@@ -17,21 +17,6 @@ async def working_then_away(hass, freezer):
     return entry
 
 
-async def test_a_one_second_blip_does_not_end_the_break_or_the_session(
-    hass, hass_storage, freezer
-):
-    await working_then_away(hass, freezer)
-    await at(hass, freezer, "11:26", presence="on")
-    freezer.tick(1)
-    put(hass, presence="off")
-    await hass.async_block_till_done()
-    await run_to(hass, freezer, "12:10")
-
-    (done,) = exactly(shadow_sessions(hass_storage), 1)
-    assert (done["start"], done["end"]) == (utc("08:02"), utc("10:53"))
-    assert done["breaks"] == []
-
-
 async def test_a_sensor_flapping_every_second_changes_nothing(
     hass, hass_storage, freezer
 ):

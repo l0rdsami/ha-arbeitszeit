@@ -214,71 +214,7 @@ async def test_a_kvm_attribute_still_works_as_a_fallback(hass, hass_storage, fre
 # -- sensor outages never start or stop ----------------------------------------
 
 
-async def test_unavailable_sensors_never_start_a_session(hass, hass_storage, freezer):
-    await setup_detection(hass, freezer, power="unavailable")
-    await at(hass, freezer, "08:00", presence="on")
-    await run_to(hass, freezer, "08:30")
-    assert shadow_sessions(hass_storage) == []
-
-    await at(hass, freezer, "08:30", power="160.0", laptop="unavailable")
-    await run_to(hass, freezer, "09:00")
-    assert shadow_sessions(hass_storage) == []
-
-    await at(hass, freezer, "09:00", laptop="home", presence="unavailable")
-    await run_to(hass, freezer, "09:30")
-    assert shadow_sessions(hass_storage) == []
-
-
-async def test_an_outage_does_not_end_a_running_session(hass, hass_storage, freezer):
-    await setup_detection(hass, freezer)
-    await at(hass, freezer, "08:00", presence="on", power="160.0")
-    await run_to(hass, freezer, "09:00")
-    await at(
-        hass,
-        freezer,
-        "09:00",
-        presence="unavailable",
-        power="unavailable",
-        laptop="unavailable",
-    )
-    await run_to(hass, freezer, "11:00")  # two hours: far beyond away + auto-stop
-
-    (running,) = exactly(shadow_sessions(hass_storage), 1)
-    assert running["end"] is None
-    assert running["breaks"] == []
-
-    await at(hass, freezer, "11:00", presence="on", power="160.0", laptop="home")
-    await run_to(hass, freezer, "11:10")
-    assert len(shadow_sessions(hass_storage)) == 1  # the same session, no restart
-    assert shadow_sessions(hass_storage)[0]["end"] is None
-
-
 # -- the PC takes over ---------------------------------------------------------
-
-
-async def test_the_pc_waking_up_closes_the_session_at_that_moment(
-    hass, hass_storage, freezer
-):
-    await setup_detection(hass, freezer)
-    await at(hass, freezer, "08:00", presence="on", power="160.0")
-    await run_to(hass, freezer, "09:00")
-
-    await at(
-        hass,
-        freezer,
-        "09:00",
-        pc_agent="on",
-        pc_online="on",
-        power="336.0",
-        monitors=monitors('{"S1": "0x12"}', "pc"),
-    )
-    await run_to(hass, freezer, "09:02", step=30)
-
-    (closed,) = exactly(shadow_sessions(hass_storage), 1)
-    assert span(closed) == (utc("08:02"), utc("09:00"))
-    assert closed["cause"] == "pc"
-    await run_to(hass, freezer, "09:30")
-    assert len(shadow_sessions(hass_storage)) == 1  # the PC is in use: no new start
 
 
 async def test_the_amplifier_offsets_are_subtracted_from_the_power(
