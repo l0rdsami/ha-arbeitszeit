@@ -271,7 +271,8 @@
     },
     "detection_mode": {
       "options": {
-        "shadow": "Schattenmodus (du bestätigst jede Sitzung)"
+        "shadow": "Schattenmodus (du bestätigst jede Sitzung)",
+        "live": "Live (erkannte Sitzungen zählen sofort)"
       }
     },
     "relearn_part": {
@@ -607,7 +608,7 @@
       },
       "detection_settings": {
         "title": "Erkennung: Einstellungen",
-        "description": "Im Schattenmodus sind erkannte Sitzungen nur Vorschläge: Du bestätigst jede einzelne. Der Live-Modus ist noch nicht verfügbar. Ein fixierter Grundwert wird nicht mehr gelernt; ein leeres Feld lässt die Erkennung ihn lernen.",
+        "description": "Im Schattenmodus sind erkannte Sitzungen nur Vorschläge: Du bestätigst jede einzelne. Im Live-Modus zählt eine erkannte Sitzung sofort und das Handy wird während der Sitzung gefragt. Beim Wechsel bleibt eine laufende Sitzung erhalten: zu Live läuft sie als echte weiter, zu Schatten wird sie nicht beendet. Ein fixierter Grundwert wird nicht mehr gelernt; ein leeres Feld lässt die Erkennung ihn lernen.",
         "data": {
           "detection_mode": "Modus",
           "base_w": "Fixierte Grundlast (W)",

@@ -40,6 +40,7 @@ from .core.model import (
     TrackerState,
 )
 from .core.schedule import resolve_holidays, scheduled_minutes, week_start
+from .core.tracker import ActionKind
 from .core.validation import ValidationError
 from .engine import Engine, configured_sources, detection_signature
 from .holidays import async_fetch_year
@@ -294,6 +295,14 @@ class Runtime:
         """A naive datetime from a form is local wall time."""
         return value if value.tzinfo else value.replace(tzinfo=self.tz)
 
+    def today_worked(self) -> timedelta:
+        """Worked time of today so far (a running session counts up to now)."""
+        now = dt_util.now()
+        return self._ledger(now).day(now.date()).worked
+
+    def open_work(self) -> Session | None:
+        return self._open_work()
+
     def _open_work(self) -> Session | None:
         return next(
             (
@@ -435,10 +444,10 @@ class Runtime:
             needs_manual=ledger.needs_manual_handling(),
             # in shadow mode nothing is booked: Status follows the real sessions
             tracker_state=self.engine.snapshot.state
-            if self.engine and not self.engine.shadow
+            if self.engine and self.engine.reports_state
             else TrackerState.IDLE,
             away_since=self.engine.snapshot.away_since
-            if self.engine and not self.engine.shadow
+            if self.engine and self.engine.reports_state
             else None,
         )
 
@@ -555,6 +564,14 @@ class Runtime:
             start=begin,
             source=SessionSource.MANUAL,
         )
+        if self.engine is not None and self.engine.live:
+            # live: the tracker runs this session, so its automatic stops apply
+            # and its re-arm block holds after the stop
+            session_id = self.engine.manual_start(begin)
+            if session_id is None:
+                raise _fail("session_already_open")
+            await self._persist()
+            return session_id
         await self._commit(sessions=[*self.data.sessions, session])
         return session.id
 
@@ -571,6 +588,11 @@ class Runtime:
         validation.check_no_overlap(
             self.data.sessions, SessionKind.WORK, current.start, finish, current.id
         )
+        if self._tracker_runs(current):
+            if not self.engine.manual_stop(finish):  # type: ignore[union-attr]
+                raise _fail("no_open_session")
+            await self._persist()
+            return
         await self._commit(sessions=self._replaced(replace(current, end=finish)))
 
     @_translated
@@ -578,9 +600,40 @@ class Runtime:
         current = self._open_work()
         if current is None:
             raise _fail("no_open_session")
+        if self._tracker_runs(current):
+            await self._discard_by_tracker()
+            return
         await self._commit(
             sessions=[s for s in self.data.sessions if s.id != current.id]
         )
+
+    def _tracker_runs(self, session: Session) -> bool:
+        """Is this the real session the tracker is running?
+
+        Then it, and not the data, closes or discards it: a tracker that did not
+        hear of the stop would close it again later and move its end.
+        """
+        return (
+            self.engine is not None
+            and self.engine.snapshot.open_session_id == session.id
+            and self.engine.tracks_real_session
+        )
+
+    async def _discard_by_tracker(self) -> None:
+        assert self.engine is not None
+        if not self.engine.user_action(ActionKind.DISCARD):
+            raise _fail("no_open_session")
+        await self._persist()
+
+    async def _persist(self) -> None:
+        """Save what the engine changed in memory, then update the entities."""
+        try:
+            await self.store.async_save()
+        except Exception as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="save_failed"
+            ) from err
+        self.refresh()
 
     @_translated
     async def add_session(
@@ -663,6 +716,9 @@ class Runtime:
         """Returns the picker label the deleted session had."""
         current = self._session(self._target_session(session_id))
         label = self.label_of(current.id)
+        if self._tracker_runs(current):
+            await self._discard_by_tracker()
+            return label
         await self._commit(
             sessions=[s for s in self.data.sessions if s.id != current.id]
         )

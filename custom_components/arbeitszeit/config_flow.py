@@ -369,7 +369,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         )
 
     async def async_step_detection_settings(self, user_input=None) -> ConfigFlowResult:
-        """Mode (live is not offered before PR 16) and the pinned base values."""
+        """Mode (shadow or live) and the pinned base values."""
         options = self.config_entry.options
         if user_input is not None:
             kept = {k: v for k, v in options.items() if k not in PIN_OPTIONS}
@@ -389,7 +389,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         schema: dict[Any, Any] = {
             vol.Required(OPT_MODE, default=DetectionMode.SHADOW.value): SelectSelector(
                 SelectSelectorConfig(
-                    options=[DetectionMode.SHADOW.value],
+                    options=[m.value for m in DetectionMode],
                     translation_key="detection_mode",
                 )
             )

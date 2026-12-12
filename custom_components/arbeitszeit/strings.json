@@ -271,7 +271,8 @@
     },
     "detection_mode": {
       "options": {
-        "shadow": "Shadow (you confirm every session)"
+        "shadow": "Shadow (you confirm every session)",
+        "live": "Live (detected sessions count at once)"
       }
     },
     "relearn_part": {
@@ -607,7 +608,7 @@
       },
       "detection_settings": {
         "title": "Detection settings",
-        "description": "Detected sessions are only proposals in shadow mode: you confirm each one. Live mode is not available yet. A pinned base value is not learned any more; leave a field empty to let the detection learn it.",
+        "description": "Detected sessions are only proposals in shadow mode: you confirm each one. In live mode a detected session counts at once and the phone is asked while it runs. Switching keeps a running session: to live it continues as a real one, to shadow it is not closed. A pinned base value is not learned any more; leave a field empty to let the detection learn it.",
         "data": {
           "detection_mode": "Mode",
           "base_w": "Pinned base load (W)",

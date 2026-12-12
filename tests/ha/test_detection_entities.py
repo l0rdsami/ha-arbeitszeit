@@ -222,7 +222,10 @@ async def test_shadow_mode_is_the_default(hass, hass_storage, freezer):
     assert entry.options.get("detection_mode", "shadow") == "shadow"
 
 
-async def test_switching_to_live_keeps_the_shadow_entities(hass, hass_storage, freezer):
+async def test_the_detection_calendar_exists_in_shadow_mode_only(
+    hass, hass_storage, freezer
+):
+    """IMPLEMENTATION §7.1: „Arbeitszeit (Erkennung)“ only in shadow mode."""
     entry = await setup_detection(hass, freezer)
     assert entity_id(entry, hass, "calendar", "shadow_calendar") is not None
 
@@ -230,7 +233,12 @@ async def test_switching_to_live_keeps_the_shadow_entities(hass, hass_storage, f
         entry, options={**entry.options, "detection_mode": "live"}
     )
     await hass.async_block_till_done()
+    assert entity_id(entry, hass, "calendar", "shadow_calendar") is None
 
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "detection_mode": "shadow"}
+    )
+    await hass.async_block_till_done()
     assert entity_id(entry, hass, "calendar", "shadow_calendar") is not None
 
 

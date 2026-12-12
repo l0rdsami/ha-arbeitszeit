@@ -514,7 +514,7 @@ async def test_a_pc_taking_over_clears_both_tags(hass, hass_storage, freezer):
     phone = phone_of(hass)
     await asked(hass, freezer)
 
-    await at(hass, freezer, "09:30", power="400.0", presence="on")
+    await at(hass, freezer, "09:30", power="400.0")
     await run_to(hass, freezer, "09:40")
 
     assert sorted(cleared_tags(phone)) == [QUESTION_TAG, SESSION_TAG]
@@ -753,8 +753,8 @@ async def test_taps_of_the_live_questions_do_nothing_to_a_shadow_session(
     await tap(hass, "ARBEITSZEIT_DISCARD")
 
     (shadow,) = exactly(shadow_sessions(hass_storage), 1)
-    assert shadow["session"]["end"] is None
-    assert shadow["session"]["id"]
+    assert shadow["end"] is None
+    assert shadow["id"]
 
 
 # -- restart --
@@ -776,7 +776,22 @@ async def test_a_restart_during_a_session_shows_the_notification_again_once(
     exactly(real_sessions(hass_storage), 1)
 
 
-async def test_a_restart_without_a_session_takes_a_stale_notification_away(
+async def test_a_question_settled_during_the_downtime_is_taken_away_at_restart(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    entry = await asked(hass, freezer)
+    freezer.move_to(local("2026-12-07 10:10"))  # the hour ran out while HA was down
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    (session,) = exactly(real_sessions(hass_storage), 1)
+    assert span(session) == (utc("08:02"), utc("09:00"))
+    assert set(cleared_tags(phone)) == {QUESTION_TAG, SESSION_TAG}
+
+
+async def test_a_restart_without_anything_open_sends_nothing(
     hass, hass_storage, freezer
 ):
     phone = phone_of(hass)
@@ -785,8 +800,7 @@ async def test_a_restart_without_a_session_takes_a_stale_notification_away(
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert set(cleared_tags(phone)) == {QUESTION_TAG, SESSION_TAG}
-    assert of_tag(phone, SESSION_TAG) == []
+    assert phone == []
 
 
 # -- switching the mode while a session runs --
@@ -812,11 +826,9 @@ async def test_shadow_to_live_keeps_the_running_detected_session_as_live(
 
     (session,) = exactly(real_sessions(hass_storage), 1)  # moved, not copied
     assert session["start"] == utc("08:02")
-    assert session["id"] == shadow["session"]["id"]
+    assert session["id"] == shadow["id"]
     assert session["end"] is None
-    assert [
-        s for s in shadow_sessions(hass_storage) if s["session"]["id"] == session["id"]
-    ] == []
+    assert [s for s in shadow_sessions(hass_storage) if s["id"] == session["id"]] == []
     assert status(hass, entry) == "arbeitet"
     assert v(of_tag(phone, SESSION_TAG)[-1])["data"]["when"] == int(
         local("2026-12-07 08:02").timestamp()
@@ -869,7 +881,7 @@ async def test_live_to_shadow_closes_nothing(hass, hass_storage, freezer):
     await at(hass, freezer, "14:00", presence="on")
     await run_to(hass, freezer, "14:10")
     (new,) = exactly(shadow_sessions(hass_storage), 1)  # new detections: shadow
-    assert new["session"]["start"] == utc("14:00")
+    assert new["start"] == utc("14:00")
     exactly(real_sessions(hass_storage), 1)
 
 
