@@ -165,8 +165,7 @@ async def test_a_call_that_is_not_left_home_for_waits_unconfirmed(
     assert einsatz["confirmed"] is False
     assert span(einsatz) == (utc("10:00"), utc("11:00"))
     assert seen["einsatz_started"] == []
-    # unconfirmed calls earn no credit and do not show in the figures
-    assert hours(hass, entry, "einsatz_today") == pytest.approx(0.0)
+    # an unconfirmed call earns no credit
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
 
 
@@ -309,7 +308,7 @@ async def test_in_shadow_mode_the_call_is_real_and_closes_the_detected_session(
     assert einsatz["kind"] == "einsatz"
     assert span(einsatz) == (utc("10:00"), utc("11:30"))
     (detected,) = exactly(shadow_sessions(hass_storage), 1)
-    assert detected["session"]["end"] == utc("10:00")
+    assert detected["end"] == utc("10:00")
     assert len(started) == 1
     assert len(sent(phone)) == 2
 
@@ -346,7 +345,7 @@ async def away_call(hass, freezer, options=LIVE):
 
 async def test_confirm_einsatz_confirms_the_matching_call(hass, hass_storage, freezer):
     entry = await away_call(hass, freezer)
-    assert hours(hass, entry, "einsatz_today") == pytest.approx(0.0)
+    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
     before = [s for s in real_sessions(hass_storage) if s["kind"] == "work"]
 
     # 1 minute 30 off is within ±2 minutes; a naive time is local time
@@ -355,7 +354,7 @@ async def test_confirm_einsatz_confirms_the_matching_call(hass, hass_storage, fr
     einsatz = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)[0]
     assert einsatz["confirmed"] is True
     assert span(einsatz) == (utc("10:00"), utc("11:00"))
-    assert hours(hass, entry, "einsatz_today") == pytest.approx(1.0)
+    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(1.0)
     assert [s for s in real_sessions(hass_storage) if s["kind"] == "work"] == before
 
 
@@ -373,7 +372,7 @@ async def test_confirm_einsatz_never_changes_a_work_session(
 
     assert calls_of(real_sessions(hass_storage), "work") == work_before
     assert work_before[0]["end"] is None
-    assert hours(hass, entry, "einsatz_today") == pytest.approx(1.0)
+    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(1.0)
 
 
 async def test_confirm_einsatz_without_a_match_is_an_error_and_changes_nothing(

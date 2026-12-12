@@ -59,7 +59,8 @@
     "shadow_pending": "Pending review",
     "shadow_confirmed": "Confirmed",
     "shadow_corrected": "Corrected",
-    "shadow_rejected": "Rejected"
+    "shadow_rejected": "Rejected",
+    "event_einsatz_unconfirmed": "Call-out (unconfirmed)"
   },
   "exceptions": {
     "newer_data": {
@@ -151,6 +152,9 @@
     },
     "shadow_still_open": {
       "message": "This detected session is still running. Review it once it has ended."
+    },
+    "einsatz_no_match": {
+      "message": "No call-out with an alarm at this time (±2 minutes)."
     }
   },
   "entity": {
@@ -510,6 +514,16 @@
         "to": {
           "name": "To",
           "description": "Last day."
+        }
+      }
+    },
+    "confirm_einsatz": {
+      "name": "Confirm call-out",
+      "description": "Confirm the call-out whose alarm was at this time (±2 minutes) after the fact. Never changes a work session.",
+      "fields": {
+        "alarm_time": {
+          "name": "Alarm time",
+          "description": "Time of the alarm (local time if no time zone is given)."
         }
       }
     }

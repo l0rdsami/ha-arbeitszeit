@@ -115,8 +115,12 @@ DESCRIPTIONS = [
         translation_key="status",
         device_class=SensorDeviceClass.ENUM,
         options=STATUS_OPTIONS,
-        value=lambda s: TRACKER_STATUS.get(
-            s.tracker_state, "arbeitet" if s.open_session else "inaktiv"
+        value=lambda s: (
+            "einsatz"
+            if s.einsatz_running
+            else TRACKER_STATUS.get(
+                s.tracker_state, "arbeitet" if s.open_session else "inaktiv"
+            )
         ),
         attributes=lambda s: {
             "sitzung_beginn": s.open_session.start.astimezone(UTC).isoformat()

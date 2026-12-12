@@ -59,7 +59,8 @@
     "shadow_pending": "Offen",
     "shadow_confirmed": "Bestätigt",
     "shadow_corrected": "Korrigiert",
-    "shadow_rejected": "Abgelehnt"
+    "shadow_rejected": "Abgelehnt",
+    "event_einsatz_unconfirmed": "Einsatz (unbestätigt)"
   },
   "exceptions": {
     "newer_data": {
@@ -151,6 +152,9 @@
     },
     "shadow_still_open": {
       "message": "Diese erkannte Sitzung läuft noch. Prüfe sie, sobald sie beendet ist."
+    },
+    "einsatz_no_match": {
+      "message": "Kein Einsatz mit Alarm zu dieser Zeit (±2 Minuten)."
     }
   },
   "entity": {
@@ -510,6 +514,16 @@
         "to": {
           "name": "Bis",
           "description": "Letzter Tag."
+        }
+      }
+    },
+    "confirm_einsatz": {
+      "name": "Einsatz bestätigen",
+      "description": "Bestätigt nachträglich den Einsatz, dessen Alarm zu dieser Zeit war (±2 Minuten). Ändert nie eine Arbeitssitzung.",
+      "fields": {
+        "alarm_time": {
+          "name": "Alarmzeit",
+          "description": "Zeitpunkt des Alarms (Ortszeit, wenn ohne Zeitzone)."
         }
       }
     }

@@ -113,6 +113,11 @@ async def _edit_einsatz(call: ServiceCall) -> dict[str, Any]:
     return {"session": label}
 
 
+async def _confirm_einsatz(call: ServiceCall) -> dict[str, Any]:
+    await _runtime(call.hass).confirm_einsatz(call.data["alarm_time"])
+    return {}
+
+
 async def _review_shadow(call: ServiceCall) -> dict[str, Any]:
     d = call.data
     return await _runtime(call.hass).review_shadow(
@@ -208,6 +213,10 @@ SERVICES = {
     "shadow_report": (
         _shadow_report,
         _schema({vol.Required("from"): cv.date, vol.Required("to"): cv.date}),
+    ),
+    "confirm_einsatz": (
+        _confirm_einsatz,
+        _schema({vol.Required("alarm_time"): cv.datetime}),
     ),
     "edit_einsatz": (
         _edit_einsatz,

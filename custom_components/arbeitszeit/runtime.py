@@ -42,7 +42,7 @@ from .core.model import (
 from .core.schedule import resolve_holidays, scheduled_minutes, week_start
 from .core.tracker import ActionKind
 from .core.validation import ValidationError
-from .engine import Engine, configured_sources, detection_signature
+from .engine import Engine, detection_signature, engine_wanted
 from .holidays import async_fetch_year
 
 if TYPE_CHECKING:
@@ -98,6 +98,7 @@ class Summary:
     needs_credit_day: list[Session]
     needs_manual: list[Session]
     tracker_state: TrackerState = TrackerState.IDLE
+    einsatz_running: bool = False  # a confirmed call is going on
     away_since: datetime | None = None
 
 
@@ -148,7 +149,7 @@ class Runtime:
         self.engine: Engine | None = None
         self.detection_signature = detection_signature(entry.options)
         self.summary = self._summarise()
-        if configured_sources(entry.options):
+        if engine_wanted(entry.options):
             self.engine = Engine(self)
 
     # -- plumbing ------------------------------------------------------
@@ -442,6 +443,10 @@ class Runtime:
             open_session=self._open_work(),
             needs_credit_day=ledger.needs_credit_day(),
             needs_manual=ledger.needs_manual_handling(),
+            einsatz_running=any(
+                s.kind is SessionKind.EINSATZ and s.end is None and s.confirmed
+                for s in self.data.sessions
+            ),
             # in shadow mode nothing is booked: Status follows the real sessions
             tracker_state=self.engine.snapshot.state
             if self.engine and self.engine.reports_state
@@ -517,6 +522,7 @@ class Runtime:
             "end_time": clock(session.end) if session.end else None,
             "note": session.note,
             "source": session.source.value,
+            "confirmed": session.confirmed,
             "running": session.end is None,
             "breaks": [
                 {
@@ -914,6 +920,18 @@ class Runtime:
         await self._commit(bookings=[b for b in self.data.bookings if b.date != day])
 
     # -- Einsatz -------------------------------------------------------
+
+    @_translated
+    async def confirm_einsatz(self, alarm_time: datetime) -> None:
+        """Late confirmation („zugesagt“) of the call that began at `alarm_time`."""
+        if self.engine is None:
+            raise _fail("einsatz_no_match")
+        mark = self.engine.checkpoint()
+        outcome = self.engine.confirm_einsatz(self._aware(alarm_time))
+        if outcome == "no_match":
+            raise _fail("einsatz_no_match")
+        if outcome == "confirmed":
+            await self._persist(mark)
 
     @_translated
     async def edit_einsatz(
