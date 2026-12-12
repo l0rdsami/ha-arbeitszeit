@@ -27,7 +27,6 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -40,6 +39,7 @@ from .const import (
 )
 from .core.model import TrackerState
 from .core.tracker import ActionKind
+from .texts import refusal
 
 if TYPE_CHECKING:
     from . import ArbeitszeitConfigEntry
@@ -308,19 +308,9 @@ class Notifier:
 
     async def _reason(self, err: HomeAssistantError) -> str:
         """The text of the refusal in the language of the instance."""
-        key = getattr(err, "translation_key", None)
-        if not isinstance(err, ServiceValidationError) or not key:
+        if not isinstance(err, ServiceValidationError):
             return GENERIC
-        texts = await async_get_translations(
-            self.hass, self.hass.config.language, "exceptions", [DOMAIN]
-        )
-        message = texts.get(f"component.{DOMAIN}.exceptions.{key}.message")
-        if not message:
-            return GENERIC
-        try:
-            return message.format(**(err.translation_placeholders or {}))
-        except KeyError, IndexError:
-            return message
+        return await refusal(self.hass, err) or GENERIC
 
     # -- live mode: sending ----------------------------------------------------
 

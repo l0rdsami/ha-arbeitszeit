@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, HOLIDAY_REFRESH_DAYS, SIGNAL_UPDATED
@@ -47,6 +46,7 @@ from .core.tracker import ActionKind
 from .core.validation import ValidationError
 from .engine import Engine, detection_signature, engine_wanted
 from .holidays import async_fetch_year
+from .texts import fill, translations
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -977,15 +977,9 @@ class Runtime:
         return "arbeitszeit_mail_" + hashlib.sha256(uid.encode()).hexdigest()[:12]
 
     async def _mail_notice(self, key: str, uid: str, **placeholders: str) -> None:
-        texts = await async_get_translations(
-            self.hass, self.hass.config.language, "common", [DOMAIN]
-        )
-        template = texts.get(f"component.{DOMAIN}.common.{key}", key)
-        title = texts.get(f"component.{DOMAIN}.common.mail_title", "Arbeitszeit")
-        try:
-            message = template.format(**placeholders)
-        except KeyError, IndexError:
-            message = template
+        texts = await translations(self.hass, "common")
+        title = texts.get("mail_title", "Arbeitszeit")
+        message = fill(texts.get(key, key), placeholders)
         await self.hass.services.async_call(
             "persistent_notification",
             "create",

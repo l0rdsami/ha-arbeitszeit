@@ -35,7 +35,6 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     TextSelector,
 )
-from homeassistant.helpers.translation import async_get_translations
 
 from .const import (
     DEFAULT_AUTO_STOP,
@@ -66,6 +65,7 @@ from .store import (
     async_has_data,
     async_has_schedules,
 )
+from .texts import translations
 
 if TYPE_CHECKING:
     from .runtime import Runtime
@@ -555,9 +555,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                     for name in regional
                 }
             )
-            texts = await async_get_translations(
-                self.hass, self.hass.config.language, "common", [DOMAIN]
-            )
+            texts = await translations(self.hass, "common")
             notes = "\n".join(
                 f"{name}: {_holiday_label(name, note, texts)}"
                 for name, note in regional.items()
@@ -656,7 +654,7 @@ _SENTENCE_END = re.compile(r"(\w+)([)\"“]*)\.\s+(?=[A-ZÄÖÜ])")
 def _holiday_label(name: str, note: str, texts: dict[str, str]) -> str:
     """The fixed label of a known day; the API's note, shortened, for others."""
     key = _HOLIDAY_LABELS.get(name)
-    if key and (label := texts.get(f"component.{DOMAIN}.common.{key}")):
+    if key and (label := texts.get(key)):
         return label
     return _first_sentence(note)
 

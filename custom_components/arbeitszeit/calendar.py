@@ -20,13 +20,13 @@ from homeassistant.components.calendar import (
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .core.model import DetectionMode, ReviewStatus, Session, SessionKind
 from .entity import ArbeitszeitEntity, DetectionEntity, remove_stale
 from .runtime import calendar_enabled
+from .texts import refusal, translations
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -124,30 +124,14 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
 
     async def _localised(self, err: ServiceValidationError) -> HomeAssistantError:
         """`err` with its message in the user's language, placeholders filled."""
-        texts = await async_get_translations(
-            self.hass, self.hass.config.language, "exceptions", [DOMAIN]
-        )
-        template = texts.get(
-            f"component.{DOMAIN}.exceptions.{err.translation_key}.message"
-        )
-        if template is None:
-            return HomeAssistantError(str(err))
-        try:
-            return HomeAssistantError(
-                template.format(**(err.translation_placeholders or {}))
-            )
-        except KeyError, IndexError:
-            return HomeAssistantError(template)
+        return HomeAssistantError(await refusal(self.hass, err) or str(err))
 
     # -- reading ---------------------------------------------------------
 
     async def _load_titles(self) -> dict[str, str]:
-        texts = await async_get_translations(
-            self.hass, self.hass.config.language, "common", [DOMAIN]
-        )
-        prefix = f"component.{DOMAIN}.common."
+        texts = await translations(self.hass, "common")
         return {
-            key: texts.get(f"{prefix}event_{key}", default)
+            key: texts.get(f"event_{key}", default)
             for key, default in DEFAULT_TITLES.items()
         }
 
@@ -282,14 +266,10 @@ class ShadowCalendar(DetectionEntity, CalendarEntity):
         super().__init__(runtime, SHADOW_KEY)
 
     async def _texts(self) -> dict[str, str]:
-        texts = await async_get_translations(
-            self.hass, self.hass.config.language, "common", [DOMAIN]
-        )
-        prefix = f"component.{DOMAIN}.common."
+        texts = await translations(self.hass, "common")
         wanted = {"detected": "Detected", **{s.value: s.value for s in ReviewStatus}}
         return {
-            key: texts.get(f"{prefix}shadow_{key}", default)
-            for key, default in wanted.items()
+            key: texts.get(f"shadow_{key}", default) for key, default in wanted.items()
         }
 
     def _events(self, texts: dict[str, str], now: datetime) -> list[CalendarEvent]:
