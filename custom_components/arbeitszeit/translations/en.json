@@ -60,7 +60,12 @@
     "shadow_confirmed": "Confirmed",
     "shadow_corrected": "Corrected",
     "shadow_rejected": "Rejected",
-    "event_einsatz_unconfirmed": "Call-out (unconfirmed)"
+    "event_einsatz_unconfirmed": "Call-out (unconfirmed)",
+    "mail_title": "Arbeitszeit: vacation mail",
+    "mail_invalid": "The forwarded mail is not a usable calendar invite. Nothing was imported.",
+    "mail_ask_unknown_kind": "The invite „{summary}“ was not imported because its kind of absence is unclear. Nothing was stored. Add it yourself with arbeitszeit.add_absence.",
+    "mail_ask_timed": "The invite „{summary}“ is not an all-day event, so it was not imported and nothing was stored. Choose the kind of absence and add it yourself with arbeitszeit.add_absence.",
+    "mail_conflict": "The vacation mail was not imported because these days already have an absence or work: {days}. Nothing was changed. Add it yourself with arbeitszeit.add_absence (force)."
   },
   "exceptions": {
     "newer_data": {
@@ -524,6 +529,16 @@
         "alarm_time": {
           "name": "Alarm time",
           "description": "Time of the alarm (local time if no time zone is given)."
+        }
+      }
+    },
+    "import_absence_mail": {
+      "name": "Import vacation mail",
+      "description": "Book, update or remove absences from the calendar part of a forwarded invite (UID identifies it, a higher SEQUENCE replaces it, a cancel removes it).",
+      "fields": {
+        "calendar": {
+          "name": "Calendar part",
+          "description": "The text/calendar part of the mail, as plain text or base64."
         }
       }
     }

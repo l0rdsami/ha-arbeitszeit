@@ -79,6 +79,10 @@ async def _add_absence(call: ServiceCall) -> dict[str, Any]:
     )
 
 
+async def _import_absence_mail(call: ServiceCall) -> dict[str, Any]:
+    return await _runtime(call.hass).import_absence_mail(call.data["calendar"])
+
+
 async def _delete_absence(call: ServiceCall) -> dict[str, Any]:
     await _runtime(call.hass).delete_absence(call.data["date"])
     return {}
@@ -176,6 +180,10 @@ SERVICES = {
                 **NOTE,
             }
         ),
+    ),
+    "import_absence_mail": (
+        _import_absence_mail,
+        _schema({vol.Required("calendar"): cv.string}),
     ),
     "delete_absence": (_delete_absence, _schema({vol.Required("date"): cv.date})),
     "adjust_balance": (
