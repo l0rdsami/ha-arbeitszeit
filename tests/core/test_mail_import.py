@@ -133,10 +133,11 @@ def test_a_cancel_works_without_dates():
     assert isinstance(evaluate(cancel, known_sequence=2), Remove)
 
 
-def test_a_cancel_of_an_unknown_invite_is_ignored():
-    assert isinstance(
-        evaluate(invite(method="CANCEL", sequence=3), known_sequence=None), Ignore
-    )
+def test_a_cancel_of_an_unknown_invite_is_remembered_as_a_tombstone():
+    # the request may still arrive later; Remove records the sequence
+    decision = evaluate(invite(method="CANCEL", sequence=3), known_sequence=None)
+
+    assert decision == Remove(uid="uid-0001@example.invalid", sequence=3)
 
 
 def test_a_cancel_with_a_lower_sequence_is_ignored():
