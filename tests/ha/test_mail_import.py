@@ -112,6 +112,20 @@ async def test_a_cancel_removes_the_days(hass, hass_storage, freezer, toasts):
     assert absences(hass_storage) == []
 
 
+async def test_a_same_sequence_cancel_removes_and_the_old_request_stays_out(
+    hass, hass_storage, freezer, toasts
+):
+    await setup(hass, freezer)
+    await send(hass, invite(sequence=1))
+
+    cancelled = await send(hass, invite(method="CANCEL", sequence=1))
+    again = await send(hass, invite(sequence=1))
+
+    assert cancelled["result"] == "removed"
+    assert again["result"] == "ignored"
+    assert absences(hass_storage) == []
+
+
 async def test_a_cancel_keeps_other_absences(hass, hass_storage, freezer, toasts):
     await setup(hass, freezer)
     await call(

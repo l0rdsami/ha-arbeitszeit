@@ -120,6 +120,13 @@ def test_a_cancel_of_a_known_invite_removes_it():
     assert decision == Remove(uid="uid-0001@example.invalid", sequence=3)
 
 
+@pytest.mark.parametrize("sequence", [2, 3])
+def test_a_cancel_with_an_equal_or_higher_sequence_removes_it(sequence):
+    decision = evaluate(invite(method="CANCEL", sequence=sequence), known_sequence=2)
+
+    assert decision == Remove(uid="uid-0001@example.invalid", sequence=sequence)
+
+
 def test_a_cancel_works_without_dates():
     cancel = invite(method="CANCEL", sequence=3, end=None)
 
