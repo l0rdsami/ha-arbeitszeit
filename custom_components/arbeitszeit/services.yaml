@@ -103,6 +103,14 @@ add_absence:
       selector:
         boolean:
 
+import_absence_mail:
+  fields:
+    calendar:
+      required: true
+      selector:
+        text:
+          multiline: true
+
 delete_absence:
   fields:
     date:

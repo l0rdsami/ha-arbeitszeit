@@ -1,0 +1,62 @@
+blueprint:
+  name: "Arbeitszeit: Urlaubsmail importieren"
+  description: >-
+    Leitest du eine Outlook-Einladung („Urlaub“, ganztägig) an ein eigenes
+    Postfach weiter, trägt diese Automatisierung den Urlaub in Arbeitszeit ein.
+    Sie liest den Kalenderteil der Mail über den IMAP-Dienst
+    (imap.fetch_part) und ruft arbeitszeit.import_absence_mail auf. Dieselbe
+    Einladung mit höherer Versionsnummer ersetzt den Eintrag, eine Absage
+    entfernt ihn. Ist die Art der Abwesenheit unklar (anderer Titel, Termin mit
+    Uhrzeit) oder kollidiert der Urlaub mit einem anderen Eintrag, bleibt die
+    Mail ungelesen, nichts wird gespeichert und eine Mitteilung in Home
+    Assistant erklärt, was zu tun ist. Nach einem erfolgreichen Import wird die
+    Mail als gelesen markiert (imap.seen). Daten der Teilnehmer werden nie
+    gespeichert.
+  domain: automation
+  input:
+    mailbox:
+      name: Urlaubs-Postfach
+      description: Der IMAP-Eintrag, der die weitergeleiteten Einladungen empfängt.
+      selector:
+        config_entry:
+          integration: imap
+variables:
+  mailbox: !input mailbox
+  calendar_part: >-
+    {% set ns = namespace(key='') %}
+    {% for key, part in (trigger.event.data.parts | default({}, true)).items() %}
+      {% if ns.key == '' and part.content_type == 'text/calendar' %}
+        {% set ns.key = key %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.key }}
+triggers:
+  - trigger: event
+    event_type: imap_content
+conditions:
+  - condition: template
+    value_template: "{{ trigger.event.data.entry_id == mailbox }}"
+  - condition: template
+    value_template: "{{ calendar_part | trim != '' }}"
+actions:
+  - action: imap.fetch_part
+    data:
+      entry: "{{ mailbox }}"
+      uid: "{{ trigger.event.data.uid }}"
+      part: "{{ calendar_part | trim }}"
+    response_variable: fetched
+  - action: arbeitszeit.import_absence_mail
+    data:
+      calendar: "{{ fetched.part_data }}"
+    response_variable: imported
+  - if:
+      - condition: template
+        value_template: >-
+          {{ imported.result in ['imported', 'removed', 'ignored'] }}
+    then:
+      - action: imap.seen
+        data:
+          entry: "{{ mailbox }}"
+          uid: "{{ trigger.event.data.uid }}"
+mode: queued
+max: 10

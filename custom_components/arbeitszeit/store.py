@@ -34,6 +34,7 @@ from .core.model import (
     EinsatzCall,
     EinsatzPhase,
     EinsatzSnapshot,
+    MailImport,
     OfficeZoneSnapshot,
     ReviewStatus,
     Schedule,
@@ -335,6 +336,11 @@ def data_to_dict(data: StoreData, now: datetime | None = None) -> dict[str, Any]
         out["shadow_sessions"] = [_shadow_to_dict(s) for s in data.shadow_sessions]
     if data.missed_detections:
         out["missed_detections"] = [_dt(m) for m in data.missed_detections]
+    if data.mail_imports:
+        out["mail_imports"] = [
+            {"uid": m.uid, "sequence": m.sequence, "absence_ids": list(m.absence_ids)}
+            for m in data.mail_imports
+        ]
     return out
 
 
@@ -388,6 +394,10 @@ def data_from_dict(d: dict[str, Any]) -> StoreData:
         holidays_fetched_at=_from_dt(d.get("holidays_fetched_at")),
         shadow_sessions=[_shadow_from_dict(s) for s in d.get("shadow_sessions", [])],
         missed_detections=[_parse_dt(m) for m in d.get("missed_detections", [])],
+        mail_imports=[
+            MailImport(m["uid"], m["sequence"], tuple(m.get("absence_ids", ())))
+            for m in d.get("mail_imports", [])
+        ],
     )
 
 

@@ -74,6 +74,15 @@ class Absence:
 
 
 @dataclass(frozen=True)
+class MailImport:
+    """What an imported vacation invite (its UID) booked, to update or cancel it."""
+
+    uid: str
+    sequence: int
+    absence_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Schedule:
     """Target minutes per weekday (Mon..Sun), valid from a date on."""
 
@@ -235,3 +244,5 @@ class StoreData:
     # sessions added by hand while detection ran in shadow mode and no detected
     # session covered them: start times of the missed detections
     missed_detections: list[datetime] = field(default_factory=list)
+    # vacation mails already imported (IMPLEMENTATION 5.8)
+    mail_imports: list[MailImport] = field(default_factory=list)
