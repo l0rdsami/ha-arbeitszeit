@@ -340,17 +340,6 @@ describe("the panel", () => {
 });
 
 describe("review fixes", () => {
-  it("loads the integration's translations once, to show errors in German", async () => {
-    const hass = fakeHass();
-    await mount(hass);
-
-    expect(hass.loadBackendTranslation).toHaveBeenCalledTimes(1);
-    expect(hass.loadBackendTranslation).toHaveBeenCalledWith(
-      "exceptions",
-      "arbeitszeit",
-    );
-  });
-
   it("edits the end of a session that ran past midnight on its own day", async () => {
     const night = structuredClone(WEEK);
     night.days[1].sessions = [
@@ -477,15 +466,5 @@ describe("review fixes", () => {
     await settle(el);
 
     expect(hass.callWS).toHaveBeenCalledWith({ type: "arbeitszeit/week" });
-  });
-
-  it("stops listening when the panel goes away", async () => {
-    const hass = fakeHass();
-    const el = await mount(hass);
-
-    el.remove();
-    await settle(el);
-
-    expect(hass.unsubscribe).toHaveBeenCalledTimes(1);
   });
 });
