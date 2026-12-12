@@ -64,6 +64,7 @@ from .core.model import (
     DetectionMode,
     Session,
     SessionKind,
+    SessionSource,
     ShadowSession,
     TrackerSnapshot,
     TrackerState,
@@ -267,6 +268,8 @@ class Engine:
         self._due: Callable[[], None] | None = None
         self._unsubs: list[Callable[[], None]] = []
         self._started = False
+        self._real_ids: set[str] = set()
+        self._real_breaks: set[str] = set()
 
     # -- start / stop --------------------------------------------------------
 
@@ -568,13 +571,51 @@ class Engine:
     ) -> bool:
         """One of the notification's answers; False if the tracker refused it.
 
-        A late or foreign answer changes nothing (IMPLEMENTATION §5.3).
+        A late or foreign answer changes nothing (IMPLEMENTATION §5.3). Discarding a
+        session the user started by hand is a deletion, not a false detection.
         """
         at = dt_util.utcnow()
+        if kind is tracker.ActionKind.DISCARD and self._open_is_manual():
+            kind = tracker.ActionKind.DELETE
         effects = self._step(tracker.UserAction(kind, at, break_id=break_id), at)
         return not any(
             isinstance(e, tracker.Log) and e.kind == "ignored_action" for e in effects
         )
+
+    def _open_is_manual(self) -> bool:
+        sid = self.snapshot.open_session_id
+        return any(
+            s.id == sid and s.source is SessionSource.MANUAL
+            for s in self.runtime.data.sessions
+        )
+
+    def checkpoint(self) -> tuple[Any, ...]:
+        """What a failed save has to put back (the lists are replaced, never edited)."""
+        data = self.runtime.data
+        return (
+            self.snapshot,
+            data.sessions,
+            data.shadow_sessions,
+            data.detection_log,
+            data.absences,
+        )
+
+    def rollback(self, mark: tuple[Any, ...]) -> None:
+        """Undo the changes of the engine since `checkpoint`, timers included."""
+        data = self.runtime.data
+        (
+            self.snapshot,
+            data.sessions,
+            data.shadow_sessions,
+            data.detection_log,
+            data.absences,
+        ) = mark
+        data.snapshot = self.snapshot
+        for cancel in self._timers.values():
+            cancel()
+        self._timers.clear()
+        for name, deadline in self.snapshot.timers.items():
+            self._set_timer(name, deadline)
 
     def _is_real(self, session_id: str | None) -> bool:
         return session_id is not None and any(
@@ -609,6 +650,7 @@ class Engine:
         if not self.live:
             return
         sid = snap.open_session_id
+        manual = self.runtime.open_work()
         if sid is not None:
             running = next(
                 (
@@ -620,18 +662,40 @@ class Engine:
             )
             if running is not None:
                 data.shadow_sessions = [s for s in data.shadow_sessions if s != running]
-                data.sessions = [*data.sessions, running.session]
+                if manual is None:
+                    data.sessions = [*data.sessions, running.session]
+                else:
+                    # one open session at any time: the manual one covers the time,
+                    # the detection is dropped without a review and the tracker
+                    # continues with the manual session, its start unchanged
+                    self._adopt(manual)
                 self.runtime.schedule_save()
-        elif snap.state is TrackerState.IDLE and (
-            open_real := self.runtime.open_work()
-        ):
-            self.snapshot = data.snapshot = replace(
-                snap,
-                state=TrackerState.WORKING,
-                open_session_id=open_real.id,
-                open_session_start=open_real.start,
-            )
+        elif manual is not None and snap.state is TrackerState.IDLE:
+            self._adopt(manual)
             self.runtime.schedule_save()
+
+    def _adopt(self, session: Session) -> None:
+        """The tracker takes over a real session it did not start (plain WORKING)."""
+        snap = self.snapshot
+        dropped = (
+            tracker.TimerName.AWAY,
+            tracker.TimerName.AUTO_STOP,
+            tracker.TimerName.DESK_RETURN,
+        )
+        self.snapshot = self.runtime.data.snapshot = replace(
+            snap,
+            state=TrackerState.WORKING,
+            open_session_id=session.id,
+            open_session_start=session.start,
+            away_since=None,
+            away_cause=None,
+            asked_at=None,
+            hold_away=None,
+            timers={n: d for n, d in snap.timers.items() if n not in dropped},
+            timer_origins={
+                n: d for n, d in snap.timer_origins.items() if n not in dropped
+            },
+        )
 
     def _on_timer(self, name: str, deadline: datetime) -> None:
         self._timers.pop(name, None)
@@ -656,6 +720,9 @@ class Engine:
         data = self.runtime.data
         follow_up: list[tracker.Event] = []
         changed = False
+        if self.shadow:
+            self._real_ids = {s.id for s in data.sessions}
+            self._real_breaks = {b.id for s in data.sessions for b in s.breaks}
         for effect in result.effects:
             match effect:
                 case tracker.OpenSession() if effect.kind is SessionKind.WORK:
@@ -851,9 +918,20 @@ class Engine:
         self._step(tracker.UserAction(kind, at, break_id=break_id), at)
         return True
 
+    def _concerns_real(self, effect: tracker.Emit) -> bool:
+        """Is the event about a real session (one kept after going shadow)?
+
+        Decided on the sessions as they were before this step's effects: a discard
+        has already removed its session when its event comes.
+        """
+        payload = effect.payload
+        session = payload.get("session_id") or self.snapshot.open_session_id
+        if session in self._real_ids:
+            return True
+        return payload.get("break_id") in self._real_breaks
+
     def _emit(self, effect: tracker.Emit, at: datetime) -> list[tracker.Event]:
-        session = effect.payload.get("session_id") or self.snapshot.open_session_id
-        if not self.shadow or self._is_real(str(session) if session else None):
+        if not self.shadow or self._concerns_real(effect):
             self.hass.bus.async_fire(
                 f"arbeitszeit_{effect.event.value}", _plain(effect.payload)
             )

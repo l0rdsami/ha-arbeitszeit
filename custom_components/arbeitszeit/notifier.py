@@ -184,6 +184,8 @@ class Notifier:
         # what the phone shows from the live mode (sent and not yet cleared)
         self._session_up = False
         self._question_up = False
+        # what the question tag shows: "stop", or the id of the break asked
+        self._question_shows: str | None = None
         self._session_sent = False
         self._unsubs: list[Callable[[], None]] = []
 
@@ -373,6 +375,7 @@ class Notifier:
     def _ask_to_stop(self, since: datetime) -> None:
         when = self._local(since)
         self._question_up = True
+        self._question_shows = "stop"
         self._spawn(
             f"Weg seit {when}. Arbeitszeit beenden?",
             {
@@ -394,9 +397,12 @@ class Notifier:
         start, end = self._moment(data.get("start")), self._moment(data.get("end"))
         if start is None or end is None:
             return
+        self._ask_break_of(str(data["break_id"]), start, end)
+
+    def _ask_break_of(self, break_id: str, start: datetime, end: datetime) -> None:
         minutes = round((end - start).total_seconds() / 60)
-        break_id = data["break_id"]
         self._question_up = True
+        self._question_shows = break_id
         self._spawn(
             f"Pause {self._local(start)}\N{EN DASH}{self._local(end)}"
             f" ({minutes} min) abziehen?",
@@ -427,15 +433,23 @@ class Notifier:
             return
         real = {s.id for s in self.runtime.data.sessions}
         self._session_up = snap.open_session_id in real
-        self._question_up = bool(snap.pending_breaks) or (
-            snap.state is TrackerState.ASKING and snap.open_session_id in real
+        asking = snap.state is TrackerState.ASKING and snap.open_session_id in real
+        self._question_up = bool(snap.pending_breaks) or asking
+        self._question_shows = (
+            "stop" if asking else next(iter(snap.pending_breaks), None)
         )
 
     def resume_live(self) -> None:
         """After the engine's restore: show a running session again, drop the rest."""
         self._clear_settled()
-        if self.active and self._wanted_session() and not self._session_sent:
+        if not self.active:
+            return
+        if self._wanted_session() and not self._session_sent:
             self._send_session(self._away_since())
+        if self._asking() and not self._question_up:
+            since = self._away_since()  # due while it was shadow: asked now
+            if since is not None:
+                self._ask_to_stop(since)
 
     def _away_since(self) -> datetime | None:
         engine = self.runtime.engine
@@ -450,22 +464,55 @@ class Notifier:
         engine = self.runtime.engine
         return engine is not None and engine.tracks_real_session
 
-    def _wanted_question(self) -> bool:
+    def _asking(self) -> bool:
         engine = self.runtime.engine
-        if engine is None:
-            return False
-        snap = engine.snapshot
-        return bool(snap.pending_breaks) or (
-            snap.state is TrackerState.ASKING and engine.tracks_real_session
+        return (
+            engine is not None
+            and engine.snapshot.state is TrackerState.ASKING
+            and engine.tracks_real_session
         )
 
+    def _pending_breaks(self) -> list[Any]:
+        """The breaks still waiting for an answer, the oldest first."""
+        engine = self.runtime.engine
+        if engine is None:
+            return []
+        waiting = set(engine.snapshot.pending_breaks)
+        found = [
+            b for s in self.runtime.data.sessions for b in s.breaks if b.id in waiting
+        ]
+        return sorted(found, key=lambda b: b.start)
+
     def _clear_settled(self) -> None:
-        """Take down what the tracker no longer asks for (once per tag)."""
+        """Take down what the tracker no longer asks for (once per tag).
+
+        Both questions share one tag. When the stop question is settled while an
+        older break is still unanswered, that break is asked again (oldest first):
+        the notification stays until answered (§5.3), and a stale „beenden?“ must
+        never stay.
+        """
         if self._session_up and not self._wanted_session():
             self._session_up = False
             self._clear_tag(SESSION_TAG)
-        if self._question_up and not self._wanted_question():
+        elif not self._session_up and self._session_sent and self._wanted_session():
+            self._send_session(self._away_since())  # e.g. a stop that was rolled back
+        if not self._question_up:
+            return
+        pending = self._pending_breaks()
+        shows = self._question_shows
+        if shows == "stop":
+            if self._asking():
+                return
+        elif shows is not None and any(b.id == shows for b in pending):
+            return
+        elif self._asking():
+            return  # the stop question is about to take the tag
+        if pending:
+            oldest = pending[0]
+            self._ask_break_of(oldest.id, oldest.start, oldest.end)
+        else:
             self._question_up = False
+            self._question_shows = None
             self._clear_tag(QUESTION_TAG)
 
     def _clear_tag(self, tag: str) -> None:

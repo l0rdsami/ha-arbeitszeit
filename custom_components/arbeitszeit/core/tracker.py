@@ -75,7 +75,8 @@ class ActionKind(StrEnum):
     STOP_LEFT = "stop_left"
     STOP_NOW = "stop_now"
     CONTINUE = "continue"
-    DISCARD = "discard"
+    DISCARD = "discard"  # „Stimmt nicht“: a false detection
+    DELETE = "delete"  # the user removes a session he started himself
     STOP = "stop"
     BREAK_DEDUCT = "break_deduct"
     BREAK_KEEP = "break_keep"
@@ -668,11 +669,14 @@ class _Run:
             self.emit(EventName.RESUMED)
         elif kind is ActionKind.STOP and self.has_session:  # T15
             self._close_work(act.at, CloseReason.MANUAL, rearm=True)
-        elif kind is ActionKind.DISCARD and self.has_session:  # T16
-            sid = self._end_work()
+        elif kind in (ActionKind.DISCARD, ActionKind.DELETE) and self.has_session:
+            sid = self._end_work()  # T16
             self._drop_breaks(sid)
-            self.effects.append(DiscardSession(sid, "false_positive"))
-            self.log("false_positive", session_id=sid)
+            if kind is ActionKind.DISCARD:
+                self.effects.append(DiscardSession(sid, "false_positive"))
+                self.log("false_positive", session_id=sid)
+            else:  # says nothing about the detection
+                self.effects.append(DiscardSession(sid, "deleted"))
             self.emit(EventName.DISCARDED, session_id=sid)
             self.rearm = True
         elif kind in (ActionKind.BREAK_DEDUCT, ActionKind.BREAK_KEEP):  # T18, T19

@@ -567,10 +567,11 @@ class Runtime:
         if self.engine is not None and self.engine.live:
             # live: the tracker runs this session, so its automatic stops apply
             # and its re-arm block holds after the stop
+            mark = self.engine.checkpoint()
             session_id = self.engine.manual_start(begin)
             if session_id is None:
                 raise _fail("session_already_open")
-            await self._persist()
+            await self._persist(mark)
             return session_id
         await self._commit(sessions=[*self.data.sessions, session])
         return session.id
@@ -589,9 +590,12 @@ class Runtime:
             self.data.sessions, SessionKind.WORK, current.start, finish, current.id
         )
         if self._tracker_runs(current):
-            if not self.engine.manual_stop(finish):  # type: ignore[union-attr]
+            engine = self.engine
+            assert engine is not None
+            mark = engine.checkpoint()
+            if not engine.manual_stop(finish):
                 raise _fail("no_open_session")
-            await self._persist()
+            await self._persist(mark)
             return
         await self._commit(sessions=self._replaced(replace(current, end=finish)))
 
@@ -621,15 +625,22 @@ class Runtime:
 
     async def _discard_by_tracker(self) -> None:
         assert self.engine is not None
+        mark = self.engine.checkpoint()
         if not self.engine.user_action(ActionKind.DISCARD):
             raise _fail("no_open_session")
-        await self._persist()
+        await self._persist(mark)
 
-    async def _persist(self) -> None:
-        """Save what the engine changed in memory, then update the entities."""
+    async def _persist(self, mark: tuple[Any, ...]) -> None:
+        """Save what the engine changed in memory, then update the entities.
+
+        A failed save puts the engine's change back, like every other operation.
+        """
         try:
             await self.store.async_save()
         except Exception as err:
+            if self.engine is not None:
+                self.engine.rollback(mark)
+            self.refresh()
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="save_failed"
             ) from err

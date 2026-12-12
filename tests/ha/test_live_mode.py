@@ -954,6 +954,7 @@ async def test_the_dropped_detection_is_not_reviewed_or_counted(
     await run_to(hass, freezer, "08:30")
     await call(hass, "start")
     await switch_mode(hass, entry, "live")
+    await entry.runtime_data.async_flush()
 
     assert entry.runtime_data.open_reviews() == []
     assert [s for s in shadow_sessions(hass_storage) if s["end"] is None] == []
