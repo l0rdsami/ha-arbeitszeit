@@ -111,6 +111,9 @@ class Signals:
     laptop_in_use: bool | None = None
     pc_active: bool | None = None
     start_ok: bool = False
+    # False when `start_ok` is false only for want of a reading: an unknown reading
+    # never lifts the re-arm block (T2)
+    start_known: bool = True
     person_home: bool | None = None
     einsatz_alarm: bool | None = None
     einsatz_end: bool | None = None  # the `einsatzende` fallback sensor
@@ -636,7 +639,8 @@ class _Run:
             )
         elif not sig.start_ok:  # T2
             self.cancel_timer(TimerName.START_DEBOUNCE)
-            self.rearm = False
+            if sig.start_known:  # only a known „no“ re-arms
+                self.rearm = False
         elif (  # T1
             not self.rearm
             and self.einsatz.phase is EinsatzPhase.NONE
