@@ -14,14 +14,20 @@ from __future__ import annotations
 
 import pytest
 from homeassistant.exceptions import ServiceValidationError
-from pytest_homeassistant_custom_component.common import async_capture_events
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+)
 
 from ._detect import (
+    DAY,
     ENTITY,
+    IDLE_WORLD,
     OPTIONS,
     advance,
     at,
     exactly,
+    put,
     real_sessions,
     run_to,
     setup_detection,
@@ -29,7 +35,7 @@ from ._detect import (
     span,
     utc,
 )
-from ._helpers import call, entity_id, hours, local, state
+from ._helpers import DOMAIN, call, entity_id, hours, local, state
 from ._store_data import KEY
 from .test_detection_restart import restart
 from .test_notifications import ON, notify_calls, phone_of, v
@@ -237,6 +243,26 @@ async def test_the_tap_beendet_jetzt_closes_the_call_at_the_tap(
     assert ended, "no message that the call has ended"
 
 
+async def test_the_tap_beendet_jetzt_works_in_shadow_mode_too(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    entry = await working(hass, freezer, options=SHADOW)
+    await leave_for_call(hass, freezer, "10:00", "10:04")
+    await restart(hass, entry, freezer, "10:30", einsatz_alarm="off")
+    assert [c for c in sent(phone) if "läuft noch" in v(c)["message"]]
+
+    await run_to(hass, freezer, "10:40")
+    hass.bus.async_fire(
+        "mobile_app_notification_action", {"action": "ARBEITSZEIT_EINSATZ_ENDED"}
+    )
+    await hass.async_block_till_done()
+
+    einsatz = exactly(real_sessions(hass_storage), 1)[0]
+    assert span(einsatz) == (utc("10:00"), utc("10:40"))
+    assert [c for c in phone if v(c)["message"].startswith("Nicht übernommen")] == []
+
+
 async def test_the_tap_without_a_question_is_refused(hass, hass_storage, freezer):
     phone = phone_of(hass)
     await working(hass, freezer)
@@ -317,8 +343,22 @@ async def test_in_shadow_mode_the_call_is_real_and_closes_the_detected_session(
 
 
 async def test_the_einsatz_sensors_alone_are_enough(hass, hass_storage, freezer):
-    options = {k: v_ for k, v_ in OPTIONS.items() if k == "person"}
-    entry = await setup_detection(hass, freezer, options={**options, **EINSATZ})
+    # not `setup_detection`: it always adds every detection source
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    hass.config.language = "en"
+    freezer.move_to(local(f"{DAY} 07:50"))
+    put(hass, **{k: v_ for k, v_ in IDLE_WORLD.items() if k.startswith("einsatz")})
+    put(hass, person="home")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Arbeitszeit",
+        options={"person": ENTITY["person"], **EINSATZ},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not any(k in entry.options for k in OPTIONS if k != "person")
+
     await at(hass, freezer, "10:00", einsatz_alarm="on")
     await at(hass, freezer, "10:03", person="not_home")
     await at(hass, freezer, "11:00", einsatz_alarm="off")
@@ -327,7 +367,6 @@ async def test_the_einsatz_sensors_alone_are_enough(hass, hass_storage, freezer)
     einsatz = exactly(real_sessions(hass_storage), 1)[0]
     assert span(einsatz) == (utc("10:00"), utc("11:00"))
     assert einsatz["confirmed"] is True
-    assert entry.runtime_data.engine is not None
 
 
 # -- late confirmation --
