@@ -2,7 +2,7 @@
 
 import pytest
 
-from scripts.test_workers import workers
+from scripts.ci_workers import workers
 
 
 @pytest.mark.parametrize(

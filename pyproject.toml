@@ -20,6 +20,9 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 # one worker per core; `-n0` runs in one process (pdb, a single test)
 addopts = "-n auto"
+# a hung test fails after two minutes instead of holding the job (real clock, so it
+# also works where `freezer` stops the loop clock)
+timeout = 120
 markers = [
     "ha: integration test on a real Home Assistant (hass per test); tests/ha, marked automatically",
 ]
