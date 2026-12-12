@@ -126,10 +126,6 @@ def _translated[R](
     return wrapper
 
 
-def _fail(key: str) -> ValidationError:
-    return ValidationError(key)
-
-
 def calendar_enabled(entry: ConfigEntry) -> bool:
     """The calendar view is on unless the option says otherwise."""
     return entry.options.get("calendar_view", True)
@@ -305,9 +301,6 @@ class Runtime:
         return self._ledger(now).day(now.date()).worked
 
     def open_work(self) -> Session | None:
-        return self._open_work()
-
-    def _open_work(self) -> Session | None:
         return next(
             (
                 s
@@ -321,7 +314,7 @@ class Runtime:
         for session in self.data.sessions:
             if session.id == session_id:
                 return session
-        raise _fail("session_not_found")
+        raise ValidationError("session_not_found")
 
     def _label(self, session: Session) -> str:
         """Wall-clock label of a session in the picker.
@@ -397,7 +390,7 @@ class Runtime:
         if session_id:
             return session_id
         if self.selected_label() is None:
-            raise _fail("no_session_selected")
+            raise ValidationError("no_session_selected")
         assert self.selected_session_id is not None
         return self.selected_session_id
 
@@ -443,7 +436,7 @@ class Runtime:
             booked_diff_total=ledger.booked_diff_total(),
             days_without_booking=missing,
             week_days=week_days,
-            open_session=self._open_work(),
+            open_session=self.open_work(),
             needs_credit_day=ledger.needs_credit_day(),
             needs_manual=ledger.needs_manual_handling(),
             einsatz_running=any(
@@ -561,8 +554,8 @@ class Runtime:
     @_translated
     async def start(self, start: datetime | None = None) -> str:
         """Open a work session at `start` (default now)."""
-        if self._open_work() is not None:
-            raise _fail("session_already_open")
+        if self.open_work() is not None:
+            raise ValidationError("session_already_open")
         now = dt_util.now()
         begin = self._aware(start) if start else now
         validation.check_not_future(begin, now)
@@ -579,7 +572,7 @@ class Runtime:
             mark = self.engine.checkpoint()
             session_id = self.engine.manual_start(begin)
             if session_id is None:
-                raise _fail("session_already_open")
+                raise ValidationError("session_already_open")
             await self._persist(mark)
             return session_id
         await self._commit(sessions=[*self.data.sessions, session])
@@ -588,9 +581,9 @@ class Runtime:
     @_translated
     async def stop(self, end: datetime | None = None) -> None:
         """Close the open work session at `end` (default now)."""
-        current = self._open_work()
+        current = self.open_work()
         if current is None:
-            raise _fail("no_open_session")
+            raise ValidationError("no_open_session")
         now = dt_util.now()
         finish = self._aware(end) if end else now
         validation.check_not_future(finish, now)
@@ -603,16 +596,16 @@ class Runtime:
             assert engine is not None
             mark = engine.checkpoint()
             if not engine.manual_stop(finish):
-                raise _fail("no_open_session")
+                raise ValidationError("no_open_session")
             await self._persist(mark)
             return
         await self._commit(sessions=self._replaced(replace(current, end=finish)))
 
     @_translated
     async def discard_current(self) -> None:
-        current = self._open_work()
+        current = self.open_work()
         if current is None:
-            raise _fail("no_open_session")
+            raise ValidationError("no_open_session")
         if self._tracker_runs(current):
             await self._discard_by_tracker()
             return
@@ -636,7 +629,7 @@ class Runtime:
         assert self.engine is not None
         mark = self.engine.checkpoint()
         if not self.engine.user_action(ActionKind.DISCARD):
-            raise _fail("no_open_session")
+            raise ValidationError("no_open_session")
         await self._persist(mark)
 
     async def _persist(self, mark: tuple[Any, ...]) -> None:
@@ -710,7 +703,7 @@ class Runtime:
         """Returns the picker label of the edited session."""
         current = self._session(self._target_session(session_id))
         if start is None and end is None and note is None:
-            raise _fail("nothing_to_change")
+            raise ValidationError("nothing_to_change")
         begin = self._aware(start) if start else current.start
         finish = self._aware(end) if end else current.end
         validation.check_times(begin, finish)
@@ -766,7 +759,7 @@ class Runtime:
         for index, shadow in enumerate(self.data.shadow_sessions):
             if shadow.session.id == session_id:
                 return index
-        raise _fail("shadow_not_found")
+        raise ValidationError("shadow_not_found")
 
     @_translated
     async def review_shadow(
@@ -865,7 +858,7 @@ class Runtime:
             first, last, self.data.schedules or [DEFAULT_SCHEDULE], holidays, kind
         )
         if not days:
-            raise _fail("no_days_to_book")
+            raise ValidationError("no_days_to_book")
         validation.check_absence(
             days,
             kind,
@@ -1013,7 +1006,7 @@ class Runtime:
     @_translated
     async def delete_absence(self, day: date) -> None:
         if all(a.date != day for a in self.data.absences):
-            raise _fail("absence_not_found")
+            raise ValidationError("absence_not_found")
         await self._commit(absences=[a for a in self.data.absences if a.date != day])
 
     # -- balance, bookings ---------------------------------------------
@@ -1036,7 +1029,7 @@ class Runtime:
     @_translated
     async def delete_booking(self, day: date) -> None:
         if all(b.date != day for b in self.data.bookings):
-            raise _fail("booking_not_found")
+            raise ValidationError("booking_not_found")
         await self._commit(bookings=[b for b in self.data.bookings if b.date != day])
 
     # -- Einsatz -------------------------------------------------------
@@ -1045,11 +1038,11 @@ class Runtime:
     async def confirm_einsatz(self, alarm_time: datetime) -> None:
         """Late confirmation („zugesagt“) of the call that began at `alarm_time`."""
         if self.engine is None:
-            raise _fail("einsatz_no_match")
+            raise ValidationError("einsatz_no_match")
         mark = self.engine.checkpoint()
         outcome = self.engine.confirm_einsatz(self._aware(alarm_time))
         if outcome == "no_match":
-            raise _fail("einsatz_no_match")
+            raise ValidationError("einsatz_no_match")
         if outcome == "confirmed":
             await self._persist(mark)
 
@@ -1065,16 +1058,16 @@ class Runtime:
         """Returns the picker label of the edited call."""
         current = self._session(self._target_session(session_id))
         if current.kind is not SessionKind.EINSATZ:
-            raise _fail("not_einsatz")
+            raise ValidationError("not_einsatz")
         if clear_employer_credit and employer_credit_hours is not None:
-            raise _fail("employer_credit_conflict")
+            raise ValidationError("employer_credit_conflict")
         if (
             no_credit is None
             and employer_credit_hours is None
             and credit_next_day is None
             and not clear_employer_credit
         ):
-            raise _fail("nothing_to_change")
+            raise ValidationError("nothing_to_change")
         changes: dict[str, Any] = {}
         if no_credit is not None:
             changes["no_credit"] = no_credit
