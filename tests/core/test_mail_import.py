@@ -9,6 +9,7 @@ import base64
 from datetime import date
 
 import pytest
+
 from custom_components.arbeitszeit.core.mail_import import (
     Ask,
     Ignore,
@@ -17,7 +18,6 @@ from custom_components.arbeitszeit.core.mail_import import (
     Remove,
     evaluate,
 )
-
 from custom_components.arbeitszeit.core.model import AbsenceKind
 
 
