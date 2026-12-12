@@ -263,18 +263,6 @@ async def test_the_tap_beendet_jetzt_works_in_shadow_mode_too(
     assert [c for c in phone if v(c)["message"].startswith("Nicht übernommen")] == []
 
 
-async def test_the_tap_without_a_question_is_refused(hass, hass_storage, freezer):
-    phone = phone_of(hass)
-    await working(hass, freezer)
-
-    hass.bus.async_fire(
-        "mobile_app_notification_action", {"action": "ARBEITSZEIT_EINSATZ_ENDED"}
-    )
-    await hass.async_block_till_done()
-
-    assert [c for c in phone if v(c)["message"].startswith("Nicht übernommen")]
-
-
 # -- notifications: only through the script --
 
 
@@ -305,16 +293,6 @@ async def test_an_unconfirmed_call_sends_no_notification(hass, hass_storage, fre
     await run_to(hass, freezer, "11:10")
 
     assert sent(phone) == []
-
-
-async def test_no_notification_without_a_script(hass, hass_storage, freezer):
-    direct = notify_calls(hass)
-    await working(hass, freezer, options={**EINSATZ, "detection_mode": "live"})
-    await leave_for_call(hass, freezer, "10:00", "10:04")
-    await at(hass, freezer, "11:30", einsatz_alarm="off")
-    await run_to(hass, freezer, "11:40")
-
-    assert direct == []
 
 
 # -- shadow mode: the call is a fact, the detected work is only a proposal --

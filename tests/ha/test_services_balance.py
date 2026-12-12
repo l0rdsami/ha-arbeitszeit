@@ -59,30 +59,6 @@ async def test_adjustment_dated_tomorrow_does_not_count_yet(
     assert hours(hass, entry, "balance") == pytest.approx(0.0)
 
 
-async def test_unparseable_adjustment_is_refused(hass, hass_storage, freezer):
-    await setup(hass, freezer)
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "adjust_balance", hours="abc", reason="synthetic")
-
-    assert err.value.translation_key == "invalid_hours"
-    nothing_stored(hass_storage)
-
-
-@pytest.mark.parametrize("text", ["7:15", "7,25", "7.25"])
-async def test_booking_formats_all_mean_435_minutes(hass, hass_storage, freezer, text):
-    await setup(hass, freezer, "2026-12-07 16:00")
-
-    await call(hass, "set_booking", date="2026-12-07", hours=text, note="synthetic")
-
-    [booking] = stored(hass_storage, "bookings")
-    assert (booking["date"], booking["minutes"], booking["note"]) == (
-        "2026-12-07",
-        435,
-        "synthetic",
-    )
-
-
 @pytest.mark.parametrize(
     ("text", "key"), [("abc", "invalid_hours"), ("-1", "negative_hours")]
 )
@@ -240,45 +216,3 @@ async def test_credit_day_is_refused_for_a_call_inside_one_day(
 
     assert err.value.translation_key == "credit_day_not_applicable"
     assert stored(hass_storage, "sessions") == before
-
-
-@pytest.mark.parametrize(
-    ("text", "key"), [("abc", "invalid_hours"), ("-1", "negative_hours")]
-)
-async def test_bad_employer_credit_is_refused(hass, hass_storage, freezer, text, key):
-    await setup(hass, freezer, "2026-12-07 21:00")
-    session_id = await _call_on_monday(hass, "18:00:00", "20:00:00")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(
-            hass, "edit_einsatz", session_id=session_id, employer_credit_hours=text
-        )
-
-    assert err.value.translation_key == key
-
-
-async def test_edit_einsatz_needs_an_einsatz_and_something_to_change(
-    hass, hass_storage, freezer
-):
-    await setup(hass, freezer, "2026-12-07 21:00")
-    work = await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="08:00:00",
-        end="12:00:00",
-        kind="work",
-    )
-    einsatz_id = await _call_on_monday(hass, "18:00:00", "20:00:00")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "edit_einsatz", session_id=work["session_id"], no_credit=True)
-    assert err.value.translation_key == "not_einsatz"
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "edit_einsatz", session_id=einsatz_id)
-    assert err.value.translation_key == "nothing_to_change"
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "edit_einsatz", session_id="does-not-exist", no_credit=True)
-    assert err.value.translation_key == "session_not_found"

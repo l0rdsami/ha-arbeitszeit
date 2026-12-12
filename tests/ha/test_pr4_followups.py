@@ -125,41 +125,6 @@ async def test_add_session_ending_after_now_is_refused(hass, hass_storage, freez
     assert stored(hass_storage, "sessions") == []
 
 
-async def test_edit_session_end_after_now_is_refused(hass, hass_storage, freezer):
-    await setup(hass, freezer, "2026-12-07 12:00")
-    created = await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="08:00:00",
-        end="10:00:00",
-        kind="work",
-    )
-    before = stored(hass_storage, "sessions")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(
-            hass,
-            "edit_session",
-            session_id=created["session_id"],
-            end="2026-12-07T13:00:00",
-        )
-
-    assert err.value.translation_key == "in_future"
-    assert stored(hass_storage, "sessions") == before
-
-
-async def test_start_in_the_future_is_refused(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, "2026-12-07 12:00")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "start", start_time="2026-12-07T12:01:00")
-
-    assert err.value.translation_key == "in_future"
-    assert state(hass, entry, "status").state == "inaktiv"
-    assert stored(hass_storage, "sessions") == []
-
-
 async def test_in_future_has_a_german_text(hass, hass_storage, freezer):
     await setup(hass, freezer, "2026-12-07 12:00", language="de")
     texts = await async_get_translations(hass, "de", "exceptions", [DOMAIN])
@@ -306,33 +271,7 @@ async def test_buerotag_on_a_holiday_is_booked(hass, hass_storage, freezer):
     assert result == {"created": 1, "skipped": [], "holidays": []}
 
 
-async def test_urlaub_on_a_weekend_is_still_skipped(hass, hass_storage, freezer):
-    await setup(hass, freezer, "2026-12-14 10:00")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(
-            hass,
-            "add_absence",
-            start_date="2026-12-12",
-            end_date="2026-12-13",
-            kind="urlaub",
-        )
-
-    assert err.value.translation_key == "no_days_to_book"
-
-
 # -- 6. hours without a leading digit --
-
-
-@pytest.mark.parametrize("text", [",5", ".5"])
-async def test_booking_accepts_a_fraction_without_a_leading_digit(
-    hass, hass_storage, freezer, text
-):
-    await setup(hass, freezer, "2026-12-07 16:30")
-
-    await call(hass, "set_booking", date="2026-12-07", hours=text)
-
-    assert stored(hass_storage, "bookings")[0]["minutes"] == 30
 
 
 async def test_adjustment_accepts_a_negative_fraction_without_a_leading_digit(

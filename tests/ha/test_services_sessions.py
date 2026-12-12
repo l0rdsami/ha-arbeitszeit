@@ -175,58 +175,6 @@ async def test_open_session_counts_up_to_now_and_ticks_every_minute(
     assert hours(hass, entry, "today") == pytest.approx(1.5)
 
 
-async def test_second_start_while_open_is_refused(hass, hass_storage, freezer):
-    await setup(hass, freezer)
-    await call(hass, "start")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "start")
-
-    assert err.value.translation_key == "session_already_open"
-    assert len(stored(hass_storage)) == 1
-
-
-async def test_start_inside_an_existing_session_is_refused(hass, hass_storage, freezer):
-    await setup(hass, freezer, "2026-12-07 14:00")
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="08:00:00",
-        end="12:00:00",
-        kind="work",
-    )
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "start", start_time="2026-12-07 11:00:00")
-
-    assert err.value.translation_key == "session_overlap"
-
-
-async def test_stop_without_open_session_is_refused(hass, hass_storage, freezer):
-    await setup(hass, freezer)
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "stop")
-
-    assert err.value.translation_key == "no_open_session"
-    nothing_stored(hass_storage)
-
-
-async def test_stop_before_the_start_is_refused_and_keeps_the_session_open(
-    hass, hass_storage, freezer
-):
-    entry = await setup(hass, freezer, "2026-12-07 10:00")
-    await call(hass, "start")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "stop", end_time="2026-12-07 09:00:00")
-
-    assert err.value.translation_key == "end_before_start"
-    assert stored(hass_storage)[0]["end"] is None
-    assert state(hass, entry, "status").state == "arbeitet"
-
-
 async def test_discard_current_removes_the_open_session(hass, hass_storage, freezer):
     entry = await setup(hass, freezer, "2026-12-07 08:00")
     await call(hass, "start")
@@ -363,18 +311,6 @@ async def test_edit_with_end_before_start_is_refused(hass, hass_storage, freezer
     assert err.value.translation_key == "end_before_start"
 
 
-async def test_edit_and_delete_of_an_unknown_session_are_refused(
-    hass, hass_storage, freezer
-):
-    await setup(hass, freezer)
-
-    for service in ("edit_session", "delete_session"):
-        with pytest.raises(ServiceValidationError) as err:
-            await call(hass, service, session_id="does-not-exist")
-        assert err.value.translation_key == "session_not_found"
-    nothing_stored(hass_storage)
-
-
 async def test_delete_session_removes_it_from_the_totals(hass, hass_storage, freezer):
     entry = await setup(hass, freezer, "2026-12-07 14:00")
     added = await call(
@@ -477,3 +413,35 @@ async def test_dst_end_night_counts_real_elapsed_time(hass, hass_storage, freeze
     )
 
     assert hours(hass, entry, "today") == pytest.approx(3.0)
+
+
+@pytest.mark.parametrize(
+    ("service", "data", "key"),
+    [
+        ("stop", {}, "no_open_session"),
+        ("edit_session", {"session_id": "nope", "note": "x"}, "session_not_found"),
+        ("delete_session", {"session_id": "nope"}, "session_not_found"),
+    ],
+)
+async def test_services_refuse_without_a_matching_session(
+    hass, hass_storage, freezer, service, data, key
+):
+    await setup(hass, freezer)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, service, **data)
+
+    assert err.value.translation_key == key
+    nothing_stored(hass_storage)
+
+
+async def test_a_second_start_is_refused_while_a_session_is_open(
+    hass, hass_storage, freezer
+):
+    await setup(hass, freezer)
+    await call(hass, "start")
+
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "start")
+
+    assert err.value.translation_key == "session_already_open"

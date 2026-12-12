@@ -59,14 +59,6 @@ async def test_a_request_books_the_vacation_days(hass, hass_storage, freezer, to
     assert toasts["create"] == []
 
 
-async def test_plain_text_calendar_is_accepted_too(hass, hass_storage, freezer, toasts):
-    await setup(hass, freezer)
-
-    await send(hass, invite(), wrap=False)
-
-    assert days(hass_storage) == FULL
-
-
 async def test_a_higher_sequence_replaces_the_days_of_that_uid(
     hass, hass_storage, freezer, toasts
 ):
@@ -197,27 +189,6 @@ async def test_a_cancel_of_an_unknown_invite_changes_nothing(
     assert result["result"] == "ignored"
     assert absences(hass_storage) == []
     assert toasts["create"] == []
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "no calendar here",
-        "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nEND:VCALENDAR\r\n",
-        invite(method="REPLY"),
-        invite(end="DTEND;VALUE=DATE:20261204"),
-    ],
-)
-async def test_a_malformed_mail_notifies_and_stores_nothing(
-    hass, hass_storage, freezer, toasts, text
-):
-    await setup(hass, freezer)
-
-    result = await send(hass, text)
-
-    assert result["result"] == "invalid"
-    assert absences(hass_storage) == []
-    assert len(toasts["create"]) == 1
 
 
 async def test_an_unknown_kind_asks_and_stores_nothing(

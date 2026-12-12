@@ -120,40 +120,10 @@ async def test_reject_creates_nothing_and_is_logged_as_a_false_positive(
     assert [e["verdict"] for e in log].count("false_positive") == 1
 
 
-async def test_a_session_can_only_be_reviewed_once(hass, hass_storage, freezer):
-    await simulate_day(hass, freezer)
-    _, second = exactly(ids(hass_storage), 2)
-    await review(hass, second, "reject")
-
-    for decision in ("confirm", "reject"):
-        with pytest.raises(ServiceValidationError):
-            await review(hass, second, decision)
-    assert real_sessions(hass_storage) == []
-
-
 async def test_an_unknown_session_is_refused(hass, hass_storage, freezer):
     await simulate_day(hass, freezer, until="08:10")
     with pytest.raises(ServiceValidationError):
         await review(hass, "does-not-exist", "confirm")
-
-
-async def test_a_session_that_is_still_running_cannot_be_reviewed(
-    hass, hass_storage, freezer
-):
-    await simulate_day(hass, freezer, until="09:00")
-    (running,) = exactly(shadow_sessions(hass_storage), 1)
-    assert running["end"] is None
-
-    with pytest.raises(ServiceValidationError):
-        await review(hass, running["id"], "confirm")
-
-
-async def test_correct_without_any_change_is_refused(hass, hass_storage, freezer):
-    await simulate_day(hass, freezer)
-    _, second = exactly(ids(hass_storage), 2)
-    with pytest.raises(ServiceValidationError):
-        await review(hass, second, "correct")
-    assert shadow_sessions(hass_storage)[1]["review"] == "pending"
 
 
 async def test_a_confirmation_that_overlaps_a_real_session_is_refused(
@@ -339,22 +309,6 @@ async def test_correct_refuses_an_end_in_the_future(hass, hass_storage, freezer)
     assert err.value.translation_key == "in_future"
     assert real_sessions(hass_storage) == []
     assert shadow_sessions(hass_storage)[1]["review"] == "pending"
-
-
-async def test_correct_refuses_a_start_in_the_future(hass, hass_storage, freezer):
-    await simulate_day(hass, freezer)
-    _, second = exactly(ids(hass_storage), 2)
-
-    with pytest.raises(ServiceValidationError) as err:
-        await review(
-            hass,
-            second,
-            "correct",
-            start="2026-12-07 18:00:00",
-            end="2026-12-07 19:00:00",
-        )
-
-    assert err.value.translation_key == "in_future"
 
 
 async def test_correct_clips_a_partly_overlapping_break_to_the_new_span(

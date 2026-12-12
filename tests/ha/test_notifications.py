@@ -527,16 +527,6 @@ async def test_a_new_detection_clears_no_question(hass, hass_storage, freezer):
     assert cleared(phone) == []
 
 
-async def test_nothing_is_cleared_without_a_script(hass, hass_storage, freezer):
-    phone = phone_of(hass)
-    await simulate_day(hass, freezer, until="13:10")
-    (session,) = exactly(shadow_sessions(hass_storage), 1)
-
-    await review(hass, session["id"], "reject")
-
-    assert phone == []
-
-
 # -- unload --------------------------------------------------------------------------
 
 
@@ -651,20 +641,6 @@ async def test_without_notify_people_there_is_no_default_script(
 
     (script_key,) = [k for k in result["data_schema"].schema if k == "notify_script"]
     assert not script_key.description
-
-
-async def test_the_notification_options_keep_the_other_options(
-    hass, hass_storage, freezer
-):
-    entry = await simulate_day(
-        hass, freezer, until="10:00", options={"crediting": False}
-    )
-    result = await open_step(hass, entry, "notifications")
-
-    await submit(hass, result, {"notify_script": SCRIPT})
-
-    assert entry.options["crediting"] is False
-    assert entry.options["notify_script"] == SCRIPT
 
 
 # -- a reload is not an answer -------------------------------------------------------

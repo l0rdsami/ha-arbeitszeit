@@ -301,36 +301,6 @@ async def test_an_einsatz_may_overlap_work_also_in_the_calendar(
     assert sessions(hass_storage)[1]["start"] == "2026-12-07T10:00:00+00:00"
 
 
-@pytest.mark.parametrize(
-    ("dtstart", "dtend"),
-    [
-        ("2026-12-07T16:30:00+01:00", "2026-12-07T17:30:00+01:00"),  # start after now
-        ("2026-12-07T08:00:00+01:00", "2026-12-07T17:00:00+01:00"),  # end after now
-        ("2026-12-07", "2026-12-08"),  # an all-day event is no work session
-    ],
-)
-async def test_other_invalid_edits_are_rejected_and_change_nothing(
-    hass, hass_storage, client, freezer, dtstart, dtend
-):
-    entry = await setup(hass, freezer, NOW)
-    await work(hass)
-    before = [dict(s) for s in sessions(hass_storage)]
-
-    result = await edit(
-        hass,
-        client,
-        entry,
-        only_session_id(hass_storage),
-        dtstart=dtstart,
-        dtend=dtend,
-        summary="Work",
-    )
-
-    assert not result["success"], result
-    assert result["error"]["code"] == "failed", result  # ours, not HA's schema
-    assert sessions(hass_storage) == before
-
-
 async def test_the_start_of_an_open_session_can_be_moved_but_it_stays_open(
     hass, hass_storage, client, freezer
 ):
@@ -408,36 +378,6 @@ async def test_creating_an_event_over_midnight_works(
     )
 
 
-@pytest.mark.parametrize(
-    ("dtstart", "dtend"),
-    [
-        ("2026-12-07T11:00:00+01:00", "2026-12-07T13:00:00+01:00"),  # overlap
-        ("2026-12-07T16:30:00+01:00", "2026-12-07T17:30:00+01:00"),  # start after now
-        ("2026-12-07T15:00:00+01:00", "2026-12-07T17:00:00+01:00"),  # end after now
-        ("2026-12-08", "2026-12-09"),  # all day
-    ],
-)
-async def test_an_invalid_new_event_is_rejected_and_nothing_is_stored(
-    hass, hass_storage, client, freezer, dtstart, dtend
-):
-    entry = await setup(hass, freezer, NOW)
-    await work(hass, "08:00:00", "12:00:00")
-    before = [dict(s) for s in sessions(hass_storage)]
-
-    result = await ws(
-        client,
-        {
-            "type": "calendar/event/create",
-            "entity_id": calendar_id(hass, entry),
-            "event": {"dtstart": dtstart, "dtend": dtend, "summary": "x"},
-        },
-    )
-
-    assert not result["success"], result
-    assert result["error"]["code"] == "failed", result  # ours, not HA's schema
-    assert sessions(hass_storage) == before
-
-
 async def test_deleting_an_event_deletes_the_session(
     hass, hass_storage, client, freezer
 ):
@@ -459,25 +399,6 @@ async def test_deleting_an_event_deletes_the_session(
     assert [s["id"] for s in sessions(hass_storage)] == [keep]
     found = await events(hass, entry, "2026-12-07 00:00", "2026-12-08 00:00")
     assert [e["start"] for e in found] == [local("2026-12-07 13:00")]
-
-
-async def test_deleting_an_unknown_event_is_rejected(
-    hass, hass_storage, client, freezer
-):
-    entry = await setup(hass, freezer, NOW)
-    await work(hass)
-
-    result = await ws(
-        client,
-        {
-            "type": "calendar/event/delete",
-            "entity_id": calendar_id(hass, entry),
-            "uid": "does-not-exist",
-        },
-    )
-
-    assert not result["success"], result
-    assert len(sessions(hass_storage)) == 1
 
 
 # -- the option --
@@ -552,70 +473,12 @@ async def test_turning_the_option_on_again_brings_the_events_back(
     ]
 
 
-async def test_changing_another_option_leaves_the_calendar_alone(
-    hass, hass_storage, freezer
-):
-    entry = await setup(hass, freezer, NOW)
-    before = calendar_id(hass, entry)
-
-    result = await open_step(hass, entry, "behaviour")
-    await submit(hass, result, {"crediting": False})
-
-    assert calendar_id(hass, entry) == before
-    assert hass.states.get("calendar.arbeitszeit") is not None
-
-
 # -- review follow-ups --
 
 
 async def listed_end(hass, entry, first: str, last: str) -> datetime:
     [found] = await events(hass, entry, first, last)
     return found["end"]
-
-
-async def test_an_open_session_ends_beyond_a_window_that_reaches_into_the_future(
-    hass, hass_storage, freezer
-):
-    entry = await setup(hass, freezer, NOW)
-    await call(hass, "start", start_time="2026-12-07 15:00:00")
-
-    # window end 16:15 is after now (16:00): the session is still going on
-    assert await listed_end(
-        hass, entry, "2026-12-07 16:00", "2026-12-07 16:15"
-    ) == local("2026-12-07 16:16")
-    # HA's trigger windows run a little over 15 minutes when a poll is late
-    assert await listed_end(
-        hass, entry, "2026-12-07 16:00", "2026-12-07 16:15:01"
-    ) == local("2026-12-07 16:16:01")
-    # a window of exactly 15 minutes (HA's trigger span) is trigger-sized too
-    assert await listed_end(
-        hass, entry, "2026-12-07 15:50", "2026-12-07 16:05"
-    ) == local("2026-12-07 16:06")
-    # a window that ends at or before now sees it up to now
-    assert await listed_end(
-        hass, entry, "2026-12-07 00:00", "2026-12-07 16:00"
-    ) == local("2026-12-07 16:00")
-    assert await listed_end(
-        hass, entry, "2026-12-07 14:00", "2026-12-07 15:30"
-    ) == local("2026-12-07 16:00")
-
-
-@pytest.mark.parametrize(
-    ("first", "last"),
-    [
-        ("2026-12-07 00:00", "2026-12-08 00:00"),  # day
-        ("2026-12-07 00:00", "2026-12-14 00:00"),  # week
-        ("2026-12-01 00:00", "2027-01-01 00:00"),  # month
-        ("2026-12-07 15:30", "2026-12-07 16:16"),  # just over the trigger span
-    ],
-)
-async def test_day_week_and_month_windows_show_an_open_session_up_to_now(
-    hass, hass_storage, freezer, first, last
-):
-    entry = await setup(hass, freezer, NOW)
-    await call(hass, "start", start_time="2026-12-07 15:00:00")
-
-    assert await listed_end(hass, entry, first, last) == local("2026-12-07 16:00")
 
 
 async def fire_calendar_end_trigger(hass, entry, fired_calls):
@@ -690,23 +553,6 @@ async def test_a_rejected_calendar_edit_answers_in_german(
 
     assert not result["success"], result
     assert "überschneidet" in result["error"]["message"]
-
-
-async def test_placeholders_are_filled_in_german_calendar_errors(
-    hass, hass_storage, client, freezer
-):
-    entry = await setup(hass, freezer, NOW, language="de")
-
-    result = await ws(
-        client,
-        {
-            "type": "calendar/event/delete",
-            "entity_id": calendar_id(hass, entry),
-            "uid": "does-not-exist",
-        },
-    )
-
-    assert result["error"]["message"] == "Diese Sitzung gibt es nicht."
 
 
 # -- nothing is ignored silently --

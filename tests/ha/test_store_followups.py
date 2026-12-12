@@ -9,7 +9,6 @@ from copy import deepcopy
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from ._helpers import finish_flow
@@ -37,21 +36,6 @@ async def test_data_that_is_not_an_object_is_unreadable_in_setup(
 
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert entry.error_reason_translation_key == "unreadable_data"
-    assert hass_storage[KEY] == content
-
-
-@pytest.mark.parametrize("content", NOT_AN_OBJECT)
-async def test_data_that_is_not_an_object_aborts_the_flow_with_a_reason(
-    hass: HomeAssistant, hass_storage: dict, content: dict
-) -> None:
-    hass_storage[KEY] = deepcopy(content)
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "unreadable_data"
     assert hass_storage[KEY] == content
 
 

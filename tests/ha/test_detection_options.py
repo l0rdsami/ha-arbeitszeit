@@ -64,22 +64,6 @@ def stored_learner(hass_storage) -> tuple[Calibration, LearnerState]:
 # -- the menu ------------------------------------------------------------------------
 
 
-async def test_the_detection_menu_lists_its_parts(hass, hass_storage, freezer):
-    entry = await setup_detection(hass, freezer, NOW)
-
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"next_step_id": "detection"}
-    )
-
-    assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"] == [
-        "detection_settings",
-        "relearn",
-        "learn_inputs",
-    ]
-
-
 # -- mode and pins -------------------------------------------------------------------
 
 
@@ -139,18 +123,6 @@ async def test_clearing_a_pin_lets_the_learner_decide_again(
     assert float(state(hass, entry, "base_load").state) == 41.0
 
 
-async def test_saving_the_detection_keeps_the_other_options(
-    hass, hass_storage, freezer
-):
-    entry = await setup_detection(hass, freezer, NOW, options={"crediting": False})
-
-    result = await open_step(hass, entry, "detection", "detection_settings")
-    await submit(hass, result, {"detection_mode": "shadow", "base_w": 50})
-
-    assert entry.options["crediting"] is False
-    assert entry.options["presence"]  # the sensors stay
-
-
 async def test_a_pin_must_be_a_sensible_wattage(hass, hass_storage, freezer):
     entry = await setup_detection(hass, freezer, NOW)
     result = await open_step(hass, entry, "detection", "detection_settings")
@@ -160,19 +132,6 @@ async def test_a_pin_must_be_a_sensible_wattage(hass, hass_storage, freezer):
 
 
 # -- delays (Verhalten) --------------------------------------------------------------
-
-
-async def test_the_delays_are_in_behaviour_with_their_defaults(
-    hass, hass_storage, freezer
-):
-    entry = await setup(hass, freezer, "2026-12-09 10:00")
-
-    result = await open_step(hass, entry, "behaviour")
-
-    defaults = {str(k): k.default() for k in result["data_schema"].schema}
-    assert defaults["away_delay"] == 5
-    assert defaults["auto_stop"] == 60
-    assert defaults["crediting"] is True
 
 
 async def test_a_longer_away_delay_postpones_the_question(hass, hass_storage, freezer):

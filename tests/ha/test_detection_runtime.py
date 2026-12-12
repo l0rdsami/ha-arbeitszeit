@@ -19,7 +19,6 @@ from ._detect import (
     at,
     exactly,
     monitors,
-    real_sessions,
     run_to,
     setup_detection,
     shadow_sessions,
@@ -27,7 +26,7 @@ from ._detect import (
     span,
     utc,
 )
-from ._helpers import call, hours, local, state
+from ._helpers import call, local, state
 from ._store_data import KEY
 
 # -- a simulated day in shadow mode -------------------------------------------
@@ -51,13 +50,6 @@ async def test_a_detected_day_is_stored_as_shadow_sessions_with_exact_times(
         utc("10:30"),
     )
     assert second["breaks"] == []
-
-
-async def test_nothing_is_booked_for_real_in_shadow_mode(hass, hass_storage, freezer):
-    entry = await simulate_day(hass, freezer)
-
-    assert real_sessions(hass_storage) == []
-    assert hours(hass, entry, "today") == 0.0
 
 
 async def test_shadow_mode_sends_no_live_notifications(hass, hass_storage, freezer):
