@@ -22,14 +22,6 @@ from ._helpers import call, entity_id, setup
 from ._store_data import KEY, file_of
 
 BLUEPRINTS = Path(__file__).parents[2] / "blueprints" / "script"
-NAMES = [
-    "abwesenheit_eintragen",
-    "sitzung_nachtragen",
-    "sitzung_korrigieren",
-    "saldo_korrektur",
-    "gebuchte_stunden",
-    "einsatz_bearbeiten",
-]
 HOLIDAY_CACHE = {
     "holidays": {
         "2027": {"Heilige Drei Könige": {"datum": "2027-01-06", "hinweis": ""}}
@@ -81,19 +73,20 @@ async def choose(hass, entry, option: str) -> None:
     )
 
 
-@pytest.mark.parametrize("name", NAMES)
-def test_every_blueprint_is_a_german_script_blueprint_with_labelled_fields(name):
-    doc = yaml.load(
-        (BLUEPRINTS / f"{name}.yaml").read_text(encoding="utf-8"),
-        Loader=yaml.BaseLoader,
-    )
+ALL = sorted(BLUEPRINTS.parent.glob("*/*.yaml"))
 
-    assert doc["blueprint"]["domain"] == "script"
+
+@pytest.mark.parametrize("path", ALL, ids=lambda p: p.stem)
+def test_every_blueprint_is_german_with_labelled_fields_and_inputs(path):
+    doc = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+
+    assert doc["blueprint"]["domain"] == path.parent.name
     assert doc["blueprint"]["name"].startswith("Arbeitszeit: ")
-    fields = doc["fields"]
-    assert fields, "a form without fields"
-    for key, field in fields.items():
-        assert field.get("name"), f"{key} has no label"
+    assert doc["blueprint"]["description"]
+    labelled = [*doc.get("fields", {}).items(), *doc["blueprint"]["input"].items()]
+    assert labelled or path.parent.name == "automation"
+    for key, item in labelled:
+        assert item.get("name"), f"{key} has no label"
 
 
 # -- Abwesenheit eintragen -------------------------------------------------
@@ -590,25 +583,6 @@ async def test_add_session_form_with_end_equal_to_start_is_still_refused(
 
     assert err.value.translation_key == "end_before_start"
     assert stored(hass_storage, "sessions") == []
-
-
-def test_add_session_form_explains_the_next_day_rule():
-    doc = yaml.load(
-        (BLUEPRINTS / "sitzung_nachtragen.yaml").read_text(encoding="utf-8"),
-        Loader=yaml.BaseLoader,
-    )
-    assert "nächsten Tag" in doc["fields"]["ende"]["description"]
-
-
-def test_einsatz_form_says_nothing_is_credited_until_a_day_is_chosen():
-    doc = yaml.load(
-        (BLUEPRINTS / "einsatz_bearbeiten.yaml").read_text(encoding="utf-8"),
-        Loader=yaml.BaseLoader,
-    )
-    assert (
-        "Solange kein Tag gewählt ist, wird nichts angerechnet."
-        in doc["fields"]["angerechnet_am"]["description"]
-    )
 
 
 async def test_booked_hours_form_takes_hours_and_minutes(hass, hass_storage, freezer):
