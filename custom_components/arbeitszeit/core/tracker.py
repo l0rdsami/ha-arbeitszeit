@@ -442,7 +442,7 @@ class _Run:
             self._confirm_return(origin or deadline - cfg.desk_return_debounce)
         elif name == TimerName.AWAY:
             if self.state is TrackerState.AWAY and TimerName.DESK_RETURN in self.timers:
-                pass  # back at the desk and waiting to be sure: no question now
+                pass  # back at the desk, waiting to be sure: decided when it resolves
             elif self.state is TrackerState.AWAY:
                 self.state = TrackerState.ASKING
                 self.asked_at = deadline
@@ -453,7 +453,9 @@ class _Run:
                 )
                 self.set_timer(TimerName.AUTO_STOP, deadline + cfg.auto_stop)
         elif name == TimerName.AUTO_STOP:
-            if self.state is TrackerState.ASKING:
+            if TimerName.DESK_RETURN in self.timers:
+                pass  # same: a pending return decides first
+            elif self.state is TrackerState.ASKING:
                 self._close_work(self.away_since or deadline, CloseReason.AUTO)
         elif name == TimerName.PC_DEBOUNCE:
             if self.has_session:
@@ -575,9 +577,22 @@ class _Run:
                 self._check_away(sig)
         elif sig.at_desk is False and due is not None:
             self.cancel_timer(TimerName.DESK_RETURN)
-            if self.state is TrackerState.AWAY and TimerName.AWAY not in self.timers:
-                # the question came due while the return was open: ask now
-                self.set_timer(TimerName.AWAY, sig.at)
+            self._rearm_deferred(sig.at)
+
+    def _rearm_deferred(self, now: datetime) -> None:
+        """The return fell through: a timer that came due meanwhile fires now,
+        with its original deadline (so the question and the stop keep their times).
+        """
+        cfg = self.cfg
+        if self.state is TrackerState.AWAY and TimerName.AWAY not in self.timers:
+            assert self.away_since is not None
+            self.set_timer(TimerName.AWAY, self.away_since + cfg.away_delay)
+        elif self.state is TrackerState.ASKING and (
+            TimerName.AUTO_STOP not in self.timers
+        ):
+            assert self.asked_at is not None
+            self.set_timer(TimerName.AUTO_STOP, self.asked_at + cfg.auto_stop)
+        self.fire_due(now, skip=READING_TIMERS)
 
     def _confirm_return(self, at: datetime) -> None:
         """The person is back (T7 / T12), `at` being the moment they returned."""
