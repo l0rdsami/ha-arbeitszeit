@@ -22,12 +22,16 @@ def local(text: str) -> datetime:
 
 
 async def setup(
-    hass: HomeAssistant, freezer, now: str = "2026-12-07 08:00", language: str = "en"
+    hass: HomeAssistant,
+    freezer,
+    now: str = "2026-12-07 08:00",
+    language: str = "en",
+    options: dict | None = None,
 ) -> MockConfigEntry:
     await hass.config.async_set_time_zone("Europe/Berlin")
     hass.config.language = language
     freezer.move_to(local(now))
-    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
+    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit", options=options or {})
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()

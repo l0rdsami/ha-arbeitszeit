@@ -10,6 +10,7 @@ from pytest_homeassistant_custom_component.common import async_mock_service
 from .._mail import encoded, invite
 from ._helpers import call, setup
 from ._store_data import KEY, file_of, stored
+from .test_notifications import ON, phone_of
 
 BLUEPRINTS = Path(__file__).parents[2] / "blueprints" / "automation"
 FULL = ["2026-12-04", "2026-12-07", "2026-12-08", "2026-12-09"]
@@ -20,21 +21,36 @@ def days(hass_storage: dict) -> list[str]:
 
 
 async def send(hass, text: str, *, wrap: bool = True) -> dict:
-    return await call(
+    result = await call(
         hass, "import_absence_mail", calendar=encoded(text) if wrap else text
     )
+    await hass.async_block_till_done()
+    return result
+
+
+class Notices:
+    def __init__(self, phone: list) -> None:
+        self.phone = phone
+
+    @property
+    def create(self) -> list:
+        return [c for c in self.phone if c.data["message"] != "clear_notification"]
+
+    @property
+    def clear(self) -> list:
+        return [c for c in self.phone if c.data["message"] == "clear_notification"]
+
+    def __getitem__(self, key: str) -> list:
+        return getattr(self, key)
 
 
 @pytest.fixture
 def toasts(hass):
-    return {
-        "create": async_mock_service(hass, "persistent_notification", "create"),
-        "dismiss": async_mock_service(hass, "persistent_notification", "dismiss"),
-    }
+    return Notices(phone_of(hass))
 
 
 async def test_a_request_books_the_vacation_days(hass, hass_storage, freezer, toasts):
-    await setup(hass, freezer)
+    await setup(hass, freezer, options=ON)
 
     result = await send(hass, invite())
 
@@ -77,7 +93,7 @@ MIDDLE = {"start": "DTSTART;VALUE=DATE:20261207", "end": "DTEND;VALUE=DATE:20261
 async def test_the_sequence_decides_which_mail_of_an_invite_counts(
     hass, hass_storage, freezer, toasts, mails, results, booked
 ):
-    await setup(hass, freezer)
+    await setup(hass, freezer, options=ON)
 
     got = [
         (await send(hass, invite(sequence=n, **extra)))["result"] for n, extra in mails
@@ -91,7 +107,7 @@ async def test_the_sequence_decides_which_mail_of_an_invite_counts(
 async def test_the_uid_and_sequence_survive_a_reload(
     hass, hass_storage, freezer, toasts
 ):
-    entry = await setup(hass, freezer)
+    entry = await setup(hass, freezer, options=ON)
     await send(hass, invite(sequence=2))
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
@@ -105,7 +121,7 @@ async def test_the_uid_and_sequence_survive_a_reload(
 
 
 async def test_a_cancel_keeps_other_absences(hass, hass_storage, freezer, toasts):
-    await setup(hass, freezer)
+    await setup(hass, freezer, options=ON)
     await call(
         hass,
         "add_absence",
@@ -130,7 +146,7 @@ TIMED = {
 async def test_an_unclear_mail_asks_and_stores_nothing(
     hass, hass_storage, freezer, toasts, extra
 ):
-    await setup(hass, freezer)
+    await setup(hass, freezer, options=ON)
 
     result = await send(hass, invite(**extra))
 
@@ -143,14 +159,14 @@ async def test_an_unclear_mail_asks_and_stores_nothing(
 async def test_a_later_good_mail_clears_the_question(
     hass, hass_storage, freezer, toasts
 ):
-    await setup(hass, freezer)
+    await setup(hass, freezer, options=ON)
     await send(hass, invite(summary="Dienstreise"))
     (asked,) = toasts["create"]
 
     await send(hass, invite(sequence=1))
 
-    assert [c.data["notification_id"] for c in toasts["dismiss"]] == [
-        asked.data["notification_id"]
+    assert [c.data["data"]["tag"] for c in toasts["clear"]] == [
+        asked.data["data"]["tag"]
     ]
     assert days(hass_storage) == FULL
 
@@ -175,7 +191,7 @@ async def a_work_day(hass):
 async def test_a_clash_stores_nothing_and_says_so(
     hass, hass_storage, freezer, toasts, clash, left
 ):
-    await setup(hass, freezer, "2026-12-07 16:00")
+    await setup(hass, freezer, "2026-12-07 16:00", options=ON)
     await clash(hass)
 
     result = await send(hass, invite())
@@ -195,7 +211,7 @@ async def test_a_holiday_inside_the_range_is_not_booked(
             }
         }
     )
-    await setup(hass, freezer)
+    await setup(hass, freezer, options=ON)
 
     result = await send(
         hass,
@@ -218,7 +234,7 @@ WEEKEND = {"start": "DTSTART;VALUE=DATE:20261205", "end": "DTEND;VALUE=DATE:2026
 async def test_a_mail_with_no_bookable_day_says_so(
     hass, hass_storage, freezer, toasts, before, removal
 ):
-    await setup(hass, freezer)
+    await setup(hass, freezer, options=ON)
     if before:
         await send(hass, invite())
 
@@ -232,7 +248,7 @@ async def test_a_mail_with_no_bookable_day_says_so(
 async def test_a_clashing_update_keeps_the_earlier_import(
     hass, hass_storage, freezer, toasts
 ):
-    await setup(hass, freezer)
+    await setup(hass, freezer, options=ON)
     await send(hass, invite(end="DTEND;VALUE=DATE:20261208"))
     await call(
         hass,
@@ -252,7 +268,7 @@ async def test_no_attendee_data_is_stored_or_logged(
     hass, hass_storage, freezer, toasts, caplog
 ):
     caplog.set_level(logging.DEBUG)
-    await setup(hass, freezer)
+    await setup(hass, freezer, options=ON)
     people = (
         "ORGANIZER;CN=Synthetic Boss:mailto:boss@example.invalid\r\n"
         "ATTENDEE;CN=Synthetic Person:mailto:person@example.invalid"
@@ -330,7 +346,7 @@ def mail_event(entry_id: str = "imap-entry-1") -> dict:
 async def test_the_blueprint_imports_the_invite_and_marks_the_mail_seen(
     hass, hass_storage, freezer, toasts
 ):
-    await setup(hass, freezer)
+    await setup(hass, freezer, options=ON)
     fetch, seen = await install_automation(hass)
 
     hass.bus.async_fire("imap_content", mail_event())
@@ -346,7 +362,7 @@ async def test_the_blueprint_imports_the_invite_and_marks_the_mail_seen(
 async def test_the_blueprint_leaves_a_mail_unseen_that_needs_the_person(
     hass, hass_storage, freezer, toasts
 ):
-    await setup(hass, freezer)
+    await setup(hass, freezer, options=ON)
     _fetch, seen = await install_automation(hass, invite(summary="Dienstreise"))
     hass.bus.async_fire("imap_content", mail_event())
     await hass.async_block_till_done()
@@ -359,7 +375,7 @@ async def test_the_blueprint_leaves_a_mail_unseen_that_needs_the_person(
 async def test_the_blueprint_ignores_other_mailboxes_and_mails_without_a_calendar(
     hass, hass_storage, freezer, toasts
 ):
-    await setup(hass, freezer)
+    await setup(hass, freezer, options=ON)
     fetch, seen = await install_automation(hass)
 
     hass.bus.async_fire("imap_content", mail_event("other-entry"))
@@ -371,3 +387,28 @@ async def test_the_blueprint_ignores_other_mailboxes_and_mails_without_a_calenda
     assert fetch == []
     assert seen == []
     assert stored(hass_storage, "absences") == []
+
+
+async def test_the_same_mail_replaces_its_notice_under_one_tag(
+    hass, hass_storage, freezer, toasts
+):
+    await setup(hass, freezer, options=ON)
+
+    await send(hass, invite(summary="Dienstreise"))
+    await send(hass, invite(sequence=1, summary="Dienstreise"))
+    await send(hass, invite(uid="other", summary="Dienstreise"))
+
+    first, again, other = toasts["create"]
+    assert first.data["data"]["tag"] == again.data["data"]["tag"]
+    assert other.data["data"]["tag"] != first.data["data"]["tag"]
+
+
+async def test_without_a_script_a_mail_notice_is_silent(hass, hass_storage, freezer):
+    toasts = async_mock_service(hass, "persistent_notification", "create")
+    await setup(hass, freezer)
+
+    await send(hass, invite(summary="Dienstreise"))
+    await send(hass, invite(sequence=1, summary="Dienstreise"), wrap=False)
+    await hass.async_block_till_done()
+
+    assert toasts == []
