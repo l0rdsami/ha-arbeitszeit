@@ -51,8 +51,6 @@ npm run lint && npm test
 npm run build   # schreibt das Bundle; mit einchecken
 ```
 
-Dasselbe Bundle liefert später auch die Lovelace-Karten.
-
 ## Benachrichtigungen
 
 Unter **Optionen → Benachrichtigungen** wählst du ein Benachrichtigungs-Skript (Standard: `script.notify_people`) und die Personen, die es bekommen (Standard: die konfigurierte Person). Alle Benachrichtigungen laufen über dieses Skript, es bekommt die Variablen `persons`, `title`, `message` und `data`; Geräte änderst du so an einer Stelle. Stelle das Skript auf `mode: queued` (z. B. `max: 10`): Läuft es im Modus `single`, wirft Home Assistant einen zweiten Aufruf weg, der gleichzeitig von einer anderen Automatisierung kommt, und meldet trotzdem Erfolg. Ohne Skript oder mit ausgeschaltetem Schalter „Benachrichtigungen“ geht nichts ans Handy, und Hinweise zur Erkennung (z. B. „Grundlast geändert“) erscheinen als Benachrichtigung in Home Assistant.
