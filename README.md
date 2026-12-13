@@ -71,7 +71,7 @@ In den Optionen unter „Erkennung“: Einstellungen (fixierte Grundwerte), „N
 ```bash
 .venv/bin/pytest                      # alles, ein Worker pro Kern
 .venv/bin/pytest -n0 tests/core       # ein Prozess (pdb, einzelner Test)
-.venv/bin/pytest tests/core tests/scripts -p no:homeassistant   # die reine Stufe ohne Home Assistant
+.venv/bin/pytest tests/core -p no:homeassistant   # die reine Stufe ohne Home Assistant
 .venv/bin/pytest -m "not ha"          # ohne die Integrationstests unter tests/ha
 .venv/bin/python scripts/check_comments.py
 ```

@@ -37,7 +37,7 @@ repos:
         stages: [pre-push]
       - id: pytest
         name: core tests (no Home Assistant)
-        entry: .venv/bin/pytest tests/core tests/scripts -q -n0 -p no:homeassistant
+        entry: .venv/bin/pytest tests/core -q -n0 -p no:homeassistant
         language: system
         pass_filenames: false
         always_run: true
