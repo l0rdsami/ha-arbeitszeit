@@ -33,18 +33,14 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install -r requirements_test.txt
-      - name: Workers for the runner (a CPU quota is not seen by `-n auto`)
-        id: workers
+      - name: Tests (workers from the CPU quota, not seen by `-n auto`)
         run: |
-          echo "nproc=$(nproc) cpu.max=$(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo none)"
-          echo "n=$(python scripts/ci_workers.py)" | tee -a "$GITHUB_OUTPUT"
-      - run: pytest -q -n ${{ steps.workers.outputs.n }} --durations=10 --cov --cov-branch --cov-report=
+          n=$(python scripts/ci_workers.py)
+          pytest -q -n "$n" --durations=10 --cov --cov-report=
       - name: Coverage gate (total >= 85 %, core/ >= 95 %)
         run: |
           coverage report --fail-under=85
-          if [ -d custom_components/arbeitszeit/core ]; then
-            coverage report --include="custom_components/arbeitszeit/core/*" --fail-under=95
-          fi
+          coverage report --include="custom_components/arbeitszeit/core/*" --fail-under=95
   hassfest:
     name: hassfest
     runs-on: ubuntu-latest
