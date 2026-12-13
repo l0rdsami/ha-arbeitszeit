@@ -301,6 +301,18 @@ async def test_unusable_files_fail_the_setup_and_stay_untouched(
     assert hass_storage[KEY] == content
 
 
+async def test_naive_datetimes_are_refused(
+    hass: HomeAssistant, hass_storage: dict
+) -> None:
+    entry = await _setup(hass)
+    entry.runtime_data.data.sessions.append(
+        Session(id="naive", kind=SessionKind.WORK, start=datetime(2026, 12, 1, 8, 0))
+    )
+    with pytest.raises(ValueError, match="timezone"):
+        await entry.runtime_data.store.async_save()
+    nothing_stored(hass_storage)
+
+
 @pytest.mark.parametrize("how", ["delay", "unload"])
 async def test_a_detection_change_reaches_the_disk(hass, hass_storage, freezer, how):
     entry = await setup_detection(hass, freezer)

@@ -4,9 +4,6 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 
-from custom_components.arbeitszeit.config_flow import HOLIDAY_LABELS
-from custom_components.arbeitszeit.texts import translations
-
 from ._helpers import call, hours, move_to, serve_holidays, setup, targets
 from ._store_data import stored
 from ._week import FOUR_DAY_MINUTES, FOUR_DAYS, week
@@ -370,7 +367,9 @@ async def test_the_known_regional_days_get_fixed_german_labels(
 
     result = await open_step(hass, entry, "holidays")
 
-    texts = await translations(hass, "common")
     assert set(result["description_placeholders"]["notes"].split("\n")) == {
-        f"{name}: {texts[key]}" for name, key in HOLIDAY_LABELS.items()
+        "Augsburger Friedensfest: Gilt nur in der Stadt Augsburg",
+        "Mariä Himmelfahrt: Gilt nur in Gemeinden mit überwiegend"
+        " katholischer Bevölkerung",
+        "Buß- und Bettag: Kein gesetzlicher Feiertag, nur schulfrei",
     }
