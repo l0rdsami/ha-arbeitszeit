@@ -6,9 +6,10 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.arbeitszeit.const import DOMAIN
 
-from ._detect import at, setup_detection
+from ._detect import at, run_to, setup_detection
 from ._helpers import call, setup, state
 from ._store_data import KEY, file_of
+from .test_einsatz_runtime import leave_for_call, working
 from .test_panel import NOW, admin_client, non_admin_client, scripted_week
 
 
@@ -171,3 +172,24 @@ async def test_without_detection_the_command_says_so(hass, hass_ws_client, freez
 
     assert msg["success"] is False
     assert msg["error"]["code"] == "not_available"
+
+
+async def test_summary_shows_a_confirmed_call(hass, hass_ws_client, freezer):
+    entry = await working(hass, freezer)
+    await leave_for_call(hass, freezer, "10:00", "10:04")
+    await run_to(hass, freezer, "10:30")
+    client = await non_admin_client(hass, hass_ws_client)
+    result = await ok(client, "arbeitszeit/summary")
+    assert result["status"] == state(hass, entry, "status").state == "einsatz"
+
+
+async def test_detection_card_includes_the_person_warning(
+    hass, hass_ws_client, freezer
+):
+    entry = await setup_detection(
+        hass, freezer, "2026-12-07 07:00", person="unavailable"
+    )
+    await run_to(hass, freezer, "07:15")
+    client = await non_admin_client(hass, hass_ws_client)
+    result = await ok(client, "arbeitszeit/detection")
+    assert result["reasons"] == state(hass, entry, "detection").attributes["gruende"]
