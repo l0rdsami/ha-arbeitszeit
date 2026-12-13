@@ -12,7 +12,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL_UPDATED
 from .engine import signal_values
-from .sensor import TRACKER_STATUS, h, iso, period
+from .sensor import h, iso, period, status_of
 
 if TYPE_CHECKING:
     from .runtime import Runtime
@@ -114,9 +114,7 @@ def ws_summary(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     s = runtime.summary
     session = s.open_session
     return {
-        "status": TRACKER_STATUS.get(
-            s.tracker_state, "arbeitet" if session else "inaktiv"
-        ),
+        "status": status_of(s),
         "running_since": iso(session and session.start),
         "today": _figures(s.today),
         "week": _figures(s.week),
@@ -133,7 +131,7 @@ def ws_detection(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
     ev = engine.last
     return {
         "verdict": engine.verdict or "unbekannt",
-        "reasons": list(ev.reasons) if ev else [],
+        "reasons": engine.reasons(),
         "signals": signal_values(ev.signals) if ev else {},
         "power_w": ev.adjusted_w if ev else None,
         "baseline_w": ev.baseline_w if ev else None,

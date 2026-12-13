@@ -205,6 +205,10 @@ class Engine:
     def data(self):
         return self.runtime.data
 
+    def reasons(self) -> list[str]:
+        found = self.last.reasons if self.last else ()
+        return [*found, *self.extra_reasons]
+
     @property
     def tracks_real_session(self) -> bool:
         sid = self.snapshot.open_session_id
