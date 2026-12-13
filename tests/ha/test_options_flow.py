@@ -318,13 +318,11 @@ async def test_only_days_with_a_note_are_switchable_and_show_the_defaults(
     }
 
 
-async def test_a_long_note_is_shortened_to_its_first_sentence(
-    hass, hass_storage, holiday_api, freezer
-):
+async def test_a_note_is_shown_in_full(hass, hass_storage, holiday_api, freezer):
     long_note = {
         "Testtag": {
             "datum": "2026-12-08",
-            "hinweis": "Gilt nur in katholischen Gemeinden. Näheres beim Landratsamt.",
+            "hinweis": " Gilt nur in katholischen Gemeinden. Näheres beim Amt. ",
         }
     }
     serve_holidays(holiday_api, {2026: long_note, 2027: PAYLOAD_2027})
@@ -334,7 +332,7 @@ async def test_a_long_note_is_shortened_to_its_first_sentence(
 
     assert (
         result["description_placeholders"]["notes"]
-        == "Testtag: Gilt nur in katholischen Gemeinden"
+        == "Testtag: Gilt nur in katholischen Gemeinden. Näheres beim Amt."
     )
 
 
@@ -374,39 +372,6 @@ async def test_balance_incl_today_counts_today_only_from_the_start_day_on(
 
     assert hours(hass, entry, "balance") == pytest.approx(0.0)
     assert hours(hass, entry, "balance_incl_today") == pytest.approx(incl_today)
-
-
-@pytest.mark.parametrize(
-    ("note", "shown"),
-    [
-        (
-            "Gilt nur in Gemeinden mit überwiegend katholischer Bevölkerung "
-            "(Art. 1 Abs. 1 Nr. 2 Feiertagsgesetz). Näheres beim Landratsamt.",
-            "Gilt nur in Gemeinden mit überwiegend katholischer Bevölkerung "
-            "(Art. 1 Abs. 1 Nr. 2 Feiertagsgesetz)",
-        ),
-        (
-            "Nach Art. Zwei des Gesetzes nur in Augsburg. Mehr dazu im Netz.",
-            "Nach Art. Zwei des Gesetzes nur in Augsburg",
-        ),
-        (
-            "Gilt nur in Schulen, z. B. in Augsburg. Mehr dazu im Netz.",
-            "Gilt nur in Schulen, z. B. in Augsburg",
-        ),
-        ("Nur in Augsburg", "Nur in Augsburg"),
-    ],
-)
-async def test_a_holiday_note_is_not_cut_after_an_abbreviation(
-    hass, hass_storage, holiday_api, freezer, note, shown
-):
-    payload = {"Testtag": {"datum": "2026-12-08", "hinweis": note}}
-    serve_holidays(holiday_api, {2026: payload, 2027: PAYLOAD_2027})
-    entry = await setup(hass, freezer, "2026-12-07 08:00")
-
-    result = await open_step(hass, entry, "holidays")
-
-    assert result["type"] is FlowResultType.FORM
-    assert result["description_placeholders"]["notes"] == f"Testtag: {shown}"
 
 
 async def test_the_known_regional_days_get_fixed_german_labels(

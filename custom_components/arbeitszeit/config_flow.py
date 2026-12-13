@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -90,10 +89,6 @@ HOLIDAY_LABELS = {
     "Mariä Himmelfahrt": "holiday_note_mariae_himmelfahrt",
     "Buß- und Bettag": "holiday_note_buss_und_bettag",
 }
-ABBREVIATIONS = frozenset(
-    {"art", "abs", "nr", "nrn", "bzw", "ca", "vgl", "ggf", "usw", "evtl", "inkl"}
-)
-SENTENCE_END = re.compile(r"(\w+)([)\"“]*)\.\s+(?=[A-ZÄÖÜ])")
 
 
 def _suggested(key: str, value: Any, marker: type = vol.Optional) -> vol.Marker:
@@ -157,17 +152,8 @@ def _clock(minutes: int) -> str:
     return f"{sign}{abs(minutes) // 60}:{abs(minutes) % 60:02d}"
 
 
-def _first_sentence(note: str) -> str:
-    text = note.strip()
-    for match in SENTENCE_END.finditer(text):
-        word = match.group(1).lower()
-        if len(word) > 1 and word not in ABBREVIATIONS:
-            return text[: match.end(2)]
-    return text.rstrip(".")
-
-
 def _holiday_label(name: str, note: str, texts: dict[str, str]) -> str:
-    return texts.get(HOLIDAY_LABELS.get(name, "")) or _first_sentence(note)
+    return texts.get(HOLIDAY_LABELS.get(name, "")) or note.strip()
 
 
 class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
