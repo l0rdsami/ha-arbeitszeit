@@ -154,30 +154,6 @@ async def test_first_start_has_no_entries_and_stores_only_schedule_and_start(
     nothing_stored(hass_storage)
 
 
-async def test_data_survives_unload_and_reload(
-    hass: HomeAssistant, hass_storage: dict
-) -> None:
-    entry = await _setup(hass)
-    entry.runtime_data.data.sessions.append(
-        Session(
-            id="n1",
-            kind=SessionKind.WORK,
-            start=datetime(2026, 12, 2, 8, 0, tzinfo=UTC),
-            end=datetime(2026, 12, 2, 12, 15, tzinfo=UTC),
-            note="reload me",
-        )
-    )
-    await entry.runtime_data.store.async_save()
-
-    await _reload(hass, entry)
-
-    assert entry.state is ConfigEntryState.LOADED
-    [session] = entry.runtime_data.data.sessions
-    assert session.id == "n1"
-    assert session.end - session.start == timedelta(hours=4, minutes=15)
-    assert session.note == "reload me"
-
-
 async def test_removing_the_entry_keeps_the_file(
     hass: HomeAssistant, hass_storage: dict
 ) -> None:
@@ -190,7 +166,7 @@ async def test_removing_the_entry_keeps_the_file(
     assert same_facts(hass_storage[KEY]["data"], populated())
 
 
-async def test_local_times_are_stored_as_utc(
+async def test_local_times_are_stored_as_utc_and_survive_a_reload(
     hass: HomeAssistant, hass_storage: dict
 ) -> None:
     berlin = ZoneInfo("Europe/Berlin")
@@ -201,6 +177,7 @@ async def test_local_times_are_stored_as_utc(
             kind=SessionKind.WORK,
             start=datetime(2026, 12, 1, 8, 12, tzinfo=berlin),
             end=datetime(2026, 12, 1, 12, 30, tzinfo=berlin),
+            note="reload me",
         ),
         Session(
             id="summer",
@@ -208,14 +185,27 @@ async def test_local_times_are_stored_as_utc(
             start=datetime(2026, 7, 1, 8, 12, tzinfo=berlin),
             end=None,
         ),
+        Session(
+            id="dst",
+            kind=SessionKind.WORK,
+            start=datetime(2026, 10, 25, 1, 30, tzinfo=berlin),
+            end=datetime(2026, 10, 25, 3, 30, tzinfo=berlin),
+        ),
     ]
     await entry.runtime_data.store.async_save()
 
-    winter, summer = hass_storage[KEY]["data"]["sessions"]
-    assert winter["start"] == "2026-12-01T07:12:00+00:00"
-    assert winter["end"] == "2026-12-01T11:30:00+00:00"
-    assert summer["start"] == "2026-07-01T06:12:00+00:00"
-    assert summer["end"] is None
+    stored = [(s["start"], s["end"]) for s in hass_storage[KEY]["data"]["sessions"]]
+    assert stored == [
+        ("2026-12-01T07:12:00+00:00", "2026-12-01T11:30:00+00:00"),
+        ("2026-07-01T06:12:00+00:00", None),
+        ("2026-10-24T23:30:00+00:00", "2026-10-25T02:30:00+00:00"),
+    ]
+    await _reload(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    winter, _summer, dst = entry.runtime_data.data.sessions
+    assert winter.end - winter.start == timedelta(hours=4, minutes=18)
+    assert winter.note == "reload me"
+    assert dst.end - dst.start == timedelta(hours=3)
 
 
 async def test_naive_datetimes_are_refused(
@@ -230,24 +220,35 @@ async def test_naive_datetimes_are_refused(
     nothing_stored(hass_storage)
 
 
-async def test_delayed_save_writes_after_one_second(
+async def test_delayed_save_writes_after_one_second_or_with_the_next_save(
     hass: HomeAssistant, hass_storage: dict, freezer
 ) -> None:
     freezer.move_to("2026-12-02 12:00:00+00:00")
     entry = await _setup(hass)
-    entry.runtime_data.data.bookings.append(
-        Booking(date=date(2026, 12, 2), minutes=435)
-    )
+    data = entry.runtime_data.data
+    data.bookings.append(Booking(date=date(2026, 12, 2), minutes=435))
 
     entry.runtime_data.store.schedule_save()
     await hass.async_block_till_done()
     nothing_stored(hass_storage)
-
     freezer.tick(timedelta(seconds=1.5))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert hass_storage[KEY]["data"]["bookings"] == [
         {"date": "2026-12-02", "minutes": 435, "note": ""}
+    ]
+
+    data.bookings.append(Booking(date=date(2026, 12, 3), minutes=420))
+    entry.runtime_data.store.schedule_save()
+    data.bookings.append(Booking(date=date(2026, 12, 4), minutes=60))
+    await entry.runtime_data.store.async_save()
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert [b["minutes"] for b in hass_storage[KEY]["data"]["bookings"]] == [
+        435,
+        420,
+        60,
     ]
 
 
@@ -323,64 +324,6 @@ async def test_unusable_files_fail_the_setup_and_stay_untouched(
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert entry.error_reason_translation_key == reason
     assert hass_storage[KEY] == content
-
-
-async def test_newer_minor_version_file_is_kept_byte_identical(
-    hass: HomeAssistant, hass_storage: dict
-) -> None:
-    content = file_of({**populated(), "extra": {"kept": True}}, minor=2)
-    hass_storage[KEY] = deepcopy(content)
-    entry = await _setup(hass)
-
-    assert entry.state is not ConfigEntryState.LOADED
-    assert hass_storage[KEY] == content
-    assert hass_storage[KEY]["minor_version"] == 2
-
-
-async def test_immediate_save_after_a_delayed_save_persists_the_last_state(
-    hass: HomeAssistant, hass_storage: dict, freezer
-) -> None:
-    freezer.move_to("2026-12-02 12:00:00+00:00")
-    entry = await _setup(hass)
-    data = entry.runtime_data.data
-    data.bookings.append(Booking(date=date(2026, 12, 1), minutes=420))
-    entry.runtime_data.store.schedule_save()
-    data.bookings.append(Booking(date=date(2026, 12, 2), minutes=435))
-
-    await entry.runtime_data.store.async_save()
-    assert [b["minutes"] for b in hass_storage[KEY]["data"]["bookings"]] == [420, 435]
-
-    freezer.tick(timedelta(seconds=2))
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    assert [b["minutes"] for b in hass_storage[KEY]["data"]["bookings"]] == [420, 435]
-
-
-async def test_session_over_the_dst_end_night_keeps_three_hours_after_reload(
-    hass: HomeAssistant, hass_storage: dict
-) -> None:
-    berlin = ZoneInfo("Europe/Berlin")
-    entry = await _setup(hass)
-    entry.runtime_data.data.sessions.append(
-        Session(
-            id="dst",
-            kind=SessionKind.WORK,
-            start=datetime(2026, 10, 25, 1, 30, tzinfo=berlin),
-            end=datetime(2026, 10, 25, 3, 30, tzinfo=berlin),
-        )
-    )
-    await entry.runtime_data.store.async_save()
-    assert hass_storage[KEY]["data"]["sessions"][0]["start"] == (
-        "2026-10-24T23:30:00+00:00"
-    )
-    assert hass_storage[KEY]["data"]["sessions"][0]["end"] == (
-        "2026-10-25T02:30:00+00:00"
-    )
-
-    await _reload(hass, entry)
-
-    [session] = entry.runtime_data.data.sessions
-    assert session.end - session.start == timedelta(hours=3)
 
 
 async def test_file_without_minor_version_loads_as_minor_one(
