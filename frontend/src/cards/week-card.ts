@@ -1,4 +1,4 @@
-import { html, nothing } from "lit";
+import { css, html, nothing } from "lit";
 import { buildEditSession, validTime, type Edit } from "../logic/edit";
 import { formatDay, weekLabel } from "../logic/format";
 import { isCurrentWeek, shiftWeek } from "../logic/week";
@@ -7,6 +7,54 @@ import { ArbeitszeitCard } from "./base";
 export interface Editing extends Edit {
   id: string;
 }
+export const weekStyles = css`
+  .weeknav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .weeknav .label {
+    flex: 1;
+    text-align: center;
+    font-weight: 500;
+  }
+  ul {
+    list-style: none;
+    margin: 4px 0 8px;
+    padding: 0;
+  }
+  .session {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+    border-top: 1px solid var(--divider-color);
+  }
+  .session.editing {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .times {
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+  .kind.einsatz {
+    color: var(--warning-color, #ff9800);
+  }
+  .fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .fields label {
+    display: flex;
+    flex-direction: column;
+    font-size: 12px;
+    color: var(--secondary-text-color);
+  }
+`;
 const KIND = { work: "Arbeit", einsatz: "Einsatz" } as const;
 const BAD_TIME = "Bitte die Uhrzeit als HH:MM eingeben.";
 export const button = (

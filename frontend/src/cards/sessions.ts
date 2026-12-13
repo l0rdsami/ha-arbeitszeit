@@ -1,8 +1,8 @@
-import { css, html } from "lit";
+import { html } from "lit";
 import { formatDay, weekdayIndex, weekdayShort } from "../logic/format";
 import type { WeekData } from "../types";
 import { cardStyles } from "./base";
-import { ArbeitszeitWeekCard } from "./week-card";
+import { ArbeitszeitWeekCard, weekStyles } from "./week-card";
 export class ArbeitszeitSessionsCard extends ArbeitszeitWeekCard {
   protected readonly defaultTitle = "Sitzungen";
   protected body(week: WeekData) {
@@ -27,55 +27,5 @@ export class ArbeitszeitSessionsCard extends ArbeitszeitWeekCard {
       }
     `;
   }
-  static styles = [
-    cardStyles,
-    css`
-      .weeknav {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 8px;
-      }
-      .weeknav .label {
-        flex: 1;
-        text-align: center;
-        font-weight: 500;
-      }
-      ul {
-        list-style: none;
-        margin: 4px 0 8px;
-        padding: 0;
-      }
-      .session {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-        padding: 6px 0;
-        border-top: 1px solid var(--divider-color);
-      }
-      .session.editing {
-        flex-direction: column;
-        align-items: stretch;
-      }
-      .times {
-        font-variant-numeric: tabular-nums;
-        font-weight: 500;
-      }
-      .kind.einsatz {
-        color: var(--warning-color, #ff9800);
-      }
-      .fields {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-      }
-      .fields label {
-        display: flex;
-        flex-direction: column;
-        font-size: 12px;
-        color: var(--secondary-text-color);
-      }
-    `,
-  ];
+  static styles = [cardStyles, weekStyles];
 }

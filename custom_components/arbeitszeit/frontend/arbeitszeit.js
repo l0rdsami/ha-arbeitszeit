@@ -531,57 +531,8 @@ function De(e, t) {
 	}
 	return "Unbekannter Fehler";
 }
-// src/logic/format.ts
-var Oe = [
-	"Mo",
-	"Di",
-	"Mi",
-	"Do",
-	"Fr",
-	"Sa",
-	"So"
-], ke = (e) => String(e).padStart(2, "0");
-function U(e) {
-	return Math.round(e * 60);
-}
-function W(e) {
-	let t = Math.abs(U(e)), n = `${Math.floor(t / 60)}:${ke(t % 60)}`;
-	return U(e) < 0 ? `−${n}` : n;
-}
-function G(e) {
-	let t = U(e);
-	return t === 0 ? "±0:00" : `${t > 0 ? "+" : ""}${W(e)}`;
-}
-function K(e) {
-	return Oe[e] ?? "";
-}
-function q(e) {
-	let [, t, n] = e.split("-");
-	return `${n}.${t}.`;
-}
-function Ae(e) {
-	let [t, n, r] = e.split("-").map(Number), i = new Date(Date.UTC(t, n - 1, r)), a = i.getUTCDay() || 7;
-	i.setUTCDate(i.getUTCDate() + 4 - a);
-	let o = Date.UTC(i.getUTCFullYear(), 0, 1);
-	return Math.ceil(((i.getTime() - o) / 864e5 + 1) / 7);
-}
-function je(e, t) {
-	return `KW ${Ae(e)} · ${q(e)}–${q(t)}${t.slice(0, 4)}`;
-}
-function J(e) {
-	let [t, n, r] = e.split("-").map(Number);
-	return (new Date(Date.UTC(t, n - 1, r)).getUTCDay() + 6) % 7;
-}
-// src/logic/week.ts
-function Me(e, t) {
-	let [n, r, i] = e.split("-").map(Number);
-	return new Date(Date.UTC(n, r - 1, i + 7 * t)).toISOString().slice(0, 10);
-}
-function Ne(e, t) {
-	return t >= e && t < Me(e, 1);
-}
 // src/cards/base.ts
-var Pe = 6e4, Y = o`
+var Oe = 6e4, U = o`
   :host {
     display: block;
     container-type: inline-size;
@@ -668,7 +619,7 @@ var Pe = 6e4, Y = o`
       flex: 1;
     }
   }
-`, X = class extends V {
+`, W = class extends V {
 	static properties = {
 		hass: { attribute: !1 },
 		_config: { state: !0 },
@@ -696,21 +647,20 @@ var Pe = 6e4, Y = o`
 		};
 	}
 	connectedCallback() {
-		super.connectedCallback(), this._timer = setInterval(() => {
-			this.busy() || this._load();
-		}, Pe), this._subscribe();
+		super.connectedCallback(), this._timer = setInterval(this._refresh, Oe), this._subscribe();
 	}
 	disconnectedCallback() {
 		super.disconnectedCallback(), clearInterval(this._timer), this._unsubscribe?.(), this._unsubscribe = void 0;
 	}
+	_refresh = () => {
+		this.busy() || this._load();
+	};
 	async _subscribe() {
 		let e = this.hass;
 		if (!(!e?.connection || this._unsubscribe || this._subscribing)) {
 			this._subscribing = !0;
 			try {
-				let t = await e.connection.subscribeMessage(() => {
-					this.busy() || this._load();
-				}, { type: "arbeitszeit/subscribe" });
+				let t = await e.connection.subscribeMessage(this._refresh, { type: "arbeitszeit/subscribe" });
 				this.isConnected ? this._unsubscribe = t : t();
 			} catch {} finally {
 				this._subscribing = !1;
@@ -757,19 +707,113 @@ var Pe = 6e4, Y = o`
 	}
 	render() {
 		let e = this._config?.title ?? this.defaultTitle, t;
-		return t = this._error ? j`<div class="unavailable" data-unavailable>
-        ${this._error}
-      </div>` : this.hass ? this._data ? j`${this._renderError(this._actionError)}${this.body(this._data)}` : j`<p class="meta">Lädt …</p>` : j`<div class="unavailable" data-unavailable>
-        Warte auf Home Assistant …
-      </div>`, j`<div class="card">
+		return t = this._error || !this.hass ? j`<div class="unavailable" data-unavailable>
+        ${this._error || "Warte auf Home Assistant …"}
+      </div>` : this._data ? j`${this._renderError(this._actionError)}${this.body(this._data)}` : j`<p class="meta">Lädt …</p>`, j`<div class="card">
       ${e ? j`<h2 class="title">${e}</h2>` : N}${t}
     </div>`;
 	}
-	static styles = Y;
-}, Fe = {
+	static styles = U;
+}, ke = [
+	"Mo",
+	"Di",
+	"Mi",
+	"Do",
+	"Fr",
+	"Sa",
+	"So"
+], Ae = (e) => String(e).padStart(2, "0");
+function G(e) {
+	return Math.round(e * 60);
+}
+function K(e) {
+	let t = Math.abs(G(e)), n = `${Math.floor(t / 60)}:${Ae(t % 60)}`;
+	return G(e) < 0 ? `−${n}` : n;
+}
+function q(e) {
+	let t = G(e);
+	return t === 0 ? "±0:00" : `${t > 0 ? "+" : ""}${K(e)}`;
+}
+function J(e) {
+	return ke[e] ?? "";
+}
+function Y(e) {
+	let [, t, n] = e.split("-");
+	return `${n}.${t}.`;
+}
+function je(e) {
+	let [t, n, r] = e.split("-").map(Number), i = new Date(Date.UTC(t, n - 1, r)), a = i.getUTCDay() || 7;
+	i.setUTCDate(i.getUTCDate() + 4 - a);
+	let o = Date.UTC(i.getUTCFullYear(), 0, 1);
+	return Math.ceil(((i.getTime() - o) / 864e5 + 1) / 7);
+}
+function Me(e, t) {
+	return `KW ${je(e)} · ${Y(e)}–${Y(t)}${t.slice(0, 4)}`;
+}
+function X(e) {
+	let [t, n, r] = e.split("-").map(Number);
+	return (new Date(Date.UTC(t, n - 1, r)).getUTCDay() + 6) % 7;
+}
+// src/logic/week.ts
+function Ne(e, t) {
+	let [n, r, i] = e.split("-").map(Number);
+	return new Date(Date.UTC(n, r - 1, i + 7 * t)).toISOString().slice(0, 10);
+}
+function Pe(e, t) {
+	return t >= e && t < Ne(e, 1);
+}
+// src/cards/week-card.ts
+var Fe = o`
+  .weeknav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .weeknav .label {
+    flex: 1;
+    text-align: center;
+    font-weight: 500;
+  }
+  ul {
+    list-style: none;
+    margin: 4px 0 8px;
+    padding: 0;
+  }
+  .session {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+    border-top: 1px solid var(--divider-color);
+  }
+  .session.editing {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .times {
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+  .kind.einsatz {
+    color: var(--warning-color, #ff9800);
+  }
+  .fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .fields label {
+    display: flex;
+    flex-direction: column;
+    font-size: 12px;
+    color: var(--secondary-text-color);
+  }
+`, Ie = {
 	work: "Arbeit",
 	einsatz: "Einsatz"
-}, Ie = "Bitte die Uhrzeit als HH:MM eingeben.", Z = (e, t, n, r = "") => j`<button class=${r} data-action=${e} @click=${n}>
+}, Le = "Bitte die Uhrzeit als HH:MM eingeben.", Z = (e, t, n, r = "") => j`<button class=${r} data-action=${e} @click=${n}>
     ${t}
   </button>`, Q = (e, t, n, r, i = "time", a = "") => j`<label class=${a}
     >${t}
@@ -778,9 +822,9 @@ var Pe = 6e4, Y = o`
       data-field=${e}
       .value=${n}
       @input=${(e) => r(e.target.value)}
-  /></label>`, $ = class extends X {
+  /></label>`, $ = class extends W {
 	static properties = {
-		...X.properties,
+		...W.properties,
 		_editing: { state: !0 },
 		_editError: { state: !0 },
 		_confirmDelete: { state: !0 }
@@ -796,7 +840,7 @@ var Pe = 6e4, Y = o`
 		return !!this._editing;
 	}
 	async _go(e) {
-		this._data && (this._weekStart = e === "today" ? void 0 : Me(this._data.week_start, e), this._editing = void 0, this._confirmDelete = void 0, await this._load());
+		this._data && (this._weekStart = e === "today" ? void 0 : Ne(this._data.week_start, e), this._editing = void 0, this._confirmDelete = void 0, await this._load());
 	}
 	_startEdit(e) {
 		this._editing = {
@@ -826,7 +870,7 @@ var Pe = 6e4, Y = o`
 		let t = this._editing;
 		if (!t) return;
 		let n = (e) => this._editError = e;
-		if (!H(t.start) || t.end !== "" && !H(t.end)) return n(Ie);
+		if (!H(t.start) || t.end !== "" && !H(t.end)) return n(Le);
 		if (t.end === "" && !e.running) return n("Bitte ein Ende eingeben.");
 		let r = we(e, t);
 		if (!r) return n("Nichts geändert.");
@@ -851,7 +895,7 @@ var Pe = 6e4, Y = o`
       >
         ‹
       </button>
-      <span class="label">${je(e.week_start, e.week_end)}</span>
+      <span class="label">${Me(e.week_start, e.week_end)}</span>
       <button
         data-action="next-week"
         aria-label="Nächste Woche"
@@ -859,7 +903,7 @@ var Pe = 6e4, Y = o`
       >
         ›
       </button>
-      ${Ne(e.week_start, e.today) ? N : Z("this-week", "Heute", () => this._go("today"))}
+      ${Pe(e.week_start, e.today) ? N : Z("this-week", "Heute", () => this._go("today"))}
     </nav>`;
 	}
 	_session(e, t) {
@@ -883,7 +927,7 @@ var Pe = 6e4, Y = o`
 		}
 		return j`<li class="session" data-session=${e.id}>
       <span class="times">${e.start_time}–${e.end_time ?? "läuft"}</span>
-      <span class="kind ${e.kind}">${Fe[e.kind]}</span>
+      <span class="kind ${e.kind}">${Ie[e.kind]}</span>
       ${e.note ? j`<span class="meta">${e.note}</span>` : N}
       ${t ? e.breaks.map((e) => j`<span class="meta"
                   >Pause
@@ -901,7 +945,7 @@ var Pe = 6e4, Y = o`
 	_breakQuestions(e) {
 		return e.pending_breaks.map((e) => j`<div class="question" data-break=${e.id}>
           <span
-            >Pause ${q(e.date)} ${e.start_time}–${e.end_time}
+            >Pause ${Y(e.date)} ${e.start_time}–${e.end_time}
             abziehen?</span
           >
           <span class="buttons">
@@ -910,20 +954,20 @@ var Pe = 6e4, Y = o`
           </span>
         </div>`);
 	}
-}, Le = {
+}, Re = {
 	sitzung_nachtragen: "Sitzung nachtragen",
 	sitzung_korrigieren: "Sitzung korrigieren",
 	abwesenheit_eintragen: "Urlaub / Krank",
 	gebuchte_stunden: "Gebuchte Stunden",
 	saldo_korrektur: "Saldo-Korrektur",
 	einsatz_bearbeiten: "Einsatz bearbeiten"
-}, Re = {
+}, ze = {
 	urlaub: "Urlaub",
 	krank: "Krank",
 	gleittag: "Gleittag",
 	sonstiges: "Sonstiges",
 	buerotag: "Bürotag"
-}, ze = class extends $ {
+}, Be = class extends $ {
 	static properties = {
 		...$.properties,
 		narrow: {
@@ -946,30 +990,30 @@ var Pe = 6e4, Y = o`
 		}));
 	}
 	_renderDay(e, t) {
-		let n = J(e.date), r = e.worked_h + e.einsatz_credit_h, i = e.target_h > 0 ? Math.min(r / e.target_h, 1) : +(r > 0);
+		let n = X(e.date), r = e.worked_h + e.einsatz_credit_h, i = e.target_h > 0 ? Math.min(r / e.target_h, 1) : +(r > 0);
 		return j`<section
       class="day ${e.date === t ? "today" : ""}"
       data-day=${e.date}
     >
       <header>
-        <strong>${K(n)} ${q(e.date)}</strong>
+        <strong>${J(n)} ${Y(e.date)}</strong>
         ${e.absence ? j`<span class="badge"
-                >${Re[e.absence] ?? e.absence}</span
+                >${ze[e.absence] ?? e.absence}</span
               >` : N}
         <span class="figures">
-          Ist ${W(r)} · Soll ${W(e.target_h)}
-          ${e.target_h > 0 || r > 0 ? j`· ${G(r - e.target_h)}` : N}
+          Ist ${K(r)} · Soll ${K(e.target_h)}
+          ${e.target_h > 0 || r > 0 ? j`· ${q(r - e.target_h)}` : N}
         </span>
       </header>
       <div class="bar">
         <div style="width:${Math.round(i * 100)}%"></div>
       </div>
       ${e.einsatz_credit_h > 0 ? j`<div class="meta">
-              Einsatz angerechnet ${W(e.einsatz_credit_h)}
+              Einsatz angerechnet ${K(e.einsatz_credit_h)}
             </div>` : N}
       ${e.booked_h === null ? N : j`<div class="meta">
-              Gebucht ${W(e.booked_h)}
-              ${e.diff_h === null ? N : j`(${G(e.diff_h)})`}
+              Gebucht ${K(e.booked_h)}
+              ${e.diff_h === null ? N : j`(${q(e.diff_h)})`}
             </div>`}
       ${e.sessions.length ? j`<ul>
               ${e.sessions.map((e) => this._session(e, !0))}
@@ -983,7 +1027,7 @@ var Pe = 6e4, Y = o`
     </section>` : N;
 	}
 	_renderForms(e) {
-		let t = Object.keys(Le).filter((t) => e.forms[t]);
+		let t = Object.keys(Re).filter((t) => e.forms[t]);
 		return j`<section class="forms">
       <h2>Formulare</h2>
       ${t.length ? j`<div class="buttons">
@@ -991,7 +1035,7 @@ var Pe = 6e4, Y = o`
                     data-form=${t}
                     @click=${() => this._openForm(e.forms[t])}
                   >
-                    ${Le[t]}
+                    ${Re[t]}
                   </button>`)}
             </div>` : j`<p class="meta">
               Noch keine Formular-Skripte angelegt (Blueprints „Arbeitszeit:
@@ -1017,13 +1061,13 @@ var Pe = 6e4, Y = o`
                 <div class="totals">
                   <div>
                     <small>Ist</small
-                    >${W(e.totals.worked_h + e.totals.credit_h)}
+                    >${K(e.totals.worked_h + e.totals.credit_h)}
                   </div>
                   <div>
-                    <small>Soll</small>${W(e.totals.target_h)}
+                    <small>Soll</small>${K(e.totals.target_h)}
                   </div>
                   <div>
-                    <small>Differenz</small>${G(e.totals.delta_h)}
+                    <small>Differenz</small>${q(e.totals.delta_h)}
                   </div>
                 </div>
                 ${this._renderQuestions(e)}
@@ -1033,224 +1077,143 @@ var Pe = 6e4, Y = o`
       </main>
     `;
 	}
-	static styles = o`
-    :host {
-      display: block;
-      min-height: 100%;
-      background: var(--primary-background-color);
-      color: var(--primary-text-color);
-      font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif);
-    }
-    .topbar {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      height: 56px;
-      padding: 0 12px;
-      background: var(--app-header-background-color, var(--primary-color));
-      color: var(--app-header-text-color, #fff);
-    }
-    h1 {
-      font-size: 20px;
-      font-weight: 400;
-      margin: 0;
-    }
-    h2 {
-      font-size: 16px;
-      margin: 0 0 8px;
-    }
-    main {
-      max-width: 900px;
-      margin: 0 auto;
-      padding: 16px;
-      box-sizing: border-box;
-    }
-    :host([narrow]) main {
-      padding: 8px;
-    }
-    .weeknav {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .weeknav .label {
-      flex: 1;
-      text-align: center;
-      font-weight: 500;
-    }
-    .totals {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 12px;
-      text-align: center;
-      font-size: 20px;
-    }
-    .totals small {
-      display: block;
-      font-size: 12px;
-      color: var(--secondary-text-color);
-    }
-    .day,
-    .questions,
-    .forms {
-      background: var(--card-background-color, #fff);
-      border-radius: var(--ha-card-border-radius, 12px);
-      box-shadow: var(--ha-card-box-shadow, 0 1px 3px rgba(0, 0, 0, 0.2));
-      padding: 12px;
-      margin-bottom: 12px;
-    }
-    .day.today {
-      outline: 2px solid var(--primary-color);
-    }
-    .day header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 8px;
-    }
-    .figures {
-      margin-left: auto;
-      color: var(--secondary-text-color);
-    }
-    .badge {
-      background: var(--secondary-background-color);
-      border-radius: 8px;
-      padding: 0 8px;
-      font-size: 12px;
-    }
-    .bar {
-      height: 6px;
-      border-radius: 3px;
-      background: var(--divider-color);
-      margin: 8px 0;
-    }
-    .bar div {
-      height: 100%;
-      border-radius: 3px;
-      background: var(--primary-color);
-    }
-    .meta {
-      color: var(--secondary-text-color);
-      font-size: 13px;
-    }
-    ul {
-      list-style: none;
-      margin: 8px 0 0;
-      padding: 0;
-    }
-    .session {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 0;
-      border-top: 1px solid var(--divider-color);
-    }
-    .session.editing {
-      flex-direction: column;
-      align-items: stretch;
-    }
-    .times {
-      font-variant-numeric: tabular-nums;
-      font-weight: 500;
-    }
-    .kind.einsatz {
-      color: var(--warning-color, #ff9800);
-    }
-    .buttons {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-left: auto;
-    }
-    .fields {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .fields label {
-      display: flex;
-      flex-direction: column;
-      font-size: 12px;
-      color: var(--secondary-text-color);
-    }
-    .fields .note {
-      flex: 1;
-      min-width: 160px;
-    }
-    input {
-      font: inherit;
-      padding: 8px;
-      min-height: 20px;
-      border: 1px solid var(--divider-color);
-      border-radius: 8px;
-      background: var(--card-background-color, #fff);
-      color: var(--primary-text-color);
-    }
-    button {
-      font: inherit;
-      min-height: 40px;
-      padding: 0 14px;
-      border-radius: 20px;
-      border: 1px solid var(--divider-color);
-      background: var(--card-background-color, #fff);
-      color: var(--primary-text-color);
-      cursor: pointer;
-    }
-    button.primary {
-      background: var(--primary-color);
-      border-color: var(--primary-color);
-      color: var(--text-primary-color, #fff);
-    }
-    button.danger {
-      background: var(--error-color, #db4437);
-      border-color: var(--error-color, #db4437);
-      color: #fff;
-    }
-    .error {
-      background: var(--error-color, #db4437);
-      color: #fff;
-      border-radius: 8px;
-      padding: 8px 12px;
-      margin: 8px 0;
-    }
-    .question {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 0;
-    }
-    :host([narrow]) .buttons {
-      width: 100%;
-      margin-left: 0;
-    }
-    :host([narrow]) .buttons button {
-      flex: 1;
-    }
-    :host([narrow]) .figures {
-      margin-left: 0;
-      width: 100%;
-    }
-  `;
-}, Be = {
+	static styles = [
+		U,
+		Fe,
+		o`
+      :host {
+        min-height: 100%;
+        background: var(--primary-background-color);
+        font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif);
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 56px;
+        padding: 0 12px;
+        background: var(--app-header-background-color, var(--primary-color));
+        color: var(--app-header-text-color, #fff);
+      }
+      h1 {
+        font-size: 20px;
+        font-weight: 400;
+        margin: 0;
+      }
+      h2 {
+        font-size: 16px;
+        margin: 0 0 8px;
+      }
+      main {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 16px;
+        box-sizing: border-box;
+      }
+      :host([narrow]) main {
+        padding: 8px;
+      }
+      .weeknav {
+        margin-bottom: 12px;
+      }
+      .totals {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-bottom: 12px;
+        text-align: center;
+        font-size: 20px;
+      }
+      .totals small {
+        display: block;
+        font-size: 12px;
+        color: var(--secondary-text-color);
+      }
+      .day,
+      .questions,
+      .forms {
+        background: var(--card-background-color, #fff);
+        border-radius: var(--ha-card-border-radius, 12px);
+        box-shadow: var(--ha-card-box-shadow, 0 1px 3px rgba(0, 0, 0, 0.2));
+        padding: 12px;
+        margin-bottom: 12px;
+      }
+      .day.today {
+        outline: 2px solid var(--primary-color);
+      }
+      .day header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px;
+      }
+      .figures {
+        margin-left: auto;
+        color: var(--secondary-text-color);
+      }
+      .badge {
+        background: var(--secondary-background-color);
+        border-radius: 8px;
+        padding: 0 8px;
+        font-size: 12px;
+      }
+      .bar {
+        height: 6px;
+        border-radius: 3px;
+        background: var(--divider-color);
+        margin: 8px 0;
+      }
+      .bar div {
+        height: 100%;
+        border-radius: 3px;
+        background: var(--primary-color);
+      }
+      ul {
+        margin: 8px 0 0;
+      }
+      .fields .note {
+        flex: 1;
+        min-width: 160px;
+      }
+      input {
+        min-height: 20px;
+      }
+      .question {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 0;
+      }
+      :host([narrow]) .buttons {
+        width: 100%;
+        margin-left: 0;
+      }
+      :host([narrow]) .buttons button {
+        flex: 1;
+      }
+      :host([narrow]) .figures {
+        margin-left: 0;
+        width: 100%;
+      }
+    `
+	];
+}, Ve = {
 	arbeit: "Arbeit",
 	pc_aktiv: "PC aktiv",
 	unbekannt: "Unbekannt",
 	keine_arbeit: "Keine Arbeit"
-}, Ve = {
+}, He = {
 	at_desk: "Am Schreibtisch",
 	laptop_online: "Laptop online",
 	laptop_in_use: "Laptop in Benutzung",
 	pc_active: "PC aktiv",
 	start_ok: "Start erlaubt"
 };
-function He(e) {
+function Ue(e) {
 	return e === !0 ? "Ja" : e === !1 ? "Nein" : "Unbekannt";
 }
-var Ue = class extends X {
+var We = class extends W {
 	defaultTitle = "Erkennung";
 	message() {
 		return { type: "arbeitszeit/detection" };
@@ -1258,15 +1221,15 @@ var Ue = class extends X {
 	body(e) {
 		return j`
       <div class="verdict" data-verdict>
-        ${Be[e.verdict] ?? e.verdict}
+        ${Ve[e.verdict] ?? e.verdict}
       </div>
       ${e.reasons.length ? j`<ul class="reasons">
               ${e.reasons.map((e) => j`<li>${e}</li>`)}
             </ul>` : N}
       ${this._flag("show_signals") ? j`<div class="signals">
-                ${Object.entries(Ve).map(([t, n]) => j`<div data-signal=${t}>
+                ${Object.entries(He).map(([t, n]) => j`<div data-signal=${t}>
                       <span class="meta">${n}</span>
-                      <strong>${He(e.signals[t])}</strong>
+                      <strong>${Ue(e.signals[t])}</strong>
                     </div>`)}
               </div>
               ${e.power_w === null ? N : j`<p class="meta">
@@ -1275,7 +1238,7 @@ var Ue = class extends X {
                     </p>`}` : N}
     `;
 	}
-	static styles = [Y, o`
+	static styles = [U, o`
       .verdict {
         display: flex;
         flex-wrap: wrap;
@@ -1299,7 +1262,7 @@ var Ue = class extends X {
         flex-direction: column;
       }
     `];
-}, We = class extends V {
+}, Ge = class extends V {
 	static properties = {
 		hass: { attribute: !1 },
 		_config: { state: !0 }
@@ -1377,13 +1340,13 @@ var Ue = class extends X {
     }
   `;
 };
-function Ge(e) {
-	return class extends We {
+function Ke(e) {
+	return class extends Ge {
 		switches = e;
 	};
 }
 // src/cards/sessions.ts
-var Ke = class extends $ {
+var qe = class extends $ {
 	defaultTitle = "Sitzungen";
 	body(e) {
 		let t = e.days.filter((e) => e.sessions.length);
@@ -1391,8 +1354,8 @@ var Ke = class extends $ {
       ${this._weekNav(e)}
       ${t.length ? t.map((e) => j`<section data-day=${e.date}>
                   <strong
-                    >${K(J(e.date))}
-                    ${q(e.date)}</strong
+                    >${J(X(e.date))}
+                    ${Y(e.date)}</strong
                   >
                   <ul>
                     ${e.sessions.map((e) => this._session(e, this._flag("show_breaks")))}
@@ -1400,61 +1363,14 @@ var Ke = class extends $ {
                 </section>`) : j`<p class="meta">Keine Sitzungen in dieser Woche.</p>`}
     `;
 	}
-	static styles = [Y, o`
-      .weeknav {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 8px;
-      }
-      .weeknav .label {
-        flex: 1;
-        text-align: center;
-        font-weight: 500;
-      }
-      ul {
-        list-style: none;
-        margin: 4px 0 8px;
-        padding: 0;
-      }
-      .session {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-        padding: 6px 0;
-        border-top: 1px solid var(--divider-color);
-      }
-      .session.editing {
-        flex-direction: column;
-        align-items: stretch;
-      }
-      .times {
-        font-variant-numeric: tabular-nums;
-        font-weight: 500;
-      }
-      .kind.einsatz {
-        color: var(--warning-color, #ff9800);
-      }
-      .fields {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-      }
-      .fields label {
-        display: flex;
-        flex-direction: column;
-        font-size: 12px;
-        color: var(--secondary-text-color);
-      }
-    `];
-}, qe = {
+	static styles = [U, Fe];
+}, Je = {
 	inaktiv: "Inaktiv",
 	arbeitet: "Arbeitet",
 	weg: "Weg",
 	nachfrage: "Nachfrage",
 	einsatz: "Einsatz"
-}, Je = class extends X {
+}, Ye = class extends W {
 	defaultTitle = "Arbeitszeit";
 	message() {
 		return { type: "arbeitszeit/summary" };
@@ -1462,29 +1378,29 @@ var Ke = class extends $ {
 	_period(e, t, n) {
 		return j`<div class="tile" data-tile=${e}>
       <small>${t}</small>
-      <strong>${W(n.worked_h + n.credit_h)}</strong>
+      <strong>${K(n.worked_h + n.credit_h)}</strong>
       <span class="meta"
-        >Soll ${W(n.target_h)} · ${G(n.delta_h)}</span
+        >Soll ${K(n.target_h)} · ${q(n.delta_h)}</span
       >
     </div>`;
 	}
 	body(e) {
 		return j`
-      <div class="status" data-status>${qe[e.status]}</div>
+      <div class="status" data-status>${Je[e.status]}</div>
       <div class="tiles">
         ${this._flag("show_today") ? this._period("today", "Heute", e.today) : N}
         ${this._flag("show_week") ? this._period("week", "Woche", e.week) : N}
         ${this._flag("show_balance") ? j`<div class="tile" data-tile="balance">
                 <small>Saldo</small>
-                <strong>${G(e.balance_h)}</strong>
+                <strong>${q(e.balance_h)}</strong>
                 <span class="meta"
-                  >inkl. heute ${G(e.balance_incl_today_h)}</span
+                  >inkl. heute ${q(e.balance_incl_today_h)}</span
                 >
               </div>` : N}
       </div>
     `;
 	}
-	static styles = [Y, o`
+	static styles = [U, o`
       .status {
         font-size: 13px;
         color: var(--secondary-text-color);
@@ -1513,7 +1429,7 @@ var Ke = class extends $ {
         }
       }
     `];
-}, Ye = class extends X {
+}, Xe = class extends W {
 	defaultTitle = "Woche";
 	message() {
 		return { type: "arbeitszeit/week" };
@@ -1540,11 +1456,11 @@ var Ke = class extends $ {
 		let t = this._flag("show_einsatz"), n = (e) => e.worked_h + (t ? e.einsatz_credit_h : 0), r = Math.max(1, ...e.days.map((e) => Math.max(e.target_h, n(e))));
 		return j`
       <div class="head">
-        <span>${je(e.week_start, e.week_end)}</span>
+        <span>${Me(e.week_start, e.week_end)}</span>
         <span class="meta"
           >Ist
-          ${W(e.days.reduce((e, t) => e + n(t), 0))} ·
-          Soll ${W(e.totals.target_h)}</span
+          ${K(e.days.reduce((e, t) => e + n(t), 0))} ·
+          Soll ${K(e.totals.target_h)}</span
         >
       </div>
       <div class="days">
@@ -1553,19 +1469,19 @@ var Ke = class extends $ {
               data-day=${i.date}
             >
               ${this._bar(i, r)}
-              <strong>${W(n(i))}</strong>
+              <strong>${K(n(i))}</strong>
               ${t && i.einsatz_credit_h > 0 ? j`<small class="einsatz-text"
-                      >+${W(i.einsatz_credit_h)} Einsatz</small
+                      >+${K(i.einsatz_credit_h)} Einsatz</small
                     >` : N}
               <small
-                >${K(J(i.date))}
-                ${q(i.date)}</small
+                >${J(X(i.date))}
+                ${Y(i.date)}</small
               >
             </div>`)}
       </div>
     `;
 	}
-	static styles = [Y, o`
+	static styles = [U, o`
       .head {
         display: flex;
         flex-wrap: wrap;
@@ -1630,10 +1546,10 @@ var Ke = class extends $ {
         }
       }
     `];
-}, Xe = [
+}, Ze = [
 	{
 		tag: "arbeitszeit-summary",
-		card: Je,
+		card: Ye,
 		name: "Arbeitszeit: Übersicht",
 		description: "Heute, Woche und Saldo auf einen Blick.",
 		switches: [
@@ -1656,7 +1572,7 @@ var Ke = class extends $ {
 	},
 	{
 		tag: "arbeitszeit-week",
-		card: Ye,
+		card: Xe,
 		name: "Arbeitszeit: Woche",
 		description: "Balken je Tag mit Soll-Linie und Einsatz-Anrechnung.",
 		switches: [{
@@ -1667,7 +1583,7 @@ var Ke = class extends $ {
 	},
 	{
 		tag: "arbeitszeit-sessions",
-		card: Ke,
+		card: qe,
 		name: "Arbeitszeit: Sitzungen",
 		description: "Sitzungen der Woche, bearbeiten und löschen.",
 		switches: [{
@@ -1678,7 +1594,7 @@ var Ke = class extends $ {
 	},
 	{
 		tag: "arbeitszeit-detection",
-		card: Ue,
+		card: We,
 		name: "Arbeitszeit: Erkennung",
 		description: "Urteil, Gründe und Signale der Erkennung (aktualisiert sich alle 60 s).",
 		switches: [{
@@ -1687,17 +1603,17 @@ var Ke = class extends $ {
 			fallback: !0
 		}]
 	}
-], Ze = window.customCards ??= [];
-for (let e of Xe) {
+], Qe = window.customCards ??= [];
+for (let e of Ze) {
 	let t = `${e.tag}-editor`;
-	customElements.get(t) || customElements.define(t, Ge(e.switches)), customElements.get(e.tag) || (customElements.define(e.tag, class extends e.card {
+	customElements.get(t) || customElements.define(t, Ke(e.switches)), customElements.get(e.tag) || (customElements.define(e.tag, class extends e.card {
 		static getConfigElement() {
 			return document.createElement(t);
 		}
 		static getStubConfig() {
 			return { type: `custom:${e.tag}` };
 		}
-	}), Ze.push({
+	}), Qe.push({
 		type: e.tag,
 		name: e.name,
 		description: e.description,
@@ -1705,4 +1621,4 @@ for (let e of Xe) {
 	}));
 }
 // src/main.ts
-customElements.get("arbeitszeit-panel") || customElements.define("arbeitszeit-panel", ze);
+customElements.get("arbeitszeit-panel") || customElements.define("arbeitszeit-panel", Be);

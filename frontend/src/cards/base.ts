@@ -138,9 +138,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   }
   connectedCallback() {
     super.connectedCallback();
-    this._timer = setInterval(() => {
-      if (!this.busy()) void this._load();
-    }, REFRESH_MS);
+    this._timer = setInterval(this._refresh, REFRESH_MS);
     void this._subscribe();
   }
   disconnectedCallback() {
@@ -149,17 +147,17 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     this._unsubscribe?.();
     this._unsubscribe = undefined;
   }
+  private _refresh = () => {
+    if (!this.busy()) void this._load();
+  };
   private async _subscribe() {
     const hass = this.hass;
     if (!hass?.connection || this._unsubscribe || this._subscribing) return;
     this._subscribing = true;
     try {
-      const stop = await hass.connection.subscribeMessage(
-        () => {
-          if (!this.busy()) void this._load();
-        },
-        { type: "arbeitszeit/subscribe" },
-      );
+      const stop = await hass.connection.subscribeMessage(this._refresh, {
+        type: "arbeitszeit/subscribe",
+      });
       if (this.isConnected) this._unsubscribe = stop;
       else stop();
     } catch {
@@ -217,13 +215,9 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   render(): TemplateResult | typeof nothing {
     const title = this._config?.title ?? this.defaultTitle;
     let content;
-    if (this._error) {
+    if (this._error || !this.hass) {
       content = html`<div class="unavailable" data-unavailable>
-        ${this._error}
-      </div>`;
-    } else if (!this.hass) {
-      content = html`<div class="unavailable" data-unavailable>
-        Warte auf Home Assistant …
+        ${this._error || "Warte auf Home Assistant …"}
       </div>`;
     } else if (!this._data) {
       content = html`<p class="meta">Lädt …</p>`;

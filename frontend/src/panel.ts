@@ -1,5 +1,6 @@
 import { css, html, nothing } from "lit";
-import { ArbeitszeitWeekCard } from "./cards/week-card";
+import { cardStyles } from "./cards/base";
+import { ArbeitszeitWeekCard, weekStyles } from "./cards/week-card";
 import {
   formatDay,
   formatDelta,
@@ -176,206 +177,125 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
       </main>
     `;
   }
-  static styles = css`
-    :host {
-      display: block;
-      min-height: 100%;
-      background: var(--primary-background-color);
-      color: var(--primary-text-color);
-      font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif);
-    }
-    .topbar {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      height: 56px;
-      padding: 0 12px;
-      background: var(--app-header-background-color, var(--primary-color));
-      color: var(--app-header-text-color, #fff);
-    }
-    h1 {
-      font-size: 20px;
-      font-weight: 400;
-      margin: 0;
-    }
-    h2 {
-      font-size: 16px;
-      margin: 0 0 8px;
-    }
-    main {
-      max-width: 900px;
-      margin: 0 auto;
-      padding: 16px;
-      box-sizing: border-box;
-    }
-    :host([narrow]) main {
-      padding: 8px;
-    }
-    .weeknav {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .weeknav .label {
-      flex: 1;
-      text-align: center;
-      font-weight: 500;
-    }
-    .totals {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 12px;
-      text-align: center;
-      font-size: 20px;
-    }
-    .totals small {
-      display: block;
-      font-size: 12px;
-      color: var(--secondary-text-color);
-    }
-    .day,
-    .questions,
-    .forms {
-      background: var(--card-background-color, #fff);
-      border-radius: var(--ha-card-border-radius, 12px);
-      box-shadow: var(--ha-card-box-shadow, 0 1px 3px rgba(0, 0, 0, 0.2));
-      padding: 12px;
-      margin-bottom: 12px;
-    }
-    .day.today {
-      outline: 2px solid var(--primary-color);
-    }
-    .day header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 8px;
-    }
-    .figures {
-      margin-left: auto;
-      color: var(--secondary-text-color);
-    }
-    .badge {
-      background: var(--secondary-background-color);
-      border-radius: 8px;
-      padding: 0 8px;
-      font-size: 12px;
-    }
-    .bar {
-      height: 6px;
-      border-radius: 3px;
-      background: var(--divider-color);
-      margin: 8px 0;
-    }
-    .bar div {
-      height: 100%;
-      border-radius: 3px;
-      background: var(--primary-color);
-    }
-    .meta {
-      color: var(--secondary-text-color);
-      font-size: 13px;
-    }
-    ul {
-      list-style: none;
-      margin: 8px 0 0;
-      padding: 0;
-    }
-    .session {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 0;
-      border-top: 1px solid var(--divider-color);
-    }
-    .session.editing {
-      flex-direction: column;
-      align-items: stretch;
-    }
-    .times {
-      font-variant-numeric: tabular-nums;
-      font-weight: 500;
-    }
-    .kind.einsatz {
-      color: var(--warning-color, #ff9800);
-    }
-    .buttons {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-left: auto;
-    }
-    .fields {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .fields label {
-      display: flex;
-      flex-direction: column;
-      font-size: 12px;
-      color: var(--secondary-text-color);
-    }
-    .fields .note {
-      flex: 1;
-      min-width: 160px;
-    }
-    input {
-      font: inherit;
-      padding: 8px;
-      min-height: 20px;
-      border: 1px solid var(--divider-color);
-      border-radius: 8px;
-      background: var(--card-background-color, #fff);
-      color: var(--primary-text-color);
-    }
-    button {
-      font: inherit;
-      min-height: 40px;
-      padding: 0 14px;
-      border-radius: 20px;
-      border: 1px solid var(--divider-color);
-      background: var(--card-background-color, #fff);
-      color: var(--primary-text-color);
-      cursor: pointer;
-    }
-    button.primary {
-      background: var(--primary-color);
-      border-color: var(--primary-color);
-      color: var(--text-primary-color, #fff);
-    }
-    button.danger {
-      background: var(--error-color, #db4437);
-      border-color: var(--error-color, #db4437);
-      color: #fff;
-    }
-    .error {
-      background: var(--error-color, #db4437);
-      color: #fff;
-      border-radius: 8px;
-      padding: 8px 12px;
-      margin: 8px 0;
-    }
-    .question {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 0;
-    }
-    :host([narrow]) .buttons {
-      width: 100%;
-      margin-left: 0;
-    }
-    :host([narrow]) .buttons button {
-      flex: 1;
-    }
-    :host([narrow]) .figures {
-      margin-left: 0;
-      width: 100%;
-    }
-  `;
+  static styles = [
+    cardStyles,
+    weekStyles,
+    css`
+      :host {
+        min-height: 100%;
+        background: var(--primary-background-color);
+        font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif);
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 56px;
+        padding: 0 12px;
+        background: var(--app-header-background-color, var(--primary-color));
+        color: var(--app-header-text-color, #fff);
+      }
+      h1 {
+        font-size: 20px;
+        font-weight: 400;
+        margin: 0;
+      }
+      h2 {
+        font-size: 16px;
+        margin: 0 0 8px;
+      }
+      main {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 16px;
+        box-sizing: border-box;
+      }
+      :host([narrow]) main {
+        padding: 8px;
+      }
+      .weeknav {
+        margin-bottom: 12px;
+      }
+      .totals {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-bottom: 12px;
+        text-align: center;
+        font-size: 20px;
+      }
+      .totals small {
+        display: block;
+        font-size: 12px;
+        color: var(--secondary-text-color);
+      }
+      .day,
+      .questions,
+      .forms {
+        background: var(--card-background-color, #fff);
+        border-radius: var(--ha-card-border-radius, 12px);
+        box-shadow: var(--ha-card-box-shadow, 0 1px 3px rgba(0, 0, 0, 0.2));
+        padding: 12px;
+        margin-bottom: 12px;
+      }
+      .day.today {
+        outline: 2px solid var(--primary-color);
+      }
+      .day header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px;
+      }
+      .figures {
+        margin-left: auto;
+        color: var(--secondary-text-color);
+      }
+      .badge {
+        background: var(--secondary-background-color);
+        border-radius: 8px;
+        padding: 0 8px;
+        font-size: 12px;
+      }
+      .bar {
+        height: 6px;
+        border-radius: 3px;
+        background: var(--divider-color);
+        margin: 8px 0;
+      }
+      .bar div {
+        height: 100%;
+        border-radius: 3px;
+        background: var(--primary-color);
+      }
+      ul {
+        margin: 8px 0 0;
+      }
+      .fields .note {
+        flex: 1;
+        min-width: 160px;
+      }
+      input {
+        min-height: 20px;
+      }
+      .question {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 0;
+      }
+      :host([narrow]) .buttons {
+        width: 100%;
+        margin-left: 0;
+      }
+      :host([narrow]) .buttons button {
+        flex: 1;
+      }
+      :host([narrow]) .figures {
+        margin-left: 0;
+        width: 100%;
+      }
+    `,
+  ];
 }
