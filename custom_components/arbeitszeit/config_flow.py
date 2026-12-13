@@ -376,7 +376,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                 if user_input.get(k) not in (None, "", [])
             }
             if chosen.get(OPT_NOTIFY_PERSONS) == person:
-                del chosen[OPT_NOTIFY_PERSONS]
+                chosen.pop(OPT_NOTIFY_PERSONS, None)
             return self._replace(NOTIFY_OPTIONS, **chosen)
         found = self.hass.states.get(DEFAULT_NOTIFY_SCRIPT) is not None
         script = options.get(

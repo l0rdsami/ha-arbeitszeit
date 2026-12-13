@@ -27,7 +27,7 @@ from ._detect import (
     setup_detection,
     simulate_day,
 )
-from ._helpers import local, state
+from ._helpers import local, setup, state
 from ._store_data import stored
 from .test_options_flow import open_step, submit
 
@@ -154,6 +154,16 @@ async def test_other_persons_are_stored_and_the_default_follows_the_person(
 
     result = await open_step(hass, entry, "notifications")
     await submit(hass, result, {"notify_script": SCRIPT, "notify_persons": []})
+    assert "notify_persons" not in entry.options
+
+
+async def test_without_a_person_the_default_form_saves(hass, hass_storage, freezer):
+    entry = await setup(hass, freezer)
+    result = await open_step(hass, entry, "notifications")
+
+    result = await submit(hass, result, {"notifications": True})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
     assert "notify_persons" not in entry.options
 
 
