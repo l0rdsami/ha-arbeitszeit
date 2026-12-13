@@ -1,14 +1,9 @@
-from __future__ import annotations
-
 import base64
 import binascii
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from .model import AbsenceKind
-
-KINDS = {"urlaub": AbsenceKind.URLAUB}
 SUMMARY_LIMIT = 80
 
 
@@ -20,30 +15,20 @@ class MailError(Exception):
 
 @dataclass(frozen=True)
 class Import:
-    uid: str
-    sequence: int
     first: date
     last: date
-    kind: AbsenceKind
 
 
-@dataclass(frozen=True)
 class Remove:
-    uid: str
-    sequence: int
+    pass
 
 
-@dataclass(frozen=True)
 class Ignore:
-    uid: str
-    reason: str
+    pass
 
 
 @dataclass(frozen=True)
 class Ask:
-    uid: str
-    summary: str
-    first: date | None
     reason: str
 
 
@@ -51,7 +36,7 @@ Decision = Import | Remove | Ignore | Ask
 
 
 @dataclass(frozen=True)
-class _Event:
+class Event:
     method: str
     uid: str
     sequence: int
@@ -60,29 +45,29 @@ class _Event:
     end: tuple[dict[str, str], str] | None
 
 
-def evaluate(payload: str, known_sequence: int | None) -> Decision:
-    event = _read(_decode(payload))
+def read(payload: str) -> Event:
+    return _read(_decode(payload))
+
+
+def evaluate(event: Event, known_sequence: int | None) -> Decision:
     if event.method not in ("REQUEST", "CANCEL"):
         raise MailError("unsupported_method")
+    if known_sequence is not None and (
+        event.sequence < known_sequence
+        or (event.method == "REQUEST" and event.sequence == known_sequence)
+    ):
+        return Ignore()
     if event.method == "CANCEL":
-        if known_sequence is not None and event.sequence < known_sequence:
-            return Ignore(event.uid, "stale")
-        return Remove(event.uid, event.sequence)
-    if known_sequence is not None and event.sequence <= known_sequence:
-        return Ignore(event.uid, "stale")
+        return Remove()
     return _request(event)
 
 
-def uid_of(payload: str) -> str:
-    return _read(_decode(payload)).uid
-
-
-def _request(event: _Event) -> Decision:
+def _request(event: Event) -> Decision:
     if event.start is None:
         raise MailError("no_start")
     params, value = event.start
     if not _is_date(params, value):
-        return Ask(event.uid, event.summary, None, "timed")
+        return Ask("timed")
     first = _day(value)
     last = first
     if event.end is not None:
@@ -92,10 +77,9 @@ def _request(event: _Event) -> Decision:
         last = _day(end_value) - timedelta(days=1)
         if last < first:
             raise MailError("bad_range")
-    kind = KINDS.get(event.summary.casefold())
-    if kind is None:
-        return Ask(event.uid, event.summary, first, "unknown_kind")
-    return Import(event.uid, event.sequence, first, last, kind)
+    if event.summary.casefold() != "urlaub":
+        return Ask("unknown_kind")
+    return Import(first, last)
 
 
 def _decode(payload: str) -> str:
@@ -109,7 +93,7 @@ def _decode(payload: str) -> str:
         raise MailError("not_calendar") from err
 
 
-def _read(text: str) -> _Event:
+def _read(text: str) -> Event:
     lines: list[str] = []
     for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         if line[:1] in (" ", "\t") and lines:
@@ -140,7 +124,7 @@ def _read(text: str) -> _Event:
     raw_sequence = props.get("SEQUENCE", ({}, "0"))[1].strip() or "0"
     if not raw_sequence.isdigit():
         raise MailError("bad_sequence")
-    return _Event(
+    return Event(
         method=method,
         uid=uid,
         sequence=int(raw_sequence),

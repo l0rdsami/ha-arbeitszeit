@@ -1,18 +1,11 @@
 import { LitElement, css, html } from "lit";
 import type { CardConfig } from "./base";
-export interface Switch {
-  name: string;
-  label: string;
-  fallback: boolean;
-}
 export class ArbeitszeitCardEditor extends LitElement {
   static properties = {
-    hass: { attribute: false },
     _config: { state: true },
   };
-  declare hass?: unknown;
   declare private _config?: CardConfig;
-  protected switches: Switch[] = [];
+  protected switches: Record<string, string> = {};
   setConfig(config: CardConfig) {
     this._config = { ...config };
   }
@@ -47,19 +40,18 @@ export class ArbeitszeitCardEditor extends LitElement {
           .value=${typeof config.title === "string" ? config.title : ""}
           @input=${(e: Event) => this._title((e.target as HTMLInputElement).value)}
       /></label>
-      ${this.switches.map((s) => {
-        const value = config[s.name];
-        const on = typeof value === "boolean" ? value : s.fallback;
-        return html`<label class="row check"
-          ><input
-            type="checkbox"
-            data-field=${s.name}
-            .checked=${on}
-            @change=${(e: Event) => this._switch(s.name, (e.target as HTMLInputElement).checked)}
-          />
-          ${s.label}</label
-        >`;
-      })}
+      ${Object.entries(this.switches).map(
+        ([name, label]) =>
+          html`<label class="row check"
+            ><input
+              type="checkbox"
+              data-field=${name}
+              .checked=${config[name] !== false}
+              @change=${(e: Event) => this._switch(name, (e.target as HTMLInputElement).checked)}
+            />
+            ${label}</label
+          >`,
+      )}
     </div>`;
   }
   static styles = css`
@@ -89,7 +81,7 @@ export class ArbeitszeitCardEditor extends LitElement {
     }
   `;
 }
-export function editorFor(switches: Switch[]) {
+export function editorFor(switches: Record<string, string>) {
   return class extends ArbeitszeitCardEditor {
     protected switches = switches;
   };

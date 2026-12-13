@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import json
 import logging
 import uuid
@@ -122,16 +120,15 @@ def signal_values(sig: tracker.Signals) -> dict[str, bool | None]:
     return {name: getattr(sig, name) for name in names}
 
 
-def _plain(value: Any) -> Any:
-    if isinstance(value, datetime):
-        return value.astimezone(UTC).isoformat()
-    if isinstance(value, Enum):
-        return value.value
-    if isinstance(value, dict):
-        return {k: _plain(v) for k, v in value.items()}
-    if isinstance(value, list | tuple):
-        return [_plain(v) for v in value]
-    return value
+def _plain(data: dict[str, Any]) -> dict[str, Any]:
+    return {
+        k: v.astimezone(UTC).isoformat()
+        if isinstance(v, datetime)
+        else v.value
+        if isinstance(v, Enum)
+        else v
+        for k, v in data.items()
+    }
 
 
 def _known(state: Any) -> str | None:
@@ -154,29 +151,23 @@ def _home(state: Any) -> bool | None:
     return None if value is None else value == "home"
 
 
-def _json(state: Any) -> dict | None:
-    try:
-        parsed = json.loads(_known(state))
-    except TypeError, ValueError:
-        return None
-    return parsed if isinstance(parsed, dict) else None
-
-
-def _monitor_inputs(state: Any) -> dict[str, str] | None:
-    parsed = _json(state)
-    if parsed is None:
-        return None
-    return {str(k): str(v) for k, v in parsed.items() if k != KVM_KEY}
-
-
-def _kvm(state: Any) -> str | None:
+def _monitors(state: Any) -> tuple[dict[str, str] | None, str | None]:
     if _known(state) is None:
-        return None
-    value = (_json(state) or {}).get(KVM_KEY)
-    if value is None:
-        value = state.attributes.get(KVM_KEY)
-    value = str(value).lower()
-    return value if value in ("pc", "laptop") else None
+        return None, None
+    try:
+        parsed = json.loads(state.state)
+    except ValueError:
+        parsed = None
+    if not isinstance(parsed, dict):
+        parsed = None
+    kvm = (parsed or {}).get(KVM_KEY)
+    kvm = str(state.attributes.get(KVM_KEY) if kvm is None else kvm).lower()
+    inputs = (
+        None
+        if parsed is None
+        else {str(k): str(v) for k, v in parsed.items() if k != KVM_KEY}
+    )
+    return inputs, kvm if kvm in ("pc", "laptop") else None
 
 
 class Engine:
@@ -190,7 +181,6 @@ class Engine:
         self.office_zone: str | None = options.get("office_zone") or None
         self._person_unknown_since: datetime | None = None
         self.extra_reasons: tuple[str, ...] = ()
-        self.signature = detection_signature(options)
         self.det_cfg = DetectionConfig(tz=runtime.tz)
         self.tracker_cfg = tracker.TrackerConfig(
             tz=runtime.tz,
@@ -284,14 +274,14 @@ class Engine:
 
     def monitor_serials(self) -> list[str]:
         return sorted(
-            set(_monitor_inputs(self._source("monitors")) or {})
+            set(_monitors(self._source("monitors"))[0] or {})
             | set(self.det_state.monitors)
             | set(self.calib.laptop_inputs)
             | set(self.calib.unusable_monitors)
         )
 
     def monitor_inputs(self) -> dict[str, str] | None:
-        return _monitor_inputs(self._source("monitors")) or None
+        return _monitors(self._source("monitors"))[0] or None
 
     async def relearn(self, part: RelearnPart) -> None:
         self.calib, self.learner = reset_learning(self.calib, self.learner, part)
@@ -319,16 +309,13 @@ class Engine:
         return _binary(self._get(self.einsatz.get(key)))
 
     def _read(self, at: datetime) -> RawSignals:
-        monitors = self._source("monitors")
+        monitors, kvm = _monitors(self._source("monitors"))
         person_home = _home(self._get(self.person))
         self._watch_person(at, person_home)
-        has_tracker = "laptop_tracker" in self.sources
         return RawSignals(
             at=at,
             presence=_binary(self._source("presence")),
-            laptop_trackers=(_home(self._source("laptop_tracker")),)
-            if has_tracker
-            else (),
+            laptop_home=_home(self._source("laptop_tracker")),
             person_configured=self.person is not None,
             person_home=person_home,
             in_office_zone=self._in_office_zone(),
@@ -337,8 +324,8 @@ class Engine:
             power_w=_number(self._source("power")),
             denon_state=getattr(self._source("amp"), "state", None),
             denon_music_state=getattr(self._source("amp_music"), "state", None),
-            kvm=_kvm(monitors),
-            monitors=_monitor_inputs(monitors),
+            kvm=kvm,
+            monitors=monitors,
             einsatz_alarm=self._einsatz("einsatz_alarm"),
             einsatz_end=self._einsatz("einsatz_end"),
         )
@@ -570,11 +557,16 @@ class Engine:
                     changed |= self._update(
                         effect.session_id, lambda s: replace(s, confirmed=True)
                     )
-                case tracker.CloseSession() if self._find(effect.session_id):
-                    self._close(effect)
-                    changed = True
+                case tracker.CloseSession():
+                    end = effect.end
+                    changed |= self._update(
+                        effect.session_id,
+                        lambda s, end=end: (
+                            replace(s, end=end) if end > s.start else None
+                        ),
+                    )
                 case tracker.DiscardSession():
-                    changed |= self._discard(effect.session_id)
+                    changed |= self._update(effect.session_id, lambda s: None)
                 case tracker.AddBreak():
                     brk = effect.brk
                     self._update(
@@ -628,40 +620,31 @@ class Engine:
             self.hass, save(), "arbeitszeit_save"
         )
 
-    def _find(self, session_id: str) -> Session | None:
-        return next((s for s in self.data.sessions if s.id == session_id), None)
+    def _edit(
+        self,
+        match: Callable[[Session], bool],
+        change: Callable[[Session], Session | None],
+    ) -> bool:
+        sessions = self.data.sessions
+        i = next((i for i, s in enumerate(sessions) if match(s)), None)
+        if i is None:
+            return False
+        new = change(sessions[i])
+        self.data.sessions = [
+            *sessions[:i],
+            *([] if new is None else [new]),
+            *sessions[i + 1 :],
+        ]
+        return True
 
-    def _update(self, session_id: str, change: Callable[[Session], Session]) -> bool:
-        data = self.data
-        for i, session in enumerate(data.sessions):
-            if session.id == session_id:
-                data.sessions = [*data.sessions]
-                data.sessions[i] = change(session)
-                return True
-        return False
-
-    def _close(self, effect: tracker.CloseSession) -> None:
-        if effect.end <= self._find(effect.session_id).start:
-            self._discard(effect.session_id)
-        else:
-            self._update(effect.session_id, lambda s: replace(s, end=effect.end))
-
-    def _discard(self, session_id: str) -> bool:
-        before = len(self.data.sessions)
-        self.data.sessions = [s for s in self.data.sessions if s.id != session_id]
-        return len(self.data.sessions) != before
+    def _update(
+        self, session_id: str, change: Callable[[Session], Session | None]
+    ) -> bool:
+        return self._edit(lambda s: s.id == session_id, change)
 
     def _set_break_status(self, effect: tracker.SetBreakStatus) -> bool:
-        owner = next(
-            (
-                s
-                for s in self.data.sessions
-                if any(b.id == effect.break_id for b in s.breaks)
-            ),
-            None,
-        )
-        return owner is not None and self._update(
-            owner.id,
+        return self._edit(
+            lambda s: any(b.id == effect.break_id for b in s.breaks),
             lambda s: replace(
                 s,
                 breaks=[
@@ -678,13 +661,6 @@ class Engine:
 
     def _log(self, at: datetime, verdict: str, signals: dict[str, Any]) -> None:
         data = self.data
-        entry = DetectionLogEntry(
-            at,
-            verdict,
-            {
-                k: v if v is None or isinstance(v, bool | int | float | str) else str(v)
-                for k, v in signals.items()
-            },
-        )
+        entry = DetectionLogEntry(at, verdict, signals)
         data.detection_log = [*data.detection_log, entry][-DETECTION_LOG_MAX:]
         self.runtime.store.schedule_save()

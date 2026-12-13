@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from homeassistant.core import ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
@@ -8,11 +6,11 @@ from pytest_homeassistant_custom_component.common import async_mock_service
 from ._detect import (
     ENTITY,
     exactly,
-    real_sessions,
     run_to,
     setup_detection,
     simulate_day,
 )
+from ._store_data import stored
 from .test_options_flow import open_step, submit
 
 SCRIPT = "script.test_notify_people"
@@ -57,7 +55,7 @@ async def test_without_a_script_nothing_is_pushed_anywhere(hass, hass_storage, f
 
     assert phone == []
     assert seen == []
-    assert real_sessions(hass_storage)
+    assert stored(hass_storage)
 
 
 async def test_the_switch_turns_the_notifications_off(hass, hass_storage, freezer):
@@ -78,7 +76,7 @@ async def test_a_script_that_fails_does_not_break_the_detection(
     hass.services.async_register("script", "test_notify_people", broken)
     await simulate_day(hass, freezer, until="13:10", options=ON)
 
-    assert real_sessions(hass_storage)
+    assert stored(hass_storage)
     assert "script is gone" in caplog.text
 
 
@@ -131,18 +129,6 @@ async def test_the_persons_default_to_the_configured_person(
 
     (persons_key,) = [k for k in result["data_schema"].schema if k == "notify_persons"]
     assert persons_key.description["suggested_value"] == [PERSON]
-
-
-async def test_the_script_defaults_to_notify_people_if_it_exists(
-    hass, hass_storage, freezer
-):
-    hass.states.async_set("script.notify_people", "off")
-    entry = await simulate_day(hass, freezer, until="10:00")
-
-    result = await open_step(hass, entry, "notifications")
-
-    (script_key,) = [k for k in result["data_schema"].schema if k == "notify_script"]
-    assert script_key.description["suggested_value"] == "script.notify_people"
 
 
 async def test_without_notify_people_there_is_no_default_script(

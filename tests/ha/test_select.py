@@ -1,16 +1,8 @@
-from __future__ import annotations
-
 import pytest
 from homeassistant.exceptions import ServiceValidationError
 
 from ._helpers import call, entity_id, move_to, setup
-from ._store_data import file_of
-
-KEY = "arbeitszeit.data"
-
-
-def stored(hass_storage: dict) -> list[dict]:
-    return hass_storage[KEY]["data"]["sessions"]
+from ._store_data import KEY, file_of, stored
 
 
 async def add(hass, day: str, start: str, end: str, kind: str = "work") -> str:

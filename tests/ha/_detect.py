@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import json
 from datetime import datetime, timedelta
 from typing import Any
@@ -12,7 +10,6 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from ._helpers import DOMAIN, local
-from ._store_data import KEY
 
 LEARNER_KEY = "arbeitszeit.learner"
 DAY = "2026-12-07"
@@ -148,10 +145,6 @@ async def simulate_day(
         await at(hass, freezer, when, **states)
     await advance(hass, freezer, until)
     return entry
-
-
-def real_sessions(hass_storage: dict) -> list[dict]:
-    return hass_storage[KEY]["data"]["sessions"]
 
 
 def utc(when: str) -> str:

@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import asyncio
 from datetime import datetime
 
@@ -13,6 +11,9 @@ from pytest_homeassistant_custom_component.common import (
 )
 from voluptuous import UNDEFINED
 
+from custom_components.arbeitszeit.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
 from custom_components.arbeitszeit.engine import PERSON_UNKNOWN_REASON
 from custom_components.arbeitszeit.notifier import SEND_TIMEOUT, async_send
 
@@ -20,12 +21,12 @@ from ._detect import (
     ENTITY,
     at,
     exactly,
-    real_sessions,
     run_to,
     setup_detection,
     simulate_day,
 )
-from ._helpers import local, state
+from ._helpers import local, setup, state
+from ._store_data import stored
 from .test_options_flow import open_step, submit
 
 SCRIPT = "script.test_notify_people"
@@ -154,6 +155,16 @@ async def test_other_persons_are_stored_and_the_default_follows_the_person(
     assert "notify_persons" not in entry.options
 
 
+async def test_without_a_person_the_default_form_saves(hass, hass_storage, freezer):
+    entry = await setup(hass, freezer)
+    result = await open_step(hass, entry, "notifications")
+
+    result = await submit(hass, result, {"notifications": True})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "notify_persons" not in entry.options
+
+
 UNKNOWN = PERSON_UNKNOWN_REASON
 
 
@@ -187,10 +198,6 @@ async def test_a_person_entity_that_does_not_exist_is_unknown_too(
 async def test_the_unknown_person_is_in_the_diagnostics_too(
     hass, hass_storage, freezer
 ):
-    from custom_components.arbeitszeit.diagnostics import (
-        async_get_config_entry_diagnostics,
-    )
-
     entry = await setup_detection(
         hass, freezer, "2026-12-07 07:00", person="unavailable"
     )
@@ -219,7 +226,7 @@ async def test_a_clock_that_jumps_over_the_auto_stop_records_the_deadline_times(
 
     await run_to(hass, freezer, "15:00", step=3 * 3600)
 
-    (done,) = exactly(real_sessions(hass_storage), 1)
+    (done,) = exactly(stored(hass_storage), 1)
     assert datetime.fromisoformat(done["start"]) == local("2026-12-07 08:02")
     assert datetime.fromisoformat(done["end"]) == local("2026-12-07 12:00")
 

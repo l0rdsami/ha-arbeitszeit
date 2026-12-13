@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import functools
 import hashlib
 import logging
@@ -24,6 +22,7 @@ from .core.model import (
     Adjustment,
     BalanceBase,
     Booking,
+    Break,
     MailImport,
     Schedule,
     Session,
@@ -58,18 +57,7 @@ def hours(value: timedelta | None) -> float | None:
 
 
 @dataclass(frozen=True)
-class WeekDay:
-    day: date
-    worked: timedelta
-    credit: timedelta
-    target: timedelta
-    booked: timedelta | None
-    diff: timedelta | None
-
-
-@dataclass(frozen=True)
 class Summary:
-    now: datetime
     today: DayFigures
     week: PeriodFigures
     month: PeriodFigures
@@ -78,7 +66,7 @@ class Summary:
     booked_diff_week: timedelta
     booked_diff_total: timedelta
     days_without_booking: int
-    week_days: list[WeekDay]
+    week_days: list[DayFigures]
     open_session: Session | None
     needs_credit_day: list[Session]
     needs_manual: list[Session]
@@ -214,7 +202,7 @@ class Runtime:
 
     def _holidays(self) -> frozenset[date]:
         switches = self.entry.options.get("holidays")
-        return resolve_holidays(None, self.data.holidays, switches)
+        return resolve_holidays(self.data.holidays, switches)
 
     def _ledger(self, now: datetime) -> Ledger:
         data = self.data
@@ -262,37 +250,27 @@ class Runtime:
         )
 
     def _summarise(self) -> Summary:
-        now = dt_util.now()
-        ledger = self._ledger(now)
+        ledger = self._ledger(dt_util.now())
         today = ledger.today
-        bookings = {b.date: timedelta(minutes=b.minutes) for b in self.data.bookings}
-        week_days, missing = [], 0
-        for offset in range(7):
-            day = today + timedelta(days=offset - today.weekday())
-            fig = ledger.day(day)
-            booked = bookings.get(day)
-            week_days.append(
-                WeekDay(
-                    day,
-                    fig.worked,
-                    fig.credit,
-                    fig.target,
-                    booked,
-                    ledger.booked_diff(day),
-                )
-            )
-            expected = fig.target or (fig.excluded and fig.worked)
-            missing += bool(day <= today and expected and booked is None)
+        week_days = ledger.week_days(today)
+        missing = sum(
+            f.day <= today
+            and bool(f.target or (f.excluded and f.worked))
+            and f.booked is None
+            for f in week_days
+        )
+        balance, balance_incl_today = ledger.balances()
         engine = self.engine
         reports = engine is not None
         return Summary(
-            now=now,
             today=ledger.day(today),
-            week=ledger.week(today),
+            week=ledger.period(week_days),
             month=ledger.month(today),
-            balance=ledger.balance(),
-            balance_incl_today=ledger.balance_incl_today(),
-            booked_diff_week=ledger.booked_diff_week(today),
+            balance=balance,
+            balance_incl_today=balance_incl_today,
+            booked_diff_week=sum(
+                (f.diff for f in week_days if f.diff is not None), timedelta()
+            ),
             booked_diff_total=ledger.booked_diff_total(),
             days_without_booking=missing,
             week_days=week_days,
@@ -310,30 +288,27 @@ class Runtime:
     def week_view(self, any_day: date) -> dict[str, Any]:
         monday = week_start(any_day)
         ledger = self._ledger(dt_util.now())
-        bookings = {b.date: timedelta(minutes=b.minutes) for b in self.data.bookings}
         absences = {a.date: a.kind.value for a in self.data.absences}
         sessions = sorted(self.data.sessions, key=lambda s: s.start)
-        days = []
-        for offset in range(7):
-            day = monday + timedelta(days=offset)
-            fig = ledger.day(day)
-            days.append(
-                {
-                    "date": day.isoformat(),
-                    "target_h": hours(fig.target),
-                    "worked_h": hours(fig.worked),
-                    "einsatz_credit_h": hours(fig.credit),
-                    "booked_h": hours(bookings.get(day)),
-                    "diff_h": hours(ledger.booked_diff(day)),
-                    "absence": absences.get(day),
-                    "sessions": [
-                        self._session_view(s)
-                        for s in sessions
-                        if self._local(s.start).date() == day
-                    ],
-                }
-            )
-        total = ledger.week(monday)
+        figures = ledger.week_days(monday)
+        days = [
+            {
+                "date": fig.day.isoformat(),
+                "target_h": hours(fig.target),
+                "worked_h": hours(fig.worked),
+                "einsatz_credit_h": hours(fig.credit),
+                "booked_h": hours(fig.booked),
+                "diff_h": hours(fig.diff),
+                "absence": absences.get(fig.day),
+                "sessions": [
+                    self._session_view(s)
+                    for s in sessions
+                    if self._local(s.start).date() == fig.day
+                ],
+            }
+            for fig in figures
+        ]
+        total = ledger.period(figures)
         return {
             "week_start": monday.isoformat(),
             "week_end": (monday + timedelta(days=6)).isoformat(),
@@ -371,8 +346,16 @@ class Runtime:
             ],
         }
 
-    def pending_breaks(self) -> list[dict[str, Any]]:
+    def waiting_breaks(self) -> list[tuple[Session, Break]]:
         waiting = set(self.engine.snapshot.pending_breaks) if self.engine else set()
+        return [
+            (s, b)
+            for s in sorted(self.data.sessions, key=lambda s: s.start)
+            for b in s.breaks
+            if b.id in waiting
+        ]
+
+    def pending_breaks(self) -> list[dict[str, Any]]:
         return [
             {
                 "id": b.id,
@@ -381,9 +364,7 @@ class Runtime:
                 "start_time": self._clock(b.start),
                 "end_time": self._clock(b.end),
             }
-            for s in sorted(self.data.sessions, key=lambda s: s.start)
-            for b in s.breaks
-            if b.id in waiting
+            for s, b in self.waiting_breaks()
         ]
 
     def _session(self, session_id: str) -> Session:
@@ -400,7 +381,7 @@ class Runtime:
             f" ({KIND_LABELS[s.kind]})"
         )
 
-    def session_choices(self) -> dict[str, str]:
+    def session_labels(self) -> dict[str, str]:
         first = self.today - timedelta(days=PICKER_DAYS - 1)
         recent = sorted(
             (s for s in self.data.sessions if self._local(s.start).date() >= first),
@@ -417,21 +398,19 @@ class Runtime:
             if counts[label := labels[s.id]] > 1:
                 seen[label] += 1
                 labels[s.id] = f"{label} ({seen[label]})"
-        return {labels[s.id]: s.id for s in recent}
-
-    def _labels_by_id(self) -> dict[str, str]:
-        return {sid: label for label, sid in self.session_choices().items()}
+        return labels
 
     def label_of(self, session_id: str) -> str:
-        return self._labels_by_id().get(session_id) or self._label(
+        return self.session_labels().get(session_id) or self._label(
             self._session(session_id)
         )
 
     def selected_label(self) -> str | None:
-        return self._labels_by_id().get(self.selected_session_id)
+        return self.session_labels().get(self.selected_session_id)
 
     def select_session(self, label: str) -> None:
-        self.selected_session_id = self.session_choices()[label]
+        by_label = {x: i for i, x in self.session_labels().items()}
+        self.selected_session_id = by_label[label]
         self.refresh()
 
     def _target(self, session_id: str | None) -> Session:
@@ -515,7 +494,6 @@ class Runtime:
         await self._drop(current)
         return {"session": label}
 
-    @_translated
     async def add_session(
         self,
         date: date,
@@ -527,17 +505,13 @@ class Runtime:
     ) -> dict[str, Any]:
         begin = datetime.combine(date, start, tzinfo=self.tz)
         finish = datetime.combine(end_date or date, end, tzinfo=self.tz)
-        return {"session_id": await self._insert(begin, finish, kind, note)}
+        return {"session_id": await self.add_span(begin, finish, kind, note)}
 
     @_translated
     async def add_span(
         self, start: datetime, end: datetime, kind: SessionKind, note: str
     ) -> str:
-        return await self._insert(self._aware(start), self._aware(end), kind, note)
-
-    async def _insert(
-        self, begin: datetime, finish: datetime, kind: SessionKind, note: str
-    ) -> str:
+        begin, finish = self._aware(start), self._aware(end)
         check.check_times(begin, finish)
         check.check_not_future(finish, dt_util.now())
         check.check_no_overlap(self.data.sessions, kind, begin, finish)
@@ -630,9 +604,10 @@ class Runtime:
 
     async def import_absence_mail(self, calendar: str) -> dict[str, Any]:
         try:
-            uid = mail_import.uid_of(calendar)
+            event = mail_import.read(calendar)
+            uid = event.uid
             known = next((m for m in self.data.mail_imports if m.uid == uid), None)
-            decision = mail_import.evaluate(calendar, known.sequence if known else None)
+            decision = mail_import.evaluate(event, known.sequence if known else None)
         except mail_import.MailError as err:
             _LOGGER.warning("Vacation mail not imported: %s", err.reason)
             await self._mail_notice("mail_invalid", "invalid")
@@ -645,34 +620,31 @@ class Runtime:
                 return {"result": "ignored", **NOTHING}
             case mail_import.Ask():
                 await self._mail_notice(
-                    f"mail_ask_{decision.reason}",
-                    decision.uid,
-                    summary=decision.summary or "?",
+                    f"mail_ask_{decision.reason}", uid, summary=event.summary or "?"
                 )
                 return {"result": "asked", **NOTHING}
             case mail_import.Remove():
                 await self._commit(
                     absences=others,
-                    mail_imports=self._mail_record(uid, decision.sequence, ()),
+                    mail_imports=self._mail_record(uid, event.sequence, ()),
                 )
                 await self._mail_service("dismiss", uid)
                 result = "removed" if known is not None else "ignored"
                 return {"result": result, "created": 0, "removed": removed}
-        uid = decision.uid
-        days, _ = self._split(decision.first, decision.last, decision.kind)
+        kind = AbsenceKind.URLAUB
+        days, _ = self._split(decision.first, decision.last, kind)
         try:
-            self._check_absence(days, decision.kind, others, False)
+            self._check_absence(days, kind, others, False)
         except ValidationError as err:
             days_text = str(err.placeholders.get("days", ""))
             await self._mail_notice("mail_conflict", uid, days=days_text)
             return {"result": "conflict", **NOTHING}
         created = [
-            Absence(uuid.uuid4().hex, day, decision.kind, AbsenceSource.MANUAL)
-            for day in days
+            Absence(uuid.uuid4().hex, day, kind, AbsenceSource.MANUAL) for day in days
         ]
         ids = tuple(a.id for a in created)
         await self._book(
-            others, created, mail_imports=self._mail_record(uid, decision.sequence, ids)
+            others, created, mail_imports=self._mail_record(uid, event.sequence, ids)
         )
         await self._mail_service("dismiss", uid)
         if not created:

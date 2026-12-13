@@ -1,6 +1,3 @@
-from __future__ import annotations
-
-import re
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -48,7 +45,7 @@ from .core.validation import ValidationError, parse_hours
 from .texts import translations
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
+    from collections.abc import Awaitable, Mapping
 
     from .runtime import Runtime
 
@@ -70,7 +67,6 @@ SENSORS = {
     "office_zone": "zone",
 }
 PIN_OPTIONS = ("base_w", "sleep_delta_w")
-LEGACY_OPTIONS = ("detection_mode", "correction_form")
 NOTIFY_OPTIONS = (OPT_NOTIFY_SCRIPT, OPT_NOTIFY_PERSONS, OPT_NOTIFY)
 MAIN_MENU = [
     "schedule",
@@ -91,10 +87,6 @@ HOLIDAY_LABELS = {
     "Mariä Himmelfahrt": "holiday_note_mariae_himmelfahrt",
     "Buß- und Bettag": "holiday_note_buss_und_bettag",
 }
-ABBREVIATIONS = frozenset(
-    {"art", "abs", "nr", "nrn", "bzw", "ca", "vgl", "ggf", "usw", "evtl", "inkl"}
-)
-SENTENCE_END = re.compile(r"(\w+)([)\"“]*)\.\s+(?=[A-ZÄÖÜ])")
 
 
 def _suggested(key: str, value: Any, marker: type = vol.Optional) -> vol.Marker:
@@ -158,17 +150,8 @@ def _clock(minutes: int) -> str:
     return f"{sign}{abs(minutes) // 60}:{abs(minutes) % 60:02d}"
 
 
-def _first_sentence(note: str) -> str:
-    text = note.strip()
-    for match in SENTENCE_END.finditer(text):
-        word = match.group(1).lower()
-        if len(word) > 1 and word not in ABBREVIATIONS:
-            return text[: match.end(2)]
-    return text.rstrip(".")
-
-
 def _holiday_label(name: str, note: str, texts: dict[str, str]) -> str:
-    return texts.get(HOLIDAY_LABELS.get(name, "")) or _first_sentence(note)
+    return texts.get(HOLIDAY_LABELS.get(name, "")) or note.strip()
 
 
 class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -219,14 +202,10 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         return self.config_entry.runtime_data
 
     @property
-    def _current(self) -> dict[str, Any]:
-        options = self.config_entry.options
-        return {k: v for k, v in options.items() if k not in LEGACY_OPTIONS}
+    def _current(self) -> Mapping[str, Any]:
+        return self.config_entry.options
 
-    def _done(self, **changes: Any) -> ConfigFlowResult:
-        return self.async_create_entry(data={**self._current, **changes})
-
-    def _replace(self, dropped, **changes: Any) -> ConfigFlowResult:
+    def _done(self, dropped=(), /, **changes: Any) -> ConfigFlowResult:
         kept = {k: v for k, v in self._current.items() if k not in dropped}
         return self.async_create_entry(data={**kept, **changes})
 
@@ -326,7 +305,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
     async def async_step_detection_settings(self, user_input=None) -> ConfigFlowResult:
         if user_input is not None:
             pins = {k: float(user_input[k]) for k in PIN_OPTIONS if k in user_input}
-            return self._replace(PIN_OPTIONS, **pins)
+            return self._done(PIN_OPTIONS, **pins)
         watts = _number(1, 2000, 0.1, "W")
         fields = {_suggested(k, self._current.get(k)): watts for k in PIN_OPTIONS}
         return self._form("detection_settings", fields)
@@ -366,7 +345,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
     async def async_step_sensors(self, user_input=None) -> ConfigFlowResult:
         if user_input is None:
             return self._form("sensors", _sensor_fields(self._current))
-        return self._replace(SENSORS, **_chosen_sensors(user_input))
+        return self._done(SENSORS, **_chosen_sensors(user_input))
 
     async def async_step_notifications(self, user_input=None) -> ConfigFlowResult:
         options = self._current
@@ -378,8 +357,8 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                 if user_input.get(k) not in (None, "", [])
             }
             if chosen.get(OPT_NOTIFY_PERSONS) == person:
-                del chosen[OPT_NOTIFY_PERSONS]
-            return self._replace(NOTIFY_OPTIONS, **chosen)
+                chosen.pop(OPT_NOTIFY_PERSONS, None)
+            return self._done(NOTIFY_OPTIONS, **chosen)
         found = self.hass.states.get(DEFAULT_NOTIFY_SCRIPT) is not None
         script = options.get(
             OPT_NOTIFY_SCRIPT, DEFAULT_NOTIFY_SCRIPT if found else None

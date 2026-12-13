@@ -1,15 +1,8 @@
-from __future__ import annotations
-
 import pytest
 from homeassistant.exceptions import ServiceValidationError
 
 from ._helpers import call, hours, move_to, nothing_stored, setup, state
-
-KEY = "arbeitszeit.data"
-
-
-def stored(hass_storage: dict) -> list[dict]:
-    return hass_storage[KEY]["data"]["sessions"]
+from ._store_data import stored
 
 
 async def add(hass, date: str, start: str, end: str, **extra) -> dict:
@@ -283,3 +276,115 @@ async def test_services_refuse_without_a_matching_session(
 
     assert err.value.translation_key == key
     nothing_stored(hass_storage)
+
+
+@pytest.mark.parametrize(
+    ("end", "refused"),
+    [("2026-12-07T12:01:00", True), ("2026-12-07T12:00:00", False)],
+)
+async def test_a_stop_after_now_is_refused_and_the_session_keeps_running(
+    hass, hass_storage, freezer, end, refused
+):
+    entry = await setup(hass, freezer, "2026-12-07 12:00")
+    await call(hass, "start", start_time="2026-12-07T08:00:00")
+
+    if refused:
+        with pytest.raises(ServiceValidationError) as err:
+            await call(hass, "stop", end_time=end)
+        assert err.value.translation_key == "in_future"
+        assert state(hass, entry, "status").state == "arbeitet"
+        assert stored(hass_storage)[0]["end"] is None
+        with pytest.raises(ServiceValidationError) as err:
+            await call(
+                hass, "add_session", date="2026-12-08", start="08:00:00", end="09:00:00"
+            )
+        assert err.value.translation_key == "in_future"
+    else:
+        await call(hass, "stop", end_time=end)
+        assert hours(hass, entry, "today") == pytest.approx(4.0)
+
+
+@pytest.mark.parametrize(
+    ("end", "key"),
+    [
+        ("2026-12-08T01:00:00", None),
+        ("2026-12-09T01:00:00", "credit_day_too_long"),
+        ("2026-12-07T21:00:00", "credit_day_not_applicable"),
+    ],
+)
+async def test_a_credit_day_needs_a_call_over_one_or_two_calendar_days(
+    hass, hass_storage, freezer, end, key
+):
+    await setup(hass, freezer, "2026-12-09 10:00")
+    created = await call(
+        hass,
+        "add_session",
+        date="2026-12-07",
+        start="18:00:00",
+        end="19:00:00",
+        kind="einsatz",
+    )
+    sid = created["session_id"]
+    await call(
+        hass, "edit_session", session_id=sid, start="2026-12-07T20:00:00", end=end
+    )
+    before = stored(hass_storage)
+
+    if key is None:
+        await call(hass, "edit_einsatz", session_id=sid, credit_next_day=True)
+        assert stored(hass_storage)[0]["credit_next_day"] is True
+    else:
+        with pytest.raises(ServiceValidationError) as err:
+            await call(hass, "edit_einsatz", session_id=sid, credit_next_day=True)
+        assert err.value.translation_key == key
+        assert stored(hass_storage) == before
+
+
+async def _call_with_credit(hass, freezer) -> tuple[object, str]:
+    entry = await setup(hass, freezer, "2026-12-07 21:00")
+    await call(hass, "add_session", date="2026-12-07", start="08:00:00", end="14:30:00")
+    created = await call(
+        hass,
+        "add_session",
+        date="2026-12-07",
+        start="18:00:00",
+        end="20:00:00",
+        kind="einsatz",
+    )
+    session_id = created["session_id"]
+    await call(
+        hass, "edit_einsatz", session_id=session_id, employer_credit_hours="1:00"
+    )
+    return entry, session_id
+
+
+async def test_clear_employer_credit_restores_the_rule(hass, hass_storage, freezer):
+    entry, session_id = await _call_with_credit(hass, freezer)
+    assert hours(hass, entry, "today") == pytest.approx(7.5)
+
+    await call(hass, "edit_einsatz", session_id=session_id, clear_employer_credit=True)
+
+    assert hours(hass, entry, "today") == pytest.approx(7.0)
+    assert stored(hass_storage)[1]["employer_credit_minutes"] is None
+
+
+@pytest.mark.parametrize(
+    ("extra", "key"),
+    [
+        (
+            {"clear_employer_credit": True, "employer_credit_hours": "0:30"},
+            "employer_credit_conflict",
+        ),
+        ({"clear_employer_credit": False}, "nothing_to_change"),
+    ],
+)
+async def test_a_contradicting_or_empty_credit_edit_is_refused(
+    hass, hass_storage, freezer, extra, key
+):
+    entry, session_id = await _call_with_credit(hass, freezer)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "edit_einsatz", session_id=session_id, **extra)
+
+    assert err.value.translation_key == key
+    assert hours(hass, entry, "today") == pytest.approx(7.5)

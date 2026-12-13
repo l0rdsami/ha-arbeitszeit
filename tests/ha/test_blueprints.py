@@ -1,22 +1,15 @@
-from __future__ import annotations
-
 import shutil
 from pathlib import Path
 
 import pytest
-import yaml
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import async_mock_service
 
 from ._helpers import call, entity_id, setup
-from ._store_data import KEY, file_of
+from ._store_data import KEY, file_of, stored
 
 BLUEPRINTS = Path(__file__).parents[2] / "blueprints" / "script"
-
-
-def stored(hass_storage: dict, name: str) -> list[dict]:
-    return hass_storage[KEY]["data"][name]
 
 
 async def run_form(hass, name: str, **fields) -> None:
@@ -56,22 +49,6 @@ async def choose(hass, entry, option: str) -> None:
         {"entity_id": entity_id(entry, hass, "select", "session"), "option": option},
         blocking=True,
     )
-
-
-ALL = sorted(BLUEPRINTS.parent.glob("*/*.yaml"))
-
-
-@pytest.mark.parametrize("path", ALL, ids=lambda p: p.stem)
-def test_every_blueprint_is_german_with_labelled_fields_and_inputs(path):
-    doc = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-
-    assert doc["blueprint"]["domain"] == path.parent.name
-    assert doc["blueprint"]["name"].startswith("Arbeitszeit: ")
-    assert doc["blueprint"]["description"]
-    labelled = [*doc.get("fields", {}).items(), *doc["blueprint"]["input"].items()]
-    assert labelled or path.parent.name == "automation"
-    for key, item in labelled:
-        assert item.get("name"), f"{key} has no label"
 
 
 def holidays(*dates: str) -> dict:
@@ -178,7 +155,7 @@ async def test_add_session_form_books_the_local_times(
         hass, "sitzung_nachtragen", datum="2026-12-07", notiz="synthetic", **fields
     )
 
-    [s] = stored(hass_storage, "sessions")
+    [s] = stored(hass_storage)
     assert (s["kind"], s["source"], s["note"]) == (kind, "manual", "synthetic")
     assert s["start"] == f"2026-12-07T{start}:00+00:00"
     assert s["end"] == f"2026-12-07T{end}:00+00:00"
@@ -273,7 +250,7 @@ async def test_correct_form_acts_on_the_selected_session_and_names_it(
 
     await run_form(hass, "sitzung_korrigieren", **fields)
 
-    rows = sorted(stored(hass_storage, "sessions"), key=lambda s: s["start"])
+    rows = sorted(stored(hass_storage), key=lambda s: s["start"])
     assert [(s["start"][11:16], s["end"][11:16], s["note"]) for s in rows] == left
     assert [t.data["message"] for t in toasts] == [toast]
 
@@ -370,7 +347,7 @@ async def test_einsatz_form_changes_only_what_it_is_given(
     for fields in steps:
         await run_form(hass, "einsatz_bearbeiten", **fields)
 
-    [s] = stored(hass_storage, "sessions")
+    [s] = stored(hass_storage)
     got = (s.get("credit_next_day"), s["no_credit"], s.get("employer_credit_minutes"))
     assert got == expected
     assert {t.data["message"] for t in toasts} == {

@@ -1,0 +1,172 @@
+import { expect, vi } from "vitest";
+import type { DetectionData, Hass, SummaryData, WeekData } from "../src/types";
+export const SUMMARY: SummaryData = {
+  status: "arbeitet",
+  running_since: "2026-12-09T07:30:00+00:00",
+  today: { worked_h: 4, credit_h: 0, target_h: 7, delta_h: -3 },
+  week: { worked_h: 7.5, credit_h: 0.75, target_h: 35, delta_h: -26.75 },
+  balance_h: 3.5,
+  balance_incl_today_h: 0.5,
+};
+export const DETECTION: DetectionData = {
+  verdict: "arbeit",
+  reasons: ["Laptop in Benutzung", "Anwesend am Schreibtisch"],
+  signals: {
+    at_desk: true,
+    laptop_online: true,
+    laptop_in_use: true,
+    pc_active: false,
+    start_ok: null,
+  },
+  power_w: 160,
+  baseline_w: 41,
+};
+export const day = (i: number, over: Record<string, unknown> = {}) => ({
+  date: `2026-12-${String(7 + i).padStart(2, "0")}`,
+  target_h: i < 5 ? 7 : 0,
+  worked_h: 0,
+  einsatz_credit_h: 0,
+  booked_h: null,
+  diff_h: null,
+  absence: null,
+  sessions: [],
+  ...over,
+});
+export const session = (id: string, over: Record<string, unknown> = {}) => ({
+  id,
+  kind: "work" as const,
+  date: "2026-12-07",
+  start_time: "08:00",
+  end_time: "12:00",
+  note: "",
+  source: "manual",
+  running: false,
+  breaks: [],
+  ...over,
+  end_date: (over.end_date ?? over.date ?? "2026-12-07") as string | null,
+});
+export const WEEK: WeekData = {
+  week_start: "2026-12-07",
+  week_end: "2026-12-13",
+  today: "2026-12-09",
+  totals: { worked_h: 7.5, credit_h: 0.75, target_h: 35, delta_h: -26.75 },
+  days: [
+    day(0, {
+      worked_h: 4,
+      sessions: [session("s1")],
+    }),
+    day(1, {
+      worked_h: 3.5,
+      einsatz_credit_h: 0.75,
+      sessions: [
+        session("s2", {
+          date: "2026-12-08",
+          start_time: "08:30",
+          end_time: "12:00",
+          note: "Plan",
+        }),
+        session("s3", {
+          date: "2026-12-08",
+          kind: "einsatz",
+          start_time: "19:00",
+          end_time: "19:45",
+        }),
+      ],
+    }),
+    day(2),
+    day(3),
+    day(4),
+    day(5),
+    day(6),
+  ],
+  pending_breaks: [
+    {
+      id: "b1",
+      session_id: "s1",
+      date: "2026-12-07",
+      start_time: "10:00",
+      end_time: "10:30",
+    },
+  ],
+  forms: {
+    sitzung_nachtragen: "script.x",
+  },
+};
+export const EMPTY_WEEK: WeekData = {
+  ...WEEK,
+  days: [0, 1, 2, 3, 4, 5, 6].map((i) => day(i)),
+  pending_breaks: [],
+};
+export type FakeHass = Hass & {
+  callWS: ReturnType<typeof vi.fn>;
+  callService: ReturnType<typeof vi.fn>;
+  subscribeMessage: ReturnType<typeof vi.fn>;
+  unsubscribe: ReturnType<typeof vi.fn>;
+  loadBackendTranslation: ReturnType<typeof vi.fn>;
+  changed(): void;
+};
+export function fakeHass(
+  answers: Record<string, unknown> = {},
+  failing: Record<string, unknown> = {},
+  german: Record<string, string> = {},
+): FakeHass {
+  const data: Record<string, unknown> = {
+    "arbeitszeit/week": WEEK,
+    "arbeitszeit/summary": SUMMARY,
+    "arbeitszeit/detection": DETECTION,
+    ...answers,
+  };
+  const callWS = vi.fn(async (msg: Record<string, unknown>) => {
+    const type = msg.type as string;
+    if (type in failing) throw failing[type];
+    return structuredClone(data[type] ?? {});
+  });
+  const callService = vi.fn(async () => ({}));
+  const unsubscribe = vi.fn();
+  let push: (message: unknown) => void = () => {};
+  const subscribeMessage = vi.fn(
+    async (callback: (message: unknown) => void) => {
+      push = callback;
+      return unsubscribe;
+    },
+  );
+  const localize = vi.fn((key: string) => german[key] ?? "");
+  const loadBackendTranslation = vi.fn(async () => localize);
+  return {
+    callWS,
+    callService,
+    localize,
+    loadBackendTranslation,
+    connection: { subscribeMessage },
+    changed: () => push({}),
+    unsubscribe,
+    subscribeMessage,
+  } as unknown as FakeHass;
+}
+export async function settle(el: { updateComplete: Promise<boolean> }) {
+  for (let i = 0; i < 5; i++) {
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+  }
+}
+export const text = (el: HTMLElement) =>
+  el.shadowRoot!.textContent!.replace(/\s+/g, " ");
+export const t = (node: Element | null) => {
+  expect(node, "element not found").not.toBeNull();
+  return node!.textContent!.replace(/\s+/g, " ");
+};
+export const q = (el: HTMLElement, selector: string) =>
+  el.shadowRoot!.querySelector(selector) as HTMLElement | null;
+export const qa = (el: HTMLElement, selector: string) =>
+  [...el.shadowRoot!.querySelectorAll(selector)] as HTMLElement[];
+export function click(el: HTMLElement, selector: string) {
+  const node = q(el, selector);
+  expect(node, `nothing matches ${selector}`).not.toBeNull();
+  node!.click();
+}
+export function type(el: HTMLElement, name: string, value: string) {
+  const node = q(el, `[data-field=${name}]`) as HTMLInputElement | null;
+  expect(node, `no field ${name}`).not.toBeNull();
+  node!.value = value;
+  node!.dispatchEvent(new Event("input"));
+}

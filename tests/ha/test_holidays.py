@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import asyncio
 import re
 
@@ -17,7 +15,7 @@ from ._helpers import (
     setup,
     targets,
 )
-from ._store_data import KEY, file_of
+from ._store_data import KEY, file_of, stored
 
 REGIONAL = "Gilt nur in einem Teil von Bayern"
 PAYLOAD_2026 = {
@@ -41,20 +39,10 @@ async def test_this_and_next_year_are_fetched_with_nothing_but_year_and_state(
     for _method, url, body, _headers in holiday_api.mock_calls:
         assert body is None
         assert set(url.query) == {"jahr", "nur_land"}
-    assert hass_storage[KEY]["data"]["holidays"] == {
+    assert stored(hass_storage, "holidays") == {
         "2026": PAYLOAD_2026,
         "2027": PAYLOAD_2027,
     }
-    assert targets(hass, entry) == DEFAULT_WEEK
-
-
-async def test_regional_days_follow_the_bavarian_defaults(
-    hass, hass_storage, holiday_api, freezer
-):
-    serve_holidays(holiday_api, {2026: PAYLOAD_2026, 2027: PAYLOAD_2027})
-
-    entry = await setup(hass, freezer, "2026-12-09 10:00")
-
     assert targets(hass, entry) == DEFAULT_WEEK
 
 
@@ -91,13 +79,14 @@ async def test_failed_fetch_uses_the_cached_holidays_without_an_error(
 
     assert holiday_requests(holiday_api)
     assert targets(hass, entry) == DEFAULT_WEEK
-    assert hass_storage[KEY]["data"]["holidays"]["2026"] == PAYLOAD_2026
+    assert stored(hass_storage, "holidays")["2026"] == PAYLOAD_2026
 
 
 @pytest.mark.parametrize(
     "answer",
     [
         pytest.param("<html>maintenance</html>", id="not-json"),
+        pytest.param({}, id="empty"),
         pytest.param([], id="list"),
         pytest.param({"Neujahrstag": {"datum": "soon"}}, id="bad-date"),
         pytest.param({"Neujahrstag": "2027-01-01"}, id="bad-entry"),
@@ -117,7 +106,7 @@ async def test_an_unusable_answer_counts_as_a_failed_fetch(
     entry = await setup(hass, freezer, "2026-12-09 10:00")
 
     assert targets(hass, entry) == DEFAULT_WEEK
-    assert hass_storage[KEY]["data"]["holidays"]["2026"] == PAYLOAD_2026
+    assert stored(hass_storage, "holidays")["2026"] == PAYLOAD_2026
 
 
 async def test_fetching_next_year_keeps_this_year(
@@ -135,8 +124,7 @@ async def test_fetching_next_year_keeps_this_year(
     entry = await setup(hass, freezer, "2026-12-28 10:00")
 
     assert holiday_requests(holiday_api)[-1] == ("2027", "BY")
-    stored = hass_storage[KEY]["data"]["holidays"]
-    assert stored == {"2026": this_year, "2027": PAYLOAD_2027}
+    assert stored(hass_storage, "holidays") == {"2026": this_year, "2027": PAYLOAD_2027}
     assert targets(hass, entry) == [7.0, 0.0, 7.0, 7.0, 0.0, 0.0, 0.0]
 
 
@@ -164,7 +152,7 @@ async def test_the_cache_is_refreshed_after_a_week_and_not_before(
 
     await move_to(hass, freezer, "2026-12-16 10:00")
     assert sorted(holiday_requests(holiday_api)) == [("2026", "BY"), ("2027", "BY")]
-    assert hass_storage[KEY]["data"]["holidays"]["2026"] == changed
+    assert stored(hass_storage, "holidays")["2026"] == changed
     assert targets(hass, entry)[2] == 0.0
 
 
@@ -200,6 +188,4 @@ async def test_a_fetch_still_running_at_reload_cannot_overwrite_newer_data(
     gate.set()
     await hass.async_block_till_done()
 
-    assert [s["start"] for s in hass_storage[KEY]["data"]["sessions"]] == [
-        "2026-12-07T07:00:00+00:00"
-    ]
+    assert [s["start"] for s in stored(hass_storage)] == ["2026-12-07T07:00:00+00:00"]

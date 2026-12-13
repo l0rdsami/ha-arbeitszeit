@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
@@ -7,11 +5,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
 from ._helpers import DOMAIN, finish_flow, hours, local
-from ._store_data import KEY
-
-
-def hm(h: int, m: int = 0) -> dict:
-    return {"hours": h, "minutes": m, "seconds": 0}
+from ._store_data import stored
+from ._week import FOUR_DAY_MINUTES, FOUR_DAYS
 
 
 async def _start(hass: HomeAssistant, freezer: FrozenDateTimeFactory, now: str):
@@ -36,10 +31,10 @@ async def test_setup_with_no_sensors_works_with_the_default_schedule(
     assert entry.state is ConfigEntryState.LOADED
     assert hours(hass, entry, "target_today") == pytest.approx(7.0)
     assert entry.options.get("presence") is None
-    assert hass_storage[KEY]["data"]["schedules"] == [
+    assert stored(hass_storage, "schedules") == [
         {"valid_from": "2000-01-01", "minutes": [420, 420, 420, 420, 420, 0, 0]}
     ]
-    assert hass_storage[KEY]["data"]["balance_base"] == {
+    assert stored(hass_storage, "balance_base") == {
         "start_date": "2026-12-07",
         "start_minutes": 0,
     }
@@ -51,30 +46,14 @@ async def test_the_schedule_chosen_at_setup_sets_the_targets(
     result = await _start(hass, freezer, "2026-12-07 08:00")
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {
-            "monday": hm(8, 45),
-            "tuesday": hm(8, 45),
-            "wednesday": hm(8, 45),
-            "thursday": hm(8, 45),
-            "friday": hm(0),
-            "saturday": hm(0),
-            "sunday": hm(0),
-        },
+        FOUR_DAYS,
     )
     await finish_flow(hass, result)
     await hass.async_block_till_done()
 
     [entry] = hass.config_entries.async_entries(DOMAIN)
     assert hours(hass, entry, "target_today") == pytest.approx(8.75)
-    assert hass_storage[KEY]["data"]["schedules"][0]["minutes"] == [
-        525,
-        525,
-        525,
-        525,
-        0,
-        0,
-        0,
-    ]
+    assert stored(hass_storage, "schedules")[0]["minutes"] == FOUR_DAY_MINUTES
 
 
 async def test_sensors_are_stored_as_options(hass, hass_storage, freezer):

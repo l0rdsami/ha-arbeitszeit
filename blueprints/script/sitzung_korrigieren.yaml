@@ -5,6 +5,7 @@ blueprint:
     im Dashboard über „Sitzung auswählen“ gewählt (die letzten 14 Tage, neueste
     zuerst). Leere Felder bleiben unverändert.
   domain: script
+  source_url: https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/sitzung_korrigieren.yaml
   input: {}
 alias: "Arbeitszeit: Sitzung korrigieren"
 icon: mdi:clock-edit-outline
@@ -13,25 +14,21 @@ fields:
   neuer_beginn:
     name: Neuer Beginn
     description: Leer lassen, um den Beginn zu behalten.
-    required: false
     selector:
       datetime:
   neues_ende:
     name: Neues Ende
     description: Leer lassen, um das Ende zu behalten.
-    required: false
     selector:
       datetime:
   notiz:
     name: Notiz
     description: Leer lassen, um die Notiz zu behalten.
-    required: false
     selector:
       text:
   loeschen:
     name: Sitzung löschen
     description: Löscht die gewählte Sitzung; die anderen Felder werden dann ignoriert.
-    required: false
     default: false
     selector:
       boolean:

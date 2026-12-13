@@ -4,7 +4,6 @@ import {
   formatDelta,
   formatHours,
   weekLabel,
-  weekdayShort,
 } from "../src/logic/format";
 describe("formatHours", () => {
   it.each([
@@ -27,17 +26,6 @@ describe("formatDelta", () => {
   });
 });
 describe("dates", () => {
-  it("names the weekdays in German, Monday first", () => {
-    expect([0, 1, 2, 3, 4, 5, 6].map(weekdayShort)).toEqual([
-      "Mo",
-      "Di",
-      "Mi",
-      "Do",
-      "Fr",
-      "Sa",
-      "So",
-    ]);
-  });
   it("formats a day as DD.MM.", () => {
     expect(formatDay("2026-12-07")).toBe("07.12.");
   });

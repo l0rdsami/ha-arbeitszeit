@@ -7,6 +7,7 @@ blueprint:
     dabei übersprungen wurden. Als Dashboard-Button
     einbinden: Der Button öffnet das Formular.
   domain: script
+  source_url: https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/abwesenheit_eintragen.yaml
   input: {}
 alias: "Arbeitszeit: Abwesenheit eintragen"
 icon: mdi:beach
@@ -44,7 +45,6 @@ fields:
       date:
   notiz:
     name: Notiz
-    required: false
     selector:
       text:
   trotzdem:
@@ -52,7 +52,6 @@ fields:
     description: >-
       Auch eintragen, wenn es an den Tagen Sitzungen gibt oder schon eine
       Abwesenheit besteht; eine vorhandene wird ersetzt.
-    required: false
     default: false
     selector:
       boolean:

@@ -1,14 +1,12 @@
 start:
   fields:
     start_time:
-      required: false
       selector:
         datetime:
 
 stop:
   fields:
     end_time:
-      required: false
       selector:
         datetime:
 
@@ -29,11 +27,9 @@ add_session:
       selector:
         time:
     end_date:
-      required: false
       selector:
         date:
     kind:
-      required: false
       default: work
       selector:
         select:
@@ -42,33 +38,27 @@ add_session:
             - work
             - einsatz
     note:
-      required: false
       selector:
         text:
 
 edit_session:
   fields:
     session_id:
-      required: false
       selector:
         text:
     start:
-      required: false
       selector:
         datetime:
     end:
-      required: false
       selector:
         datetime:
     note:
-      required: false
       selector:
         text:
 
 delete_session:
   fields:
     session_id:
-      required: false
       selector:
         text:
 
@@ -94,11 +84,9 @@ add_absence:
             - sonstiges
             - buerotag
     note:
-      required: false
       selector:
         text:
     force:
-      required: false
       default: false
       selector:
         boolean:
@@ -129,7 +117,6 @@ adjust_balance:
       selector:
         text:
     date:
-      required: false
       selector:
         date:
 
@@ -144,7 +131,6 @@ set_booking:
       selector:
         text:
     note:
-      required: false
       selector:
         text:
 
@@ -165,22 +151,17 @@ confirm_einsatz:
 edit_einsatz:
   fields:
     session_id:
-      required: false
       selector:
         text:
     no_credit:
-      required: false
       selector:
         boolean:
     employer_credit_hours:
-      required: false
       selector:
         text:
     credit_next_day:
-      required: false
       selector:
         boolean:
     clear_employer_credit:
-      required: false
       selector:
         boolean:

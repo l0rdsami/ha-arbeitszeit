@@ -11,7 +11,7 @@ Most comments repeated the code or had gone stale. The useful ones recorded deci
 - Allowed: shebangs, and the `# <ref>` note after an action or image pinned to a commit SHA or digest.
 - Suppressions count as comments (`# noqa`, `# type: ignore`, `# pragma: no cover`, `eslint-disable`, `@ts-ignore`, `@ts-expect-error`). Fix the code instead. ESLint runs with `noInlineConfig`.
 - A decision worth keeping goes into `docs/adr`, but only when a test does not already pin it. A hack goes into an issue. Usage instructions go into the README.
-- `scripts/check_comments.py` checks every tracked file (`tokenize` for comments, `ast` for docstrings, patterns for the rest). `frontend/eslint/no-comments.js` covers TypeScript and JavaScript. Both run in the CI `lint` job and in the pre-push hook. There is no baseline: any finding fails.
+- `scripts/check_comments.py` checks every tracked file (`tokenize` for comments, `ast` for docstrings, patterns for the rest). `frontend/eslint/no-comments.js` covers TypeScript and JavaScript. The checker runs in the CI `lint` job, ESLint in the `frontend` job (`npm run lint`), both in the pre-push hook. There is no baseline: any finding fails.
 - The `/delete-comment` skill (`.claude/skills/delete-comment`) repeats the clean-up.
 
 ## Consequences

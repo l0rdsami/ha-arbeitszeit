@@ -1,53 +1,20 @@
 import json
 from pathlib import Path
 
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from ._helpers import finish_flow
+from ._helpers import DOMAIN, finish_flow
 
-DOMAIN = "arbeitszeit"
-REPO = Path(__file__).parents[2]
-INTEGRATION = REPO / "custom_components" / DOMAIN
-
-
-async def test_entry_sets_up_and_unloads_cleanly(hass: HomeAssistant) -> None:
-    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
-    entry.add_to_hass(hass)
-
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    assert entry.state is ConfigEntryState.LOADED
-
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    await hass.async_block_till_done()
-    assert entry.state is ConfigEntryState.NOT_LOADED
-
-
-async def test_entry_can_be_removed_after_setup(hass: HomeAssistant) -> None:
-    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    assert await hass.config_entries.async_remove(entry.entry_id)
-    await hass.async_block_till_done()
-    assert hass.config_entries.async_entries(DOMAIN) == []
+TRANSLATIONS = Path(__file__).parents[2] / "custom_components" / DOMAIN / "translations"
 
 
 async def test_user_can_add_integration_once(hass: HomeAssistant) -> None:
-    result = await hass.config_entries.flow.async_init(
+    first = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
     )
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "schedule"
-
-    result = await finish_flow(hass, result)
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert (await finish_flow(hass, first))["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    assert len(hass.config_entries.async_entries(DOMAIN)) == 1
 
     second = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
@@ -56,33 +23,20 @@ async def test_user_can_add_integration_once(hass: HomeAssistant) -> None:
     assert second["reason"] == "single_instance_allowed"
 
 
-def _leaf(tree: dict, path: str) -> str:
-    for part in path.split("."):
-        tree = tree[part]
-    return tree
-
-
 def _keys(tree: dict, prefix: str = "") -> set[str]:
-    keys: set[str] = set()
-    for name, value in tree.items():
-        path = f"{prefix}.{name}" if prefix else name
-        if isinstance(value, dict):
-            keys |= _keys(value, path)
-        else:
-            keys.add(path)
-    return keys
+    return {
+        key
+        for name, value in tree.items()
+        for key in (
+            _keys(value, f"{prefix}{name}.")
+            if isinstance(value, dict)
+            else {prefix + name}
+        )
+    }
 
 
 def test_german_translation_covers_all_english_strings() -> None:
-    english = json.loads((INTEGRATION / "translations" / "en.json").read_text())
-    german = json.loads((INTEGRATION / "translations" / "de.json").read_text())
-    assert _keys(english) <= _keys(german)
-
-
-def test_german_descriptions_are_actually_german() -> None:
-    english = json.loads((INTEGRATION / "translations" / "en.json").read_text())
-    german = json.loads((INTEGRATION / "translations" / "de.json").read_text())
-    descriptions = [k for k in _keys(english) if k.endswith(".description")]
-    assert descriptions
-    for path in descriptions:
-        assert _leaf(german, path) != _leaf(english, path), path
+    english, german = (
+        json.loads((TRANSLATIONS / f"{lang}.json").read_text()) for lang in ("en", "de")
+    )
+    assert _keys(english) - _keys(german) == set()

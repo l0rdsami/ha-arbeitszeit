@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from copy import deepcopy
 
 import pytest
@@ -7,24 +5,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 
 from ._helpers import call, hours, move_to, serve_holidays, setup, targets
-from ._store_data import KEY
+from ._store_data import stored
+from ._week import FOUR_DAY_MINUTES, FOUR_DAYS, week
 from .test_holidays import DEFAULT_WEEK, PAYLOAD_2026, PAYLOAD_2027
 
 NOW = "2026-12-09 10:00"
-DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-
-
-def hm(h: int, m: int = 0) -> dict:
-    return {"hours": h, "minutes": m, "seconds": 0}
-
-
-def week(*hours_per_day: tuple[int, int]) -> dict:
-    padded = [*hours_per_day, *[(0, 0)] * (7 - len(hours_per_day))]
-    return {day: hm(*value) for day, value in zip(DAYS, padded, strict=True)}
-
-
-FOUR_DAYS = week((8, 45), (8, 45), (8, 45), (8, 45), (0, 0))
-FOUR_DAY_MINUTES = [525, 525, 525, 525, 0, 0, 0]
 
 
 async def open_step(hass: HomeAssistant, entry, *path: str) -> dict:
@@ -46,7 +31,7 @@ async def submit(hass: HomeAssistant, result: dict, values: dict) -> dict:
 
 
 def schedules(hass_storage: dict) -> list[dict]:
-    return hass_storage[KEY]["data"]["schedules"]
+    return stored(hass_storage, "schedules")
 
 
 async def add_version(hass, entry, valid_from: str, days: dict = FOUR_DAYS) -> dict:
@@ -191,7 +176,7 @@ async def test_balance_start_and_starting_balance_can_be_edited(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert hours(hass, entry, "balance") == pytest.approx(balance)
-    assert hass_storage[KEY]["data"]["balance_base"] == {
+    assert stored(hass_storage, "balance_base") == {
         "start_date": start_date,
         "start_minutes": minutes,
     }
@@ -215,7 +200,7 @@ async def test_a_confirmed_reset_zeroes_the_balance_and_keeps_the_sessions(
     hass, hass_storage, freezer
 ):
     entry = await _worked_monday(hass, freezer)
-    sessions_before = deepcopy(hass_storage[KEY]["data"]["sessions"])
+    sessions_before = deepcopy(stored(hass_storage))
     await call(hass, "adjust_balance", hours="2:00", reason="synthetic")
     assert hours(hass, entry, "balance") == pytest.approx(-4.0)
 
@@ -226,9 +211,9 @@ async def test_a_confirmed_reset_zeroes_the_balance_and_keeps_the_sessions(
     result = await submit(hass, result, {"confirm": True})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert hass_storage[KEY]["data"]["sessions"] == sessions_before
+    assert stored(hass_storage) == sessions_before
     assert hours(hass, entry, "balance") == pytest.approx(0.0)
-    assert hass_storage[KEY]["data"]["balance_base"] == {
+    assert stored(hass_storage, "balance_base") == {
         "start_date": "2026-12-09",
         "start_minutes": -120,
     }
@@ -318,13 +303,11 @@ async def test_only_days_with_a_note_are_switchable_and_show_the_defaults(
     }
 
 
-async def test_a_long_note_is_shortened_to_its_first_sentence(
-    hass, hass_storage, holiday_api, freezer
-):
+async def test_a_note_is_shown_in_full(hass, hass_storage, holiday_api, freezer):
     long_note = {
         "Testtag": {
             "datum": "2026-12-08",
-            "hinweis": "Gilt nur in katholischen Gemeinden. Näheres beim Landratsamt.",
+            "hinweis": " Gilt nur in katholischen Gemeinden. Näheres beim Amt. ",
         }
     }
     serve_holidays(holiday_api, {2026: long_note, 2027: PAYLOAD_2027})
@@ -334,7 +317,7 @@ async def test_a_long_note_is_shortened_to_its_first_sentence(
 
     assert (
         result["description_placeholders"]["notes"]
-        == "Testtag: Gilt nur in katholischen Gemeinden"
+        == "Testtag: Gilt nur in katholischen Gemeinden. Näheres beim Amt."
     )
 
 
@@ -358,3 +341,35 @@ async def test_holiday_switches_change_the_targets(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert targets(hass, entry) == [7.0, 7.0, 7.0, 0.0, 7.0, 0.0, 0.0]
+
+
+@pytest.mark.parametrize(
+    ("start", "incl_today"),
+    [("2026-12-08", 0.0), ("2026-12-07", -7.0)],
+)
+async def test_balance_incl_today_counts_today_only_from_the_start_day_on(
+    hass, hass_storage, freezer, start, incl_today
+):
+    entry = await setup(hass, freezer, "2026-12-07 08:00")
+
+    result = await open_step(hass, entry, "balance", "balance_start")
+    await submit(hass, result, {"start_date": start, "start_balance": "0:00"})
+
+    assert hours(hass, entry, "balance") == pytest.approx(0.0)
+    assert hours(hass, entry, "balance_incl_today") == pytest.approx(incl_today)
+
+
+async def test_the_known_regional_days_get_fixed_german_labels(
+    hass, hass_storage, holiday_api, freezer
+):
+    serve_holidays(holiday_api, {2026: PAYLOAD_2026, 2027: PAYLOAD_2027})
+    entry = await setup(hass, freezer, "2026-12-07 08:00", language="de")
+
+    result = await open_step(hass, entry, "holidays")
+
+    assert set(result["description_placeholders"]["notes"].split("\n")) == {
+        "Augsburger Friedensfest: Gilt nur in der Stadt Augsburg",
+        "Mariä Himmelfahrt: Gilt nur in Gemeinden mit überwiegend"
+        " katholischer Bevölkerung",
+        "Buß- und Bettag: Kein gesetzlicher Feiertag, nur schulfrei",
+    }

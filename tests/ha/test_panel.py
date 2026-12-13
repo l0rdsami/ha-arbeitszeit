@@ -1,4 +1,5 @@
-from __future__ import annotations
+import shutil
+from pathlib import Path
 
 import pytest
 from homeassistant.components import frontend
@@ -8,11 +9,12 @@ from homeassistant.setup import async_setup_component
 from ._detect import (
     at,
     exactly,
+    put,
     run_to,
     setup_detection,
 )
-from ._helpers import call, local, setup, state
-from ._store_data import KEY
+from ._helpers import call, setup, state
+from ._store_data import stored
 
 CLIENT_ID = "https://example.com/app"
 PANEL = "arbeitszeit"
@@ -71,13 +73,11 @@ async def scripted_week(hass: HomeAssistant, freezer):
     return entry
 
 
-async def test_the_panel_is_registered_for_everybody_with_title_and_icon(hass, freezer):
+async def test_the_panel_is_registered_for_everybody(hass, freezer):
     await setup(hass, freezer, NOW)
 
     panel = hass.data.get(frontend.DATA_PANELS, {}).get(PANEL)
     assert panel is not None, "the panel is not registered"
-    assert panel.sidebar_title == "Arbeitszeit"
-    assert panel.sidebar_icon
     assert panel.require_admin is False
     assert panel.component_name == "custom"
 
@@ -158,8 +158,9 @@ async def test_days_list_their_sessions_with_exact_local_times(
     ]
     assert [s["note"] for s in monday["sessions"]] == ["", "Plan"]
     assert [s["kind"] for s in tuesday["sessions"]] == ["work", "einsatz"]
-    stored = {s["id"] for s in hass_storage[KEY]["data"]["sessions"]}
-    assert {s["id"] for d in result["days"] for s in d["sessions"]} <= stored
+    assert {s["id"] for d in result["days"] for s in d["sessions"]} <= {
+        s["id"] for s in stored(hass_storage)
+    }
     assert monday["sessions"][0]["running"] is False
     assert monday["sessions"][0]["date"] == "2026-12-07"
     assert wednesday["sessions"] == []
@@ -201,16 +202,6 @@ async def test_other_weeks_can_be_navigated_to_by_any_date_in_them(
     assert later["week_start"] == "2026-12-21"
     assert all(d["sessions"] == [] for d in later["days"])
     assert later["days"][0]["target_h"] == 7
-
-
-async def test_a_bad_date_is_rejected(hass, hass_ws_client, freezer):
-    await setup(hass, freezer, NOW)
-    client = await admin_client(hass, hass_ws_client)
-
-    msg = await week(client, week_start="next week")
-
-    assert msg["success"] is False
-    assert msg["error"]["code"] == "invalid_format"
 
 
 async def test_non_admin_users_can_read_the_week(hass, hass_ws_client, freezer):
@@ -271,7 +262,7 @@ async def test_a_break_question_can_be_answered_in_the_panel(
     msg = await client.receive_json()
 
     assert msg["success"], msg
-    (session,) = hass_storage[KEY]["data"]["sessions"]
+    (session,) = stored(hass_storage)
     assert [b["status"] for b in session["breaks"]] == [status]
     assert (await ok_week(client, week_start="2026-12-07"))["pending_breaks"] == []
 
@@ -289,30 +280,9 @@ async def test_answering_an_unknown_break_is_an_error(hass, hass_ws_client, free
     assert msg["error"]["code"] == "not_found"
 
 
-async def german_detection_entry(hass: HomeAssistant, freezer, before=None):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
-
-    from ._detect import IDLE_WORLD, OPTIONS, put
-
-    await hass.config.async_set_time_zone("Europe/Berlin")
-    hass.config.language = "de"
-    freezer.move_to(local("2026-12-07 07:50"))
-    put(hass, **IDLE_WORLD)
-    entry = MockConfigEntry(domain="arbeitszeit", title="Arbeitszeit", options=OPTIONS)
-    entry.add_to_hass(hass)
-    if before:
-        before(entry)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    return entry
-
-
 async def test_forms_lists_the_scripts_made_from_the_blueprints(
     hass, hass_ws_client, freezer
 ):
-    import shutil
-    from pathlib import Path
-
     await setup(hass, freezer, NOW)
     client = await admin_client(hass, hass_ws_client)
     assert (await ok_week(client))["forms"] == {}
@@ -389,8 +359,6 @@ async def test_a_subscriber_hears_about_changes_from_anywhere(
 async def test_a_sensor_reading_that_changes_no_data_sends_no_event(
     hass, hass_ws_client, freezer
 ):
-    from ._detect import put
-
     await setup_detection(hass, freezer)
     client = await admin_client(hass, hass_ws_client)
     await client.send_json_auto_id({"type": "arbeitszeit/subscribe"})

@@ -9,9 +9,7 @@ from custom_components.arbeitszeit.core.detection import (
     PcState,
     RawSignals,
     evaluate,
-    laptop_threshold_w,
     make_sample,
-    pc_active_threshold_w,
 )
 
 CFG = DetectionConfig(tz=ZoneInfo("Europe/Berlin"))
@@ -20,7 +18,7 @@ T0 = datetime(2026, 12, 7, 9, 0, tzinfo=UTC)
 
 ALIVE = {
     "presence": True,
-    "laptop_trackers": (True,),
+    "laptop_home": True,
     "agent_alive": True,
     "pc_online": False,
     "power_w": 150.0,
@@ -31,7 +29,7 @@ ALIVE = {
 }
 DEAD = {
     "presence": True,
-    "laptop_trackers": (True,),
+    "laptop_home": True,
     "agent_alive": False,
     "pc_online": False,
     "power_w": 150.0,
@@ -66,8 +64,8 @@ def watts(w, **kw):
         ({}, True),
         ({"presence": False}, False),
         ({"presence": None}, False),
-        ({"laptop_trackers": (False,)}, False),
-        ({"laptop_trackers": (None,)}, False),
+        ({"laptop_home": False}, False),
+        ({"laptop_home": None}, False),
         ({"kvm": "pc", "monitors": {"SN-A": "0x12"}}, False),
         ({"pc_online": True, "kvm": "pc", "monitors": {"SN-A": "0x12"}}, False),
         ({"pc_online": True}, True),
@@ -103,7 +101,7 @@ def test_amp_only_with_laptop_off_never_starts():
     ev = settle(
         {
             **DEAD,
-            "laptop_trackers": (False,),
+            "laptop_home": False,
             "power_w": 160.0,
             "denon_state": "on",
             "denon_music_state": "playing",
@@ -115,17 +113,9 @@ def test_amp_only_with_laptop_off_never_starts():
 
 
 def test_laptop_off_blocks_start_whatever_the_power():
-    ev = watts(900.0, laptop_trackers=(False,))
+    ev = watts(900.0, laptop_home=False)
     assert ev.signals.laptop_in_use is False
     assert ev.signals.start_ok is False
-
-
-def test_laptop_online_if_any_tracker_is_home():
-    assert watts(150, laptop_trackers=(False, True)).signals.laptop_online is True
-    assert watts(150, laptop_trackers=(None, True)).signals.laptop_online is True
-    assert watts(150, laptop_trackers=(False, False)).signals.laptop_online is False
-    assert watts(150, laptop_trackers=(False, None)).signals.laptop_online is None
-    assert watts(150, laptop_trackers=()).signals.laptop_online is None
 
 
 def test_other_inputs_pass_through_to_signals():
@@ -440,9 +430,7 @@ def test_agent_unknown_makes_the_agent_dependent_signals_unknown():
     assert ev.signals.pc_active is None
     assert ev.signals.laptop_in_use is None
     assert ev.signals.start_ok is False
-    ev = settle(
-        {**DEAD, "agent_alive": None, "laptop_trackers": (False,), "power_w": 336.0}
-    )
+    ev = settle({**DEAD, "agent_alive": None, "laptop_home": False, "power_w": 336.0})
     assert ev.signals.laptop_in_use is False
 
 
@@ -453,17 +441,6 @@ def test_unknown_presence_never_starts_but_does_not_end_either():
     assert ev.signals.laptop_in_use is True
 
 
-def test_laptop_threshold_defaults_to_the_option():
-    assert laptop_threshold_w(Calibration(), CFG) == pytest.approx(80.0)
-
-
-def test_laptop_threshold_is_70_percent_of_the_learned_monitor_draw():
-    assert laptop_threshold_w(Calibration(monitors_w=150.0), CFG) == pytest.approx(
-        105.0
-    )
-    assert laptop_threshold_w(Calibration(monitors_w=115.0), CFG) == pytest.approx(80.5)
-
-
 def test_learned_monitor_draw_moves_the_power_excess_limit():
     calib = Calibration(monitors_w=150.0)
     assert settle({**DEAD, "power_w": 146.0}, calib=calib).power_excess is False
@@ -472,7 +449,6 @@ def test_learned_monitor_draw_moves_the_power_excess_limit():
 
 def test_pc_active_threshold_is_between_laptop_sleep_and_pc_use():
     calib = Calibration(laptop_sleep_max_w=253.0, pc_use_p1_w=295.0)
-    assert pc_active_threshold_w(calib, CFG) == pytest.approx(274.0)
     assert settle({**DEAD, "power_w": 273.0}, calib=calib).signals.pc_active is False
     assert settle({**DEAD, "power_w": 274.0}, calib=calib).signals.pc_active is True
 
@@ -486,7 +462,8 @@ def test_pc_active_threshold_is_between_laptop_sleep_and_pc_use():
     ],
 )
 def test_pc_active_threshold_falls_back_to_the_option(calib):
-    assert pc_active_threshold_w(calib, CFG) == pytest.approx(275.0)
+    assert settle({**DEAD, "power_w": 274.0}, calib=calib).signals.pc_active is False
+    assert settle({**DEAD, "power_w": 275.0}, calib=calib).signals.pc_active is True
 
 
 def test_baseline_threshold_moves_with_a_learned_base():
@@ -496,7 +473,7 @@ def test_baseline_threshold_moves_with_a_learned_base():
 
 
 def test_reasons_are_german_and_name_the_blockers():
-    reasons = watts(150.0, laptop_trackers=(False,), presence=False).reasons
+    reasons = watts(150.0, laptop_home=False, presence=False).reasons
     assert "Laptop offline" in reasons
     assert any("nicht am Schreibtisch" in r for r in reasons)
 

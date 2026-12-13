@@ -1,14 +1,8 @@
-from __future__ import annotations
-
 import pytest
 from homeassistant.exceptions import ServiceValidationError
 
 from ._helpers import call, hours, nothing_stored, setup, state
-from ._store_data import KEY
-
-
-def stored(hass_storage: dict, name: str) -> list[dict]:
-    return hass_storage[KEY]["data"][name]
+from ._store_data import KEY, file_of, stored
 
 
 @pytest.mark.parametrize(
@@ -110,7 +104,7 @@ async def test_call_over_22_oclock_needs_a_credit_day(hass, hass_storage, freeze
     await call(hass, "edit_einsatz", session_id=session_id, credit_next_day=True)
     assert hours(hass, entry, "einsatz_today") == pytest.approx(0.0)
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
-    assert stored(hass_storage, "sessions")[1]["credit_next_day"] is True
+    assert stored(hass_storage)[1]["credit_next_day"] is True
 
 
 async def test_no_credit_and_employer_credit_override_the_rule(
@@ -142,8 +136,28 @@ async def test_no_credit_and_employer_credit_override_the_rule(
     )
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(1.0)
     assert hours(hass, entry, "today") == pytest.approx(7.5)
-    assert stored(hass_storage, "sessions")[1]["employer_credit_minutes"] == 60
+    assert stored(hass_storage)[1]["employer_credit_minutes"] == 60
 
     await call(hass, "edit_einsatz", session_id=session_id, employer_credit_hours="")
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.5)
-    assert stored(hass_storage, "sessions")[1]["employer_credit_minutes"] is None
+    assert stored(hass_storage)[1]["employer_credit_minutes"] is None
+
+
+@pytest.mark.parametrize(
+    ("before", "base"),
+    [
+        (None, {"start_date": "2026-12-09", "start_minutes": 0}),
+        (
+            {"start_date": "2026-11-01", "start_minutes": 150},
+            {"start_date": "2026-11-01", "start_minutes": 150},
+        ),
+    ],
+)
+async def test_setup_stores_the_creation_day_as_balance_start_unless_one_exists(
+    hass, hass_storage, freezer, before, base
+):
+    if before:
+        hass_storage[KEY] = file_of({"balance_base": before})
+    await setup(hass, freezer, "2026-12-09 10:00")
+
+    assert stored(hass_storage, "balance_base") == base

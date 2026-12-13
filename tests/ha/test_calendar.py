@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -11,13 +9,10 @@ from pytest_homeassistant_custom_component.common import async_mock_service
 
 from ._helpers import DOMAIN, call, entity_id, hours, local, move_to, setup, state
 from ._store_data import KEY
+from ._store_data import stored as sessions
 from .test_options_flow import open_step, submit
 
 NOW = "2026-12-07 16:00"
-
-
-def sessions(hass_storage: dict) -> list[dict]:
-    return hass_storage[KEY]["data"]["sessions"]
 
 
 def calendar_id(hass: HomeAssistant, entry) -> str:
@@ -363,11 +358,6 @@ async def test_the_option_removes_and_restores_the_entity_and_keeps_the_data(
     assert [(e["start"], e["end"]) for e in found] == [
         (local("2026-12-07 08:00"), local("2026-12-07 12:00"))
     ]
-
-
-async def listed_end(hass, entry, first: str, last: str) -> datetime:
-    [found] = await events(hass, entry, first, last)
-    return found["end"]
 
 
 async def fire_calendar_end_trigger(hass, entry, fired_calls):

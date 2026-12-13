@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from dataclasses import dataclass
 from datetime import UTC
 from typing import TYPE_CHECKING, Any
@@ -29,7 +27,7 @@ if TYPE_CHECKING:
 
 STATUS_OPTIONS = ["inaktiv", "arbeitet", "weg", "nachfrage", "einsatz"]
 VERDICTS = ["arbeit", "pc_aktiv", "unbekannt", "keine_arbeit"]
-DETECTION_KEYS = ("detection", "base_load", "sleep_delta", "shadow_open_reviews")
+DETECTION_KEYS = ("detection", "base_load", "sleep_delta")
 TRACKER_STATUS = {
     TrackerState.WORKING: "arbeitet",
     TrackerState.AWAY: "weg",
@@ -69,7 +67,7 @@ class ArbeitszeitSensorDescription(SensorEntityDescription):
     attributes: Callable[[Summary], dict[str, Any]] | None = None
 
 
-def _hours_description(key, value, attributes=None, **kw):
+def _hours_description(key, value, attributes=None):
     return ArbeitszeitSensorDescription(
         key=key,
         translation_key=key,
@@ -78,7 +76,6 @@ def _hours_description(key, value, attributes=None, **kw):
         suggested_display_precision=2,
         value=value,
         attributes=attributes,
-        **kw,
     )
 
 
@@ -144,13 +141,13 @@ async def async_setup_entry(
     if engine is None:
         remove_stale(hass, entry, "sensor", DETECTION_KEYS)
         return
-    entities: list[ArbeitszeitEntity] = [
-        DetectionSensor(runtime),
-        CalibrationSensor(runtime, "base_load", lambda c: c.base_w),
-        CalibrationSensor(runtime, "sleep_delta", lambda c: c.sleep_delta_w),
-    ]
-    remove_stale(hass, entry, "sensor", ("shadow_open_reviews",))
-    async_add_entities(entities)
+    async_add_entities(
+        [
+            DetectionSensor(runtime),
+            CalibrationSensor(runtime, "base_load", lambda c: c.base_w),
+            CalibrationSensor(runtime, "sleep_delta", lambda c: c.sleep_delta_w),
+        ]
+    )
 
 
 class ArbeitszeitSensor(ArbeitszeitEntity, SensorEntity):

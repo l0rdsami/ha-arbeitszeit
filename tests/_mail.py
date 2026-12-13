@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import base64
 
 UID = "uid-0001@example.invalid"
@@ -9,10 +7,10 @@ def invite(
     *,
     method: str = "REQUEST",
     uid: str = UID,
-    sequence: int = 0,
+    sequence: int | None = 0,
     summary: str = "Urlaub",
-    start: str = "DTSTART;VALUE=DATE:20261204",
-    end: str = "DTEND;VALUE=DATE:20261210",
+    start: str | None = "DTSTART;VALUE=DATE:20261204",
+    end: str | None = "DTEND;VALUE=DATE:20261210",
     extra: str = "",
 ) -> str:
     lines = [
@@ -24,12 +22,12 @@ def invite(
         f"SUMMARY:{summary}",
         start,
         end,
-        f"SEQUENCE:{sequence}",
+        None if sequence is None else f"SEQUENCE:{sequence}",
+        extra or None,
+        "END:VEVENT",
+        "END:VCALENDAR",
     ]
-    if extra:
-        lines.append(extra)
-    lines += ["END:VEVENT", "END:VCALENDAR"]
-    return "\r\n".join(lines) + "\r\n"
+    return "\r\n".join(line for line in lines if line is not None) + "\r\n"
 
 
 def encoded(text: str) -> str:

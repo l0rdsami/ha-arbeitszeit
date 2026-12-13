@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from homeassistant.components.select import SelectEntity
@@ -28,7 +26,7 @@ class SessionSelect(ArbeitszeitEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        return list(self.runtime.session_choices())
+        return list(self.runtime.session_labels().values())
 
     @property
     def current_option(self) -> str | None:

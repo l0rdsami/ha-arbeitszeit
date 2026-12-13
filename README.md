@@ -6,7 +6,7 @@ Work in progress. See the repository's pull requests for status.
 
 ## Calendar view
 
-With the option „Kalenderansicht“ (on by default) the sessions appear in `calendar.arbeitszeit` and can be edited there. HA's calendar `end` trigger cannot detect that work has ended (a running session has no end, and a stop is not seen by the trigger's polling), so do not build automations on it. Use the `arbeitszeit_stopped` event instead.
+With the option „Kalenderansicht“ (on by default) the sessions appear in `calendar.arbeitszeit` and can be edited there. HA's calendar `end` trigger cannot detect that work has ended (a running session has no end, and a stop is not seen by the trigger's polling), so do not build automations on it. Use the `arbeitszeit_stopped` event instead; it fires only when detection ends the session or it is stopped while detection runs. A stop without detection fires no event.
 
 ## Urlaub per Mail
 
@@ -14,7 +14,7 @@ Leite eine ganztägige Outlook-Einladung „Urlaub“ an ein eigenes Postfach we
 
 ## Formulare (Script-Blueprints)
 
-Unter `blueprints/script/` liegen sechs Formulare: Abwesenheit eintragen, Sitzung nachtragen, Sitzung korrigieren, Saldo-Korrektur, Gebuchte Stunden und Einsatz bearbeiten. In Home Assistant unter Einstellungen → Automatisierungen & Szenen → Blueprints importieren (oder per Blueprint Updater), dann aus jedem Blueprint ein Skript anlegen und als Button ins Dashboard setzen.
+Unter `blueprints/script/` liegen sechs Formulare: Abwesenheit eintragen, Sitzung nachtragen, Sitzung korrigieren, Saldo-Korrektur, Gebuchte Stunden und Einsatz bearbeiten. In Home Assistant unter Einstellungen → Automatisierungen & Szenen → Blueprints über die GitHub-URL der Datei importieren; der Blueprint Updater hält sie über ihre `source_url` aktuell, dann aus jedem Blueprint ein Skript anlegen und als Button ins Dashboard setzen.
 
 „Sitzung korrigieren“ und „Einsatz bearbeiten“ wirken auf die Sitzung, die in der Auswahl „Sitzung auswählen“ (Entität `select.*`, der Name der Entität-ID hängt von der Sprache ab) gewählt ist: die letzten 14 Tage, neueste zuerst. Dieselbe Auswahl gilt für die Dienste `edit_session`, `delete_session` und `edit_einsatz`, wenn sie ohne `session_id` aufgerufen werden. Nach dem Ändern oder Löschen nennt eine Meldung die betroffene Sitzung.
 
@@ -51,8 +51,6 @@ npm run lint && npm test
 npm run build   # schreibt das Bundle; mit einchecken
 ```
 
-Dasselbe Bundle liefert später auch die Lovelace-Karten.
-
 ## Benachrichtigungen
 
 Unter **Optionen → Benachrichtigungen** wählst du ein Benachrichtigungs-Skript (Standard: `script.notify_people`) und die Personen, die es bekommen (Standard: die konfigurierte Person). Alle Benachrichtigungen laufen über dieses Skript, es bekommt die Variablen `persons`, `title`, `message` und `data`; Geräte änderst du so an einer Stelle. Stelle das Skript auf `mode: queued` (z. B. `max: 10`): Läuft es im Modus `single`, wirft Home Assistant einen zweiten Aufruf weg, der gleichzeitig von einer anderen Automatisierung kommt, und meldet trotzdem Erfolg. Ohne Skript oder mit ausgeschaltetem Schalter „Benachrichtigungen“ geht nichts ans Handy, und Hinweise zur Erkennung (z. B. „Grundlast geändert“) erscheinen als Benachrichtigung in Home Assistant.
@@ -71,7 +69,7 @@ In den Optionen unter „Erkennung“: Einstellungen (fixierte Grundwerte), „N
 ```bash
 .venv/bin/pytest                      # alles, ein Worker pro Kern
 .venv/bin/pytest -n0 tests/core       # ein Prozess (pdb, einzelner Test)
-.venv/bin/pytest tests/core tests/scripts -p no:homeassistant   # die reine Stufe ohne Home Assistant
+.venv/bin/pytest tests/core -p no:homeassistant   # die reine Stufe ohne Home Assistant
 .venv/bin/pytest -m "not ha"          # ohne die Integrationstests unter tests/ha
 .venv/bin/python scripts/check_comments.py
 ```

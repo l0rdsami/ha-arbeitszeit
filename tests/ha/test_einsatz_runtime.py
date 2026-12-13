@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import pytest
 from homeassistant.exceptions import ServiceValidationError
 from pytest_homeassistant_custom_component.common import (
@@ -16,14 +14,13 @@ from ._detect import (
     at,
     exactly,
     put,
-    real_sessions,
     run_to,
     setup_detection,
     span,
     utc,
 )
 from ._helpers import DOMAIN, call, entity_id, hours, local, state
-from ._store_data import KEY
+from ._store_data import stored
 from .test_detection_restart import restart
 from .test_notifications import ON, notify_calls, phone_of, v
 
@@ -64,24 +61,20 @@ async def test_a_call_that_starts_when_leaving_home_closes_the_work_session(
     hass, hass_storage, freezer
 ):
     seen = {n: async_capture_events(hass, f"arbeitszeit_{n}") for n in EVENTS}
-    await working(hass, freezer)
+    entry = await working(hass, freezer)
 
     await leave_for_call(hass, freezer, "10:00", "10:04")
     await run_to(hass, freezer, "10:30")
 
-    work = exactly(calls_of(real_sessions(hass_storage), "work"), 1)[0]
-    einsatz = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)[0]
+    work = exactly(calls_of(stored(hass_storage), "work"), 1)[0]
+    einsatz = exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]
     assert span(work) == (utc("08:02"), utc("10:00"))
     assert einsatz["start"] == utc("10:00")
     assert einsatz["end"] is None
     assert einsatz["confirmed"] is True
     assert len(seen["einsatz_started"]) == 1
     assert seen["einsatz_ended"] == [] and seen["einsatz_check"] == []
-    assert state(hass, entry_of(hass), "status").state == "einsatz"
-
-
-def entry_of(hass):
-    return hass.config_entries.async_entries("arbeitszeit")[0]
+    assert state(hass, entry, "status").state == "einsatz"
 
 
 @pytest.mark.parametrize(
@@ -119,7 +112,7 @@ async def test_the_tap_beendet_jetzt_closes_the_call_at_the_tap(
     )
     await hass.async_block_till_done()
 
-    einsatz = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)[0]
+    einsatz = exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]
     assert span(einsatz) == (utc("10:00"), utc("10:40"))
     ended = [c for c in sent(phone) if "beendet" in v(c)["message"].lower()]
     assert ended, "no message that the call has ended"
@@ -175,7 +168,7 @@ async def test_the_einsatz_sensors_alone_are_enough(hass, hass_storage, freezer)
     await at(hass, freezer, "11:00", einsatz_alarm="off")
     await run_to(hass, freezer, "11:05")
 
-    einsatz = exactly(real_sessions(hass_storage), 1)[0]
+    einsatz = exactly(stored(hass_storage), 1)[0]
     assert span(einsatz) == (utc("10:00"), utc("11:00"))
     assert einsatz["confirmed"] is True
 
@@ -210,16 +203,16 @@ async def test_a_confirmation_within_two_minutes_keeps_the_call_past_24_hours(
         with pytest.raises(ServiceValidationError) as err:
             await call(hass, "confirm_einsatz", alarm_time=alarm_time)
         assert err.value.translation_key == "einsatz_no_match"
-    [einsatz] = calls_of(real_sessions(hass_storage), "einsatz")
+    [einsatz] = calls_of(stored(hass_storage), "einsatz")
     assert span(einsatz) == (utc("10:00"), utc("11:00"))
     assert einsatz["confirmed"] is matches
     await advance(hass, freezer, "2026-12-08 10:55")
-    assert len(calls_of(real_sessions(hass_storage), "einsatz")) == 1
+    assert len(calls_of(stored(hass_storage), "einsatz")) == 1
     await advance(hass, freezer, "2026-12-08 11:05")
 
-    left = calls_of(real_sessions(hass_storage), "einsatz")
+    left = calls_of(stored(hass_storage), "einsatz")
     assert len(left) == (1 if matches else 0)
-    log = [e["verdict"] for e in hass_storage[KEY]["data"]["detection_log"]]
+    log = [e["verdict"] for e in stored(hass_storage, "detection_log")]
     assert log.count("einsatz_unconfirmed") == (0 if matches else 1)
 
 
@@ -231,11 +224,11 @@ async def test_confirm_einsatz_never_changes_a_work_session(
     await run_to(hass, freezer, "10:15")
     await at(hass, freezer, "11:00", einsatz_alarm="off")
     await run_to(hass, freezer, "11:10")
-    work_before = calls_of(real_sessions(hass_storage), "work")
+    work_before = calls_of(stored(hass_storage), "work")
 
     await call(hass, "confirm_einsatz", alarm_time="2026-12-07 10:00:00")
 
-    assert calls_of(real_sessions(hass_storage), "work") == work_before
+    assert calls_of(stored(hass_storage), "work") == work_before
     assert work_before[0]["end"] is None
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(1.0)
 
@@ -247,11 +240,11 @@ async def test_confirm_einsatz_of_a_confirmed_call_is_a_no_op(
     await leave_for_call(hass, freezer, "10:00", "10:04")
     await at(hass, freezer, "11:30", einsatz_alarm="off")
     await run_to(hass, freezer, "11:40")
-    before = real_sessions(hass_storage)
+    before = stored(hass_storage)
 
     await call(hass, "confirm_einsatz", alarm_time="2026-12-07 10:00:00")
 
-    assert real_sessions(hass_storage) == before
+    assert stored(hass_storage) == before
 
 
 async def test_confirm_einsatz_without_the_sensors_has_nothing_to_match(

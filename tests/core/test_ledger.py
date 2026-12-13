@@ -353,9 +353,10 @@ def test_which_calls_need_a_credit_day_or_manual_handling(
 def test_the_balance(sessions, kw, balance, incl_today):
     led = ledger(sessions, **kw)
 
-    assert led.balance() == balance
+    prior, incl = led.balances()
+    assert prior == balance
     if incl_today is not None:
-        assert led.balance_incl_today() == incl_today
+        assert incl == incl_today
 
 
 def test_a_buerotag_is_left_out_of_the_week_and_a_gleittag_costs_the_target():

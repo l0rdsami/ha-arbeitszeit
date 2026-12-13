@@ -1,6 +1,5 @@
-from __future__ import annotations
-
-from ._detect import at, exactly, put, real_sessions, run_to, setup_detection, utc
+from ._detect import at, exactly, put, run_to, setup_detection, utc
+from ._store_data import stored
 
 
 async def working_then_away(hass, freezer):
@@ -25,7 +24,7 @@ async def test_a_sensor_flapping_every_second_changes_nothing(
         await hass.async_block_till_done()
     await run_to(hass, freezer, "12:10")
 
-    (done,) = exactly(real_sessions(hass_storage), 1)
+    (done,) = exactly(stored(hass_storage), 1)
     assert (done["start"], done["end"]) == (utc("08:02"), utc("10:53"))
     assert done["breaks"] == []
 
@@ -40,7 +39,7 @@ async def test_presence_that_stays_ends_the_break_at_the_return(
     await at(hass, freezer, "12:00", presence="off")
     await run_to(hass, freezer, "13:10")
 
-    (done,) = exactly(real_sessions(hass_storage), 1)
+    (done,) = exactly(stored(hass_storage), 1)
     assert (done["start"], done["end"]) == (utc("08:02"), utc("12:00"))
     (brk,) = exactly(done["breaks"], 1)
     assert (brk["start"], brk["end"]) == (utc("10:53"), utc("11:26"))

@@ -1,6 +1,8 @@
-from __future__ import annotations
+from custom_components.arbeitszeit.core.model import AbsenceKind
 
 from ._detect import DAY, at, run_to, setup_detection
+from ._helpers import call
+from ._store_data import stored
 
 ZONE = "zone.test_office"
 ZONE_NAME = "Test Office"
@@ -110,10 +112,6 @@ async def test_a_zone_that_is_renamed_is_followed(hass, freezer):
 
 
 async def test_an_existing_manual_entry_for_the_day_is_kept(hass, freezer):
-    from custom_components.arbeitszeit.core.model import AbsenceKind
-
-    from ._helpers import call
-
     entry = await start(hass, freezer)
     await call(
         hass,
@@ -146,13 +144,10 @@ async def test_the_time_in_the_zone_survives_a_restart(hass, freezer):
 
 
 async def test_the_day_is_saved(hass, hass_storage, freezer):
-    from ._store_data import KEY
-
     await start(hass, freezer)
     await go(hass, freezer, "08:00", ZONE_NAME)
     await run_to(hass, freezer, "09:01")
     await hass.async_block_till_done()
-    stored = hass_storage[KEY]["data"]["absences"]
-    assert [(a["date"], a["kind"], a["source"]) for a in stored] == [
-        (DAY, "buerotag", "zone")
-    ]
+    assert [
+        (a["date"], a["kind"], a["source"]) for a in stored(hass_storage, "absences")
+    ] == [(DAY, "buerotag", "zone")]

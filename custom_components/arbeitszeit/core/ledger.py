@@ -1,11 +1,10 @@
-from __future__ import annotations
-
+from calendar import monthrange
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING
 
 from .model import AbsenceKind, BreakStatus, SessionKind
-from .schedule import target_minutes
+from .schedule import target_minutes, week_start
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -25,24 +24,6 @@ ZERO = timedelta(0)
 
 
 @dataclass(frozen=True)
-class DayFigures:
-    day: date
-    target: timedelta
-    worked: timedelta
-    einsatz: timedelta
-    credit: timedelta
-    excluded: bool
-
-    @property
-    def credited(self) -> timedelta:
-        return self.worked + self.credit
-
-    @property
-    def delta(self) -> timedelta:
-        return self.credited - self.target
-
-
-@dataclass(frozen=True)
 class PeriodFigures:
     worked: timedelta
     credit: timedelta
@@ -55,6 +36,20 @@ class PeriodFigures:
     @property
     def delta(self) -> timedelta:
         return self.credited - self.target
+
+
+@dataclass(frozen=True)
+class DayFigures(PeriodFigures):
+    day: date
+    einsatz: timedelta
+    excluded: bool
+    booked: timedelta | None = None
+
+    @property
+    def diff(self) -> timedelta | None:
+        if self.booked is None:
+            return None
+        return self.booked - (self.worked if self.excluded else self.credited)
 
 
 def _overlap(
@@ -88,7 +83,7 @@ class Ledger:
         self._holidays = holidays
         self._absences = {a.date: a.kind for a in absences}
         self._adjustments = list(adjustments)
-        self._bookings = {b.date: b.minutes for b in bookings}
+        self._bookings = {b.date: timedelta(minutes=b.minutes) for b in bookings}
         self._crediting = crediting
 
     @property
@@ -225,10 +220,18 @@ class Ledger:
             einsatz=sum((d for _, d, _ in calls), ZERO),
             credit=self._credit(calls, target, worked),
             excluded=self._absences.get(day) is AbsenceKind.BUEROTAG,
+            booked=self._bookings.get(day),
         )
 
-    def _period(self, days: Iterable[date]) -> PeriodFigures:
-        figures = [f for f in map(self.day, days) if not f.excluded]
+    def days(self, first: date, count: int) -> list[DayFigures]:
+        return [self.day(first + timedelta(days=i)) for i in range(count)]
+
+    def week_days(self, day: date) -> list[DayFigures]:
+        return self.days(week_start(day), 7)
+
+    @staticmethod
+    def period(days: Iterable[DayFigures]) -> PeriodFigures:
+        figures = [f for f in days if not f.excluded]
         return PeriodFigures(
             worked=sum((f.worked for f in figures), ZERO),
             credit=sum((f.credit for f in figures), ZERO),
@@ -236,27 +239,20 @@ class Ledger:
         )
 
     def week(self, day: date) -> PeriodFigures:
-        monday = day - timedelta(days=day.weekday())
-        return self._period(monday + timedelta(days=i) for i in range(7))
+        return self.period(self.week_days(day))
 
     def month(self, day: date) -> PeriodFigures:
-        first = day.replace(day=1)
-        days = []
-        current = first
-        while current.month == first.month:
-            days.append(current)
-            current += timedelta(days=1)
-        return self._period(days)
+        return self.period(
+            self.days(day.replace(day=1), monthrange(day.year, day.month)[1])
+        )
 
-    def balance(self) -> timedelta:
+    def balances(self) -> tuple[timedelta, timedelta]:
         start, today = self._base.start_date, self.today
         total = timedelta(minutes=self._base.start_minutes)
-        day = start
-        while day < today:
-            figures = self.day(day)
-            if not figures.excluded:
-                total += figures.delta
-            day += timedelta(days=1)
+        total += sum(
+            (f.delta for f in self.days(start, (today - start).days) if not f.excluded),
+            ZERO,
+        )
         total += sum(
             (
                 timedelta(minutes=a.minutes)
@@ -265,30 +261,21 @@ class Ledger:
             ),
             ZERO,
         )
-        return total
-
-    def balance_incl_today(self) -> timedelta:
-        if self.today < self._base.start_date:
-            return self.balance()
-        today = self.day(self.today)
-        return self.balance() + (ZERO if today.excluded else today.delta)
+        if today < start:
+            return total, total
+        now = self.day(today)
+        return total, total + (ZERO if now.excluded else now.delta)
 
     def booked_diff(self, day: date) -> timedelta | None:
-        if day not in self._bookings:
-            return None
-        figures = self.day(day)
-        tracked = figures.worked if figures.excluded else figures.credited
-        return timedelta(minutes=self._bookings[day]) - tracked
+        return self.day(day).diff
 
     def booked_diff_week(self, day: date) -> timedelta:
-        monday = day - timedelta(days=day.weekday())
-        return self._sum_diffs(monday + timedelta(days=i) for i in range(7))
+        return _sum_diffs(self.week_days(day))
 
     def booked_diff_total(self) -> timedelta:
         start, today = self._base.start_date, self.today
-        return self._sum_diffs(d for d in self._bookings if start <= d <= today)
+        return _sum_diffs(self.day(d) for d in self._bookings if start <= d <= today)
 
-    def _sum_diffs(self, days: Iterable[date]) -> timedelta:
-        return sum(
-            (diff for d in days if (diff := self.booked_diff(d)) is not None), ZERO
-        )
+
+def _sum_diffs(days: Iterable[DayFigures]) -> timedelta:
+    return sum((f.diff for f in days if f.diff is not None), ZERO)
