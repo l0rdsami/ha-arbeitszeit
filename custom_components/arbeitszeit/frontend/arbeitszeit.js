@@ -1449,8 +1449,8 @@ var qe = class extends $ {
         <span>${Me(e.week_start, e.week_end)}</span>
         <span class="meta"
           >Ist
-          ${K(e.days.reduce((e, t) => e + n(t), 0))} ·
-          Soll ${K(e.totals.target_h)}</span
+          ${K(e.totals.worked_h + (t ? e.totals.credit_h : 0))}
+          · Soll ${K(e.totals.target_h)}</span
         >
       </div>
       <div class="days">

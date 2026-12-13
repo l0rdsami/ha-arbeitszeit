@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 Opt, Req = vol.Optional, vol.Required
 NOTE = {Opt("note", default=""): cv.string}
 SESSION_ID = {Opt("session_id"): cv.string}
+RECEIPT = {Opt("receipt", default=False): cv.boolean}
 DATE = {Req("date"): cv.date}
 
 
@@ -38,14 +39,16 @@ SERVICES: dict[str, dict] = {
         Opt("start"): cv.datetime,
         Opt("end"): cv.datetime,
         Opt("note"): cv.string,
+        **RECEIPT,
     },
-    "delete_session": SESSION_ID,
+    "delete_session": {**SESSION_ID, **RECEIPT},
     "add_absence": {
         Req("start_date"): cv.date,
         Req("end_date"): cv.date,
         Req("kind"): _choice(AbsenceKind),
         Opt("force", default=False): cv.boolean,
         **NOTE,
+        **RECEIPT,
     },
     "import_absence_mail": {Req("calendar"): cv.string},
     "delete_absence": DATE,
@@ -63,6 +66,7 @@ SERVICES: dict[str, dict] = {
         Opt("employer_credit_hours"): cv.string,
         Opt("credit_next_day"): cv.boolean,
         Opt("clear_employer_credit", default=False): cv.boolean,
+        **RECEIPT,
     },
 }
 

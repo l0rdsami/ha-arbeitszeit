@@ -1,22 +1,22 @@
 # ha-arbeitszeit
 
-Home Assistant custom integration "Arbeitszeit": work-time tracking with automatic detection, on-call (Einsatz) crediting and a time account.
+Benutzerdefinierte Home-Assistant-Integration „Arbeitszeit“: Arbeitszeiterfassung mit automatischer Erkennung, Anrechnung von Einsätzen und Zeitkonto.
 
-Work in progress. See the repository's pull requests for status.
+In Entwicklung. Den Stand zeigen die Pull Requests des Repositorys.
 
-## Calendar view
+## Kalenderansicht
 
-With the option „Kalenderansicht“ (on by default) the sessions appear in `calendar.arbeitszeit` and can be edited there. HA's calendar `end` trigger cannot detect that work has ended (a running session has no end, and a stop is not seen by the trigger's polling), so do not build automations on it. Use the `arbeitszeit_stopped` event instead; it fires only when detection ends the session or it is stopped while detection runs. A stop without detection fires no event.
+Mit der Option „Kalenderansicht“ (standardmäßig an) erscheinen die Sitzungen in `calendar.arbeitszeit` und lassen sich dort bearbeiten. Der Kalender-Trigger `end` von Home Assistant erkennt das Ende der Arbeit nicht (eine laufende Sitzung hat kein Ende, und einen Stopp sieht die Abfrage des Triggers nicht); baue darauf keine Automatisierungen. Nimm stattdessen das Ereignis `arbeitszeit_stopped`: Es wird nur ausgelöst, wenn die Erkennung die Sitzung beendet oder sie bei laufender Erkennung gestoppt wird. Ein Stopp ohne Erkennung löst kein Ereignis aus.
 
 ## Urlaub per Mail
 
-Leite eine ganztägige Outlook-Einladung „Urlaub“ an ein eigenes Postfach weiter, das in Home Assistant als IMAP-Eintrag eingerichtet ist. Der Automations-Blueprint `blueprints/automation/urlaub_mail_importieren.yaml` liest den Kalenderteil der Mail und ruft `arbeitszeit.import_absence_mail` auf: Die Einladung (UID) bucht Urlaub für ihre Tage, eine höhere Versionsnummer (SEQUENCE) ersetzt ihn, eine Absage entfernt ihn. Wochenenden und Feiertage werden wie bei `add_absence` übersprungen. Ist die Art unklar (anderer Titel, Termin mit Uhrzeit) oder kollidiert der Urlaub mit einem anderen Eintrag, bleibt die Mail ungelesen, nichts wird gespeichert und eine Mitteilung in Home Assistant sagt, was zu tun ist. Daten der Teilnehmer werden nie gespeichert.
+Leite eine ganztägige Outlook-Einladung „Urlaub“ an ein eigenes Postfach weiter, das in Home Assistant als IMAP-Eintrag eingerichtet ist. Der Automations-Blueprint `blueprints/automation/urlaub_mail_importieren.yaml` liest den Kalenderteil der Mail und ruft `arbeitszeit.import_absence_mail` auf: Die Einladung (UID) bucht Urlaub für ihre Tage, eine höhere Versionsnummer (SEQUENCE) ersetzt ihn, eine Absage entfernt ihn. Wochenenden und Feiertage werden wie bei `add_absence` übersprungen. Ist die Art unklar (anderer Titel, Termin mit Uhrzeit) oder kollidiert der Urlaub mit einem anderen Eintrag, bleibt die Mail ungelesen, nichts wird gespeichert und eine Benachrichtigung über das Benachrichtigungs-Skript sagt, was zu tun ist. Daten der Teilnehmer werden nie gespeichert.
 
 ## Formulare (Script-Blueprints)
 
 Unter `blueprints/script/` liegen sechs Formulare: Abwesenheit eintragen, Sitzung nachtragen, Sitzung korrigieren, Saldo-Korrektur, Gebuchte Stunden und Einsatz bearbeiten. In Home Assistant unter Einstellungen → Automatisierungen & Szenen → Blueprints über die GitHub-URL der Datei importieren; der Blueprint Updater hält sie über ihre `source_url` aktuell, dann aus jedem Blueprint ein Skript anlegen und als Button ins Dashboard setzen.
 
-„Sitzung korrigieren“ und „Einsatz bearbeiten“ wirken auf die Sitzung, die in der Auswahl „Sitzung auswählen“ (Entität `select.*`, der Name der Entität-ID hängt von der Sprache ab) gewählt ist: die letzten 14 Tage, neueste zuerst. Dieselbe Auswahl gilt für die Dienste `edit_session`, `delete_session` und `edit_einsatz`, wenn sie ohne `session_id` aufgerufen werden. Nach dem Ändern oder Löschen nennt eine Meldung die betroffene Sitzung.
+„Sitzung korrigieren“ und „Einsatz bearbeiten“ wirken auf die Sitzung, die in der Auswahl „Sitzung auswählen“ (Entität `select.*`, der Name der Entität-ID hängt von der Sprache ab) gewählt ist: die letzten 14 Tage, neueste zuerst. Dieselbe Auswahl gilt für die Dienste `edit_session`, `delete_session` und `edit_einsatz`, wenn sie ohne `session_id` aufgerufen werden. Nach dem Eintragen, Ändern oder Löschen nennt eine Benachrichtigung über das Benachrichtigungs-Skript, was geschehen ist. Die Formulare fordern sie über den Dienstparameter `receipt` an; Aufrufe ohne `receipt` bleiben still. Bereits importierte Blueprints müssen dafür aktualisiert werden.
 
 Tipp: die Auswahl als Entitäten-Karte direkt neben die Buttons der beiden Formulare setzen, damit man vor dem Öffnen des Formulars sieht, welche Sitzung gewählt ist.
 
@@ -26,9 +26,9 @@ Die Integration legt einen eigenen Eintrag „Arbeitszeit“ in der Seitenleiste
 (für alle Benutzer sichtbar, auch in der Companion-App). Er zeigt die Woche mit
 Sitzungen, Pausen, Einsätzen und Soll/Ist je Tag, mit Wochen-Navigation; Sitzungen
 lassen sich direkt bearbeiten und löschen (dieselben Dienste und Prüfungen wie
-sonst, Fehler erscheinen an Ort und Stelle). Offene Erkennungs-Rückfragen und
-Pausenfragen werden dort beantwortet; die Formular-Skripte (Blueprints oben) öffnen
-per Knopf, sobald sie als Skripte angelegt sind.
+sonst, Fehler erscheinen an Ort und Stelle). Im Panel beantwortest du
+offene Pausenfragen; die Formular-Skripte (Blueprints oben) öffnen per Knopf, sobald
+sie als Skripte angelegt sind.
 
 ## Lovelace-Karten
 
@@ -53,7 +53,7 @@ npm run build   # schreibt das Bundle; mit einchecken
 
 ## Benachrichtigungen
 
-Unter **Optionen → Benachrichtigungen** wählst du ein Benachrichtigungs-Skript (Standard: `script.notify_people`) und die Personen, die es bekommen (Standard: die konfigurierte Person). Alle Benachrichtigungen laufen über dieses Skript, es bekommt die Variablen `persons`, `title`, `message` und `data`; Geräte änderst du so an einer Stelle. Stelle das Skript auf `mode: queued` (z. B. `max: 10`): Läuft es im Modus `single`, wirft Home Assistant einen zweiten Aufruf weg, der gleichzeitig von einer anderen Automatisierung kommt, und meldet trotzdem Erfolg. Ohne Skript oder mit ausgeschaltetem Schalter „Benachrichtigungen“ geht nichts ans Handy, und Hinweise zur Erkennung (z. B. „Grundlast geändert“) erscheinen als Benachrichtigung in Home Assistant.
+Unter **Optionen → Benachrichtigungen** wählst du ein Benachrichtigungs-Skript und die Personen, die es bekommen (Standard: die konfigurierte Person). Existiert `script.notify_people`, wird es als Skript vorgeschlagen. Alle Benachrichtigungen laufen über dieses Skript, es bekommt die Variablen `persons`, `title`, `message` und `data`; Geräte änderst du so an einer Stelle. Stelle das Skript auf `mode: queued` (z. B. `max: 10`): Läuft es im Modus `single`, wirft Home Assistant einen zweiten Aufruf weg, der gleichzeitig von einer anderen Automatisierung kommt, und meldet trotzdem Erfolg. Leerst du das Skriptfeld oder schaltest du „Benachrichtigungen“ aus, wird nichts mehr zugestellt: weder Fragen und Hinweise zur Erkennung (z. B. „Grundlast geändert“) noch Urlaubsmail-Hinweise oder Belege der Formulare. Einen Ersatz über persistente Benachrichtigungen gibt es nicht.
 
 Eine erkannte Sitzung zählt sofort als echte Sitzung. Arbeitszeit fragt während der Sitzung:
 

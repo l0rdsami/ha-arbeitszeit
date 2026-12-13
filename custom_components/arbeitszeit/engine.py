@@ -51,7 +51,7 @@ from .core.model import (
     TrackerSnapshot,
     TrackerState,
 )
-from .notifier import async_send, notify_script, spawn_send
+from .notifier import async_send, spawn_send
 from .store import LearnerStore
 
 if TYPE_CHECKING:
@@ -199,16 +199,23 @@ class Engine:
         self._timers: dict[str, Callable[[], None]] = {}
         self._due: Callable[[], None] | None = None
         self._unsubs: list[Callable[[], None]] = []
+        self._held: list[tracker.Emit] = []
         self._started = False
 
     @property
     def data(self):
         return self.runtime.data
 
+    def reasons(self) -> list[str]:
+        found = self.last.reasons if self.last else ()
+        return [*found, *self.extra_reasons]
+
     @property
     def tracks_real_session(self) -> bool:
         sid = self.snapshot.open_session_id
-        return sid is not None and any(s.id == sid for s in self.data.sessions)
+        return sid is not None and any(
+            s.id == sid and s.end is None for s in self.data.sessions
+        )
 
     async def async_start(self) -> None:
         options = self.runtime.entry.options
@@ -400,32 +407,19 @@ class Engine:
         title, entry = "Arbeitszeit: Erkennung", self.runtime.entry
 
         async def send() -> None:
-            if await async_send(
+            await async_send(
                 self.hass, entry, title, message, {"channel": "Arbeitszeit"}
-            ):
-                return
-            if notify_script(entry) is not None:
-                return
-            try:
-                await self.hass.services.async_call(
-                    "persistent_notification",
-                    "create",
-                    {
-                        "title": title,
-                        "message": message,
-                        "notification_id": "arbeitszeit_calibration",
-                    },
-                )
-            except Exception:
-                _LOGGER.warning("Could not send the notice: %s", message)
+            )
 
         spawn_send(self.hass, entry, send(), "notice")
 
-    def _run(self, event: tracker.Event, at: datetime) -> tuple[tracker.Effect, ...]:
+    def _run(
+        self, event: tracker.Event, at: datetime, hold: bool = False
+    ) -> tuple[tracker.Effect, ...]:
         result = tracker.step(
             self.snapshot, event, self.tracker_cfg, lambda: uuid.uuid4().hex
         )
-        self._apply(result, at)
+        self._apply(result, at, hold)
         return result.effects
 
     def manual_start(self, start: datetime) -> str | None:
@@ -441,7 +435,7 @@ class Engine:
         self, kind: tracker.ActionKind, **extra: Any
     ) -> tuple[tracker.Effect, ...]:
         at = dt_util.utcnow()
-        return self._run(tracker.UserAction(kind, at, **extra), at)
+        return self._run(tracker.UserAction(kind, at, **extra), at, hold=True)
 
     @staticmethod
     def _logged(effects, kind: str) -> bool:
@@ -473,6 +467,22 @@ class Engine:
         self._action(kind, break_id=break_id)
         return True
 
+    def edit_open(self, edited: Session) -> None:
+        sessions = [edited if s.id == edited.id else s for s in self.data.sessions]
+        self.data.sessions = sessions
+        if edited.start != self.snapshot.open_session_start:
+            self.snapshot = self.data.snapshot = replace(
+                self.snapshot, open_session_start=edited.start
+            )
+        if edited.end is not None:
+            self._action(tracker.ActionKind.MANUAL_STOP, moment=edited.end)
+
+    def release(self) -> None:
+        held, self._held = self._held, []
+        for effect in held:
+            self._emit(effect)
+        self.runtime.refresh()
+
     MARKED = ("sessions", "detection_log", "absences")
 
     def checkpoint(self) -> tuple[Any, ...]:
@@ -481,6 +491,7 @@ class Engine:
     def rollback(self, mark: tuple[Any, ...]) -> None:
         self.snapshot = self.data.snapshot = mark[0]
         vars(self.data).update(zip(self.MARKED, mark[1:], strict=True))
+        self._held.clear()
         self._clear_timers()
         for name, deadline in self.snapshot.timers.items():
             self._set_timer(name, deadline)
@@ -490,8 +501,11 @@ class Engine:
         sid, manual = snap.open_session_id, self.runtime.open_work()
         if sid is not None and self.tracks_real_session:
             return
+        closed = any(s.id == sid for s in self.data.sessions)
         if manual is not None and (sid is not None or snap.state is TrackerState.IDLE):
             self._adopt(manual)
+        elif closed:
+            self._adopt(None)
         elif sid is not None and snap.open_session_start is not None:
             found = Session(
                 sid,
@@ -504,7 +518,7 @@ class Engine:
             return
         self.runtime.store.schedule_save()
 
-    def _adopt(self, session: Session) -> None:
+    def _adopt(self, session: Session | None) -> None:
         snap = self.snapshot
 
         def kept(timers: dict) -> dict:
@@ -512,13 +526,14 @@ class Engine:
 
         self.snapshot = self.data.snapshot = replace(
             snap,
-            state=TrackerState.WORKING,
-            open_session_id=session.id,
-            open_session_start=session.start,
+            state=TrackerState.IDLE if session is None else TrackerState.WORKING,
+            open_session_id=session and session.id,
+            open_session_start=session and session.start,
             away_since=None,
             away_cause=None,
             asked_at=None,
             hold_away=None,
+            rearm_required=session is None or snap.rearm_required,
             timers=kept(snap.timers),
             timer_origins=kept(snap.timer_origins),
         )
@@ -538,7 +553,9 @@ class Engine:
         if cancel := self._timers.pop(name, None):
             cancel()
 
-    def _apply(self, result: tracker.StepResult, at: datetime) -> None:
+    def _apply(
+        self, result: tracker.StepResult, at: datetime, hold: bool = False
+    ) -> None:
         data = self.data
         changed = False
         for effect in result.effects:
@@ -583,11 +600,16 @@ class Engine:
                 case tracker.CancelTimer():
                     self._cancel_timer(effect.name)
                 case tracker.Emit():
-                    self._emit(effect)
+                    if hold:
+                        self._held.append(effect)
+                    else:
+                        self._emit(effect)
                 case tracker.Log():
                     self._log(at, effect.kind, _plain(effect.data))
         previous = self.snapshot
         self.snapshot = data.snapshot = result.snapshot
+        if hold:
+            return
         if changed:
             self._save_now()
         elif result.snapshot != previous:

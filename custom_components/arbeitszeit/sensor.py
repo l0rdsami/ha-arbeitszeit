@@ -35,6 +35,14 @@ TRACKER_STATUS = {
 }
 
 
+def status_of(s: Summary) -> str:
+    if s.einsatz_running:
+        return "einsatz"
+    return TRACKER_STATUS.get(
+        s.tracker_state, "arbeitet" if s.open_session else "inaktiv"
+    )
+
+
 def period(p: PeriodFigures) -> dict[str, float]:
     return {k: h(getattr(p, k)) for k in ("worked", "credit", "target", "delta")}
 
@@ -85,13 +93,7 @@ DESCRIPTIONS = [
         translation_key="status",
         device_class=SensorDeviceClass.ENUM,
         options=STATUS_OPTIONS,
-        value=lambda s: (
-            "einsatz"
-            if s.einsatz_running
-            else TRACKER_STATUS.get(
-                s.tracker_state, "arbeitet" if s.open_session else "inaktiv"
-            )
-        ),
+        value=status_of,
         attributes=lambda s: {
             "sitzung_beginn": iso(s.open_session and s.open_session.start),
             "weg_seit": iso(s.away_since),
@@ -185,9 +187,9 @@ class DetectionSensor(DetectionEntity, SensorEntity):
         engine = self.runtime.engine
         ev = engine.last
         if ev is None:
-            return {"gruende": list(engine.extra_reasons), "signale": {}}
+            return {"gruende": engine.reasons(), "signale": {}}
         return {
-            "gruende": [*ev.reasons, *engine.extra_reasons],
+            "gruende": engine.reasons(),
             "signale": signal_values(ev.signals),
             "leistung_w": ev.adjusted_w,
             "grundlast_w": ev.baseline_w,

@@ -160,7 +160,7 @@ async def test_a_calibration_notice_goes_through_the_script(
     assert toasts == []
 
 
-async def test_without_a_script_the_calibration_notice_is_persistent(
+async def test_without_a_script_the_calibration_notice_is_silent(
     hass, hass_storage, freezer
 ):
     phone = phone_of(hass)
@@ -168,6 +168,5 @@ async def test_without_a_script_the_calibration_notice_is_persistent(
     await setup_detection(hass, freezer, "2026-12-07 07:00", **QUIET)
     await run_to(hass, freezer, "11:00")
 
-    (toast,) = exactly(toasts, 1)
-    assert "Grundlast geändert: 41 → 61 W" in toast.data["message"]
+    assert toasts == []
     assert phone == []

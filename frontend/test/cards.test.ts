@@ -4,6 +4,7 @@ import type { Hass } from "../src/types";
 import {
   EMPTY_WEEK,
   SUMMARY,
+  WEEK,
   click,
   fakeHass,
   q,
@@ -186,6 +187,24 @@ describe("arbeitszeit-week", () => {
     expect(text(el)).toContain("7:30");
     expect(text(el)).not.toContain("8:15");
   });
+  it.each([
+    [true, "8:15"],
+    [false, "7:30"],
+  ] as const)(
+    "excludes office hours from the total with show_einsatz=%s",
+    async (show_einsatz, total) => {
+      const days = WEEK.days.map((d, i) =>
+        i === 2 ? { ...d, worked_h: 6, absence: "buerotag" } : d,
+      );
+      const el = await mount(
+        "arbeitszeit-week",
+        fakeHass({ "arbeitszeit/week": { ...WEEK, days } }),
+        { show_einsatz },
+      );
+      expect(t(q(el, ".head"))).toContain(total);
+      expect(t(q(el, "[data-day=2026-12-09]"))).toContain("6:00");
+    },
+  );
   it("marks today", async () => {
     const el = await mount("arbeitszeit-week", fakeHass());
     expect(q(el, "[data-day=2026-12-09]")!.classList.contains("today")).toBe(

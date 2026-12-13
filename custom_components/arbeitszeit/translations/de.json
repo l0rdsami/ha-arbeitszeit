@@ -320,6 +320,10 @@
         "note": {
           "name": "Notiz",
           "description": "Leer lassen, um sie zu behalten."
+        },
+        "receipt": {
+          "name": "Beleg senden",
+          "description": "Bestätigt die Änderung über das Benachrichtigungs-Skript. Die Formular-Blueprints setzen das."
         }
       }
     },
@@ -330,6 +334,10 @@
         "session_id": {
           "name": "Sitzung",
           "description": "Kennung der Sitzung. Leer lassen, um die in „Sitzung auswählen“ gewählte zu nehmen."
+        },
+        "receipt": {
+          "name": "Beleg senden",
+          "description": "Bestätigt die Änderung über das Benachrichtigungs-Skript. Die Formular-Blueprints setzen das."
         }
       }
     },
@@ -356,6 +364,10 @@
         "force": {
           "name": "Trotzdem eintragen",
           "description": "Auch eintragen, wenn es an den Tagen Sitzungen gibt oder schon eine Abwesenheit besteht; eine vorhandene Abwesenheit wird ersetzt."
+        },
+        "receipt": {
+          "name": "Beleg senden",
+          "description": "Bestätigt die Änderung über das Benachrichtigungs-Skript. Die Formular-Blueprints setzen das."
         }
       }
     },
@@ -438,6 +450,10 @@
         "clear_employer_credit": {
           "name": "Anrechnung des Arbeitgebers entfernen",
           "description": "Entfernt die Anrechnung des Arbeitgebers wieder, damit die übliche Regel gilt."
+        },
+        "receipt": {
+          "name": "Beleg senden",
+          "description": "Bestätigt die Änderung über das Benachrichtigungs-Skript. Die Formular-Blueprints setzen das."
         }
       }
     },
@@ -616,7 +632,7 @@
       },
       "notifications": {
         "title": "Benachrichtigungen",
-        "description": "Alle Benachrichtigungen laufen über dein Benachrichtigungs-Skript (Standard: script.notify_people); so änderst du Geräte an einer Stelle. Es bekommt die Variablen persons, title, message und data. Ohne Skript schickt Arbeitszeit nichts aufs Handy, und Hinweise zur Erkennung erscheinen als Benachrichtigung in Home Assistant.",
+        "description": "Alle Benachrichtigungen laufen über dein Benachrichtigungs-Skript (Standard: script.notify_people); so änderst du Geräte an einer Stelle. Es bekommt die Variablen persons, title, message und data. Ohne Skript oder mit ausgeschalteten Benachrichtigungen wird nichts gesendet.",
         "data": {
           "notify_script": "Benachrichtigungs-Skript",
           "notify_persons": "Personen",

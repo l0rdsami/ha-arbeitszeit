@@ -35,9 +35,12 @@ from .core.tracker import ActionKind
 from .core.validation import ValidationError
 from .engine import Engine, detection_signature, engine_wanted
 from .holidays import async_fetch_year
+from .notifier import async_send, spawn_send
 from .texts import fill, translations
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
@@ -50,6 +53,14 @@ PICKER_DAYS = 14
 WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 NOTHING = {"created": 0, "removed": 0}
+RECEIPT_TAG = "arbeitszeit_beleg"
+ABSENCE_LABELS = {
+    AbsenceKind.URLAUB: "Urlaub",
+    AbsenceKind.KRANK: "Krank",
+    AbsenceKind.GLEITTAG: "Gleittag",
+    AbsenceKind.BUEROTAG: "Bürotag",
+    AbsenceKind.SONSTIGES: "Sonstiges",
+}
 
 
 def hours(value: timedelta | None) -> float | None:
@@ -158,14 +169,32 @@ class Runtime:
         self.refresh()
 
     async def _persist(self, mark: tuple[Any, ...]) -> None:
+        engine = self.engine
         try:
             await self.store.async_save()
         except Exception as err:
-            if self.engine is not None:
-                self.engine.rollback(mark)
+            engine.rollback(mark)
             self.refresh()
             raise _save_failed() from err
-        self.refresh()
+        engine.release()
+
+    async def run_action(
+        self, act: Callable[[Engine], Any], accepted: Callable[[Any], bool] = bool
+    ) -> Any:
+        engine = self.engine
+        mark = engine.checkpoint()
+        result = act(engine)
+        if accepted(result):
+            await self._persist(mark)
+        else:
+            engine.release()
+        return result
+
+    def _receipt(self, receipt: bool, message: str) -> None:
+        if receipt:
+            data = {"channel": "Arbeitszeit", "tag": RECEIPT_TAG}
+            send = async_send(self.hass, self.entry, "Arbeitszeit", message, data)
+            spawn_send(self.hass, self.entry, send, "receipt")
 
     def _created(self) -> date:
         return self._local(self.entry.created_at).date()
@@ -432,10 +461,8 @@ class Runtime:
         )
 
     async def _through_tracker(self, act) -> None:
-        mark = self.engine.checkpoint()
-        if not act(self.engine):
+        if not await self.run_action(act):
             raise ValidationError("no_open_session")
-        await self._persist(mark)
 
     @_translated
     async def start(self, start_time: datetime | None = None) -> dict[str, Any]:
@@ -446,10 +473,11 @@ class Runtime:
         check.check_not_future(begin, now)
         check.check_no_overlap(self.data.sessions, SessionKind.WORK, begin, None)
         if self.engine is not None:
-            mark = self.engine.checkpoint()
-            if (session_id := self.engine.manual_start(begin)) is None:
+            session_id = await self.run_action(
+                lambda e: e.manual_start(begin), lambda r: r is not None
+            )
+            if session_id is None:
                 raise ValidationError("session_already_open")
-            await self._persist(mark)
             return {"session_id": session_id}
         session = Session(uuid.uuid4().hex, SessionKind.WORK, begin)
         await self._commit(sessions=[*self.data.sessions, session])
@@ -488,10 +516,13 @@ class Runtime:
         return {}
 
     @_translated
-    async def delete_session(self, session_id: str | None = None) -> dict[str, Any]:
+    async def delete_session(
+        self, session_id: str | None = None, receipt: bool = False
+    ) -> dict[str, Any]:
         current = self._target(session_id)
         label = self.label_of(current.id)
         await self._drop(current)
+        self._receipt(receipt, f"Gelöscht: {label}")
         return {"session": label}
 
     async def add_session(
@@ -526,6 +557,7 @@ class Runtime:
         start: datetime | None = None,
         end: datetime | None = None,
         note: str | None = None,
+        receipt: bool = False,
     ) -> dict[str, Any]:
         current = self._target(session_id)
         if start is None and end is None and note is None:
@@ -544,8 +576,15 @@ class Runtime:
             note=current.note if note is None else note,
             source=SessionSource.EDITED,
         )
-        await self._commit(sessions=self._replaced(edited))
-        return {"session": self.label_of(edited.id)}
+        if self._tracker_runs(current):
+            mark = self.engine.checkpoint()
+            self.engine.edit_open(edited)
+            await self._persist(mark)
+        else:
+            await self._commit(sessions=self._replaced(edited))
+        label = self.label_of(edited.id)
+        self._receipt(receipt, f"Geändert: {label}")
+        return {"session": label}
 
     def _split(self, first: date, last: date, kind: AbsenceKind):
         return check.split_absence_days(
@@ -574,6 +613,7 @@ class Runtime:
         kind: AbsenceKind,
         note: str = "",
         force: bool = False,
+        receipt: bool = False,
     ) -> dict[str, Any]:
         days, skipped = self._split(start_date, end_date, kind)
         if not days:
@@ -585,14 +625,23 @@ class Runtime:
         ]
         await self._book([a for a in self.data.absences if a.date not in days], created)
         holidays = self._holidays()
+        free = [
+            d
+            for d in skipped
+            if d in holidays and scheduled_minutes(d, self._schedules) > 0
+        ]
+        text = f"{ABSENCE_LABELS[kind]}: {len(created)} "
+        text += "Tag" if len(created) == 1 else "Tage"
+        text += " eingetragen"
+        if free:
+            word = "Feiertag" if len(free) == 1 else "Feiertage"
+            days = ", ".join(d.strftime("%d.%m.") for d in free)
+            text += f" ({word} {days} übersprungen)"
+        self._receipt(receipt, text)
         return {
             "created": len(created),
             "skipped": [d.isoformat() for d in skipped],
-            "holidays": [
-                d.isoformat()
-                for d in skipped
-                if d in holidays and scheduled_minutes(d, self._schedules) > 0
-            ],
+            "holidays": [d.isoformat() for d in free],
         }
 
     @_translated
@@ -628,7 +677,7 @@ class Runtime:
                     absences=others,
                     mail_imports=self._mail_record(uid, event.sequence, ()),
                 )
-                await self._mail_service("dismiss", uid)
+                self._mail_clear(uid)
                 result = "removed" if known is not None else "ignored"
                 return {"result": result, "created": 0, "removed": removed}
         kind = AbsenceKind.URLAUB
@@ -646,7 +695,7 @@ class Runtime:
         await self._book(
             others, created, mail_imports=self._mail_record(uid, event.sequence, ids)
         )
-        await self._mail_service("dismiss", uid)
+        self._mail_clear(uid)
         if not created:
             key = "mail_no_days_removed" if removed else "mail_no_days"
             await self._mail_notice(key, uid)
@@ -658,19 +707,30 @@ class Runtime:
         rest = [m for m in self.data.mail_imports if m.uid != uid]
         return [*rest, MailImport(uid, sequence, ids)]
 
-    async def _mail_service(self, service: str, uid: str, **data: Any) -> None:
-        notice = "arbeitszeit_mail_" + hashlib.sha256(uid.encode()).hexdigest()[:12]
-        await self.hass.services.async_call(
-            "persistent_notification", service, {**data, "notification_id": notice}
+    def _mail_tag(self, uid: str) -> str:
+        return "arbeitszeit_mail_" + hashlib.sha256(uid.encode()).hexdigest()[:12]
+
+    def _mail_clear(self, uid: str) -> None:
+        data = {"tag": self._mail_tag(uid)}
+        spawn_send(
+            self.hass,
+            self.entry,
+            async_send(
+                self.hass, self.entry, "Arbeitszeit", "clear_notification", data
+            ),
+            "mail clear",
         )
 
     async def _mail_notice(self, key: str, uid: str, **placeholders: str) -> None:
         texts = await translations(self.hass, "common")
-        await self._mail_service(
-            "create",
-            uid,
-            title=texts.get("mail_title", "Arbeitszeit"),
-            message=fill(texts.get(key, key), placeholders),
+        data = {"channel": "Arbeitszeit", "tag": self._mail_tag(uid)}
+        message = fill(texts.get(key, key), placeholders)
+        title = texts.get("mail_title", "Arbeitszeit")
+        spawn_send(
+            self.hass,
+            self.entry,
+            async_send(self.hass, self.entry, title, message, data),
+            "mail notice",
         )
 
     @_translated
@@ -702,12 +762,12 @@ class Runtime:
     async def confirm_einsatz(self, alarm_time: datetime) -> dict[str, Any]:
         if self.engine is None:
             raise ValidationError("einsatz_no_match")
-        mark = self.engine.checkpoint()
-        outcome = self.engine.confirm_einsatz(self._aware(alarm_time))
+        alarm = self._aware(alarm_time)
+        outcome = await self.run_action(
+            lambda e: e.confirm_einsatz(alarm), lambda r: r == "confirmed"
+        )
         if outcome == "no_match":
             raise ValidationError("einsatz_no_match")
-        if outcome == "confirmed":
-            await self._persist(mark)
         return {}
 
     @_translated
@@ -718,6 +778,7 @@ class Runtime:
         employer_credit_hours: str | None = None,
         credit_next_day: bool | None = None,
         clear_employer_credit: bool = False,
+        receipt: bool = False,
     ) -> dict[str, Any]:
         current = self._target(session_id)
         if current.kind is not SessionKind.EINSATZ:
@@ -743,4 +804,6 @@ class Runtime:
             )
             changes["credit_next_day"] = credit_next_day
         await self._commit(sessions=self._replaced(replace(current, **changes)))
-        return {"session": self.label_of(current.id)}
+        label = self.label_of(current.id)
+        self._receipt(receipt, f"Einsatz geändert: {label}")
+        return {"session": label}

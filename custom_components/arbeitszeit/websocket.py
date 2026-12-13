@@ -8,11 +8,12 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.components.script import blueprint_in_script
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL_UPDATED
 from .engine import signal_values
-from .sensor import TRACKER_STATUS, h, iso, period
+from .sensor import h, iso, period, status_of
 
 if TYPE_CHECKING:
     from .runtime import Runtime
@@ -46,9 +47,9 @@ def form_scripts(hass: HomeAssistant) -> dict[str, str]:
 def _command(schema: dict):
     def wrap(handler):
         @websocket_api.websocket_command(schema)
-        @callback
+        @websocket_api.async_response
         @functools.wraps(handler)
-        def command(
+        async def command(
             hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
         ) -> None:
             runtime = _runtime(hass)
@@ -57,7 +58,7 @@ def _command(schema: dict):
                     msg["id"], "not_loaded", "Arbeitszeit ist nicht geladen."
                 )
                 return
-            result = handler(hass, runtime, msg)
+            result = await handler(hass, runtime, msg)
             if isinstance(result, tuple):
                 connection.send_error(msg["id"], *result)
             else:
@@ -71,7 +72,7 @@ def _command(schema: dict):
 @_command(
     {vol.Required("type"): "arbeitszeit/week", vol.Optional("week_start"): cv.date}
 )
-def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+async def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     day: date = msg.get("week_start") or runtime.today
     return {**runtime.week_view(day), "forms": form_scripts(hass)}
 
@@ -83,9 +84,16 @@ def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
         vol.Required("deduct"): cv.boolean,
     }
 )
-def ws_answer_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
-    engine = runtime.engine
-    if engine is None or not engine.answer_break(msg["break_id"], msg["deduct"]):
+async def ws_answer_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
+    if runtime.engine is None:
+        return ("not_found", "Diese Frage ist nicht mehr offen.")
+    try:
+        answered = await runtime.run_action(
+            lambda e: e.answer_break(msg["break_id"], msg["deduct"])
+        )
+    except HomeAssistantError:
+        return ("save_failed", "Die Antwort konnte nicht gespeichert werden.")
+    if not answered:
         return ("not_found", "Diese Frage ist nicht mehr offen.")
     return {}
 
@@ -110,13 +118,11 @@ def _figures(p: Any) -> dict[str, float]:
 
 
 @_command({vol.Required("type"): "arbeitszeit/summary"})
-def ws_summary(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+async def ws_summary(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     s = runtime.summary
     session = s.open_session
     return {
-        "status": TRACKER_STATUS.get(
-            s.tracker_state, "arbeitet" if session else "inaktiv"
-        ),
+        "status": status_of(s),
         "running_since": iso(session and session.start),
         "today": _figures(s.today),
         "week": _figures(s.week),
@@ -126,14 +132,14 @@ def ws_summary(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
 
 
 @_command({vol.Required("type"): "arbeitszeit/detection"})
-def ws_detection(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
+async def ws_detection(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
     engine = runtime.engine
     if engine is None:
         return ("not_available", "Erkennung ist nicht eingerichtet.")
     ev = engine.last
     return {
         "verdict": engine.verdict or "unbekannt",
-        "reasons": list(ev.reasons) if ev else [],
+        "reasons": engine.reasons(),
         "signals": signal_values(ev.signals) if ev else {},
         "power_w": ev.adjusted_w if ev else None,
         "baseline_w": ev.baseline_w if ev else None,
