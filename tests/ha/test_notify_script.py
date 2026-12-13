@@ -14,7 +14,7 @@ from pytest_homeassistant_custom_component.common import (
 from voluptuous import UNDEFINED
 
 from custom_components.arbeitszeit.engine import PERSON_UNKNOWN_REASON
-from custom_components.arbeitszeit.notifier import async_send
+from custom_components.arbeitszeit.notifier import SEND_TIMEOUT, async_send
 
 from ._detect import (
     ENTITY,
@@ -296,3 +296,27 @@ async def test_a_clear_that_is_still_running_is_awaited_by_the_unload(
 
     assert seen
     assert {e.data["message"] for e in seen} == {"clear_notification"}
+
+
+@pytest.mark.timeout(30)
+async def test_a_script_that_hangs_does_not_block_the_sends_after_it(
+    hass, hass_storage, freezer
+):
+    seen = []
+
+    async def script(call):
+        seen.append(call.data["message"])
+        if len(seen) == 1:
+            freezer.tick(SEND_TIMEOUT + 1)
+            await asyncio.sleep(3600)
+
+    hass.services.async_register("script", "test_notify_people", script)
+    entry = await setup_detection(hass, freezer, options=ON)
+
+    results = await asyncio.gather(
+        async_send(hass, entry, "Arbeitszeit", "first"),
+        async_send(hass, entry, "Arbeitszeit", "second"),
+    )
+
+    assert results == [False, True]
+    assert seen == ["first", "second"]

@@ -624,3 +624,27 @@ async def test_a_failed_save_of_a_live_service_changes_nothing(
         (session,) = exactly(real_sessions(hass_storage), 1)
         assert span(session) == (utc("08:02"), utc("08:30"))
         assert status(hass, entry) == "inaktiv"
+
+
+def false_positives(hass_storage) -> list:
+    log = hass_storage["arbeitszeit.data"]["data"]["detection_log"]
+    return [e for e in log if e["verdict"] == "false_positive"]
+
+
+@pytest.mark.parametrize("how", ["discard_current", "delete_session", "tap"])
+async def test_discarding_a_manual_session_is_no_false_positive(
+    hass, hass_storage, freezer, how
+):
+    entry = await setup_detection(hass, freezer, now="2026-12-07 08:00", options=LIVE)
+    session_id = (await call(hass, "start"))["session_id"]
+
+    if how == "tap":
+        await tap(hass, "ARBEITSZEIT_DISCARD")
+    else:
+        await call(
+            hass, how, **({"session_id": session_id} if how == "delete_session" else {})
+        )
+    await entry.runtime_data.store.async_flush()
+
+    assert real_sessions(hass_storage) == []
+    assert false_positives(hass_storage) == []

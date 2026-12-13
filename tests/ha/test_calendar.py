@@ -471,3 +471,27 @@ async def test_the_query_window_is_half_open(
     found = await events(hass, entry, first, last)
 
     assert (len(found) == 1) is listed
+
+
+async def test_an_all_day_edit_is_refused(hass, hass_storage, client, freezer):
+    entry = await setup(hass, freezer, NOW, language="de")
+    await work(hass)
+    before = [dict(s) for s in sessions(hass_storage)]
+
+    result = await edit(
+        hass,
+        client,
+        entry,
+        only_session_id(hass_storage),
+        dtstart="2026-12-07",
+        dtend="2026-12-08",
+        summary="Arbeit",
+    )
+
+    assert result["error"]["code"] == "failed", result
+    texts = await async_get_translations(hass, "de", "exceptions", [DOMAIN])
+    assert (
+        result["error"]["message"]
+        == texts[f"component.{DOMAIN}.exceptions.calendar_event_unsupported.message"]
+    )
+    assert sessions(hass_storage) == before
