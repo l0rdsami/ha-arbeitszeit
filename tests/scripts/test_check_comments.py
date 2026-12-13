@@ -1,3 +1,4 @@
+import os
 import subprocess
 from pathlib import Path
 
@@ -44,6 +45,12 @@ def test_comments_are_found_on_their_lines(name, text, lines):
 @pytest.mark.parametrize("name", ["a.png", "a.json", "a.md", "LICENSE"])
 def test_other_files_are_not_checked(name):
     assert checker(Path(name)) is None
+
+
+@pytest.fixture(autouse=True)
+def no_outer_git(monkeypatch):
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        monkeypatch.delenv(name)
 
 
 def repo(tmp_path: Path, files: dict[str, str]) -> Path:
