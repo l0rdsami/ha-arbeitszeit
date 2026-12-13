@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.diagnostics import async_redact_data
 
+from .const import OPT_NOTIFY_PERSONS, OPT_NOTIFY_SCRIPT
 from .engine import DETECTION_SOURCES, signal_values
 
 if TYPE_CHECKING:
@@ -16,6 +17,9 @@ REDACT = set(DETECTION_SOURCES) | {
     "person",
     "einsatz_alarm",
     "einsatz_end",
+    OPT_NOTIFY_PERSONS,
+    OPT_NOTIFY_SCRIPT,
+    "correction_form",
 }
 LOG_ENTRIES = 50
 

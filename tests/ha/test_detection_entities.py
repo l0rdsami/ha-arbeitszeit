@@ -117,12 +117,21 @@ async def test_adding_sensors_later_starts_the_detection(hass, hass_storage, fre
 async def test_the_diagnostics_download_is_complete_and_redacted(
     hass, hass_storage, freezer
 ):
-    entry = await simulate_day(hass, freezer, until="09:00")
+    private = {
+        "notify_persons": ["person.test_partner"],
+        "notify_script": "script.test_private_notify",
+        "correction_form": "script.test_private_form",
+    }
+    entry = await simulate_day(hass, freezer, until="09:00", options=private)
 
     data = await async_get_config_entry_diagnostics(hass, entry)
 
     text = json.dumps(data, default=str)
-    for entity in ENTITY.values():
+    for entity in [
+        *ENTITY.values(),
+        "person.test_partner",
+        *list(private.values())[1:],
+    ]:
         assert entity not in text
     assert data["tracker"]["state"] == "working"
     assert data["calibration"]["base_w"] == 41.0
