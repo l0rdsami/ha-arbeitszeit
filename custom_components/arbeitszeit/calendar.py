@@ -11,7 +11,6 @@ from homeassistant.components.calendar import (
 )
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
@@ -50,15 +49,11 @@ async def async_setup_entry(
     entry: ArbeitszeitConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    remove_stale(hass, entry, "calendar", (SHADOW_KEY,))
-    if calendar_enabled(entry):
-        async_add_entities([SessionCalendar(entry.runtime_data)])
+    if not calendar_enabled(entry):
+        remove_stale(hass, entry, "calendar", (SHADOW_KEY, KEY))
         return
-    registry = er.async_get(hass)
-    if existing := registry.async_get_entity_id(
-        "calendar", DOMAIN, f"{entry.entry_id}_{KEY}"
-    ):
-        registry.async_remove(existing)
+    remove_stale(hass, entry, "calendar", (SHADOW_KEY,))
+    async_add_entities([SessionCalendar(entry.runtime_data)])
 
 
 def _unsupported() -> ServiceValidationError:
