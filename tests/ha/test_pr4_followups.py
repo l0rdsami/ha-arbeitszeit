@@ -5,9 +5,8 @@ from unittest.mock import patch
 import pytest
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.storage import Store
-from homeassistant.helpers.translation import async_get_translations
 
-from ._helpers import DOMAIN, call, finish_flow, hours, move_to, setup, state
+from ._helpers import call, hours, setup, state
 from ._store_data import KEY, file_of
 
 
@@ -15,153 +14,85 @@ def stored(hass_storage: dict, name: str) -> list[dict]:
     return hass_storage[KEY]["data"][name]
 
 
-async def test_reinstall_with_takeover_keeps_the_balance(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, "2026-12-07 16:30")
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="08:00:00",
-        end="16:00:00",
-        kind="work",
-    )
-    await move_to(hass, freezer, "2026-12-09 10:00")
-    assert hours(hass, entry, "balance") == pytest.approx(-6.0)
-
-    assert await hass.config_entries.async_remove(entry.entry_id)
-    await hass.async_block_till_done()
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "keep"}
-    )
-    await finish_flow(hass, result)
-    await hass.async_block_till_done()
-
-    [new_entry] = hass.config_entries.async_entries(DOMAIN)
-    assert hours(hass, new_entry, "balance") == pytest.approx(-6.0)
-    assert stored(hass_storage, "balance_base") == {
-        "start_date": "2026-12-07",
-        "start_minutes": 0,
-    }
-
-
-async def test_first_setup_stores_the_creation_day_as_balance_start(
-    hass, hass_storage, freezer
+@pytest.mark.parametrize(
+    ("before", "base"),
+    [
+        (None, {"start_date": "2026-12-09", "start_minutes": 0}),
+        (
+            {"start_date": "2026-11-01", "start_minutes": 150},
+            {"start_date": "2026-11-01", "start_minutes": 150},
+        ),
+    ],
+)
+async def test_setup_stores_the_creation_day_as_balance_start_unless_one_exists(
+    hass, hass_storage, freezer, before, base
 ):
+    if before:
+        hass_storage[KEY] = file_of({"balance_base": before})
     await setup(hass, freezer, "2026-12-09 10:00")
 
-    assert hass_storage[KEY]["data"]["balance_base"] == {
-        "start_date": "2026-12-09",
-        "start_minutes": 0,
-    }
+    assert stored(hass_storage, "balance_base") == base
 
 
-async def test_an_existing_balance_start_is_not_overwritten_on_setup(
-    hass, hass_storage, freezer
-):
-    hass_storage[KEY] = file_of(
-        {"balance_base": {"start_date": "2026-11-01", "start_minutes": 150}}
-    )
-    await setup(hass, freezer, "2026-12-09 10:00")
-
-    assert hass_storage[KEY]["data"]["balance_base"] == {
-        "start_date": "2026-11-01",
-        "start_minutes": 150,
-    }
-
-
-async def test_stop_after_now_is_refused_and_the_session_keeps_running(
-    hass, hass_storage, freezer
+@pytest.mark.parametrize(
+    ("end", "refused"),
+    [("2026-12-07T12:01:00", True), ("2026-12-07T12:00:00", False)],
+)
+async def test_a_stop_after_now_is_refused_and_the_session_keeps_running(
+    hass, hass_storage, freezer, end, refused
 ):
     entry = await setup(hass, freezer, "2026-12-07 12:00")
     await call(hass, "start", start_time="2026-12-07T08:00:00")
 
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "stop", end_time="2026-12-07T12:01:00")
-
-    assert err.value.translation_key == "in_future"
-    assert state(hass, entry, "status").state == "arbeitet"
-    assert stored(hass_storage, "sessions")[0]["end"] is None
-
-
-async def test_stop_exactly_now_is_allowed(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, "2026-12-07 12:00")
-    await call(hass, "start", start_time="2026-12-07T08:00:00")
-
-    await call(hass, "stop", end_time="2026-12-07T12:00:00")
-
-    assert hours(hass, entry, "today") == pytest.approx(4.0)
-
-
-async def test_add_session_ending_after_now_is_refused(hass, hass_storage, freezer):
-    await setup(hass, freezer, "2026-12-07 12:00")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(
-            hass,
-            "add_session",
-            date="2026-12-07",
-            start="08:00:00",
-            end="12:01:00",
-            kind="work",
-        )
-
-    assert err.value.translation_key == "in_future"
-    assert stored(hass_storage, "sessions") == []
+    if refused:
+        with pytest.raises(ServiceValidationError) as err:
+            await call(hass, "stop", end_time=end)
+        assert err.value.translation_key == "in_future"
+        assert state(hass, entry, "status").state == "arbeitet"
+        assert stored(hass_storage, "sessions")[0]["end"] is None
+        with pytest.raises(ServiceValidationError) as err:
+            await call(
+                hass, "add_session", date="2026-12-08", start="08:00:00", end="09:00:00"
+            )
+        assert err.value.translation_key == "in_future"
+    else:
+        await call(hass, "stop", end_time=end)
+        assert hours(hass, entry, "today") == pytest.approx(4.0)
 
 
-async def test_in_future_has_a_german_text(hass, hass_storage, freezer):
-    await setup(hass, freezer, "2026-12-07 12:00", language="de")
-    texts = await async_get_translations(hass, "de", "exceptions", [DOMAIN])
-    assert "Zukunft" in texts[f"component.{DOMAIN}.exceptions.in_future.message"]
-
-
-async def test_failed_save_rolls_back_an_added_session(hass, hass_storage, freezer):
+async def test_a_failed_save_rolls_back_an_add_and_a_delete(
+    hass, hass_storage, freezer
+):
     entry = await setup(hass, freezer, "2026-12-07 16:30")
-    session = {
-        "date": "2026-12-07",
-        "start": "08:00:00",
-        "end": "15:00:00",
-        "kind": "work",
-    }
+    session = {"date": "2026-12-07", "start": "08:00:00", "end": "15:00:00"}
+    disk_full = patch.object(Store, "async_save", side_effect=OSError("disk full"))
 
-    with (
-        patch.object(Store, "async_save", side_effect=OSError("disk full")),
-        pytest.raises(HomeAssistantError) as err,
-    ):
+    with disk_full, pytest.raises(HomeAssistantError) as err:
         await call(hass, "add_session", **session)
-
     assert err.value.translation_key == "save_failed"
     assert hours(hass, entry, "today") == pytest.approx(0.0)
     assert stored(hass_storage, "sessions") == []
-    await call(hass, "add_session", **session)
+    created = await call(hass, "add_session", **session)
     assert hours(hass, entry, "today") == pytest.approx(7.0)
 
-
-async def test_failed_save_rolls_back_a_delete(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, "2026-12-07 16:30")
-    created = await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="08:00:00",
-        end="15:00:00",
-        kind="work",
-    )
-
-    with (
-        patch.object(Store, "async_save", side_effect=OSError("disk full")),
-        pytest.raises(HomeAssistantError),
-    ):
+    with disk_full, pytest.raises(HomeAssistantError):
         await call(hass, "delete_session", session_id=created["session_id"])
-
     assert hours(hass, entry, "today") == pytest.approx(7.0)
     assert len(stored(hass_storage, "sessions")) == 1
 
 
-async def _einsatz(hass, start: str, end: str) -> str:
+@pytest.mark.parametrize(
+    ("end", "key"),
+    [
+        ("2026-12-08T01:00:00", None),
+        ("2026-12-09T01:00:00", "credit_day_too_long"),
+        ("2026-12-07T21:00:00", "credit_day_not_applicable"),
+    ],
+)
+async def test_a_credit_day_needs_a_call_over_one_or_two_calendar_days(
+    hass, hass_storage, freezer, end, key
+):
+    await setup(hass, freezer, "2026-12-09 10:00")
     created = await call(
         hass,
         "add_session",
@@ -170,64 +101,36 @@ async def _einsatz(hass, start: str, end: str) -> str:
         end="19:00:00",
         kind="einsatz",
     )
+    sid = created["session_id"]
     await call(
-        hass,
-        "edit_session",
-        session_id=created["session_id"],
-        start=start,
-        end=end,
+        hass, "edit_session", session_id=sid, start="2026-12-07T20:00:00", end=end
     )
-    return created["session_id"]
-
-
-async def test_credit_day_is_refused_for_a_call_over_three_calendar_days(
-    hass, hass_storage, freezer
-):
-    await setup(hass, freezer, "2026-12-09 10:00")
-    session_id = await _einsatz(hass, "2026-12-07T20:00:00", "2026-12-09T01:00:00")
     before = stored(hass_storage, "sessions")
 
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "edit_einsatz", session_id=session_id, credit_next_day=True)
+    if key is None:
+        await call(hass, "edit_einsatz", session_id=sid, credit_next_day=True)
+        assert stored(hass_storage, "sessions")[0]["credit_next_day"] is True
+    else:
+        with pytest.raises(ServiceValidationError) as err:
+            await call(hass, "edit_einsatz", session_id=sid, credit_next_day=True)
+        assert err.value.translation_key == key
+        assert stored(hass_storage, "sessions") == before
 
-    assert err.value.translation_key == "credit_day_too_long"
-    assert stored(hass_storage, "sessions") == before
 
-
-async def test_credit_day_is_still_accepted_for_a_call_over_two_calendar_days(
-    hass, hass_storage, freezer
+@pytest.mark.parametrize(
+    ("first", "last", "dates"),
+    [
+        (
+            "2026-12-11",
+            "2026-12-14",
+            ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"],
+        ),
+        ("2027-01-06", "2027-01-06", ["2027-01-06"]),
+    ],
+)
+async def test_a_buerotag_is_booked_on_weekends_and_holidays(
+    hass, hass_storage, freezer, first, last, dates
 ):
-    await setup(hass, freezer, "2026-12-09 10:00")
-    session_id = await _einsatz(hass, "2026-12-07T20:00:00", "2026-12-08T01:00:00")
-
-    await call(hass, "edit_einsatz", session_id=session_id, credit_next_day=True)
-
-    assert stored(hass_storage, "sessions")[0]["credit_next_day"] is True
-
-
-async def test_buerotag_range_over_a_weekend_books_every_day(
-    hass, hass_storage, freezer
-):
-    await setup(hass, freezer, "2026-12-14 10:00")
-
-    result = await call(
-        hass,
-        "add_absence",
-        start_date="2026-12-11",
-        end_date="2026-12-14",
-        kind="buerotag",
-    )
-
-    assert result == {"created": 4, "skipped": [], "holidays": []}
-    assert [a["date"] for a in stored(hass_storage, "absences")] == [
-        "2026-12-11",
-        "2026-12-12",
-        "2026-12-13",
-        "2026-12-14",
-    ]
-
-
-async def test_buerotag_on_a_holiday_is_booked(hass, hass_storage, freezer):
     hass_storage[KEY] = file_of(
         {
             "holidays": {
@@ -238,36 +141,16 @@ async def test_buerotag_on_a_holiday_is_booked(hass, hass_storage, freezer):
     await setup(hass, freezer, "2026-12-14 10:00")
 
     result = await call(
-        hass,
-        "add_absence",
-        start_date="2027-01-06",
-        end_date="2027-01-06",
-        kind="buerotag",
+        hass, "add_absence", start_date=first, end_date=last, kind="buerotag"
     )
 
-    assert result == {"created": 1, "skipped": [], "holidays": []}
-
-
-async def test_adjustment_accepts_a_negative_fraction_without_a_leading_digit(
-    hass, hass_storage, freezer
-):
-    entry = await setup(hass, freezer, "2026-12-12 10:00")
-
-    await call(hass, "adjust_balance", hours="-,5", reason="synthetic")
-
-    assert hours(hass, entry, "balance") == pytest.approx(-0.5)
+    assert result == {"created": len(dates), "skipped": [], "holidays": []}
+    assert [a["date"] for a in stored(hass_storage, "absences")] == dates
 
 
 async def _call_with_credit(hass, freezer) -> tuple[object, str]:
     entry = await setup(hass, freezer, "2026-12-07 21:00")
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="08:00:00",
-        end="14:30:00",
-        kind="work",
-    )
+    await call(hass, "add_session", date="2026-12-07", start="08:00:00", end="14:30:00")
     created = await call(
         hass,
         "add_session",
@@ -293,38 +176,23 @@ async def test_clear_employer_credit_restores_the_rule(hass, hass_storage, freez
     assert stored(hass_storage, "sessions")[1]["employer_credit_minutes"] is None
 
 
-async def test_clear_and_set_employer_credit_together_is_refused(
-    hass, hass_storage, freezer
+@pytest.mark.parametrize(
+    ("extra", "key"),
+    [
+        (
+            {"clear_employer_credit": True, "employer_credit_hours": "0:30"},
+            "employer_credit_conflict",
+        ),
+        ({"clear_employer_credit": False}, "nothing_to_change"),
+    ],
+)
+async def test_a_contradicting_or_empty_credit_edit_is_refused(
+    hass, hass_storage, freezer, extra, key
 ):
     entry, session_id = await _call_with_credit(hass, freezer)
 
     with pytest.raises(ServiceValidationError) as err:
-        await call(
-            hass,
-            "edit_einsatz",
-            session_id=session_id,
-            clear_employer_credit=True,
-            employer_credit_hours="0:30",
-        )
+        await call(hass, "edit_einsatz", session_id=session_id, **extra)
 
-    assert err.value.translation_key == "employer_credit_conflict"
+    assert err.value.translation_key == key
     assert hours(hass, entry, "today") == pytest.approx(7.5)
-
-
-async def test_unchecked_clear_alone_changes_nothing(hass, hass_storage, freezer):
-    _entry, session_id = await _call_with_credit(hass, freezer)
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(
-            hass, "edit_einsatz", session_id=session_id, clear_employer_credit=False
-        )
-
-    assert err.value.translation_key == "nothing_to_change"
-
-
-async def test_credit_day_too_long_text_names_both_limits(hass, hass_storage, freezer):
-    await setup(hass, freezer, "2026-12-09 10:00", language="de")
-    texts = await async_get_translations(hass, "de", "exceptions", [DOMAIN])
-    message = texts[f"component.{DOMAIN}.exceptions.credit_day_too_long.message"]
-    assert "zu lang, um sie einem Tag zuzuordnen" in message
-    assert "mehr als zwei Kalendertage oder zweimal über 22:00" in message

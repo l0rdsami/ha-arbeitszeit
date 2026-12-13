@@ -11,46 +11,31 @@ def stored(hass_storage: dict, name: str) -> list[dict]:
     return hass_storage[KEY]["data"][name]
 
 
-async def test_adjustment_dated_today_counts_in_both_balances_at_once(
-    hass, hass_storage, freezer
+@pytest.mark.parametrize(
+    ("text", "day", "minutes", "balance"),
+    [
+        ("2:00", "2026-12-12", 120, 2.0),
+        ("-0:30", "2026-12-12", -30, -0.5),
+        ("1,5", "2026-12-12", 90, 1.5),
+        ("+0.25", "2026-12-12", 15, 0.25),
+        ("1:00", "2026-12-13", 60, 0.0),
+    ],
+)
+async def test_an_adjustment_counts_from_its_date_on(
+    hass, hass_storage, freezer, text, day, minutes, balance
 ):
     entry = await setup(hass, freezer, "2026-12-12 10:00")
 
-    await call(hass, "adjust_balance", hours="2:00", reason="synthetic")
+    await call(hass, "adjust_balance", hours=text, reason="synthetic", date=day)
 
-    assert hours(hass, entry, "balance") == pytest.approx(2.0)
-    assert hours(hass, entry, "balance_incl_today") == pytest.approx(2.0)
+    assert hours(hass, entry, "balance") == pytest.approx(balance)
+    assert hours(hass, entry, "balance_incl_today") == pytest.approx(balance)
     [adjustment] = stored(hass_storage, "adjustments")
     assert (adjustment["date"], adjustment["minutes"], adjustment["reason"]) == (
-        "2026-12-12",
-        120,
+        day,
+        minutes,
         "synthetic",
     )
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"), [("-0:30", -0.5), ("1,5", 1.5), ("+0.25", 0.25)]
-)
-async def test_adjustment_accepts_signed_hours(
-    hass, hass_storage, freezer, text, expected
-):
-    entry = await setup(hass, freezer, "2026-12-12 10:00")
-
-    await call(hass, "adjust_balance", hours=text, reason="synthetic")
-
-    assert hours(hass, entry, "balance") == pytest.approx(expected)
-
-
-async def test_adjustment_dated_tomorrow_does_not_count_yet(
-    hass, hass_storage, freezer
-):
-    entry = await setup(hass, freezer, "2026-12-12 10:00")
-
-    await call(
-        hass, "adjust_balance", hours="1:00", reason="synthetic", date="2026-12-13"
-    )
-
-    assert hours(hass, entry, "balance") == pytest.approx(0.0)
 
 
 @pytest.mark.parametrize(
@@ -66,50 +51,22 @@ async def test_bad_booking_is_refused(hass, hass_storage, freezer, text, key):
     nothing_stored(hass_storage)
 
 
-async def test_booking_is_compared_but_never_changes_the_balance(
+async def test_a_booking_is_compared_replaced_and_deleted_but_never_counts(
     hass, hass_storage, freezer
 ):
     entry = await setup(hass, freezer, "2026-12-07 16:00")
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="08:00:00",
-        end="15:00:00",
-        kind="work",
-    )
-    balance_before = hours(hass, entry, "balance_incl_today")
+    await call(hass, "add_session", date="2026-12-07", start="08:00:00", end="15:00:00")
 
     await call(hass, "set_booking", date="2026-12-07", hours="7:15")
-
     assert hours(hass, entry, "booked_diff_week") == pytest.approx(0.25)
     assert hours(hass, entry, "booked_diff_total") == pytest.approx(0.25)
-    assert hours(hass, entry, "balance_incl_today") == pytest.approx(balance_before)
-    assert balance_before == pytest.approx(0.0)
-
-
-async def test_booking_for_a_date_is_replaced_and_can_be_deleted(
-    hass, hass_storage, freezer
-):
-    entry = await setup(hass, freezer, "2026-12-07 16:00")
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="08:00:00",
-        end="15:00:00",
-        kind="work",
-    )
-    await call(hass, "set_booking", date="2026-12-07", hours="7:15")
-
+    assert hours(hass, entry, "balance_incl_today") == pytest.approx(0.0)
     await call(hass, "set_booking", date="2026-12-07", hours="6:30")
     assert len(stored(hass_storage, "bookings")) == 1
     assert hours(hass, entry, "booked_diff_week") == pytest.approx(-0.5)
-
     await call(hass, "delete_booking", date="2026-12-07")
     assert stored(hass_storage, "bookings") == []
     assert hours(hass, entry, "booked_diff_week") == pytest.approx(0.0)
-
     with pytest.raises(ServiceValidationError) as err:
         await call(hass, "delete_booking", date="2026-12-07")
     assert err.value.translation_key == "booking_not_found"
@@ -190,17 +147,3 @@ async def test_no_credit_and_employer_credit_override_the_rule(
     await call(hass, "edit_einsatz", session_id=session_id, employer_credit_hours="")
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.5)
     assert stored(hass_storage, "sessions")[1]["employer_credit_minutes"] is None
-
-
-async def test_credit_day_is_refused_for_a_call_inside_one_day(
-    hass, hass_storage, freezer
-):
-    await setup(hass, freezer, "2026-12-07 21:00")
-    session_id = await _call_on_monday(hass, "18:00:00", "20:00:00")
-    before = stored(hass_storage, "sessions")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "edit_einsatz", session_id=session_id, credit_next_day=True)
-
-    assert err.value.translation_key == "credit_day_not_applicable"
-    assert stored(hass_storage, "sessions") == before

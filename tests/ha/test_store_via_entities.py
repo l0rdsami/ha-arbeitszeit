@@ -58,6 +58,7 @@ async def test_removing_and_re_adding_with_takeover_brings_the_numbers_back(
     [new_entry] = hass.config_entries.async_entries(DOMAIN)
     assert hours(hass, new_entry, "week") == pytest.approx(week)
     assert hours(hass, new_entry, "week") == pytest.approx(15.0)
+    assert hass_storage[KEY]["data"]["balance_base"]["start_date"] == "2026-12-08"
 
 
 async def test_fresh_start_archives_the_data_and_the_sensors_start_at_zero(
