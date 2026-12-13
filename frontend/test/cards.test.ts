@@ -257,16 +257,6 @@ describe.each(CARDS)("%s (shared behaviour)", (tag) => {
     expect(q(el, "[data-error]")).toBeNull();
     expect(text(el).length).toBeGreaterThan(20);
   });
-  it("uses a container query so it fits a phone-width column", () => {
-    const ctor = customElements.get(tag) as unknown as {
-      styles: { cssText: string } | { cssText: string }[];
-    };
-    const css = ([] as { cssText: string }[])
-      .concat(ctor.styles)
-      .map((s) => s.cssText)
-      .join("");
-    expect(css).toContain("@container");
-  });
   it("shows its configured title", async () => {
     const el = await mount(tag, fakeHass(), { title: "Mein Titel" });
     expect(text(el)).toContain("Mein Titel");

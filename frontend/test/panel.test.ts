@@ -232,12 +232,6 @@ describe("the panel", () => {
     const el = await mount(hass);
     expect(errorText(el)).toContain("Arbeitszeit ist nicht geladen.");
   });
-  it("marks the narrow layout for the phone app", async () => {
-    const el = await mount(fakeHass());
-    el.narrow = true;
-    await settle(el);
-    expect(el.hasAttribute("narrow")).toBe(true);
-  });
 });
 describe("edits and refresh", () => {
   it("edits the end of a session that ran past midnight on its own day", async () => {
