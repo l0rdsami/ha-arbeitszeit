@@ -1106,15 +1106,6 @@ def test_the_break_answer_decides_the_worked_time_even_after_the_stop(
         assert answered["status"] == status.value
 
 
-def zone(*stays):
-    sim = Sim()
-    for start, end in stays:
-        sim.sig(start, in_office_zone=True)
-        if end is not None:
-            sim.sig(end, in_office_zone=False)
-    return sim
-
-
 @pytest.mark.parametrize(
     ("steps", "until", "days"),
     [

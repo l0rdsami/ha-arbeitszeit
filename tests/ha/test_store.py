@@ -1,5 +1,5 @@
 from copy import deepcopy
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -26,6 +26,43 @@ from custom_components.arbeitszeit.core.model import (
 from ._detect import put, setup_detection
 from ._helpers import DOMAIN, nothing_stored
 from ._store_data import KEY, file_of, populated, same_facts, stored
+
+EXTRA = {
+    "pending_breaks": ["b1", "b2"],
+    "calls": [
+        {
+            "session_id": "s2",
+            "alarm_at": "2026-12-01T19:00:00+00:00",
+            "confirmed": False,
+            "ended_at": "2026-12-01T19:50:00+00:00",
+        },
+        {
+            "session_id": "s3",
+            "alarm_at": "2026-12-02T08:00:00+00:00",
+            "confirmed": True,
+            "ended_at": None,
+        },
+    ],
+    "hold_away": "idle",
+    "break_sessions": {"b1": "s1", "b2": "s1"},
+    "timer_origins": {"start_debounce": "2026-12-01T07:10:00+00:00"},
+    "last_person_home": True,
+    "open_session_start": "2026-12-01T07:12:00+00:00",
+    "zone": {
+        "day": "2026-12-01",
+        "seconds": 1800,
+        "since": "2026-12-01T12:00:00+00:00",
+        "marked_day": "2026-11-30",
+    },
+}
+EINSATZ_EXTRA = {"was_home": None, "check_pending": True}
+
+
+def with_extras():
+    data = populated()
+    data["snapshot"].update(EXTRA)
+    data["snapshot"]["einsatz"].update(EINSATZ_EXTRA)
+    return data
 
 
 async def _setup(hass: HomeAssistant) -> MockConfigEntry:
@@ -120,18 +157,19 @@ async def test_a_store_of_the_shadow_mode_loads_and_drops_it_on_save(
     assert "mode" not in saved["detection_log"][0]
 
 
+@pytest.mark.parametrize("content", [populated, with_extras])
 async def test_saving_writes_back_exactly_the_same_file_content(
-    hass: HomeAssistant, hass_storage: dict, freezer
+    hass: HomeAssistant, hass_storage: dict, freezer, content
 ) -> None:
     freezer.move_to("2026-12-02 12:00:00+00:00")
-    hass_storage[KEY] = file_of(populated())
+    hass_storage[KEY] = file_of(content())
     entry = await _setup(hass)
     hass_storage.pop(KEY)
 
     await entry.runtime_data.store.async_save()
 
     assert hass_storage[KEY]["version"] == 1
-    assert same_facts(hass_storage[KEY]["data"], populated())
+    assert same_facts(hass_storage[KEY]["data"], content())
 
 
 async def test_first_start_has_no_entries_and_stores_only_schedule_and_start(
@@ -245,6 +283,9 @@ REFUSED = [
     pytest.param(file_of(_without_end()), "unreadable_data", id="missing-end"),
     pytest.param(file_of(_unknown_kind()), "unreadable_data", id="unknown-kind"),
     pytest.param(file_of(_naive_time()), "unreadable_data", id="naive-time"),
+    pytest.param(file_of([1, 2]), "unreadable_data", id="list"),
+    pytest.param(file_of("text"), "unreadable_data", id="string"),
+    pytest.param(file_of(42), "unreadable_data", id="number"),
 ]
 
 
@@ -257,29 +298,6 @@ async def test_unusable_files_fail_the_setup_and_stay_untouched(
 
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert entry.error_reason_translation_key == reason
-    assert hass_storage[KEY] == content
-
-
-@pytest.mark.parametrize(
-    "content",
-    [
-        pytest.param(file_of([1, 2]), id="list"),
-        pytest.param(file_of("text"), id="string"),
-        pytest.param(file_of(42), id="number"),
-    ],
-)
-async def test_data_that_is_not_an_object_is_unreadable_in_setup(
-    hass: HomeAssistant, hass_storage: dict, content: dict
-) -> None:
-    hass_storage[KEY] = deepcopy(content)
-    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
-    entry.add_to_hass(hass)
-
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    assert entry.state is ConfigEntryState.SETUP_ERROR
-    assert entry.error_reason_translation_key == "unreadable_data"
     assert hass_storage[KEY] == content
 
 
@@ -299,3 +317,31 @@ async def test_a_detection_change_reaches_the_disk(hass, hass_storage, freezer, 
         assert await hass.config_entries.async_unload(entry.entry_id)
 
     assert len(stored(hass_storage, "detection_log")) > before
+
+
+async def test_extra_tracker_state_is_loaded(
+    hass: HomeAssistant, hass_storage: dict
+) -> None:
+    hass_storage[KEY] = file_of(with_extras())
+    snap = (await _setup(hass)).runtime_data.data.snapshot
+
+    assert snap.pending_breaks == ("b1", "b2")
+    ended, running = snap.calls
+    assert (ended.session_id, ended.confirmed) == ("s2", False)
+    assert ended.alarm_at == datetime(2026, 12, 1, 19, 0, tzinfo=UTC)
+    assert ended.ended_at == datetime(2026, 12, 1, 19, 50, tzinfo=UTC)
+    assert (running.confirmed, running.ended_at) == (True, None)
+    assert snap.break_sessions == {"b1": "s1", "b2": "s1"}
+    assert snap.timer_origins == {
+        "start_debounce": datetime(2026, 12, 1, 7, 10, tzinfo=UTC)
+    }
+    assert snap.last_person_home is True
+    assert snap.hold_away is AwayCause.IDLE
+    assert snap.open_session_start == datetime(2026, 12, 1, 7, 12, tzinfo=UTC)
+    assert snap.zone.day == date(2026, 12, 1)
+    assert snap.zone.seconds == 1800
+    assert snap.zone.since == datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    assert snap.zone.marked_day == date(2026, 11, 30)
+    assert snap.einsatz.phase is EinsatzPhase.PENDING
+    assert snap.einsatz.was_home is None
+    assert snap.einsatz.check_pending is True

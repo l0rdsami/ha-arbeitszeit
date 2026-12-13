@@ -1,6 +1,5 @@
 import json
 from dataclasses import replace
-from datetime import datetime
 
 from homeassistant.helpers import entity_registry as er
 
@@ -18,7 +17,6 @@ from ._detect import (
 )
 from ._helpers import (
     entity_id,
-    local,
     setup,
     state,
 )
@@ -135,29 +133,6 @@ async def test_the_diagnostics_download_is_complete_and_redacted(
     assert data["calibration"]["base_w"] == 41.0
     assert data["detection"]["signals"]["start_ok"] is True
     assert data["detection_log"]
-
-
-async def _events(hass, eid, first, last):
-    result = await hass.services.async_call(
-        "calendar",
-        "get_events",
-        {
-            "entity_id": eid,
-            "start_date_time": local(first).isoformat(),
-            "end_date_time": local(last).isoformat(),
-        },
-        blocking=True,
-        return_response=True,
-    )
-    return [
-        {
-            "start": datetime.fromisoformat(e["start"]),
-            "end": datetime.fromisoformat(e["end"]),
-            "summary": e["summary"],
-            "description": e.get("description", ""),
-        }
-        for e in result[eid]["events"]
-    ]
 
 
 async def test_the_diagnostics_reasons_do_not_name_the_monitor_serials(
