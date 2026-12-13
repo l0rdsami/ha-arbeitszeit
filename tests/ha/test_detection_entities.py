@@ -1,7 +1,3 @@
-"""PR 10: diagnostics (sensor, binary sensors, download), the shadow calendar and
-the shadow / live setting (IMPLEMENTATION §5.5, §7.1).
-"""
-
 from __future__ import annotations
 
 import json
@@ -18,28 +14,22 @@ from ._detect import (
     ENTITY,
     OPTIONS,
     at,
-    exactly,
     run_to,
     setup_detection,
-    shadow_sessions,
     simulate_day,
 )
 from ._helpers import (
-    call,
     entity_id,
     local,
     setup,
     state,
 )
 
-# -- „Erkennung“ and the diagnostic binary sensors -----------------------------
-
 
 async def test_the_detection_sensor_says_what_it_sees_and_why(
     hass, hass_storage, freezer
 ):
     entry = await setup_detection(hass, freezer)
-    # right after the start the 2-minute power window is not full yet
     unknown = state(hass, entry, "detection")
     assert unknown.state == "unbekannt"
     assert "Leistung unbekannt" in unknown.attributes["gruende"]
@@ -76,7 +66,7 @@ async def test_the_binary_sensors_follow_laptop_use_and_start_ok(
     entry = await setup_detection(hass, freezer)
     assert state(hass, entry, "laptop_work", "binary_sensor").state == "unknown"
 
-    await at(hass, freezer, "08:00", power="160.0")  # at the laptop, nobody at the desk
+    await at(hass, freezer, "08:00", power="160.0")
     await run_to(hass, freezer, "08:03")
     assert state(hass, entry, "laptop_work", "binary_sensor").state == "on"
     assert state(hass, entry, "start_ok", "binary_sensor").state == "off"
@@ -126,9 +116,6 @@ async def test_adding_sensors_later_starts_the_detection(hass, hass_storage, fre
     assert entity_id(entry, hass, "sensor", "detection") is not None
 
 
-# -- diagnostics download --------------------------------------------------------
-
-
 async def test_the_diagnostics_download_is_complete_and_redacted(
     hass, hass_storage, freezer
 ):
@@ -138,55 +125,11 @@ async def test_the_diagnostics_download_is_complete_and_redacted(
 
     text = json.dumps(data, default=str)
     for entity in ENTITY.values():
-        assert entity not in text  # the install's entity ids stay out
+        assert entity not in text
     assert data["tracker"]["state"] == "working"
     assert data["calibration"]["base_w"] == 41.0
-    assert data["shadow"]["sessions"] == 1
     assert data["detection"]["signals"]["start_ok"] is True
     assert data["detection_log"]
-
-
-# -- shadow calendar ---------------------------------------------------------------
-
-
-async def test_the_shadow_calendar_shows_the_detected_sessions(
-    hass, hass_storage, freezer
-):
-    entry = await simulate_day(hass, freezer)
-    eid = entity_id(entry, hass, "calendar", "shadow_calendar")
-    assert eid is not None
-
-    found = await _events(hass, eid, "2026-12-07 00:00", "2026-12-08 00:00")
-
-    assert [(e["start"], e["end"]) for e in found] == [
-        (local("2026-12-07 08:02"), local("2026-12-07 12:00")),
-        (local("2026-12-07 14:00"), local("2026-12-07 16:00")),
-    ]
-    assert {e["summary"] for e in found} == {"Detected"}
-    assert {e["description"] for e in found} == {"Pending review"}
-    # a view only: nothing can be created, moved or deleted in it
-    assert hass.states.get(eid).attributes["supported_features"] == 0
-
-
-async def test_the_shadow_calendar_shows_the_review_result(hass, hass_storage, freezer):
-    entry = await simulate_day(hass, freezer)
-    eid = entity_id(entry, hass, "calendar", "shadow_calendar")
-    first, second = (s["id"] for s in exactly(shadow_sessions(hass_storage), 2))
-    await call(hass, "review_shadow", session_id=first, decision="confirm")
-    await call(hass, "review_shadow", session_id=second, decision="reject")
-
-    found = await _events(hass, eid, "2026-12-07 00:00", "2026-12-08 00:00")
-
-    assert [e["description"] for e in found] == ["Confirmed", "Rejected"]
-
-
-async def test_the_work_calendar_does_not_show_shadow_sessions(
-    hass, hass_storage, freezer
-):
-    entry = await simulate_day(hass, freezer)
-    eid = entity_id(entry, hass, "calendar", "calendar")
-
-    assert await _events(hass, eid, "2026-12-07 00:00", "2026-12-08 00:00") == []
 
 
 async def _events(hass, eid, first, last):
@@ -212,36 +155,6 @@ async def _events(hass, eid, first, last):
     ]
 
 
-# -- shadow / live ----------------------------------------------------------------
-
-
-async def test_shadow_mode_is_the_default(hass, hass_storage, freezer):
-    entry = await setup_detection(hass, freezer)
-
-    assert entity_id(entry, hass, "calendar", "shadow_calendar") is not None
-    assert entry.options.get("detection_mode", "shadow") == "shadow"
-
-
-async def test_the_detection_calendar_exists_in_shadow_mode_only(
-    hass, hass_storage, freezer
-):
-    """IMPLEMENTATION §7.1: „Arbeitszeit (Erkennung)“ only in shadow mode."""
-    entry = await setup_detection(hass, freezer)
-    assert entity_id(entry, hass, "calendar", "shadow_calendar") is not None
-
-    hass.config_entries.async_update_entry(
-        entry, options={**entry.options, "detection_mode": "live"}
-    )
-    await hass.async_block_till_done()
-    assert entity_id(entry, hass, "calendar", "shadow_calendar") is None
-
-    hass.config_entries.async_update_entry(
-        entry, options={**entry.options, "detection_mode": "shadow"}
-    )
-    await hass.async_block_till_done()
-    assert entity_id(entry, hass, "calendar", "shadow_calendar") is not None
-
-
 async def test_the_diagnostics_reasons_do_not_name_the_monitor_serials(
     hass, hass_storage, freezer
 ):
@@ -250,20 +163,17 @@ async def test_the_diagnostics_reasons_do_not_name_the_monitor_serials(
     )
     await run_to(hass, freezer, "07:55")
     sensor = state(hass, entry, "detection")
-    assert "ZX99SERIAL" in str(sensor.attributes["gruende"])  # the premise
+    assert "ZX99SERIAL" in str(sensor.attributes["gruende"])
 
     data = await async_get_config_entry_diagnostics(hass, entry)
 
     assert "ZX99SERIAL" not in json.dumps(data, default=str)
-    assert data["detection"]["reasons"]  # the reasons themselves stay
+    assert data["detection"]["reasons"]
 
 
 async def test_the_diagnostics_hide_serials_that_are_missing_from_the_latest_poll(
     hass, hass_storage, freezer
 ):
-    """PR 10 recheck R1: the detection keeps a serial for one poll after it
-    vanished from the JSON, and its reasons still name it. Serials of the learned
-    calibration (laptop inputs, unusable monitors) are hidden the same way."""
     entry = await setup_detection(
         hass,
         freezer,
@@ -279,9 +189,9 @@ async def test_the_diagnostics_hide_serials_that_are_missing_from_the_latest_pol
         unusable_monitors=frozenset({"SN-DARK"}),
     )
     at_poll = '{"SN-STAYS":"0x12"}'
-    await at(hass, freezer, "07:56", monitors=at_poll)  # SN-GONE missed once
+    await at(hass, freezer, "07:56", monitors=at_poll)
     reasons = state(hass, entry, "detection").attributes["gruende"]
-    assert "SN-GONE" in str(reasons)  # the premise: the reasons name a vanished one
+    assert "SN-GONE" in str(reasons)
 
     data = await async_get_config_entry_diagnostics(hass, entry)
 

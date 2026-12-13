@@ -1,5 +1,3 @@
-"""The learner's compact JSON form (PR 9 review finding 4)."""
-
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -14,7 +12,6 @@ T0 = datetime(2026, 12, 1, 3, 0, tzinfo=UTC)
 
 
 def series(count, start_w=40.0, step_min=1):
-    """One reading per `step_min` minutes with watts in 0.1 W steps."""
     return tuple(
         (T0 + timedelta(minutes=i * step_min), start_w + (i % 37) / 10)
         for i in range(count)
@@ -69,11 +66,6 @@ def test_the_encoded_form_is_plain_json():
 
 
 def test_a_full_history_stays_compact():
-    """Four histories at the cap: a few hundred kB, not several MB.
-
-    Tried with a tenth of the cap and a tenth of the budget (it grows linearly), so
-    the test takes milliseconds instead of a sixth of a second.
-    """
     calib, _ = full_state()
     count = HISTORY_CAP // 10
     learner = LearnerState(

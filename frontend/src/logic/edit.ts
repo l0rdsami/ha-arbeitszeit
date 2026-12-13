@@ -1,26 +1,16 @@
 import type { SessionView } from "../types";
-
 export interface Edit {
   start: string;
   end: string;
   note: string;
 }
-
 const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
-
 export function validTime(text: string): boolean {
   return TIME.test(text);
 }
-
 export function padTime(text: string): string {
   return text.length === 4 ? `0${text}` : text;
 }
-
-/**
- * The `arbeitszeit.edit_session` data for what the user changed (exact local
- * times on the session's day), or null if nothing changed. Whether the times make
- * sense is the integration's call.
- */
 export function buildEditSession(
   session: SessionView,
   edit: Edit,
@@ -34,15 +24,8 @@ export function buildEditSession(
   if (edit.note !== session.note) data.note = edit.note;
   return Object.keys(data).length > 1 ? data : null;
 }
-
 const DOMAIN = "arbeitszeit";
 const PREFIX = "Validation error: ";
-
-/**
- * A message for the screen from whatever a failed call threw. A service
- * validation error carries the integration's translation key: that text, in the
- * user's language, wins over HA's English `message`.
- */
 export function errorMessage(
   err: unknown,
   localize?: (key: string, values?: Record<string, unknown>) => string,

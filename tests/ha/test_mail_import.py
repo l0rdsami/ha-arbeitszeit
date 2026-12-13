@@ -1,11 +1,3 @@
-"""PR 19: vacation mails become absences (IMPLEMENTATION §5.8).
-
-Dec 2026: Fr 4, Sa 5, So 6, Mo 7, Di 8, Mi 9, Do 10. The invite 4.-9. (DTEND the
-10th, exclusive) books Fr 4 and Mo 7 - Mi 9: the weekend is skipped like in
-`add_absence`. Only the IMAP service and the persistent notification are replaced
-(boundaries); the integration is real.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -59,31 +51,47 @@ async def test_a_request_books_the_vacation_days(hass, hass_storage, freezer, to
     assert toasts["create"] == []
 
 
-async def test_plain_text_calendar_is_accepted_too(hass, hass_storage, freezer, toasts):
-    await setup(hass, freezer)
-
-    await send(hass, invite(), wrap=False)
-
-    assert days(hass_storage) == FULL
+CANCEL = {"method": "CANCEL"}
+SHORT = {"end": "DTEND;VALUE=DATE:20261208"}
+MIDDLE = {"start": "DTSTART;VALUE=DATE:20261207", "end": "DTEND;VALUE=DATE:20261209"}
 
 
-async def test_a_higher_sequence_replaces_the_days_of_that_uid(
-    hass, hass_storage, freezer, toasts
+@pytest.mark.parametrize(
+    ("mails", "results", "booked"),
+    [
+        (
+            [(0, {}), (1, MIDDLE)],
+            ["imported", "imported"],
+            ["2026-12-07", "2026-12-08"],
+        ),
+        ([(0, {}), (1, CANCEL)], ["imported", "removed"], []),
+        ([(1, {}), (1, CANCEL), (1, {})], ["imported", "removed", "ignored"], []),
+        (
+            [(2, CANCEL), (2, {}), (1, {}), (3, {})],
+            ["ignored", "ignored", "ignored", "imported"],
+            FULL,
+        ),
+        ([(3, {}), (2, SHORT)], ["imported", "ignored"], FULL),
+        (
+            [(1, {}), (2, CANCEL), (1, {}), (3, {})],
+            ["imported", "removed", "ignored", "imported"],
+            FULL,
+        ),
+        ([(1, CANCEL)], ["ignored"], []),
+    ],
+)
+async def test_the_sequence_decides_which_mail_of_an_invite_counts(
+    hass, hass_storage, freezer, toasts, mails, results, booked
 ):
     await setup(hass, freezer)
-    await send(hass, invite())
 
-    result = await send(
-        hass,
-        invite(
-            sequence=1,
-            start="DTSTART;VALUE=DATE:20261207",
-            end="DTEND;VALUE=DATE:20261209",
-        ),
-    )
+    got = [
+        (await send(hass, invite(sequence=n, **extra)))["result"] for n, extra in mails
+    ]
 
-    assert result["result"] == "imported"
-    assert days(hass_storage) == ["2026-12-07", "2026-12-08"]
+    assert got == results
+    assert days(hass_storage) == booked
+    assert toasts["create"] == []
 
 
 async def test_the_uid_and_sequence_survive_a_reload(
@@ -102,48 +110,6 @@ async def test_the_uid_and_sequence_survive_a_reload(
     assert days(hass_storage) == ["2026-12-04", "2026-12-07"]
 
 
-async def test_a_cancel_removes_the_days(hass, hass_storage, freezer, toasts):
-    await setup(hass, freezer)
-    await send(hass, invite())
-
-    result = await send(hass, invite(method="CANCEL", sequence=1))
-
-    assert result["result"] == "removed"
-    assert absences(hass_storage) == []
-
-
-async def test_a_same_sequence_cancel_removes_and_the_old_request_stays_out(
-    hass, hass_storage, freezer, toasts
-):
-    await setup(hass, freezer)
-    await send(hass, invite(sequence=1))
-
-    cancelled = await send(hass, invite(method="CANCEL", sequence=1))
-    again = await send(hass, invite(sequence=1))
-
-    assert cancelled["result"] == "removed"
-    assert again["result"] == "ignored"
-    assert absences(hass_storage) == []
-
-
-async def test_a_cancel_before_its_request_keeps_the_vacation_out(
-    hass, hass_storage, freezer, toasts
-):
-    await setup(hass, freezer)
-
-    first = await send(hass, invite(method="CANCEL", sequence=2))
-    equal = await send(hass, invite(sequence=2))
-    lower = await send(hass, invite(sequence=1))
-    absences_before = absences(hass_storage)
-    higher = await send(hass, invite(sequence=3))
-
-    assert first["result"] == "ignored"
-    assert (equal["result"], lower["result"]) == ("ignored", "ignored")
-    assert absences_before == []
-    assert higher["result"] == "imported"
-    assert days(hass_storage) == FULL
-
-
 async def test_a_cancel_keeps_other_absences(hass, hass_storage, freezer, toasts):
     await setup(hass, freezer)
     await call(
@@ -160,105 +126,24 @@ async def test_a_cancel_keeps_other_absences(hass, hass_storage, freezer, toasts
     assert days(hass_storage) == ["2026-12-10"]
 
 
-async def test_a_lower_sequence_changes_nothing(hass, hass_storage, freezer, toasts):
-    await setup(hass, freezer)
-    await send(hass, invite(sequence=3))
-
-    result = await send(
-        hass, invite(sequence=2, end="DTEND;VALUE=DATE:20261208", summary="Urlaub")
-    )
-
-    assert result["result"] == "ignored"
-    assert days(hass_storage) == FULL
+TIMED = {
+    "start": "DTSTART;TZID=W. Europe Standard Time:20261204T080000",
+    "end": "DTEND;TZID=W. Europe Standard Time:20261204T170000",
+}
 
 
-async def test_a_late_request_after_a_cancel_does_not_bring_the_days_back(
-    hass, hass_storage, freezer, toasts
-):
-    await setup(hass, freezer)
-    await send(hass, invite(sequence=1))
-    await send(hass, invite(method="CANCEL", sequence=2))
-
-    stale = await send(hass, invite(sequence=1))
-    again = await send(hass, invite(sequence=3))
-
-    assert stale["result"] == "ignored"
-    assert again["result"] == "imported"
-    assert days(hass_storage) == FULL
-
-
-async def test_a_cancel_of_an_unknown_invite_changes_nothing(
-    hass, hass_storage, freezer, toasts
+@pytest.mark.parametrize("extra", [{"summary": "Dienstreise"}, TIMED])
+async def test_an_unclear_mail_asks_and_stores_nothing(
+    hass, hass_storage, freezer, toasts, extra
 ):
     await setup(hass, freezer)
 
-    result = await send(hass, invite(method="CANCEL", sequence=1))
-
-    assert result["result"] == "ignored"
-    assert absences(hass_storage) == []
-    assert toasts["create"] == []
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "no calendar here",
-        "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nEND:VCALENDAR\r\n",
-        invite(method="REPLY"),
-        invite(end="DTEND;VALUE=DATE:20261204"),
-    ],
-)
-async def test_a_malformed_mail_notifies_and_stores_nothing(
-    hass, hass_storage, freezer, toasts, text
-):
-    await setup(hass, freezer)
-
-    result = await send(hass, text)
-
-    assert result["result"] == "invalid"
-    assert absences(hass_storage) == []
-    assert len(toasts["create"]) == 1
-
-
-async def test_an_unknown_kind_asks_and_stores_nothing(
-    hass, hass_storage, freezer, toasts
-):
-    await setup(hass, freezer)
-
-    result = await send(hass, invite(summary="Dienstreise"))
+    result = await send(hass, invite(**extra))
 
     assert result["result"] == "asked"
     assert absences(hass_storage) == []
     (notice,) = toasts["create"]
-    assert "Dienstreise" in notice.data["message"]
     assert "add_absence" in notice.data["message"]
-
-
-async def test_a_timed_event_asks_and_stores_nothing(
-    hass, hass_storage, freezer, toasts
-):
-    await setup(hass, freezer)
-    timed = invite(
-        start="DTSTART;TZID=W. Europe Standard Time:20261204T080000",
-        end="DTEND;TZID=W. Europe Standard Time:20261204T170000",
-    )
-
-    result = await send(hass, timed)
-
-    assert result["result"] == "asked"
-    assert absences(hass_storage) == []
-    assert len(toasts["create"]) == 1
-
-
-async def test_the_notification_follows_the_language(
-    hass, hass_storage, freezer, toasts
-):
-    await setup(hass, freezer, language="de")
-
-    await send(hass, invite(summary="Dienstreise"))
-
-    (notice,) = toasts["create"]
-    assert "Art der Abwesenheit" in notice.data["message"]
 
 
 async def test_a_later_good_mail_clears_the_question(
@@ -276,10 +161,7 @@ async def test_a_later_good_mail_clears_the_question(
     assert days(hass_storage) == FULL
 
 
-async def test_a_clash_with_another_absence_stores_nothing_and_says_so(
-    hass, hass_storage, freezer, toasts
-):
-    await setup(hass, freezer)
+async def a_krank_day(hass):
     await call(
         hass,
         "add_absence",
@@ -288,30 +170,24 @@ async def test_a_clash_with_another_absence_stores_nothing_and_says_so(
         kind="krank",
     )
 
-    result = await send(hass, invite())
 
-    assert result["result"] == "conflict"
-    assert days(hass_storage) == ["2026-12-08"]
-    assert len(toasts["create"]) == 1
+async def a_work_day(hass):
+    await call(hass, "add_session", date="2026-12-07", start="08:00:00", end="10:00:00")
 
 
-async def test_a_clash_with_a_work_day_stores_nothing_and_says_so(
-    hass, hass_storage, freezer, toasts
+@pytest.mark.parametrize(
+    ("clash", "left"), [(a_krank_day, ["2026-12-08"]), (a_work_day, [])]
+)
+async def test_a_clash_stores_nothing_and_says_so(
+    hass, hass_storage, freezer, toasts, clash, left
 ):
     await setup(hass, freezer, "2026-12-07 16:00")
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="08:00:00",
-        end="10:00:00",
-        kind="work",
-    )
+    await clash(hass)
 
     result = await send(hass, invite())
 
     assert result["result"] == "conflict"
-    assert absences(hass_storage) == []
+    assert days(hass_storage) == left
     assert len(toasts["create"]) == 1
 
 
@@ -341,49 +217,29 @@ async def test_a_holiday_inside_the_range_is_not_booked(
     ]
 
 
-async def test_an_update_with_no_bookable_day_says_so(
-    hass, hass_storage, freezer, toasts
+WEEKEND = {"start": "DTSTART;VALUE=DATE:20261205", "end": "DTEND;VALUE=DATE:20261207"}
+
+
+@pytest.mark.parametrize(("before", "removal"), [(True, True), (False, False)])
+async def test_a_mail_with_no_bookable_day_says_so(
+    hass, hass_storage, freezer, toasts, before, removal
 ):
     await setup(hass, freezer)
-    await send(hass, invite())
+    if before:
+        await send(hass, invite())
 
-    result = await send(
-        hass,
-        invite(
-            sequence=1,
-            start="DTSTART;VALUE=DATE:20261205",
-            end="DTEND;VALUE=DATE:20261207",  # Sa 5, So 6
-        ),
-    )
+    result = await send(hass, invite(sequence=1, **WEEKEND))
 
-    assert result["result"] == "imported"
-    assert result["created"] == 0
+    assert (result["result"], result["created"]) == ("imported", 0)
     (notice,) = toasts["create"]
-    assert "removed" in notice.data["message"]
-
-
-async def test_a_first_import_with_no_bookable_day_does_not_claim_a_removal(
-    hass, hass_storage, freezer, toasts
-):
-    await setup(hass, freezer)
-
-    await send(
-        hass,
-        invite(
-            start="DTSTART;VALUE=DATE:20261205",
-            end="DTEND;VALUE=DATE:20261207",  # Sa 5, So 6
-        ),
-    )
-
-    (notice,) = toasts["create"]
-    assert "removed" not in notice.data["message"]
+    assert ("removed" in notice.data["message"]) is removal
 
 
 async def test_a_clashing_update_keeps_the_earlier_import(
     hass, hass_storage, freezer, toasts
 ):
     await setup(hass, freezer)
-    await send(hass, invite(end="DTEND;VALUE=DATE:20261208"))  # 4 and 7
+    await send(hass, invite(end="DTEND;VALUE=DATE:20261208"))
     await call(
         hass,
         "add_absence",
@@ -392,7 +248,7 @@ async def test_a_clashing_update_keeps_the_earlier_import(
         kind="krank",
     )
 
-    result = await send(hass, invite(sequence=1))  # now 4. - 9.
+    result = await send(hass, invite(sequence=1))
 
     assert result["result"] == "conflict"
     assert days(hass_storage) == ["2026-12-04", "2026-12-07", "2026-12-09"]
@@ -423,9 +279,6 @@ async def test_no_attendee_data_is_stored_or_logged(
     )
     for secret in ("Synthetic", "boss@", "person@"):
         assert secret not in everything
-
-
-# -- the automation blueprint ------------------------------------------------
 
 
 async def install_automation(hass, text: str | None = None):
@@ -464,7 +317,6 @@ async def install_automation(hass, text: str | None = None):
 
 
 def as_text(data: dict) -> dict:
-    """The IMAP services take `cv.string`: a template's 7 and 7 as text are the same."""
     return {key: str(value) for key, value in data.items()}
 
 

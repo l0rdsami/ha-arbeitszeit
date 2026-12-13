@@ -1,5 +1,3 @@
-"""Synthetic Outlook-style invites for the mail import tests (no real data)."""
-
 from __future__ import annotations
 
 import base64
@@ -35,5 +33,4 @@ def invite(
 
 
 def encoded(text: str) -> str:
-    """As `imap.fetch_part` returns it: the base64 payload, wrapped in lines."""
     return base64.encodebytes(text.encode()).decode()

@@ -1,14 +1,6 @@
 {
   "config": {
     "step": {
-      "reinstall": {
-        "title": "Vorhandene Daten gefunden",
-        "description": "Es wurden Daten einer früheren Installation von Arbeitszeit gefunden. Übernehmen oder neu beginnen? Bei „Neu beginnen“ bleiben die alten Daten als Sicherungsdatei erhalten.",
-        "menu_options": {
-          "keep": "Alte Daten übernehmen",
-          "fresh": "Neu beginnen"
-        }
-      },
       "schedule": {
         "title": "Arbeitszeitmodell",
         "description": "Sollstunden pro Wochentag. Freie Tage auf 0:00 setzen. Spätere Änderungen gibt es in den Optionen mit „gültig ab“.",
@@ -41,10 +33,6 @@
         }
       }
     },
-    "abort": {
-      "newer_data": "Die gespeicherten Daten stammen von einer neueren Version von Arbeitszeit. Bitte die Integration aktualisieren; die Datei bleibt unverändert.",
-      "unreadable_data": "Die gespeicherten Arbeitszeit-Daten sind nicht lesbar. Die Datei bleibt unverändert."
-    },
     "error": {
       "day_too_long": "Ein Tag hat höchstens 24 Stunden."
     }
@@ -55,11 +43,6 @@
     "holiday_note_friedensfest": "Gilt nur in der Stadt Augsburg",
     "holiday_note_mariae_himmelfahrt": "Gilt nur in Gemeinden mit überwiegend katholischer Bevölkerung",
     "holiday_note_buss_und_bettag": "Kein gesetzlicher Feiertag, nur schulfrei",
-    "shadow_detected": "Erkannt",
-    "shadow_pending": "Offen",
-    "shadow_confirmed": "Bestätigt",
-    "shadow_corrected": "Korrigiert",
-    "shadow_rejected": "Abgelehnt",
     "event_einsatz_unconfirmed": "Einsatz (unbestätigt)",
     "mail_title": "Arbeitszeit: Urlaubsmail",
     "mail_invalid": "Die weitergeleitete Mail ist keine brauchbare Kalendereinladung. Es wurde nichts importiert.",
@@ -151,15 +134,6 @@
     "no_session_selected": {
       "message": "Es ist keine Sitzung ausgewählt. Bitte zuerst eine Sitzung auswählen."
     },
-    "shadow_not_found": {
-      "message": "Es gibt keine erkannte Sitzung mit dieser ID."
-    },
-    "shadow_already_reviewed": {
-      "message": "Diese erkannte Sitzung wurde schon geprüft."
-    },
-    "shadow_still_open": {
-      "message": "Diese erkannte Sitzung läuft noch. Prüfe sie, sobald sie beendet ist."
-    },
     "einsatz_no_match": {
       "message": "Kein Einsatz mit Alarm zu dieser Zeit (±2 Minuten)."
     }
@@ -223,9 +197,6 @@
       },
       "sleep_delta": {
         "name": "Schlaf-Last des PCs"
-      },
-      "shadow_open_reviews": {
-        "name": "Offene Prüfungen"
       }
     },
     "switch": {
@@ -250,11 +221,6 @@
       "start_ok": {
         "name": "Startbedingung erfüllt"
       }
-    },
-    "calendar": {
-      "shadow_calendar": {
-        "name": "Erkennung"
-      }
     }
   },
   "selector": {
@@ -271,19 +237,6 @@
       "options": {
         "work": "Arbeit",
         "einsatz": "Einsatz"
-      }
-    },
-    "review_decision": {
-      "options": {
-        "confirm": "Stimmt (buchen)",
-        "correct": "Korrigieren",
-        "reject": "Stimmt nicht (verwerfen)"
-      }
-    },
-    "detection_mode": {
-      "options": {
-        "shadow": "Schattenmodus (du bestätigst jede Sitzung)",
-        "live": "Live (erkannte Sitzungen zählen sofort)"
       }
     },
     "relearn_part": {
@@ -488,42 +441,6 @@
         }
       }
     },
-    "review_shadow": {
-      "name": "Erkannte Sitzung prüfen",
-      "description": "Eine im Schattenmodus erkannte Sitzung bestätigen, korrigieren oder verwerfen.",
-      "fields": {
-        "session_id": {
-          "name": "Erkannte Sitzung",
-          "description": "ID der erkannten Sitzung (aus der Benachrichtigung)."
-        },
-        "decision": {
-          "name": "Entscheidung",
-          "description": "So übernehmen, mit neuem Beginn oder Ende korrigieren oder verwerfen."
-        },
-        "start": {
-          "name": "Beginn",
-          "description": "Nur bei einer Korrektur: der richtige Beginn."
-        },
-        "end": {
-          "name": "Ende",
-          "description": "Nur bei einer Korrektur: das richtige Ende."
-        }
-      }
-    },
-    "shadow_report": {
-      "name": "Schattenbericht",
-      "description": "Wie gut die Erkennung zu dem passte, was du bestätigt, korrigiert oder verworfen hast.",
-      "fields": {
-        "from": {
-          "name": "Von",
-          "description": "Erster Tag."
-        },
-        "to": {
-          "name": "Bis",
-          "description": "Letzter Tag."
-        }
-      }
-    },
     "confirm_einsatz": {
       "name": "Einsatz bestätigen",
       "description": "Bestätigt nachträglich den Einsatz, dessen Alarm zu dieser Zeit war (±2 Minuten). Ändert nie eine Arbeitssitzung.",
@@ -639,9 +556,8 @@
       },
       "detection_settings": {
         "title": "Erkennung: Einstellungen",
-        "description": "Im Schattenmodus sind erkannte Sitzungen nur Vorschläge: Du bestätigst jede einzelne. Im Live-Modus zählt eine erkannte Sitzung sofort und das Handy wird während der Sitzung gefragt. Beim Wechsel bleibt eine laufende Sitzung erhalten: zu Live läuft sie als echte weiter, zu Schatten wird sie nicht beendet. Ein fixierter Grundwert wird nicht mehr gelernt; ein leeres Feld lässt die Erkennung ihn lernen.",
+        "description": "Ein fixierter Grundwert wird nicht mehr gelernt; ein leeres Feld lässt die Erkennung ihn lernen.",
         "data": {
-          "detection_mode": "Modus",
           "base_w": "Fixierte Grundlast (W)",
           "sleep_delta_w": "Fixierte Schlaf-Last des PCs (W)"
         }
@@ -700,12 +616,11 @@
       },
       "notifications": {
         "title": "Benachrichtigungen",
-        "description": "Mit einem Skript fragt Arbeitszeit nach jeder erkannten Sitzung selbst nach: „Stimmt“, „Stimmt nicht“ oder „Korrigieren“. Alle Benachrichtigungen laufen über dein Benachrichtigungs-Skript (Standard: script.notify_people); so änderst du Geräte an einer Stelle. Es bekommt die Variablen persons, title, message und data. Ohne Skript fragt Arbeitszeit nicht aufs Handy, und Hinweise zur Erkennung erscheinen als Benachrichtigung in Home Assistant. „Korrigieren“ öffnet das Skript aus dem Blueprint „Erkannte Sitzung korrigieren“, wenn du es hier wählst; ohne eines öffnet es den Aktionen-Tester. Nutzt du zusätzlich den Blueprint „Erkannte Sitzung prüfen“, schalte diese Benachrichtigungen aus, sonst kommt jede Frage doppelt.",
+        "description": "Alle Benachrichtigungen laufen über dein Benachrichtigungs-Skript (Standard: script.notify_people); so änderst du Geräte an einer Stelle. Es bekommt die Variablen persons, title, message und data. Ohne Skript schickt Arbeitszeit nichts aufs Handy, und Hinweise zur Erkennung erscheinen als Benachrichtigung in Home Assistant.",
         "data": {
           "notify_script": "Benachrichtigungs-Skript",
           "notify_persons": "Personen",
-          "notifications": "Benachrichtigungen",
-          "correction_form": "Korrektur-Formular (Skript)"
+          "notifications": "Benachrichtigungen"
         }
       }
     },

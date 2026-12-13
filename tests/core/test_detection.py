@@ -1,8 +1,3 @@
-"""Detection signals (IMPLEMENTATION §6, §9 row 9); hand-written values.
-
-Wattages are the spec's own example numbers, monitor serials are made up.
-"""
-
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -23,7 +18,6 @@ CFG = DetectionConfig(tz=ZoneInfo("Europe/Berlin"))
 CALIB = Calibration(laptop_inputs={"SN-A": "0x11"})
 T0 = datetime(2026, 12, 7, 9, 0, tzinfo=UTC)
 
-# agent alive, PC in agent sleep, monitors on the laptop input, at the desk
 ALIVE = {
     "presence": True,
     "laptop_trackers": (True,),
@@ -35,7 +29,6 @@ ALIVE = {
     "kvm": "laptop",
     "monitors": {"SN-A": "0x11"},
 }
-# agent not alive (PC off or LNXlink dead), no monitor data
 DEAD = {
     "presence": True,
     "laptop_trackers": (True,),
@@ -50,7 +43,6 @@ DEAD = {
 
 
 def run(series, calib=CALIB, cfg=CFG, **kw):
-    """Evaluate at each (offset seconds, overrides); return the last result."""
     state = None
     ev = None
     for offset, over in series:
@@ -61,15 +53,11 @@ def run(series, calib=CALIB, cfg=CFG, **kw):
 
 
 def settle(kw, calib=CALIB, cfg=CFG, seconds=130):
-    """The same reading twice, `seconds` apart: windows and debounces are full."""
     return run([(0, {}), (seconds, {})], calib=calib, cfg=cfg, **kw)
 
 
 def watts(w, **kw):
     return settle({**DEAD, "power_w": w, **kw})
-
-
-# -- start_ok table --
 
 
 @pytest.mark.parametrize(
@@ -80,13 +68,13 @@ def watts(w, **kw):
         ({"presence": None}, False),
         ({"laptop_trackers": (False,)}, False),
         ({"laptop_trackers": (None,)}, False),
-        ({"kvm": "pc", "monitors": {"SN-A": "0x12"}}, False),  # nothing on laptop
+        ({"kvm": "pc", "monitors": {"SN-A": "0x12"}}, False),
         ({"pc_online": True, "kvm": "pc", "monitors": {"SN-A": "0x12"}}, False),
-        ({"pc_online": True}, True),  # PC awake but monitors on the laptop
+        ({"pc_online": True}, True),
         ({"agent_alive": None}, False),
         ({"kvm": None, "monitors": None}, False),
         ({"kvm": None, "monitors": {}}, False),
-        ({"pc_online": None}, True),  # sleep or not: monitors on the laptop
+        ({"pc_online": None}, True),
     ],
 )
 def test_start_ok_with_agent_alive(over, start_ok):
@@ -112,7 +100,6 @@ def test_signal_levels_with_agent_alive():
 
 
 def test_amp_only_with_laptop_off_never_starts():
-    # Denon on, music: lots of watts, but the laptop is away
     ev = settle(
         {
             **DEAD,
@@ -160,9 +147,6 @@ def test_other_inputs_pass_through_to_signals():
     )
 
 
-# -- agent alive: monitors, power ignored --
-
-
 def test_loud_amp_with_monitors_off_is_not_in_use():
     ev = settle(
         {
@@ -189,31 +173,23 @@ def test_power_is_ignored_while_the_agent_is_alive(w):
 
 
 def test_baseline_follows_the_agent():
-    assert settle(ALIVE).baseline_w == pytest.approx(134.0)  # 41 + 93
+    assert settle(ALIVE).baseline_w == pytest.approx(134.0)
     assert settle(DEAD).baseline_w == pytest.approx(41.0)
 
 
 def test_pc_active_with_agent_alive():
-    # PC online and a monitor on the laptop input: laptop work, PC not in use
     assert settle({**ALIVE, "pc_online": True}).signals.pc_active is False
-    # PC online and the monitors on their PC input
     pc_in = {**ALIVE, "pc_online": True, "kvm": "pc", "monitors": {"SN-A": "0x12"}}
     assert settle(pc_in).signals.pc_active is True
-    # PC online, monitor state unknown: counts as active
     unknown = {**ALIVE, "pc_online": True, "kvm": None, "monitors": None}
     assert settle(unknown).signals.pc_active is True
-    # PC not online
     assert settle({**ALIVE, "pc_online": False}).signals.pc_active is False
-    # PC state unknown, monitors on the PC input
     assert (
         settle(
             {**ALIVE, "pc_online": None, "kvm": "pc", "monitors": {"SN-A": "0x12"}}
         ).signals.pc_active
         is None
     )
-
-
-# -- monitors --
 
 
 def test_kvm_must_hold_on_the_laptop_for_60_seconds():
@@ -228,7 +204,6 @@ def test_kvm_must_hold_on_the_laptop_for_60_seconds():
 
 def test_short_usb_hub_dropout_restarts_the_kvm_wait():
     kw = {**ALIVE, "monitors": None}
-    # laptop 30 s, back on pc for one reading, laptop again: 50 s since the dropout
     ev = run(
         [(0, {}), (30, {}), (35, {"kvm": "pc"}), (40, {}), (90, {})],
         **kw,
@@ -243,7 +218,6 @@ def test_short_usb_hub_dropout_restarts_the_kvm_wait():
 
 def test_kvm_unknown_holds_the_wait_and_counts_as_unknown_for_that_poll():
     kw = {**ALIVE, "monitors": None}
-    # decided in the PR 9 review: one kvm=None poll must not restart the 60 s wait
     gap = run([(0, {}), (30, {"kvm": None})], **kw)
     assert gap.monitor_laptop is None
     assert gap.signals.laptop_in_use is None
@@ -337,9 +311,6 @@ def test_unusable_monitor_is_never_laptop_and_says_so():
     assert not any("nicht eingelernt" in r for r in ev.reasons)
 
 
-# -- power window and offsets --
-
-
 def test_window_minimum_filters_the_peak():
     ev = run(
         [(0, {"power_w": 60.0}), (60, {"power_w": 400.0}), (120, {"power_w": 60.0})],
@@ -395,7 +366,7 @@ def test_denon_on_subtracts_the_amp():
 
 def test_denon_on_and_music_playing_subtracts_both():
     ev = watts(150.0, denon_state="on", denon_music_state="playing")
-    assert ev.adjusted_w == pytest.approx(90.0)  # 150 - 40 - 20
+    assert ev.adjusted_w == pytest.approx(90.0)
 
 
 def test_main_entity_playing_with_idle_player_is_only_the_amp():
@@ -404,7 +375,6 @@ def test_main_entity_playing_with_idle_player_is_only_the_amp():
 
 
 def test_music_offset_is_not_needed_when_the_amp_is_off():
-    # the player entity can't be playing while the amp is off; ignore it anyway
     ev = watts(150.0, denon_state="off", denon_music_state="playing")
     assert ev.adjusted_w == pytest.approx(150.0)
 
@@ -425,9 +395,6 @@ def test_unknown_player_state_matters_only_while_the_amp_is_on():
     assert on_unavailable.adjusted_w is None
 
 
-# -- agent dead: pc_active and power_excess --
-
-
 def test_adjusted_336_is_pc_active_and_never_a_start():
     ev = watts(336.0)
     assert ev.signals.pc_active is True
@@ -443,13 +410,11 @@ def test_adjusted_234_is_laptop_in_use_but_not_pc_active():
 
 
 def test_pc_active_boundary_is_274_vs_275_adjusted():
-    # Denon on: 40 W offset, so 314 W raw = 274 W adjusted
     assert watts(314.0, denon_state="on").signals.pc_active is False
     assert watts(315.0, denon_state="on").signals.pc_active is True
 
 
 def test_power_excess_boundary_with_default_threshold():
-    # base 41 + threshold 80 = 121 W: strictly more is in use
     assert watts(121.0).power_excess is False
     assert watts(121.0).signals.laptop_in_use is False
     assert watts(122.0).power_excess is True
@@ -459,15 +424,13 @@ def test_power_excess_boundary_with_default_threshold():
 def test_power_excess_uses_the_base_from_the_calibration():
     calib = Calibration(base_w=61.0)
     ev = settle({**DEAD, "power_w": 141.0}, calib=calib)
-    assert ev.power_excess is False  # 141 - 61 = 80, not more
+    assert ev.power_excess is False
     assert settle({**DEAD, "power_w": 142.0}, calib=calib).power_excess is True
 
 
 def test_power_excess_subtracts_the_amp_and_music():
-    # 200 W raw, amp + music = 60 -> 140 adjusted, 99 over base: in use
     ev = watts(200.0, denon_state="on", denon_music_state="playing")
     assert ev.power_excess is True
-    # Denon with music, laptop off: 130 raw -> 70 adjusted, below base + 80
     ev = watts(130.0, denon_state="on", denon_music_state="playing")
     assert ev.power_excess is False
 
@@ -477,7 +440,6 @@ def test_agent_unknown_makes_the_agent_dependent_signals_unknown():
     assert ev.signals.pc_active is None
     assert ev.signals.laptop_in_use is None
     assert ev.signals.start_ok is False
-    # a laptop that is offline is still a definite „not in use“
     ev = settle(
         {**DEAD, "agent_alive": None, "laptop_trackers": (False,), "power_w": 336.0}
     )
@@ -489,9 +451,6 @@ def test_unknown_presence_never_starts_but_does_not_end_either():
     assert ev.signals.at_desk is None
     assert ev.signals.start_ok is False
     assert ev.signals.laptop_in_use is True
-
-
-# -- derived thresholds --
 
 
 def test_laptop_threshold_defaults_to_the_option():
@@ -506,7 +465,7 @@ def test_laptop_threshold_is_70_percent_of_the_learned_monitor_draw():
 
 
 def test_learned_monitor_draw_moves_the_power_excess_limit():
-    calib = Calibration(monitors_w=150.0)  # base 41 + 105 = 146 W
+    calib = Calibration(monitors_w=150.0)
     assert settle({**DEAD, "power_w": 146.0}, calib=calib).power_excess is False
     assert settle({**DEAD, "power_w": 147.0}, calib=calib).power_excess is True
 
@@ -531,13 +490,9 @@ def test_pc_active_threshold_falls_back_to_the_option(calib):
 
 
 def test_baseline_threshold_moves_with_a_learned_base():
-    # +20 W device plugged in: base 61, the in-use limit moves by 20 (141 -> 161)
     calib = Calibration(base_w=61.0)
     assert settle({**DEAD, "power_w": 141.0}, calib=calib).power_excess is False
     assert settle({**DEAD, "power_w": 141.0}).power_excess is True
-
-
-# -- reasons --
 
 
 def test_reasons_are_german_and_name_the_blockers():
@@ -565,9 +520,6 @@ def test_unknown_inputs_are_named():
     assert any("unbekannt" in r for r in ev.reasons)
 
 
-# -- make_sample --
-
-
 @pytest.mark.parametrize(
     ("agent", "pc_online", "expected"),
     [
@@ -593,7 +545,7 @@ def test_make_sample_carries_the_signals_the_learner_needs():
     assert sample.adjusted_w == pytest.approx(110.0)
     assert sample.at_desk is True
     assert sample.laptop_online is True
-    assert sample.monitor_laptop is False  # agent not alive
+    assert sample.monitor_laptop is False
     assert sample.denon_off is False
     off = settle(DEAD)
     assert make_sample(RawSignals(at=off.signals.at, **DEAD), off).denon_off is True
@@ -608,9 +560,6 @@ def test_two_readings_at_the_same_instant_keep_the_later_one():
         **DEAD,
     )
     assert ev.adjusted_w == pytest.approx(60.0)
-
-
-# -- sensor outages are unknown, never stale values (PR 9 review) ----------------
 
 
 @pytest.mark.parametrize("outage", [None, {}])
@@ -650,8 +599,8 @@ def test_the_stored_monitors_still_serve_the_one_missing_serial_rule():
     ev = run(
         [
             (0, {"monitors": both}),
-            (30, {"monitors": None}),  # outage
-            (60, {"monitors": {"SN-A": "0x12"}}),  # B missing for one poll
+            (30, {"monitors": None}),
+            (60, {"monitors": {"SN-A": "0x12"}}),
         ],
         calib=calib,
         **{**ALIVE, "kvm": "pc"},
@@ -660,13 +609,11 @@ def test_the_stored_monitors_still_serve_the_one_missing_serial_rule():
 
 
 def test_denon_standby_counts_as_off():
-    # an HA media_player may report "standby" instead of "off"
     ev = watts(150.0, denon_state="standby", denon_music_state="idle")
     assert ev.adjusted_w == pytest.approx(150.0)
 
 
 def test_unknown_kvm_without_a_monitor_match_is_unknown_not_false():
-    # a monitor on its PC input says nothing about the laptop: only the KVM does
     ev = settle({**ALIVE, "kvm": None, "monitors": {"SN-A": "0x12"}})
     assert ev.monitor_laptop is None
     assert ev.signals.laptop_in_use is None

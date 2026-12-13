@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildEditSession, errorMessage, validTime } from "../src/logic/edit";
 import type { SessionView } from "../src/types";
-
 const session: SessionView = {
   id: "abc",
   kind: "work",
@@ -14,7 +13,6 @@ const session: SessionView = {
   running: false,
   breaks: [],
 };
-
 describe("validTime", () => {
   it.each(["08:00", "8:05", "23:59", "00:00"])("accepts %s", (text) => {
     expect(validTime(text)).toBe(true);
@@ -23,7 +21,6 @@ describe("validTime", () => {
     expect(validTime(text)).toBe(false);
   });
 });
-
 describe("buildEditSession", () => {
   it("sends exact local times of the session's day, only what changed", () => {
     expect(
@@ -58,7 +55,6 @@ describe("buildEditSession", () => {
     ).toEqual({ session_id: "abc", end: "2026-12-07 07:00:00" });
   });
 });
-
 describe("errorMessage", () => {
   it("shows the integration's German message as it is", () => {
     expect(
@@ -77,7 +73,6 @@ describe("errorMessage", () => {
     expect(errorMessage({})).toBe("Unbekannter Fehler");
   });
 });
-
 describe("overnight sessions", () => {
   const night: SessionView = {
     ...session,
@@ -109,7 +104,6 @@ describe("overnight sessions", () => {
     ).toEqual({ session_id: "abc", end: "2026-12-07 09:00:00" });
   });
 });
-
 describe("errorMessage with the real shape of a service validation error", () => {
   const real = {
     code: "service_validation_error",

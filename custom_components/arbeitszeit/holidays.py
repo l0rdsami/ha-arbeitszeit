@@ -1,9 +1,3 @@
-"""Public holidays from feiertage-api.de, cached per year in the store.
-
-Only the year and the state are sent, nothing about the user. A failed or
-unusable answer never raises: the cached payload of that year stays in use.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -25,7 +19,6 @@ type Payload = dict[str, dict[str, str]]
 
 
 def parse_payload(raw: Any) -> Payload | None:
-    """The API's `{name: {datum, hinweis}}` object, or None if unusable or empty."""
     if not isinstance(raw, dict) or not raw:
         return None
     payload: Payload = {}
@@ -45,7 +38,6 @@ def parse_payload(raw: Any) -> Payload | None:
 
 
 async def async_fetch_year(hass: HomeAssistant, year: int) -> Payload | None:
-    """The holidays of `year` in the configured state, or None on any failure."""
     try:
         async with async_get_clientsession(hass).get(
             HOLIDAY_API_URL,

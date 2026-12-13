@@ -1,5 +1,3 @@
-"""PR 1: the empty integration sets up, unloads and can be added cleanly."""
-
 import json
 from pathlib import Path
 
@@ -75,13 +73,10 @@ def _keys(tree: dict, prefix: str = "") -> set[str]:
     return keys
 
 
-def test_german_and_english_translations_cover_all_source_strings() -> None:
-    source = json.loads((INTEGRATION / "strings.json").read_text())
-    for language in ("de", "en"):
-        translated = json.loads(
-            (INTEGRATION / "translations" / f"{language}.json").read_text()
-        )
-        assert _keys(source) <= _keys(translated), language
+def test_german_translation_covers_all_english_strings() -> None:
+    english = json.loads((INTEGRATION / "translations" / "en.json").read_text())
+    german = json.loads((INTEGRATION / "translations" / "de.json").read_text())
+    assert _keys(english) <= _keys(german)
 
 
 def test_german_descriptions_are_actually_german() -> None:

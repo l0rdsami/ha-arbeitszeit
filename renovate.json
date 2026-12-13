@@ -13,5 +13,19 @@
       ],
       "automerge": false
     }
+  ],
+  "customManagers": [
+    {
+      "description": "The TruffleHog binary version in the secrets workflow",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/secrets\\.yml$/"
+      ],
+      "matchStrings": [
+        "TRUFFLEHOG_VERSION: (?<currentValue>v\\S+)"
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "trufflesecurity/trufflehog"
+    }
   ]
 }

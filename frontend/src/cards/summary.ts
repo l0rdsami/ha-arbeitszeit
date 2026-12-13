@@ -2,7 +2,6 @@ import { css, html, nothing } from "lit";
 import { formatDelta, formatHours } from "../logic/format";
 import type { Figures, SummaryData } from "../types";
 import { ArbeitszeitCard, cardStyles } from "./base";
-
 const STATUS: Record<SummaryData["status"], string> = {
   inaktiv: "Inaktiv",
   arbeitet: "Arbeitet",
@@ -10,13 +9,11 @@ const STATUS: Record<SummaryData["status"], string> = {
   nachfrage: "Nachfrage",
   einsatz: "Einsatz",
 };
-
 export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
   protected readonly defaultTitle = "Arbeitszeit";
   protected message() {
     return { type: "arbeitszeit/summary" };
   }
-
   private _period(name: string, label: string, f: Figures) {
     const credited = f.worked_h + f.credit_h;
     return html`<div class="tile" data-tile=${name}>
@@ -27,7 +24,6 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
       >
     </div>`;
   }
-
   protected body(data: SummaryData) {
     return html`
       <div class="status" data-status>${STATUS[data.status]}</div>
@@ -48,7 +44,6 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
       </div>
     `;
   }
-
   static styles = [
     cardStyles,
     css`

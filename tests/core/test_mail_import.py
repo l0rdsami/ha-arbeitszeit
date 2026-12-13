@@ -1,8 +1,3 @@
-"""Vacation mail (IMPLEMENTATION §5.8): the text/calendar part of a forwarded invite.
-
-Synthetic invites only. Dec 2026: Fr 4, Sa 5, So 6, Mo 7 .. Mi 9, Do 10.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -134,7 +129,6 @@ def test_a_cancel_works_without_dates():
 
 
 def test_a_cancel_of_an_unknown_invite_is_remembered_as_a_tombstone():
-    # the request may still arrive later; Remove records the sequence
     decision = evaluate(invite(method="CANCEL", sequence=3), known_sequence=None)
 
     assert decision == Remove(uid="uid-0001@example.invalid", sequence=3)
@@ -173,12 +167,12 @@ def test_a_stale_sequence_is_ignored_before_the_kind_is_asked():
     [
         "",
         "just some text",
-        "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nEND:VCALENDAR\r\n",  # no event
+        "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nEND:VCALENDAR\r\n",
         invite().replace("UID:uid-0001@example.invalid\r\n", ""),
         invite(method="REPLY"),
         invite(start="DTSTART;VALUE=DATE:2026-13-45"),
-        invite(end="DTEND;VALUE=DATE:20261204"),  # ends where it starts
-        invite(end="DTEND;VALUE=DATE:20261201"),  # ends before it starts
+        invite(end="DTEND;VALUE=DATE:20261204"),
+        invite(end="DTEND;VALUE=DATE:20261201"),
         invite(sequence=None).replace("END:VEVENT", "SEQUENCE:x\r\nEND:VEVENT"),
         invite().replace("DTSTART;VALUE=DATE:20261204\r\n", ""),
         invite()

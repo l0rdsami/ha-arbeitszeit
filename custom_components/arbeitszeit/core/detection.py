@@ -1,10 +1,3 @@
-"""Detection: raw sensor readings -> tracker signals (IMPLEMENTATION §6).
-
-Pure: no clock, no Home Assistant, no I/O. `evaluate` takes one reading plus the
-detection state kept between readings and returns the signals for the tracker.
-`learn` keeps the power baseline up to date from quiet / labelled samples.
-"""
-
 from __future__ import annotations
 
 import statistics
@@ -22,22 +15,18 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class RawSignals:
-    """One reading of every configured input; None = missing / unavailable."""
-
     at: datetime
     presence: bool | None = None
-    # one entry per configured tracker, True = home
     laptop_trackers: tuple[bool | None, ...] = ()
     agent_alive: bool | None = None
     pc_online: bool | None = None
     power_w: float | None = None
-    # HA states of the Denon main entity and its network player (`_2`)
     denon_state: str | None = None
     denon_music_state: str | None = None
-    kvm: str | None = None  # "pc" | "laptop"
-    monitors: Mapping[str, str] | None = None  # serial -> input code or "aus"
+    kvm: str | None = None
+    monitors: Mapping[str, str] | None = None
     person_home: bool | None = None
-    person_configured: bool = False  # no person set up: no presence to check
+    person_configured: bool = False
     einsatz_alarm: bool | None = None
     einsatz_end: bool | None = None
     in_office_zone: bool | None = None
@@ -52,7 +41,6 @@ class DetectionConfig:
     music_w: float = 20.0
     power_window: timedelta = timedelta(minutes=2)
     kvm_debounce: timedelta = timedelta(seconds=60)
-    # polls a monitor may be missing from the JSON before it counts as unknown
     monitor_missing_max: int = 1
 
 
@@ -76,11 +64,8 @@ class Calibration:
 
 @dataclass(frozen=True)
 class DetectionState:
-    """What `evaluate` carries from one reading to the next."""
-
     power: tuple[tuple[datetime, float | None], ...] = ()
     kvm_laptop_since: datetime | None = None
-    # serial -> (last value, consecutive polls missing)
     monitors: Mapping[str, tuple[str, int]] = field(default_factory=dict)
 
 
@@ -91,30 +76,27 @@ class Evaluation:
     monitor_laptop: bool | None
     power_excess: bool | None
     baseline_w: float
-    adjusted_w: float | None  # 2-min minimum power minus amp / music offsets
+    adjusted_w: float | None
     state: DetectionState
 
 
-LAPTOP_THRESHOLD_FACTOR = 0.7  # of the learned monitor draw
+LAPTOP_THRESHOLD_FACTOR = 0.7
 UNKNOWN_STATES = (None, "unknown", "unavailable")
 
 
 def laptop_threshold_w(calib: Calibration, cfg: DetectionConfig) -> float:
-    """Watts above the baseline that mean „laptop in use“ (PC off)."""
     if calib.monitors_w is None:
         return cfg.excess_threshold_w
     return LAPTOP_THRESHOLD_FACTOR * calib.monitors_w
 
 
 def pc_active_threshold_w(calib: Calibration, cfg: DetectionConfig) -> float:
-    """Adjusted watts from which the PC counts as active (agent not alive)."""
     if calib.laptop_sleep_max_w is None or calib.pc_use_p1_w is None:
         return cfg.pc_active_w
     return (calib.laptop_sleep_max_w + calib.pc_use_p1_w) / 2
 
 
 def _and(*values: bool | None) -> bool | None:
-    """Three-valued AND: one False decides, otherwise unknown stays unknown."""
     if False in values:
         return False
     if None in values:
@@ -128,7 +110,6 @@ def _push_power(
     watts: float | None,
     window: timedelta,
 ) -> tuple[tuple[datetime, float | None], ...]:
-    """Append a reading, drop what no longer matters for the window ending at `at`."""
     if samples and samples[-1][0] == at:
         samples = samples[:-1]
     samples = (*samples, (at, watts))
@@ -145,11 +126,6 @@ def _window_min(
     at: datetime,
     window: timedelta,
 ) -> float | None:
-    """Lowest power over the window; a reading holds until the next one arrives.
-
-    Unknown when the history does not reach back over the whole window or a
-    reading inside it is unavailable.
-    """
     if samples[0][0] > at - window:
         return None
     values = [w for _, w in samples]
@@ -161,7 +137,7 @@ def _window_min(
 def _amp_offset(raw: RawSignals, cfg: DetectionConfig) -> float | None:
     if raw.denon_state in UNKNOWN_STATES:
         return None
-    if raw.denon_state in ("off", "standby"):  # HA players may report standby
+    if raw.denon_state in ("off", "standby"):
         return 0.0
     if raw.denon_music_state in UNKNOWN_STATES:
         return None
@@ -173,7 +149,6 @@ def _update_monitors(
     monitors: Mapping[str, str] | None,
     missing_max: int,
 ) -> dict[str, tuple[str, int]]:
-    """Merge a poll of the monitor JSON; empty / unavailable changes nothing."""
     if not monitors:
         return dict(known)
     merged = {serial: (value, 0) for serial, value in monitors.items()}
@@ -197,11 +172,9 @@ def evaluate(
     calib: Calibration,
     state: DetectionState | None = None,
 ) -> Evaluation:
-    """Turn one reading into the tracker's signals (IMPLEMENTATION §6)."""
     state = state or DetectionState()
     at = raw.at
     power = _push_power(state.power, at, raw.power_w, cfg.power_window)
-    # kvm unknown (sensor outage): hold the wait, don't restart it
     if raw.kvm is None:
         kvm_since = state.kvm_laptop_since
     else:
@@ -222,8 +195,6 @@ def evaluate(
     elif not alive:
         monitor_laptop = False
     else:
-        # stored monitors serve the "one serial missing" rule only; a poll that
-        # is unavailable or empty means unknown, whatever is stored
         polled = bool(raw.monitors)
         kvm_on = (
             raw.kvm is not None
@@ -238,7 +209,7 @@ def evaluate(
         matches = any(calib.laptop_inputs.get(s) == v for s, v in usable.items())
         if kvm_on or matches:
             monitor_laptop = True
-        elif raw.kvm is not None:  # only a known KVM can say "not on the laptop"
+        elif raw.kvm is not None:
             monitor_laptop = False
         else:
             monitor_laptop = None
@@ -268,7 +239,6 @@ def evaluate(
     laptop_in_use = _and(laptop_online, working)
     at_desk = raw.presence
     start_ok = at_desk is True and laptop_in_use is True and pc_active is False
-    # a „no“ that rests on a reading, not on a missing one
     start_known = (
         start_ok or at_desk is False or laptop_in_use is False or pc_active is True
     )
@@ -318,13 +288,10 @@ def evaluate(
     )
 
 
-# -- learning -------------------------------------------------------------------
-
-
 class PcState(StrEnum):
-    OFF = "off"  # agent not alive
-    SLEEP = "sleep"  # agent alive, PC not in use (agent sleep)
-    ACTIVE = "active"  # agent alive, PC online
+    OFF = "off"
+    SLEEP = "sleep"
+    ACTIVE = "active"
 
 
 @dataclass(frozen=True)
@@ -345,15 +312,10 @@ class LearnerState:
     desk_free_since: datetime | None = None
     last_at: datetime | None = None
     quiet: tuple[float, ...] = ()
-    quiet_off: tuple[bool, ...] = ()  # per quiet sample: PC off (else agent sleep)
-    # base before a step seen in agent-sleep samples only, until PC-off samples
-    # confirm or contradict it; and those PC-off samples since
+    quiet_off: tuple[bool, ...] = ()
     provisional_base: float | None = None
     provisional_off: tuple[float, ...] = ()
-    # sum of the base steps so far: samples are stored net of it, so a base step
-    # (unlike drift) never shows up in the off / sleep history
     step_total: float = 0.0
-    # the „Schlaf-Last weicht ab“ notice of a pinned sleep_delta was sent
     pinned_warned: bool = False
     off_samples: tuple[tuple[datetime, float], ...] = ()
     sleep_samples: tuple[tuple[datetime, float], ...] = ()
@@ -382,15 +344,14 @@ BASE_WINDOW = 240
 STEP_WINDOW = 60
 STEP_W = 15.0
 MIN_SAMPLES = 60
-MIN_OFF = 10  # PC-off samples in the step window that count as evidence
-STEP_CONFIRM = 45  # of the 60 step-window samples must sit beyond STEP_W
-PROVISIONAL_MIN = 30  # PC-off samples that settle a provisional step
+MIN_OFF = 10
+STEP_CONFIRM = 45
+PROVISIONAL_MIN = 30
 SLEEP_DELTA_MIN = 120
-NIGHT_HOURS = range(1, 5)  # 01:00-05:00 local
+NIGHT_HOURS = range(1, 5)
 
 
 def _percentile(values: list[float], pct: int) -> float:
-    """Nearest rank."""
     ordered = sorted(values)
     rank = -(-len(ordered) * pct // 100)
     return ordered[max(rank, 1) - 1]
@@ -404,12 +365,6 @@ def _recent(
 
 
 def _is_quiet(sample: LearnSample, learner: LearnerState, cfg: DetectionConfig) -> bool:
-    """Person home, nobody at the desk, amp off, PC off or asleep, monitors off laptop.
-
-    Away, some sockets are switched off and the draw is lower than the base at
-    home, so with a configured person only one known to be home counts (unknown is
-    no sample). Without a person there is nothing to check.
-    """
     if sample.person_configured and sample.person_home is not True:
         return False
     since = learner.desk_free_since
@@ -428,7 +383,6 @@ def _is_quiet(sample: LearnSample, learner: LearnerState, cfg: DetectionConfig) 
 def _shift_sleep(
     quiet: tuple[float, ...], is_off: tuple[bool, ...], shift: float
 ) -> tuple[float, ...]:
-    """Re-normalise the agent-sleep entries after `sleep_delta` moved by `shift`."""
     return tuple(x if off else x - shift for x, off in zip(quiet, is_off, strict=True))
 
 
@@ -442,13 +396,6 @@ def _beyond(values: tuple[float, ...] | list[float], base: float) -> int:
 def _learn_quiet(
     calib: Calibration, learner: LearnerState, sample: LearnSample, w: float
 ) -> LearnResult:
-    """Quiet samples drive `base` and `sleep_delta`; PC-off samples are the authority.
-
-    A step seen only in agent-sleep samples is ambiguous (new base, or the PC's
-    sleep draw changed). While no PC-off samples exist it is taken as a
-    provisional base step; PC-off samples then confirm it or contradict it, in
-    which case the base is restored and the step moves into `sleep_delta`.
-    """
     asleep = sample.pc_state is PcState.SLEEP
     base = calib.base_w
     delta = calib.sleep_delta_w
@@ -469,7 +416,7 @@ def _learn_quiet(
         prov_off = (*prov_off, w)
         if len(prov_off) >= PROVISIONAL_MIN:
             seen = statistics.median(prov_off)
-            if abs(seen - prov) < abs(seen - base):  # PC off still at the old base
+            if abs(seen - prov) < abs(seen - base):
                 shift = base - prov
                 notice = (
                     f"Grundlast korrigiert: {base:.0f} → {prov:.0f} W "
@@ -478,8 +425,6 @@ def _learn_quiet(
                 base = prov
                 steps -= shift
                 if calib.sleep_delta_pinned:
-                    # keep the PC-off history (it stays the authority), drop the
-                    # sleep entries that were normalised with a wrong draw
                     quiet = tuple(x for x, f in zip(quiet, is_off, strict=True) if f)
                     is_off = (True,) * len(quiet)
                     slept = ()
@@ -491,8 +436,6 @@ def _learn_quiet(
             prov, prov_off = None, ()
 
     if calib.sleep_delta_pinned and off and not calib.base_pinned:
-        # sleep_delta can't follow the sleep draw, so only PC-off samples may
-        # move the base; agent-sleep samples just get a warning
         all_offs = [x for x, f in zip(quiet, is_off, strict=True) if f]
         offs = all_offs[-STEP_WINDOW:]
         if len(offs) >= MIN_SAMPLES:
@@ -524,7 +467,6 @@ def _learn_quiet(
                 and abs(statistics.median(offs) - base) <= STEP_W
                 and not calib.sleep_delta_pinned
             ):
-                # PC-off samples sit at the base: the sleep draw changed
                 sleeps = [x for x, f in zip(window, flags, strict=True) if not f]
                 shift = statistics.median(sleeps) - base
                 delta += shift
@@ -598,7 +540,6 @@ def _learn_labelled(
 
 
 def make_sample(raw: RawSignals, ev: Evaluation) -> LearnSample:
-    """Build the learning sample of one reading from its evaluation."""
     pc_state: PcState | None
     if raw.agent_alive is None:
         pc_state = None
@@ -628,7 +569,6 @@ def learn(
     sample: LearnSample,
     cfg: DetectionConfig,
 ) -> LearnResult:
-    """Feed one sample (at most one per minute counts) to the learners."""
     since = (learner.desk_free_since or sample.at) if sample.at_desk is False else None
     learner = replace(learner, desk_free_since=since)
     if learner.last_at is not None and sample.at - learner.last_at < SAMPLE_GAP:
@@ -647,7 +587,6 @@ def learn(
 def reset_learning(
     calib: Calibration, learner: LearnerState, part: RelearnPart
 ) -> tuple[Calibration, LearnerState]:
-    """„Neu einlernen“: forget the samples of one part, keep its values for now."""
     if part is RelearnPart.MONITORS:
         return calib, replace(learner, monitors=())
     return calib, replace(
@@ -668,14 +607,13 @@ def learn_laptop_inputs(
     before: Mapping[str, str],
     after: Mapping[str, str],
 ) -> Calibration:
-    """„Laptop-Eingang einlernen“: store the input of every monitor that changed."""
     inputs = dict(calib.laptop_inputs)
     unusable = set(calib.unusable_monitors)
     for serial, was in before.items():
-        value = after.get(serial, "aus")  # left out of the reading = not answering
+        value = after.get(serial, "aus")
         if was == value:
             continue
-        if value == "aus":  # stops answering on another input: not learnable
+        if value == "aus":
             inputs.pop(serial, None)
             unusable.add(serial)
         else:

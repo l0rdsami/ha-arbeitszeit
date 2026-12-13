@@ -1,9 +1,3 @@
-"""The sidebar panel „Arbeitszeit“ (a custom panel served from the integration).
-
-The bundle in `frontend/` is built from the repository's `frontend/` sources and
-committed, so a Marketplace install needs no build step.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -40,9 +34,6 @@ async def _serve_bundle(hass: HomeAssistant) -> None:
 
 
 async def async_register_cards(hass: HomeAssistant) -> None:
-    """Serve the bundle and load it (it also defines the Lovelace cards) in every
-    frontend session, once per HA run with the integration (not per entry), so a
-    cards shows its own "not loaded" text while the entry is failed or disabled."""
     await _serve_bundle(hass)
     if frontend.DATA_EXTRA_MODULE_URL in hass.data and not hass.data.get(_CARDS_URL):
         url = await _module_url(hass)
@@ -51,7 +42,6 @@ async def async_register_cards(hass: HomeAssistant) -> None:
 
 
 async def async_register_panel(hass: HomeAssistant) -> None:
-    """Serve the bundle (once per HA run) and add the sidebar entry."""
     await _serve_bundle(hass)
     module_url = await _module_url(hass)
     await panel_custom.async_register_panel(

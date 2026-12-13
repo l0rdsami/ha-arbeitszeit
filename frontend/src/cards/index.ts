@@ -1,11 +1,9 @@
 import type { LitElement } from "lit";
 import { ArbeitszeitDetectionCard } from "./detection";
 import { editorFor, type Switch } from "./editor";
-import { ArbeitszeitReviewsCard } from "./reviews";
 import { ArbeitszeitSessionsCard } from "./sessions";
 import { ArbeitszeitSummaryCard } from "./summary";
 import { ArbeitszeitWeekCard } from "./week";
-
 interface Definition {
   tag: string;
   card: typeof LitElement;
@@ -13,7 +11,6 @@ interface Definition {
   description: string;
   switches: Switch[];
 }
-
 const DEFINITIONS: Definition[] = [
   {
     tag: "arbeitszeit-summary",
@@ -49,19 +46,6 @@ const DEFINITIONS: Definition[] = [
     ],
   },
   {
-    tag: "arbeitszeit-reviews",
-    card: ArbeitszeitReviewsCard,
-    name: "Arbeitszeit: Offene Fragen",
-    description: "Erkannte Sitzungen und Pausenfragen beantworten.",
-    switches: [
-      {
-        name: "hide_when_empty",
-        label: "Ausblenden, wenn nichts offen ist",
-        fallback: false,
-      },
-    ],
-  },
-  {
     tag: "arbeitszeit-detection",
     card: ArbeitszeitDetectionCard,
     name: "Arbeitszeit: Erkennung",
@@ -72,7 +56,6 @@ const DEFINITIONS: Definition[] = [
     ],
   },
 ];
-
 interface CustomCardEntry {
   type: string;
   name: string;
@@ -80,9 +63,10 @@ interface CustomCardEntry {
   preview: boolean;
 }
 const registry = ((
-  window as unknown as { customCards?: CustomCardEntry[] }
+  window as unknown as {
+    customCards?: CustomCardEntry[];
+  }
 ).customCards ??= []);
-
 for (const def of DEFINITIONS) {
   const editorTag = `${def.tag}-editor`;
   if (!customElements.get(editorTag))

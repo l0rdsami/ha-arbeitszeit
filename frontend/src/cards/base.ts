@@ -8,15 +8,12 @@ import {
 } from "lit";
 import { errorMessage } from "../logic/edit";
 import type { Hass } from "../types";
-
 export interface CardConfig {
   type: string;
   title?: string;
   [key: string]: unknown;
 }
-
-const REFRESH_MS = 60_000;
-
+const REFRESH_MS = 60000;
 export const cardStyles = css`
   :host {
     display: block;
@@ -105,12 +102,6 @@ export const cardStyles = css`
     }
   }
 `;
-
-/**
- * What every card shares: the config, a periodic load through one websocket
- * command, and the "not available" message instead of a crash when the
- * integration is not loaded (or hass has not arrived yet).
- */
 export abstract class ArbeitszeitCard<Data> extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -119,7 +110,6 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     _error: { state: true },
     _actionError: { state: true },
   };
-
   declare hass?: Hass;
   declare protected _config?: CardConfig;
   declare protected _data?: Data;
@@ -129,80 +119,64 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   private _subscribing = false;
   private _timer?: ReturnType<typeof setInterval>;
   private _started = false;
-
   protected abstract readonly defaultTitle: string;
   protected abstract message(): Record<string, unknown>;
   protected abstract body(data: Data): TemplateResult | typeof nothing;
-  /** Holds off the periodic refresh (an edit is open). */
   protected busy(): boolean {
     return false;
   }
-
   setConfig(config: CardConfig) {
     this._config = { ...config };
     this._started = false;
     this._load();
   }
-
   getCardSize() {
     return 3;
   }
-
   getGridOptions() {
     return { columns: 12, min_columns: 4 };
   }
-
   connectedCallback() {
     super.connectedCallback();
-    this._timer = setInterval(() => {
-      if (!this.busy()) void this._load();
-    }, REFRESH_MS);
+    this._timer = setInterval(this._refresh, REFRESH_MS);
     void this._subscribe();
   }
-
   disconnectedCallback() {
     super.disconnectedCallback();
     clearInterval(this._timer);
     this._unsubscribe?.();
     this._unsubscribe = undefined;
   }
-
-  /** Reload as soon as the integration reports a change; the timer is the fallback. */
+  private _refresh = () => {
+    if (!this.busy()) void this._load();
+  };
   private async _subscribe() {
     const hass = this.hass;
     if (!hass?.connection || this._unsubscribe || this._subscribing) return;
     this._subscribing = true;
     try {
-      const stop = await hass.connection.subscribeMessage(
-        () => {
-          if (!this.busy()) void this._load();
-        },
-        { type: "arbeitszeit/subscribe" },
-      );
+      const stop = await hass.connection.subscribeMessage(this._refresh, {
+        type: "arbeitszeit/subscribe",
+      });
       if (this.isConnected) this._unsubscribe = stop;
       else stop();
     } catch {
-      // the timer still refreshes
     } finally {
       this._subscribing = false;
     }
   }
-
   willUpdate(changed: Map<string, unknown>) {
     if (changed.has("hass") && this.hass) {
       void this._subscribe();
       if (!this._started) void this._load();
     }
   }
-
   protected async _load() {
     if (!this.hass || !this._config) return;
     if (!this._started) {
       try {
         await this.hass.loadBackendTranslation("exceptions", "arbeitszeit");
-      } catch {
-        // the texts are a nicety: the message of the error is the fallback
-      }
+      } catch {}
     }
     this._started = true;
     try {
@@ -212,13 +186,9 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
       this._error = errorMessage(err);
     }
   }
-
-  /** The German text of a failed call. */
   protected _errorText(err: unknown): string {
     return errorMessage(err, (key, values) => this.hass!.localize(key, values));
   }
-
-  /** Run a change; an error stays on screen, success reloads the data. */
   protected async _act(call: () => Promise<unknown>): Promise<boolean> {
     this._actionError = undefined;
     try {
@@ -230,32 +200,24 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     await this._load();
     return true;
   }
-
   protected _service(service: string, data: Record<string, unknown>) {
     return this.hass!.callService("arbeitszeit", service, data);
   }
-
   protected _flag(name: string, fallback = true): boolean {
     const value = this._config?.[name];
     return typeof value === "boolean" ? value : fallback;
   }
-
   protected _renderError(message?: string) {
     return message
       ? html`<div class="error" data-error role="alert">${message}</div>`
       : nothing;
   }
-
   render(): TemplateResult | typeof nothing {
     const title = this._config?.title ?? this.defaultTitle;
     let content;
-    if (this._error) {
+    if (this._error || !this.hass) {
       content = html`<div class="unavailable" data-unavailable>
-        ${this._error}
-      </div>`;
-    } else if (!this.hass) {
-      content = html`<div class="unavailable" data-unavailable>
-        Warte auf Home Assistant …
+        ${this._error || "Warte auf Home Assistant …"}
       </div>`;
     } else if (!this._data) {
       content = html`<p class="meta">Lädt …</p>`;
@@ -266,6 +228,5 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
       ${title ? html`<h2 class="title">${title}</h2>` : nothing}${content}
     </div>`;
   }
-
   static styles: CSSResultGroup = cardStyles;
 }

@@ -1,14 +1,6 @@
 {
   "config": {
     "step": {
-      "reinstall": {
-        "title": "Existing data found",
-        "description": "Data from an earlier installation of Arbeitszeit was found. Take it over, or start fresh? Starting fresh keeps the old data as a backup file.",
-        "menu_options": {
-          "keep": "Take over old data",
-          "fresh": "Start fresh"
-        }
-      },
       "schedule": {
         "title": "Work schedule",
         "description": "Target hours per weekday. Set free days to 0:00. Later changes are made in the options with a \"valid from\" date.",
@@ -41,10 +33,6 @@
         }
       }
     },
-    "abort": {
-      "newer_data": "Stored data is from a newer version of Arbeitszeit. Update the integration; the file is left untouched.",
-      "unreadable_data": "The stored Arbeitszeit data cannot be read. The file is left untouched."
-    },
     "error": {
       "day_too_long": "A day has at most 24 hours."
     }
@@ -55,11 +43,6 @@
     "holiday_note_friedensfest": "Applies only in the city of Augsburg",
     "holiday_note_mariae_himmelfahrt": "Applies only in municipalities with a mostly Catholic population",
     "holiday_note_buss_und_bettag": "Not a public holiday, schools only",
-    "shadow_detected": "Detected",
-    "shadow_pending": "Pending review",
-    "shadow_confirmed": "Confirmed",
-    "shadow_corrected": "Corrected",
-    "shadow_rejected": "Rejected",
     "event_einsatz_unconfirmed": "Call-out (unconfirmed)",
     "mail_title": "Arbeitszeit: vacation mail",
     "mail_invalid": "The forwarded mail is not a usable calendar invite. Nothing was imported.",
@@ -151,15 +134,6 @@
     "no_session_selected": {
       "message": "No session is selected. Please select a session first."
     },
-    "shadow_not_found": {
-      "message": "There is no detected session with this id."
-    },
-    "shadow_already_reviewed": {
-      "message": "This detected session has already been reviewed."
-    },
-    "shadow_still_open": {
-      "message": "This detected session is still running. Review it once it has ended."
-    },
     "einsatz_no_match": {
       "message": "No call-out with an alarm at this time (±2 minutes)."
     }
@@ -223,9 +197,6 @@
       },
       "sleep_delta": {
         "name": "PC sleep load"
-      },
-      "shadow_open_reviews": {
-        "name": "Open reviews"
       }
     },
     "switch": {
@@ -250,11 +221,6 @@
       "start_ok": {
         "name": "Start condition met"
       }
-    },
-    "calendar": {
-      "shadow_calendar": {
-        "name": "Detection"
-      }
     }
   },
   "selector": {
@@ -271,19 +237,6 @@
       "options": {
         "work": "Work",
         "einsatz": "Call-out"
-      }
-    },
-    "review_decision": {
-      "options": {
-        "confirm": "Correct (book it)",
-        "correct": "Correct it",
-        "reject": "Wrong (discard it)"
-      }
-    },
-    "detection_mode": {
-      "options": {
-        "shadow": "Shadow (you confirm every session)",
-        "live": "Live (detected sessions count at once)"
       }
     },
     "relearn_part": {
@@ -488,42 +441,6 @@
         }
       }
     },
-    "review_shadow": {
-      "name": "Review detected session",
-      "description": "Confirm, correct or reject a session detected in shadow mode.",
-      "fields": {
-        "session_id": {
-          "name": "Detected session",
-          "description": "Id of the detected session (from the review notification)."
-        },
-        "decision": {
-          "name": "Decision",
-          "description": "Confirm it as it is, correct it with a new start or end, or reject it."
-        },
-        "start": {
-          "name": "Start",
-          "description": "Only for a correction: the right start."
-        },
-        "end": {
-          "name": "End",
-          "description": "Only for a correction: the right end."
-        }
-      }
-    },
-    "shadow_report": {
-      "name": "Shadow report",
-      "description": "How well the detection matched what you confirmed, corrected or rejected.",
-      "fields": {
-        "from": {
-          "name": "From",
-          "description": "First day."
-        },
-        "to": {
-          "name": "To",
-          "description": "Last day."
-        }
-      }
-    },
     "confirm_einsatz": {
       "name": "Confirm call-out",
       "description": "Confirm the call-out whose alarm was at this time (±2 minutes) after the fact. Never changes a work session.",
@@ -639,9 +556,8 @@
       },
       "detection_settings": {
         "title": "Detection settings",
-        "description": "Detected sessions are only proposals in shadow mode: you confirm each one. In live mode a detected session counts at once and the phone is asked while it runs. Switching keeps a running session: to live it continues as a real one, to shadow it is not closed. A pinned base value is not learned any more; leave a field empty to let the detection learn it.",
+        "description": "A pinned base value is not learned any more; leave a field empty to let the detection learn it.",
         "data": {
-          "detection_mode": "Mode",
           "base_w": "Pinned base load (W)",
           "sleep_delta_w": "Pinned sleep draw of the PC (W)"
         }
@@ -700,12 +616,11 @@
       },
       "notifications": {
         "title": "Notifications",
-        "description": "With a script, every detected session sends the question „Is this right?“ with the answers Right, Wrong and Correct. All notifications go through your notify script (default: script.notify_people), so you change devices in one place. It receives the variables persons, title, message and data. Without a script nothing is pushed to the phone and detection notices appear as a Home Assistant notification. „Correct“ opens the script of the blueprint „Correct detected session“ if you choose it here; without one it opens the action tester. If you also use the blueprint „Check detected session“, switch these notifications off, otherwise every question comes twice.",
+        "description": "All notifications go through your notify script (default: script.notify_people), so you change devices in one place. It receives the variables persons, title, message and data. Without a script nothing is pushed to the phone and detection notices appear as a Home Assistant notification.",
         "data": {
           "notify_script": "Notification script",
           "notify_persons": "Persons",
-          "notifications": "Notifications",
-          "correction_form": "Correction form (script)"
+          "notifications": "Notifications"
         }
       }
     },

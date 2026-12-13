@@ -1,5 +1,3 @@
-"""Hand-written storage file contents (synthetic data) shared by the store tests."""
-
 from __future__ import annotations
 
 from copy import deepcopy
@@ -83,7 +81,6 @@ POPULATED: dict = {
             "at": "2026-12-01T07:10:00+00:00",
             "verdict": "start_ok",
             "signals": {"at_desk": True, "power_w": 168.5, "reason": "ok"},
-            "mode": "shadow",
         }
     ],
     "holidays": {
@@ -99,5 +96,16 @@ def populated() -> dict:
 
 
 def file_of(data: dict, version: int = 1, minor: int = 1) -> dict:
-    """The wrapper Home Assistant puts around stored data."""
     return {"version": version, "minor_version": minor, "key": KEY, "data": data}
+
+
+def same_facts(saved, original) -> bool:
+    if isinstance(original, dict) and isinstance(saved, dict):
+        return (
+            all(
+                same_facts(saved[k], v) if k in original else v in (None, [], {}, False)
+                for k, v in saved.items()
+            )
+            and original.keys() <= saved.keys()
+        )
+    return saved == original

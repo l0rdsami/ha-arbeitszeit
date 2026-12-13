@@ -1,11 +1,3 @@
-"""PR 12: the sidebar panel „Arbeitszeit“ and its websocket data.
-
-The panel is registered by the integration (once, removed on unload) and visible
-to everybody; the week data comes from `arbeitszeit/week`, which must show the
-same numbers as the sensors. Editing goes through the existing services, so this
-file only tests what is new: the registration, the data and the break answers.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -18,15 +10,13 @@ from ._detect import (
     exactly,
     run_to,
     setup_detection,
-    shadow_sessions,
-    simulate_day,
 )
 from ._helpers import call, local, setup, state
 from ._store_data import KEY
 
 CLIENT_ID = "https://example.com/app"
 PANEL = "arbeitszeit"
-NOW = "2026-12-11 16:00"  # Friday; the week is Mon 7 - Sun 13 Dec 2026
+NOW = "2026-12-11 16:00"
 
 
 async def week(client, **extra) -> dict:
@@ -41,8 +31,6 @@ async def ok_week(client, **extra) -> dict:
 
 
 async def admin_client(hass: HomeAssistant, hass_ws_client):
-    """Connects after the test froze the clock in 2026 (the fixture's token would
-    have expired by then)."""
     user = await hass.auth.async_create_user("Admin", group_ids=["system-admin"])
     refresh = await hass.auth.async_create_refresh_token(user, CLIENT_ID)
     return await hass_ws_client(hass, hass.auth.async_create_access_token(refresh))
@@ -56,7 +44,6 @@ async def non_admin_client(hass: HomeAssistant, hass_ws_client):
 
 
 async def scripted_week(hass: HomeAssistant, freezer):
-    """Synthetic data: sessions Mon-Thu, a call-out, a vacation day, one booking."""
     entry = await setup(hass, freezer, NOW)
     await call(hass, "add_session", date="2026-12-01", start="09:00", end="10:00")
     await call(hass, "add_session", date="2026-12-07", start="08:00", end="12:00")
@@ -82,9 +69,6 @@ async def scripted_week(hass: HomeAssistant, freezer):
     await call(hass, "add_session", date="2026-12-10", start="07:00", end="15:00")
     await call(hass, "set_booking", date="2026-12-07", hours="7:15")
     return entry
-
-
-# -- registration -------------------------------------------------------------
 
 
 async def test_the_panel_is_registered_for_everybody_with_title_and_icon(hass, freezer):
@@ -129,9 +113,6 @@ async def test_the_bundle_of_the_panel_is_served(hass, hass_client, freezer):
     assert response.status == 200
     assert "javascript" in response.headers["Content-Type"]
     assert "arbeitszeit-panel" in await response.text()
-
-
-# -- week data ----------------------------------------------------------------
 
 
 async def test_the_week_equals_the_sensors(hass, hass_ws_client, freezer):
@@ -207,7 +188,7 @@ async def test_other_weeks_can_be_navigated_to_by_any_date_in_them(
     await scripted_week(hass, freezer)
     client = await admin_client(hass, hass_ws_client)
 
-    previous = await ok_week(client, week_start="2026-12-03")  # a Thursday
+    previous = await ok_week(client, week_start="2026-12-03")
     later = await ok_week(client, week_start="2026-12-21")
 
     assert previous["week_start"] == "2026-11-30"
@@ -219,7 +200,6 @@ async def test_other_weeks_can_be_navigated_to_by_any_date_in_them(
     ]
     assert later["week_start"] == "2026-12-21"
     assert all(d["sessions"] == [] for d in later["days"])
-    # the target of a future week is the schedule's, not zero
     assert later["days"][0]["target_h"] == 7
 
 
@@ -256,42 +236,8 @@ async def test_without_a_loaded_entry_the_command_says_so(
     assert msg["error"]["code"] == "not_loaded"
 
 
-# -- open reviews and break questions -----------------------------------------
-
-
-async def test_open_shadow_reviews_are_listed_and_leave_when_answered(
-    hass, hass_ws_client, hass_storage, freezer
-):
-    await simulate_day(hass, freezer)
-    client = await admin_client(hass, hass_ws_client)
-    first, second = (s["id"] for s in shadow_sessions(hass_storage))
-
-    result = await ok_week(client)
-
-    assert result["detection_mode"] == "shadow"
-    assert [r["id"] for r in result["open_reviews"]] == [first, second]
-    assert all(r["text"] for r in result["open_reviews"])
-    assert result["pending_breaks"] == []
-
-    await call(hass, "review_shadow", session_id=first, decision="confirm")
-    again = await ok_week(client)
-
-    assert [r["id"] for r in again["open_reviews"]] == [second]
-
-
-async def test_without_detection_the_mode_is_none(hass, hass_ws_client, freezer):
-    await setup(hass, freezer, NOW)
-    client = await admin_client(hass, hass_ws_client)
-
-    result = await ok_week(client)
-
-    assert result["detection_mode"] is None
-    assert result["open_reviews"] == []
-
-
 async def live_break_question(hass, freezer):
-    """Live detection: away 10:00-10:30, back at 10:30 → a pending break."""
-    entry = await setup_detection(hass, freezer, options={"detection_mode": "live"})
+    entry = await setup_detection(hass, freezer, options={})
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await at(hass, freezer, "10:00", presence="off")
     await at(hass, freezer, "10:30", presence="on")
@@ -305,7 +251,6 @@ async def test_a_pending_break_question_is_listed(hass, hass_ws_client, freezer)
 
     result = await ok_week(client, week_start="2026-12-07")
 
-    assert result["detection_mode"] == "live"
     (brk,) = exactly(result["pending_breaks"], 1)
     assert (brk["start_time"], brk["end_time"]) == ("10:00", "10:30")
     assert brk["date"] == "2026-12-07"
@@ -344,9 +289,6 @@ async def test_answering_an_unknown_break_is_an_error(hass, hass_ws_client, free
     assert msg["error"]["code"] == "not_found"
 
 
-# -- the doubled calendar entity id -------------------------------------------
-
-
 async def german_detection_entry(hass: HomeAssistant, freezer, before=None):
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -363,71 +305,6 @@ async def german_detection_entry(hass: HomeAssistant, freezer, before=None):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
-
-
-async def test_a_new_install_gets_calendar_arbeitszeit_erkennung(hass, freezer):
-    from ._helpers import entity_id
-
-    entry = await german_detection_entry(hass, freezer)
-
-    assert (
-        entity_id(entry, hass, "calendar", "shadow_calendar")
-        == "calendar.arbeitszeit_erkennung"
-    )
-
-
-OLD_ID = "calendar.arbeitszeit_arbeitszeit_erkennung"
-
-
-def preregister(hass: HomeAssistant, entity_id: str):
-    from homeassistant.helpers import entity_registry as er
-
-    def make(entry):
-        er.async_get(hass).async_get_or_create(
-            "calendar",
-            "arbeitszeit",
-            f"{entry.entry_id}_shadow_calendar",
-            config_entry=entry,
-            suggested_object_id=entity_id.split(".", 1)[1],
-        )
-
-    return make
-
-
-async def test_an_untouched_old_id_is_renamed_on_setup(hass, freezer):
-    from ._helpers import entity_id
-
-    entry = await german_detection_entry(hass, freezer, preregister(hass, OLD_ID))
-
-    assert (
-        entity_id(entry, hass, "calendar", "shadow_calendar")
-        == "calendar.arbeitszeit_erkennung"
-    )
-
-
-async def test_an_id_the_user_changed_is_left_alone(hass, freezer):
-    from ._helpers import entity_id
-
-    custom = "calendar.my_own_detection"
-    entry = await german_detection_entry(hass, freezer, preregister(hass, custom))
-
-    assert entity_id(entry, hass, "calendar", "shadow_calendar") == custom
-
-
-async def test_the_old_id_stays_if_the_new_one_is_taken(hass, freezer):
-    from homeassistant.helpers import entity_registry as er
-
-    from ._helpers import entity_id
-
-    er.async_get(hass).async_get_or_create(
-        "calendar", "other", "x", suggested_object_id="arbeitszeit_erkennung"
-    )
-    entry = await german_detection_entry(hass, freezer, preregister(hass, OLD_ID))
-
-    assert entity_id(entry, hass, "calendar", "shadow_calendar") == OLD_ID
-
-
-# -- the form scripts the panel can open --------------------------------------
 
 
 async def test_forms_lists_the_scripts_made_from_the_blueprints(
@@ -464,9 +341,6 @@ async def test_forms_lists_the_scripts_made_from_the_blueprints(
     }
 
 
-# -- review fixes: overnight sessions, inline correction, live updates --------
-
-
 async def test_sessions_carry_the_date_their_end_falls_on(
     hass, hass_ws_client, freezer
 ):
@@ -493,22 +367,6 @@ async def test_sessions_carry_the_date_their_end_falls_on(
     assert days[4]["sessions"][0]["end_date"] is None
 
 
-async def test_open_reviews_carry_local_date_and_times_for_the_correction(
-    hass, hass_ws_client, freezer
-):
-    await simulate_day(hass, freezer)
-    client = await admin_client(hass, hass_ws_client)
-
-    reviews = (await ok_week(client))["open_reviews"]
-
-    assert [
-        (r["date"], r["start_time"], r["end_date"], r["end_time"]) for r in reviews
-    ] == [
-        ("2026-12-07", "08:02", "2026-12-07", "12:00"),
-        ("2026-12-07", "14:00", "2026-12-07", "16:00"),
-    ]
-
-
 async def next_event(client) -> dict:
     msg = await client.receive_json()
     assert msg["type"] == "event", msg
@@ -528,20 +386,6 @@ async def test_a_subscriber_hears_about_changes_from_anywhere(
     await next_event(client)
 
 
-async def test_a_subscriber_hears_when_a_review_is_answered_elsewhere(
-    hass, hass_ws_client, hass_storage, freezer
-):
-    await simulate_day(hass, freezer)
-    client = await admin_client(hass, hass_ws_client)
-    await client.send_json_auto_id({"type": "arbeitszeit/subscribe"})
-    assert (await client.receive_json())["success"]
-    first = shadow_sessions(hass_storage)[0]["id"]
-
-    await call(hass, "review_shadow", session_id=first, decision="confirm")
-
-    await next_event(client)
-
-
 async def test_a_sensor_reading_that_changes_no_data_sends_no_event(
     hass, hass_ws_client, freezer
 ):
@@ -552,63 +396,8 @@ async def test_a_sensor_reading_that_changes_no_data_sends_no_event(
     await client.send_json_auto_id({"type": "arbeitszeit/subscribe"})
     assert (await client.receive_json())["success"]
 
-    put(hass, power="42.0")  # a reading, nothing is booked
+    put(hass, power="42.0")
     await hass.async_block_till_done()
     await client.send_json_auto_id({"type": "ping"})
 
     assert (await client.receive_json())["type"] == "pong"
-
-
-# -- the panel and the built-in review notification (PR 11) ---------------------
-
-
-async def answer_in_panel(client, session_id: str, decision: str, **times) -> dict:
-    """What the panel does: the `review_shadow` service over the websocket."""
-    await client.send_json_auto_id(
-        {
-            "type": "call_service",
-            "domain": "arbeitszeit",
-            "service": "review_shadow",
-            "service_data": {"session_id": session_id, "decision": decision, **times},
-        }
-    )
-    return await client.receive_json()
-
-
-@pytest.mark.parametrize(
-    ("decision", "times", "review"),
-    [
-        ("confirm", {}, "confirmed"),
-        ("reject", {}, "rejected"),
-        (
-            "correct",
-            {"start": "2026-12-07 08:05:00", "end": "2026-12-07 12:10:00"},
-            "corrected",
-        ),
-    ],
-)
-async def test_a_review_answered_in_the_panel_clears_the_question_on_the_phone(
-    hass, hass_ws_client, hass_storage, freezer, decision, times, review
-):
-    from pytest_homeassistant_custom_component.common import async_mock_service
-
-    phone = async_mock_service(hass, "script", "test_notify_people")
-    await simulate_day(
-        hass,
-        freezer,
-        until="13:10",
-        options={"notify_script": "script.test_notify_people"},
-    )
-    (session,) = exactly(shadow_sessions(hass_storage), 1)
-    client = await non_admin_client(hass, hass_ws_client)
-
-    msg = await answer_in_panel(client, session["id"], decision, **times)
-    await hass.async_block_till_done()
-
-    assert msg["success"], msg
-    assert shadow_sessions(hass_storage)[0]["review"] == review
-    (gone,) = exactly(
-        [c for c in phone if c.data.get("message") == "clear_notification"],
-        1,
-    )
-    assert gone.data["data"]["tag"] == f"arbeitszeit_review_{session['id']}"

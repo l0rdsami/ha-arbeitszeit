@@ -1,9 +1,3 @@
-"""Helpers for the black-box tests: set up, call services, read entities.
-
-Entities are looked up by unique id, so the tests do not depend on the entity ids
-HA derives from the (translated) names.
-"""
-
 from __future__ import annotations
 
 import re
@@ -26,14 +20,12 @@ BERLIN = ZoneInfo("Europe/Berlin")
 
 
 def local(text: str) -> datetime:
-    """'2026-12-07 08:00' as Berlin wall time."""
     return datetime.fromisoformat(text).replace(tzinfo=BERLIN)
 
 
 async def setup(
     hass: HomeAssistant, freezer, now: str = "2026-12-07 08:00", language: str = "en"
 ) -> MockConfigEntry:
-    """Freeze the clock at Berlin local `now`, then set the integration up."""
     await hass.config.async_set_time_zone("Europe/Berlin")
     hass.config.language = language
     freezer.move_to(local(now))
@@ -45,7 +37,6 @@ async def setup(
 
 
 async def move_to(hass: HomeAssistant, freezer, now: str) -> None:
-    """Advance the frozen clock to Berlin local `now` and let timers fire."""
     moment = local(now)
     freezer.move_to(moment)
     async_fire_time_changed(hass, moment)
@@ -53,7 +44,6 @@ async def move_to(hass: HomeAssistant, freezer, now: str) -> None:
 
 
 async def call(hass: HomeAssistant, service: str, **data):
-    """Call `arbeitszeit.<service>` and return its response."""
     return await hass.services.async_call(
         DOMAIN, service, data, blocking=True, return_response=True
     )
@@ -80,18 +70,12 @@ def hours(hass: HomeAssistant, entry: MockConfigEntry, key: str) -> float:
 
 
 async def finish_flow(hass: HomeAssistant, result: dict) -> dict:
-    """Accept the defaults of every remaining form step of a config flow."""
     while result["type"] is FlowResultType.FORM:
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     return result
 
 
 def serve_holidays(mock, years: dict[int, dict | list | int | str]) -> None:
-    """Replace what the holiday API answers (the HTTP boundary is the only mock).
-
-    A dict/list is served as JSON, an int as that HTTP status, a str as a body
-    that is not JSON. Every other year answers 503.
-    """
     mock.clear_requests()
     for year, answer in years.items():
         url = f"{HOLIDAY_URL}?jahr={year}&nur_land=BY"
@@ -105,18 +89,15 @@ def serve_holidays(mock, years: dict[int, dict | list | int | str]) -> None:
 
 
 def holiday_requests(mock) -> list[tuple[str, str]]:
-    """(year, state) of every request made to the holiday API, in order."""
     return [(c[1].query["jahr"], c[1].query["nur_land"]) for c in mock.mock_calls]
 
 
 def targets(hass: HomeAssistant, entry: MockConfigEntry) -> list[float]:
-    """Target hours Mo..So of the current week, from the week overview."""
     days = state(hass, entry, "week_overview").attributes["tage"]
     return [d["soll_h"] for d in days]
 
 
 def nothing_stored(hass_storage: dict) -> None:
-    """The file holds no user entries (setup itself only stores schedule and start)."""
     data = hass_storage[KEY]["data"]
     for name in ("sessions", "absences", "adjustments", "bookings"):
         assert data[name] == [], name

@@ -1,16 +1,9 @@
-"""Redacted diagnostics download (IMPLEMENTATION §2, §7.1).
-
-Entity ids of the install and monitor serials stay out; what is left is what is
-needed to see why the detection decided as it did.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.diagnostics import async_redact_data
 
-from .core.model import ReviewStatus
 from .engine import DETECTION_SOURCES, signal_values
 
 if TYPE_CHECKING:
@@ -28,7 +21,6 @@ LOG_ENTRIES = 50
 
 
 def _redacted(reason: str, serials: list[str]) -> str:
-    """The reasons name monitors by serial; the download must not."""
     for serial in sorted(serials, key=len, reverse=True):
         reason = reason.replace(serial, "<monitor>")
     return reason
@@ -41,13 +33,6 @@ async def async_get_config_entry_diagnostics(
     data = runtime.data
     out: dict[str, Any] = {
         "options": async_redact_data(dict(entry.options), REDACT),
-        "shadow": {
-            "sessions": len(data.shadow_sessions),
-            "pending": sum(
-                s.review is ReviewStatus.PENDING for s in data.shadow_sessions
-            ),
-            "missed": len(data.missed_detections),
-        },
     }
     engine = runtime.engine
     if engine is None:
@@ -55,7 +40,6 @@ async def async_get_config_entry_diagnostics(
     snap = engine.snapshot
     calib = engine.calib
     learner = engine.learner
-    out["mode"] = engine.mode.value
     out["tracker"] = {
         "state": snap.state.value,
         "away_since": snap.away_since,
@@ -99,7 +83,6 @@ async def async_get_config_entry_diagnostics(
             "at": entry_.at.isoformat(),
             "verdict": entry_.verdict,
             "signals": dict(entry_.signals),
-            "mode": entry_.mode.value,
         }
         for entry_ in data.detection_log[-LOG_ENTRIES:]
     ]

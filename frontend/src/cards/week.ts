@@ -8,13 +8,11 @@ import {
 } from "../logic/format";
 import type { DayView, WeekData } from "../types";
 import { ArbeitszeitCard, cardStyles } from "./base";
-
 export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
   protected readonly defaultTitle = "Woche";
   protected message() {
     return { type: "arbeitszeit/week" };
   }
-
   private _bar(day: DayView, scale: number) {
     const pct = (hours: number) => `${Math.round((hours / scale) * 100)}%`;
     const einsatz = this._flag("show_einsatz");
@@ -38,7 +36,6 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
       </div>
     </div>`;
   }
-
   protected body(week: WeekData) {
     const einsatz = this._flag("show_einsatz");
     const credited = (d: DayView) =>
@@ -81,7 +78,6 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
       </div>
     `;
   }
-
   static styles = [
     cardStyles,
     css`

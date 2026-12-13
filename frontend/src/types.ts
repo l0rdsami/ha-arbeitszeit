@@ -4,7 +4,6 @@ export interface BreakView {
   end_time: string;
   status: "pending" | "deducted" | "kept";
 }
-
 export interface SessionView {
   id: string;
   kind: "work" | "einsatz";
@@ -17,7 +16,6 @@ export interface SessionView {
   running: boolean;
   breaks: BreakView[];
 }
-
 export interface DayView {
   date: string;
   target_h: number;
@@ -28,18 +26,6 @@ export interface DayView {
   absence: string | null;
   sessions: SessionView[];
 }
-
-export interface OpenReview {
-  id: string;
-  start: string;
-  end: string | null;
-  text: string;
-  date: string;
-  start_time: string;
-  end_date: string;
-  end_time: string;
-}
-
 export interface PendingBreak {
   id: string;
   session_id: string;
@@ -47,7 +33,6 @@ export interface PendingBreak {
   start_time: string;
   end_time: string;
 }
-
 export interface WeekData {
   week_start: string;
   week_end: string;
@@ -59,13 +44,9 @@ export interface WeekData {
     delta_h: number;
   };
   days: DayView[];
-  open_reviews: OpenReview[];
   pending_breaks: PendingBreak[];
-  detection_mode: "shadow" | "live" | null;
   forms: Record<string, string>;
 }
-
-/** The part of Home Assistant's `hass` object the panel uses. */
 export interface Hass {
   localize(key: string, values?: Record<string, unknown>): string;
   loadBackendTranslation(
@@ -85,15 +66,12 @@ export interface Hass {
     data?: Record<string, unknown>,
   ): Promise<unknown>;
 }
-
 export interface Figures {
   worked_h: number;
   credit_h: number;
   target_h: number;
   delta_h: number;
 }
-
-/** `arbeitszeit/summary` */
 export interface SummaryData {
   status: "inaktiv" | "arbeitet" | "weg" | "nachfrage" | "einsatz";
   running_since: string | null;
@@ -102,11 +80,8 @@ export interface SummaryData {
   balance_h: number;
   balance_incl_today_h: number;
 }
-
-/** `arbeitszeit/detection` */
 export interface DetectionData {
   verdict: "arbeit" | "pc_aktiv" | "unbekannt" | "keine_arbeit";
-  mode: "shadow" | "live";
   reasons: string[];
   signals: Record<string, boolean | null>;
   power_w: number | null;

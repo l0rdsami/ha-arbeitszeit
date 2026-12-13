@@ -1,5 +1,3 @@
-"""Select: picks a recent session for the edit forms (last 14 days)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -25,8 +23,6 @@ async def async_setup_entry(
 
 
 class SessionSelect(ArbeitszeitEntity, SelectEntity):
-    """The session `edit_session`, `delete_session` and `edit_einsatz` act on."""
-
     def __init__(self, runtime: Runtime) -> None:
         super().__init__(runtime, "session")
 

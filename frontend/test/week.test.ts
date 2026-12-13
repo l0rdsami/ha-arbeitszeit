@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { isCurrentWeek, shiftWeek } from "../src/logic/week";
-
 describe("shiftWeek", () => {
   it("moves by whole weeks", () => {
     expect(shiftWeek("2026-12-07", 1)).toBe("2026-12-14");
@@ -16,7 +15,6 @@ describe("shiftWeek", () => {
     expect(shiftWeek("2027-10-25", 1)).toBe("2027-11-01");
   });
 });
-
 describe("isCurrentWeek", () => {
   it("is true when today lies within the week", () => {
     expect(isCurrentWeek("2026-12-07", "2026-12-13")).toBe(true);

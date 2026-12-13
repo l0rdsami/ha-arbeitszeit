@@ -1,5 +1,3 @@
-"""PR 8: the tracker's extra restart state survives a save and a reload."""
-
 from datetime import UTC, date, datetime
 
 from homeassistant.core import HomeAssistant
@@ -7,7 +5,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.arbeitszeit.core.model import AwayCause, EinsatzPhase
 
-from ._store_data import KEY, file_of, populated
+from ._store_data import KEY, file_of, populated, same_facts
 
 DOMAIN = "arbeitszeit"
 
@@ -93,6 +91,6 @@ async def test_extra_tracker_state_is_saved_unchanged(
     entry = await _setup(hass)
     hass_storage.pop(KEY)
 
-    await entry.runtime_data.async_save()
+    await entry.runtime_data.store.async_save()
 
-    assert hass_storage[KEY]["data"] == with_extras()
+    assert same_facts(hass_storage[KEY]["data"], with_extras())

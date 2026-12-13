@@ -1,9 +1,3 @@
-"""Test driver for the tracker: plays events the way the runtime later will.
-
-It only keeps books (which sessions exist after the effects) and fires timers
-at their deadlines; it holds none of the tracker's rules.
-"""
-
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -24,8 +18,6 @@ from custom_components.arbeitszeit.core.tracker import (
     CloseSession,
     ConfirmEinsatz,
     DiscardSession,
-    ManualStart,
-    ManualStop,
     OpenSession,
     SetBreakStatus,
     SetTimer,
@@ -44,11 +36,9 @@ MON = date(2026, 12, 7)
 
 
 def t(hour, minute=0, second=0, day=7):
-    """Local time on Mon 7 Dec 2026 (or `day` of December)."""
     return datetime(2026, 12, day, hour, minute, second, tzinfo=TZ)
 
 
-# What the sensors say while nothing special happens: working at the laptop.
 LEVELS = {
     "at_desk": True,
     "laptop_online": True,
@@ -67,16 +57,14 @@ class Sim:
         self.snap = snapshot or TrackerSnapshot()
         self.config = config
         self.levels = {**LEVELS, **levels}
-        self.effects = []  # everything, in order
-        self.last = ()  # effects of the latest event
+        self.effects = []
+        self.last = ()
         self.sessions = {}
         self._ids = 0
 
     def new_id(self):
         self._ids += 1
         return f"id{self._ids}"
-
-    # -- feeding events -----------------------------------------------------
 
     def _apply(self, result):
         self.snap = result.snapshot
@@ -123,7 +111,6 @@ class Sim:
         return self._apply(step(self.snap, event, self.config, self.new_id))
 
     def sig(self, at, **changes):
-        """Sensors change (kept until changed again) and are evaluated at `at`."""
         self.levels.update(changes)
         return self.send(Signals(at=at, **self.levels))
 
@@ -134,10 +121,10 @@ class Sim:
         return self.send(UserAction(kind=kind, at=at, **kw))
 
     def manual_start(self, at, start):
-        return self.send(ManualStart(at=at, start=start))
+        return self.send(UserAction(ActionKind.MANUAL_START, at, moment=start))
 
     def manual_stop(self, at, end):
-        return self.send(ManualStop(at=at, end=end))
+        return self.send(UserAction(ActionKind.MANUAL_STOP, at, moment=end))
 
     def restore(self, at, einsatz_alarm=False):
         return self._apply(
@@ -151,15 +138,12 @@ class Sim:
         )
 
     def advance(self, to):
-        """Real timers: fire every deadline up to and including `to`, in order."""
         while True:
             due = sorted((d, n) for n, d in self.snap.timers.items() if d <= to)
             if not due:
                 return
             deadline, name = due[0]
             self.fire(name, deadline)
-
-    # -- looking at the outcome --------------------------------------------
 
     def of(self, cls, effects=None):
         return [

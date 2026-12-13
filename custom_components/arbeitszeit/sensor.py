@@ -1,9 +1,7 @@
-"""Sensors: today / week / month, balance, bookings difference, status."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, timedelta
+from datetime import UTC
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
@@ -13,9 +11,10 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import EntityCategory, UnitOfPower, UnitOfTime
 
-from .core.model import DetectionMode, TrackerState
+from .core.model import TrackerState
 from .engine import signal_values
 from .entity import ArbeitszeitEntity, DetectionEntity, remove_stale
+from .runtime import hours as h
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -38,53 +37,27 @@ TRACKER_STATUS = {
 }
 
 
-def h(value: timedelta) -> float:
-    """Hours, rounded to 4 decimals (0.36 s) for display."""
-    return round(value.total_seconds() / 3600, 4)
+def period(p: PeriodFigures) -> dict[str, float]:
+    return {k: h(getattr(p, k)) for k in ("worked", "credit", "target", "delta")}
 
 
-def _period(p: PeriodFigures) -> dict[str, float]:
-    return {
-        "worked": h(p.worked),
-        "credit": h(p.credit),
-        "target": h(p.target),
-        "delta": h(p.delta),
-    }
-
-
-def _day(s: Summary) -> dict[str, float]:
-    t = s.today
-    return {
-        "worked": h(t.worked),
-        "credit": h(t.credit),
-        "target": h(t.target),
-        "delta": h(t.delta),
-    }
+def iso(moment) -> str | None:
+    return moment.astimezone(UTC).isoformat() if moment else None
 
 
 def _calls(sessions: list[Session]) -> list[dict[str, Any]]:
-    return [
-        {
-            "id": c.id,
-            "start": c.start.astimezone(UTC).isoformat(),
-            "end": c.end.astimezone(UTC).isoformat() if c.end else None,
-        }
-        for c in sessions
-    ]
+    return [{"id": c.id, "start": iso(c.start), "end": iso(c.end)} for c in sessions]
 
 
 def _week_days(s: Summary) -> list[dict[str, Any]]:
-    def opt(value: timedelta | None) -> float | None:
-        return None if value is None else h(value)
-
     return [
         {
             "datum": d.day.isoformat(),
             "gearbeitet_h": h(d.worked),
             "einsatz_angerechnet_h": h(d.credit),
             "soll_h": h(d.target),
-            "gebucht_h": opt(d.booked),
-            "abweichung_h": opt(d.diff),
+            "gebucht_h": h(d.booked),
+            "abweichung_h": h(d.diff),
         }
         for d in s.week_days
     ]
@@ -123,18 +96,16 @@ DESCRIPTIONS = [
             )
         ),
         attributes=lambda s: {
-            "sitzung_beginn": s.open_session.start.astimezone(UTC).isoformat()
-            if s.open_session
-            else None,
-            "weg_seit": s.away_since.astimezone(UTC).isoformat()
-            if s.away_since
-            else None,
+            "sitzung_beginn": iso(s.open_session and s.open_session.start),
+            "weg_seit": iso(s.away_since),
         },
     ),
-    _hours_description("today", lambda s: h(s.today.credited), _day),
-    _hours_description("week", lambda s: h(s.week.credited), lambda s: _period(s.week)),
     _hours_description(
-        "month", lambda s: h(s.month.credited), lambda s: _period(s.month)
+        "today", lambda s: h(s.today.credited), lambda s: period(s.today)
+    ),
+    _hours_description("week", lambda s: h(s.week.credited), lambda s: period(s.week)),
+    _hours_description(
+        "month", lambda s: h(s.month.credited), lambda s: period(s.month)
     ),
     _hours_description("target_today", lambda s: h(s.today.target)),
     _hours_description("einsatz_today", lambda s: h(s.today.einsatz)),
@@ -178,10 +149,7 @@ async def async_setup_entry(
         CalibrationSensor(runtime, "base_load", lambda c: c.base_w),
         CalibrationSensor(runtime, "sleep_delta", lambda c: c.sleep_delta_w),
     ]
-    if engine.mode is DetectionMode.SHADOW:
-        entities.append(OpenReviewsSensor(runtime))
-    else:
-        remove_stale(hass, entry, "sensor", ("shadow_open_reviews",))
+    remove_stale(hass, entry, "sensor", ("shadow_open_reviews",))
     async_add_entities(entities)
 
 
@@ -204,8 +172,6 @@ class ArbeitszeitSensor(ArbeitszeitEntity, SensorEntity):
 
 
 class DetectionSensor(DetectionEntity, SensorEntity):
-    """What the detection sees right now, and why (diagnostic)."""
-
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = VERDICTS
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -228,13 +194,10 @@ class DetectionSensor(DetectionEntity, SensorEntity):
             "signale": signal_values(ev.signals),
             "leistung_w": ev.adjusted_w,
             "grundlast_w": ev.baseline_w,
-            "modus": engine.mode.value,
         }
 
 
 class CalibrationSensor(DetectionEntity, SensorEntity):
-    """A learned power value (diagnostic)."""
-
     _attr_device_class = SensorDeviceClass.POWER
     _attr_native_unit_of_measurement = UnitOfPower.WATT
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -247,18 +210,3 @@ class CalibrationSensor(DetectionEntity, SensorEntity):
     @property
     def native_value(self):
         return self._value(self.runtime.engine.calib)
-
-
-class OpenReviewsSensor(DetectionEntity, SensorEntity):
-    """Detected sessions waiting for „Stimmt“ / „Stimmt nicht“."""
-
-    def __init__(self, runtime) -> None:
-        super().__init__(runtime, "shadow_open_reviews")
-
-    @property
-    def native_value(self):
-        return len(self.runtime.open_reviews())
-
-    @property
-    def extra_state_attributes(self):
-        return {"sitzungen": self.runtime.open_reviews()}

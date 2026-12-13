@@ -6,7 +6,6 @@ import {
   weekLabel,
   weekdayShort,
 } from "../src/logic/format";
-
 describe("formatHours", () => {
   it.each([
     [7.25, "7:15"],
@@ -18,7 +17,6 @@ describe("formatHours", () => {
     expect(formatHours(hours)).toBe(text);
   });
 });
-
 describe("formatDelta", () => {
   it("shows the sign, with a real minus", () => {
     expect(formatDelta(0.2)).toBe("+0:12");
@@ -28,7 +26,6 @@ describe("formatDelta", () => {
     expect(formatDelta(0)).toBe("±0:00");
   });
 });
-
 describe("dates", () => {
   it("names the weekdays in German, Monday first", () => {
     expect([0, 1, 2, 3, 4, 5, 6].map(weekdayShort)).toEqual([

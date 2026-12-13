@@ -1,10 +1,3 @@
-"""PR 17: only a *known* „start_ok is false“ clears the re-arm block.
-
-A reading that is merely unknown (sensor unavailable) says nothing about whether
-the person still sits at the laptop, so „Jetzt stoppen“ at the desk must not
-restart the session just because a sensor blinked.
-"""
-
 from custom_components.arbeitszeit.core.model import TrackerSnapshot
 from custom_components.arbeitszeit.core.tracker import TimerName
 
@@ -29,7 +22,7 @@ def test_an_unknown_reading_keeps_the_rearm():
     )
     assert sim.snap.rearm_required is True
     sim.sig(t(8, 1), at_desk=True, laptop_in_use=True, start_ok=True)
-    assert sim.snap.timers == {}  # still no start debounce
+    assert sim.snap.timers == {}
 
 
 def test_an_unknown_reading_still_stops_a_running_start_debounce():

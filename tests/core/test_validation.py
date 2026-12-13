@@ -1,8 +1,3 @@
-"""Rules for manual edits (IMPLEMENTATION §7.2, §9 row 4); hand-written values.
-
-Dates (2026): Mo 7 Dec, Di 8, Mi 9, Do 10, Fr 11, Sa 12, So 13 Dec.
-"""
-
 from datetime import UTC, date, datetime
 
 import pytest
@@ -44,8 +39,8 @@ def session(sid, start, end, kind=SessionKind.WORK):
         ("0", 0),
         ("0:30", 30),
         ("1,5", 90),
-        ("7.3", 438),  # 7.3 h = 438 min exactly
-        ("0.333", 20),  # 19.98 min, rounded to the nearest minute
+        ("7.3", 438),
+        ("0.333", 20),
         (" 7:15 ", 435),
         ("12:00", 720),
     ],
@@ -105,7 +100,7 @@ def test_negative_hours_are_rejected_unless_allowed(text):
 
 def test_end_must_be_after_start():
     check_times(at(8), at(12))
-    check_times(at(8), None)  # open session
+    check_times(at(8), None)
     for end in (at(8), at(7, 59)):
         with pytest.raises(ValidationError) as err:
             check_times(at(8), end)
@@ -115,15 +110,15 @@ def test_end_must_be_after_start():
 @pytest.mark.parametrize(
     ("start", "end", "overlaps"),
     [
-        (at(7), at(8), False),  # ends exactly where the other starts
-        (at(12), at(13), False),  # starts exactly where the other ends
-        (at(7), at(8, 1), True),  # one minute inside
+        (at(7), at(8), False),
+        (at(12), at(13), False),
+        (at(7), at(8, 1), True),
         (at(11, 59), at(13), True),
-        (at(9), at(10), True),  # fully inside
-        (at(7), at(13), True),  # fully around
-        (at(8), at(12), True),  # identical
-        (at(13), None, False),  # open start after the other ended
-        (at(11), None, True),  # open start inside
+        (at(9), at(10), True),
+        (at(7), at(13), True),
+        (at(8), at(12), True),
+        (at(13), None, False),
+        (at(11), None, True),
     ],
 )
 def test_overlap_with_an_existing_session(start, end, overlaps):
@@ -156,7 +151,6 @@ def test_only_sessions_of_the_same_kind_overlap():
 
 
 def test_a_range_skips_free_days_and_holidays():
-    # Mon 4 - Sun 10 Jan 2027, Wed 6 Jan is a holiday
     bookable, skipped = split_absence_days(
         date(2027, 1, 4),
         date(2027, 1, 10),
@@ -185,8 +179,6 @@ def test_a_single_day_range_is_allowed_and_a_reversed_one_is_not():
 
 
 def test_a_buerotag_range_keeps_weekends_and_holidays():
-    # Fri 8 - Mon 11 Jan 2027 with Fri 8 Jan a holiday: a Bürotag is a day on which
-    # you worked from the office, whatever the calendar says
     bookable, skipped = split_absence_days(
         date(2027, 1, 8),
         date(2027, 1, 11),

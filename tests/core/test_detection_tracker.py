@@ -1,5 +1,3 @@
-"""Detection signals driving the tracker end to end (PR 9 review)."""
-
 from datetime import timedelta
 
 from custom_components.arbeitszeit.core.detection import RawSignals, evaluate
@@ -10,8 +8,6 @@ from tests.core.tracker_sim import Sim
 
 
 class Feed:
-    """Readings -> detection -> tracker, the way the runtime will wire it."""
-
     def __init__(self, calib=CALIB):
         self.sim = Sim()
         self.calib = calib
@@ -49,7 +45,6 @@ def test_agent_dead_336_watts_closes_the_running_session_at_the_pc_time():
 
 def test_monitor_outage_does_not_end_a_running_session():
     feed = Feed()
-    # last good polls: working through the KVM while the monitor shows its PC value
     pc_value = {**ALIVE, "kvm": "laptop", "monitors": {"SN-A": "0x12"}}
     feed.read(0, **pc_value)
     feed.read(70, **pc_value)
@@ -64,7 +59,6 @@ def test_monitor_outage_does_not_end_a_running_session():
 
 def test_monitor_outage_does_not_start_a_session():
     feed = Feed()
-    # last good poll: the monitor is on its laptop value, the KVM says pc
     feed.read(0, **{**ALIVE, "kvm": "pc", "monitors": {"SN-A": "0x11"}})
     for offset in (60, 3600, 7200):
         feed.read(offset, **{**ALIVE, "kvm": None, "monitors": {}})
