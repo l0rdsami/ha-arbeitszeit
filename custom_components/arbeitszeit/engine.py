@@ -51,7 +51,7 @@ from .core.model import (
     TrackerSnapshot,
     TrackerState,
 )
-from .notifier import async_send, notify_script, spawn_send
+from .notifier import async_send, spawn_send
 from .store import LearnerStore
 
 if TYPE_CHECKING:
@@ -400,24 +400,9 @@ class Engine:
         title, entry = "Arbeitszeit: Erkennung", self.runtime.entry
 
         async def send() -> None:
-            if await async_send(
+            await async_send(
                 self.hass, entry, title, message, {"channel": "Arbeitszeit"}
-            ):
-                return
-            if notify_script(entry) is not None:
-                return
-            try:
-                await self.hass.services.async_call(
-                    "persistent_notification",
-                    "create",
-                    {
-                        "title": title,
-                        "message": message,
-                        "notification_id": "arbeitszeit_calibration",
-                    },
-                )
-            except Exception:
-                _LOGGER.warning("Could not send the notice: %s", message)
+            )
 
         spawn_send(self.hass, entry, send(), "notice")
 

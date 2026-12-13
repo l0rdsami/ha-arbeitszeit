@@ -12,4 +12,4 @@
 - The panel subscribes to the data-changed signal only. The detection signal fires on every reading and would reload the panel all the time.
 
 ## Consequences
-Devices are changed in one place, the script. Without a script, nothing goes to the phone, and detection notices become persistent notifications.
+Devices are changed in one place, the script. Without a script, or with notifications switched off, nothing is sent at all: no persistent notification replaces it. Vacation-mail notices and the receipts of the form blueprints use the same script, with their own tags.
