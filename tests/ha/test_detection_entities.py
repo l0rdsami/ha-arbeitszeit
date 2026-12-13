@@ -99,8 +99,6 @@ async def test_without_sensors_there_is_no_detection(hass, hass_storage, freezer
     for platform, key in (
         ("sensor", "detection"),
         ("binary_sensor", "start_ok"),
-        ("calendar", "shadow_calendar"),
-        ("sensor", "shadow_open_reviews"),
     ):
         assert entity_id(entry, hass, platform, key) is None, key
     assert state(hass, entry, "status").state == "inaktiv"

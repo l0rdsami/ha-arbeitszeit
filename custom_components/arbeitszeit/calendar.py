@@ -27,7 +27,6 @@ if TYPE_CHECKING:
     from .runtime import Runtime
 
 KEY = "calendar"
-SHADOW_KEY = "shadow_calendar"
 ONE_MINUTE = timedelta(minutes=1)
 TRIGGER_SPAN = timedelta(minutes=30)
 UNCONFIRMED = "einsatz_unconfirmed"
@@ -50,9 +49,8 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     if not calendar_enabled(entry):
-        remove_stale(hass, entry, "calendar", (SHADOW_KEY, KEY))
+        remove_stale(hass, entry, "calendar", (KEY,))
         return
-    remove_stale(hass, entry, "calendar", (SHADOW_KEY,))
     async_add_entities([SessionCalendar(entry.runtime_data)])
 
 

@@ -70,7 +70,6 @@ SENSORS = {
     "office_zone": "zone",
 }
 PIN_OPTIONS = ("base_w", "sleep_delta_w")
-LEGACY_OPTIONS = ("detection_mode", "correction_form")
 NOTIFY_OPTIONS = (OPT_NOTIFY_SCRIPT, OPT_NOTIFY_PERSONS, OPT_NOTIFY)
 MAIN_MENU = [
     "schedule",
@@ -220,8 +219,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
 
     @property
     def _current(self) -> dict[str, Any]:
-        options = self.config_entry.options
-        return {k: v for k, v in options.items() if k not in LEGACY_OPTIONS}
+        return dict(self.config_entry.options)
 
     def _done(self, **changes: Any) -> ConfigFlowResult:
         return self.async_create_entry(data={**self._current, **changes})
