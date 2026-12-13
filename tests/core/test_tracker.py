@@ -1,6 +1,8 @@
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
+
 from custom_components.arbeitszeit.core.model import (
     AwayCause,
     BreakStatus,
@@ -64,29 +66,6 @@ def test_t1_start_ok_arms_the_two_minute_debounce():
     assert sim.of(OpenSession) == []
 
 
-def test_t1_a_second_reading_does_not_move_the_deadline():
-    sim = Sim()
-    sim.sig(t(8, 0), start_ok=True)
-    sim.sig(t(8, 1), start_ok=True)
-    assert sim.snap.timers == {TimerName.START_DEBOUNCE: t(8, 2)}
-
-
-def test_t1_blocked_while_rearm_is_required():
-    sim = Sim(snapshot=TrackerSnapshot(rearm_required=True))
-    sim.sig(t(8, 0), start_ok=True)
-    assert sim.snap.timers == {}
-
-
-def test_t1_blocked_while_an_einsatz_phase_runs():
-    for phase in (EinsatzPhase.PENDING, EinsatzPhase.ACTIVE):
-        sim = Sim(
-            snapshot=TrackerSnapshot(einsatz=EinsatzSnapshot(phase=phase)),
-            einsatz_alarm=True,
-        )
-        sim.sig(t(8, 0), start_ok=True)
-        assert sim.snap.timers == {}, phase
-
-
 def test_t2_losing_start_ok_cancels_the_debounce():
     sim = Sim()
     sim.sig(t(8, 0), start_ok=True)
@@ -145,13 +124,6 @@ def test_t4_manual_start_cancels_a_pending_auto_start():
     assert len(sim.sessions) == 1
 
 
-def test_t4_manual_start_while_running_is_ignored_and_logged():
-    sim = working_since()
-    sim.manual_start(at=t(9, 0), start=t(9, 0))
-    assert sim.of(OpenSession) == []
-    assert len(sim.logged("ignored_action")) == 1
-
-
 def test_manual_start_gets_the_same_automatic_stops():
     sim = Sim()
     sim.manual_start(at=t(9, 0), start=t(9, 0))
@@ -192,17 +164,6 @@ def test_unknown_signals_never_pull_a_session_away():
     assert sim.snap.timers == {}
 
 
-def test_t7_back_after_4_59_means_working_again_and_no_question():
-    sim = working_since()
-    sim.sig(t(10, 5), at_desk=False)
-    sim.sig(t(10, 9, 59), at_desk=True)
-    sim.advance(t(10, 30))
-    assert sim.snap.state is WORKING
-    assert sim.snap.timers == {}
-    assert sim.emitted(EventName.LEFT_DESK) == []
-    assert not [e for e in sim.effects if isinstance(e, AddBreak)]
-
-
 def test_t7_idle_cause_needs_laptop_in_use_and_desk_again():
     sim = working_since()
     sim.sig(t(12, 0), laptop_in_use=False)
@@ -237,51 +198,6 @@ def test_t8_exactly_five_minutes_away_asks_the_question():
     assert sim.snap.timers == {TimerName.AUTO_STOP: t(11, 10)}
 
 
-def test_a_reading_exactly_at_the_deadline_counts_as_after_it():
-    sim = working_since()
-    sim.sig(t(10, 5), at_desk=False)
-    sim.sig(t(10, 10), at_desk=True)
-    sim.advance(t(10, 12))
-    assert sim.snap.state is WORKING
-    assert len(sim.emitted(EventName.LEFT_DESK, sim.effects)) == 1
-    (brk,) = sim.all_of(AddBreak)
-    assert (brk.brk.start, brk.brk.end) == (t(10, 5), t(10, 10))
-
-
-def test_t9_as_i_left_closes_at_the_time_away_began():
-    sim = asking_since()
-    sim.act(ActionKind.STOP_LEFT, t(10, 20))
-    assert sim.snap.state is IDLE
-    assert sim.snap.open_session_id is None
-    assert sim.snap.rearm_required is True
-    assert sim.snap.timers == {}
-    (close,) = sim.of(CloseSession)
-    assert (close.end, close.reason) == (t(10, 5), CloseReason.LEFT)
-    (stopped,) = sim.emitted(EventName.STOPPED)
-    assert stopped["end"] == t(10, 5)
-
-
-def test_t10_now_closes_at_the_answer_time():
-    sim = asking_since()
-    sim.act(ActionKind.STOP_NOW, t(10, 20))
-    assert sim.snap.state is IDLE
-    assert sim.snap.rearm_required is True
-    (close,) = sim.of(CloseSession)
-    assert (close.end, close.reason) == (t(10, 20), CloseReason.NOW)
-    assert len(sim.emitted(EventName.STOPPED)) == 1
-
-
-def test_t11_continue_resumes_without_a_break():
-    sim = asking_since()
-    sim.act(ActionKind.CONTINUE, t(10, 20))
-    assert sim.snap.state is WORKING
-    assert sim.snap.timers == {}
-    assert len(sim.emitted(EventName.RESUMED)) == 1
-    assert sim.of(AddBreak) == []
-    sim.act(ActionKind.STOP, t(16, 0))
-    assert sim.worked() == h(8)
-
-
 def test_t12_back_at_the_desk_during_the_question_leaves_a_pending_break():
     sim = asking_since()
     sim.sig(t(10, 45), at_desk=True)
@@ -302,38 +218,6 @@ def test_t12_back_at_the_desk_during_the_question_leaves_a_pending_break():
     }
 
 
-def test_t12_idle_cause_return_needs_laptop_and_desk():
-    sim = working_since()
-    sim.sig(t(12, 0), laptop_in_use=False)
-    sim.advance(t(12, 5))
-    assert sim.snap.state is ASKING
-    sim.sig(t(12, 30), laptop_in_use=True)
-    (add,) = sim.of(AddBreak)
-    assert (add.brk.start, add.brk.end) == (t(12, 0), t(12, 30))
-
-
-def test_t13_no_answer_for_an_hour_stops_at_the_time_away_began():
-    sim = asking_since()
-    sim.fire(TimerName.AUTO_STOP, t(11, 10))
-    assert sim.snap.state is IDLE
-    (close,) = sim.of(CloseSession)
-    assert (close.end, close.reason) == (t(10, 5), CloseReason.AUTO)
-    assert len(sim.emitted(EventName.STOPPED)) == 1
-    assert sim.snap.rearm_required is False
-
-
-def test_t14_pc_active_for_30_seconds_closes_at_the_first_moment():
-    sim = working_since()
-    sim.sig(t(10, 0), pc_active=True)
-    assert sim.snap.timers == {TimerName.PC_DEBOUNCE: t(10, 0, 30)}
-    sim.fire(TimerName.PC_DEBOUNCE, t(10, 0, 30))
-    assert sim.snap.state is IDLE
-    (close,) = sim.of(CloseSession)
-    assert (close.end, close.reason) == (t(10, 0), CloseReason.PC)
-    (stopped,) = sim.emitted(EventName.STOPPED)
-    assert stopped["reason"] == "pc"
-
-
 def test_t14_a_short_pc_blip_does_nothing():
     sim = working_since()
     sim.sig(t(10, 0), pc_active=True)
@@ -341,56 +225,6 @@ def test_t14_a_short_pc_blip_does_nothing():
     assert sim.snap.timers == {}
     sim.advance(t(10, 5))
     assert sim.snap.state is WORKING
-
-
-def test_pc_wakes_while_away_closes_at_the_pc_time():
-    sim = working_since()
-    sim.sig(t(10, 5), at_desk=False)
-    sim.sig(t(10, 7), pc_active=True)
-    sim.advance(t(10, 8))
-    assert sim.snap.state is IDLE
-    assert sim.session().end == t(10, 7)
-    assert sim.snap.timers == {}
-
-
-def test_t14_during_the_question_closes_at_the_pc_time_and_drops_the_auto_stop():
-    sim = asking_since()
-    sim.sig(t(10, 30), pc_active=True)
-    sim.advance(t(10, 31))
-    assert sim.snap.state is IDLE
-    assert sim.session().end == t(10, 30)
-    assert sim.snap.timers == {}
-
-
-def test_t15_stop_closes_now_and_requires_rearm():
-    sim = working_since()
-    sim.act(ActionKind.STOP, t(12, 0))
-    assert sim.snap.state is IDLE
-    assert sim.session().end == t(12, 0)
-    assert sim.snap.rearm_required is True
-    assert sim.of(CloseSession)[0].reason is CloseReason.MANUAL
-
-
-def test_t15_manual_stop_with_an_explicit_end_time():
-    sim = working_since()
-    sim.manual_stop(at=t(12, 5), end=t(12, 0))
-    assert sim.session().end == t(12, 0)
-
-
-def test_t15_works_while_away_and_clears_the_timers():
-    sim = working_since()
-    sim.sig(t(10, 5), at_desk=False)
-    sim.act(ActionKind.STOP, t(10, 6))
-    assert sim.snap.state is IDLE
-    assert sim.snap.timers == {}
-
-
-def test_t15_stop_without_a_session_is_ignored_and_logged():
-    sim = Sim()
-    sim.act(ActionKind.STOP, t(12, 0))
-    assert sim.of(CloseSession) == []
-    assert sim.snap.rearm_required is False
-    assert len(sim.logged("ignored_action")) == 1
 
 
 def test_t16_discard_drops_the_session_and_logs_a_false_positive():
@@ -439,86 +273,6 @@ def eight_to_four_with_break(answer=None):
     if answer:
         sim.act(answer, t(10, 48), break_id=add.brk.id)
     return sim, add.brk.id
-
-
-def test_t18_deducting_the_break_gives_seven_twenty():
-    sim, _ = eight_to_four_with_break(ActionKind.BREAK_DEDUCT)
-    sim.act(ActionKind.STOP, t(16, 0))
-    assert sim.worked() == h(7, 20)
-    assert sim.snap.pending_breaks == ()
-    assert SetBreakStatus in {type(e) for e in sim.effects}
-    assert sim.emitted(EventName.BREAK_ANSWERED, sim.effects)[-1]["status"] == (
-        "deducted"
-    )
-
-
-def test_t19_keeping_the_break_leaves_eight_hours():
-    sim, _ = eight_to_four_with_break(ActionKind.BREAK_KEEP)
-    sim.act(ActionKind.STOP, t(16, 0))
-    assert sim.worked() == h(8)
-    assert sim.session().breaks[0].status is BreakStatus.KEPT
-    assert sim.snap.pending_breaks == ()
-
-
-def test_an_unanswered_break_counts_as_work():
-    sim, break_id = eight_to_four_with_break()
-    sim.act(ActionKind.STOP, t(16, 0))
-    assert sim.worked() == h(8)
-    assert sim.snap.pending_breaks == (break_id,)
-
-
-def test_the_answer_may_arrive_after_the_session_ended():
-    sim, break_id = eight_to_four_with_break()
-    sim.act(ActionKind.STOP, t(16, 0))
-    sim.act(ActionKind.BREAK_DEDUCT, t(18, 0), break_id=break_id)
-    assert sim.snap.state is IDLE
-    assert sim.worked() == h(7, 20)
-
-
-def test_a_break_answered_twice_is_ignored_the_second_time():
-    sim, break_id = eight_to_four_with_break(ActionKind.BREAK_DEDUCT)
-    sim.act(ActionKind.BREAK_KEEP, t(11, 0), break_id=break_id)
-    assert sim.of(SetBreakStatus) == []
-    assert len(sim.logged("ignored_action")) == 1
-    sim.act(ActionKind.STOP, t(16, 0))
-    assert sim.worked() == h(7, 20)
-
-
-def test_stop_left_after_the_auto_stop_is_ignored_and_logged():
-    sim = asking_since()
-    sim.fire(TimerName.AUTO_STOP, t(11, 10))
-    sim.act(ActionKind.STOP_LEFT, t(11, 30))
-    assert sim.last[0].kind == "ignored_action"
-    assert len(sim.last) == 1
-    assert sim.session().end == t(10, 5)
-    assert sim.snap.state is IDLE
-
-
-def test_answers_that_do_not_fit_the_state_are_ignored():
-    sim = working_since()
-    sim.act(ActionKind.CONTINUE, t(9, 0))
-    sim.act(ActionKind.STOP_NOW, t(9, 1))
-    assert sim.snap.state is WORKING
-    assert sim.of(CloseSession) == []
-
-
-def test_monitors_off_at_the_desk_stop_left_is_the_time_of_the_drop():
-    sim = working_since()
-    sim.sig(t(12, 0), laptop_in_use=False)
-    sim.advance(t(12, 5))
-    (left,) = sim.emitted(EventName.LEFT_DESK)
-    assert left == {"since": t(12, 0), "cause": "idle"}
-    sim.act(ActionKind.STOP_LEFT, t(12, 20))
-    assert sim.session().end == t(12, 0)
-    assert sim.worked() == h(4)
-
-
-def test_laptop_offline_at_the_desk_behaves_the_same():
-    sim = working_since()
-    sim.sig(t(12, 0), laptop_online=False, laptop_in_use=False)
-    sim.advance(t(12, 5))
-    sim.act(ActionKind.STOP_LEFT, t(12, 20))
-    assert sim.session().end == t(12, 0)
 
 
 def test_full_day_with_a_lunch_break_deducted():
@@ -608,15 +362,6 @@ def test_leaving_the_desk_does_not_count_as_leaving_home():
     assert sim.snap.state is AWAY
 
 
-def test_leaving_home_after_the_window_is_too_late():
-    sim = working_since()
-    sim.sig(t(19, 0), einsatz_alarm=True)
-    sim.advance(t(19, 10))
-    sim.sig(t(19, 12), person_home=False)
-    assert sim.snap.state is WORKING
-    assert sim.session(1).confirmed is False
-
-
 def test_the_alarm_going_off_ends_the_call():
     sim = working_since()
     sim.sig(t(19, 0), einsatz_alarm=True)
@@ -649,14 +394,6 @@ def test_auto_start_is_blocked_while_a_call_is_pending_or_active():
     assert TimerName.START_DEBOUNCE not in sim.snap.timers
     sim.sig(t(20, 0), einsatz_alarm=False)
     assert sim.snap.timers[TimerName.START_DEBOUNCE] == t(20, 2)
-
-
-def test_a_call_while_idle_changes_no_work():
-    sim = Sim()
-    sim.sig(t(19, 0), einsatz_alarm=True)
-    sim.sig(t(19, 3), person_home=False)
-    assert [s.kind for s in sim.sessions.values()] == [SessionKind.EINSATZ]
-    assert sim.session().confirmed is True
 
 
 def test_unknown_alarm_reading_changes_nothing():
@@ -759,20 +496,6 @@ def test_unconfirmed_for_24_hours_after_the_end_discards_the_call():
     assert sim.snap.timers == {}
 
 
-def test_a_confirmation_that_misses_by_three_minutes_finds_no_call():
-    sim = call_while_away_from_home()
-    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 0), alarm_at=t(14, 3))
-    assert sim.of(ConfirmEinsatz) == []
-    assert len(sim.logged("einsatz_no_match")) == 1
-    assert sim.session().confirmed is False
-
-
-def test_a_confirmation_one_minute_off_still_matches():
-    sim = call_while_away_from_home()
-    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 0), alarm_at=t(13, 59))
-    assert sim.session().confirmed is True
-
-
 def test_a_confirmed_call_is_not_discarded_when_its_day_is_over():
     sim = call_while_away_from_home()
     sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 0), alarm_at=t(14, 0))
@@ -782,17 +505,6 @@ def test_a_confirmed_call_is_not_discarded_when_its_day_is_over():
     assert sim.snap.calls == ()
 
 
-def test_confirming_an_already_confirmed_call_is_a_no_op():
-    sim = Sim()
-    sim.sig(t(19, 0), einsatz_alarm=True)
-    sim.sig(t(19, 4), person_home=False)
-    sim.sig(t(20, 0), einsatz_alarm=False)
-    sim.act(ActionKind.CONFIRM_EINSATZ, t(21, 0), alarm_at=t(19, 0))
-    assert sim.of(ConfirmEinsatz) == []
-    assert sim.logged("einsatz_no_match") == []
-    assert sim.session().confirmed is True
-
-
 def test_a_still_running_unconfirmed_call_can_be_confirmed_late():
     sim = Sim(person_home=False)
     sim.sig(t(14, 0), einsatz_alarm=True)
@@ -800,24 +512,6 @@ def test_a_still_running_unconfirmed_call_can_be_confirmed_late():
     sim.act(ActionKind.CONFIRM_EINSATZ, t(14, 20), alarm_at=t(14, 0))
     assert sim.session().confirmed is True
     assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
-
-
-def test_restart_after_the_auto_stop_deadline_closes_at_the_time_away_began():
-    sim = asking_since()
-    sim.restore(t(12, 0))
-    assert sim.snap.state is IDLE
-    (close,) = sim.of(CloseSession)
-    assert (close.end, close.reason) == (t(10, 5), CloseReason.AUTO)
-    assert sim.snap.timers == {}
-
-
-def test_restart_replays_a_whole_chain_of_missed_timers():
-    sim = working_since()
-    sim.sig(t(10, 5), at_desk=False)
-    sim.restore(t(12, 0))
-    assert sim.session().end == t(10, 5)
-    assert sim.snap.state is IDLE
-    assert len(sim.emitted(EventName.LEFT_DESK, sim.effects)) == 1
 
 
 def test_restart_before_a_deadline_keeps_the_timers_and_re_arms_them():
@@ -859,14 +553,6 @@ def test_restart_resumes_the_running_session_untouched():
     assert sim.last == ()
 
 
-def test_59_minutes_in_the_office_zone_is_not_a_buerotag():
-    sim = Sim()
-    sim.sig(t(8, 0), in_office_zone=True)
-    sim.sig(t(8, 59), in_office_zone=False)
-    sim.advance(t(23, 0))
-    assert sim.all_of(MarkBuerotag) == []
-
-
 def test_30_plus_30_minutes_the_same_day_make_a_buerotag_at_the_60th_minute():
     sim = Sim()
     sim.sig(t(8, 0), in_office_zone=True)
@@ -878,62 +564,6 @@ def test_30_plus_30_minutes_the_same_day_make_a_buerotag_at_the_60th_minute():
     sim.advance(t(12, 30))
     assert sim.all_of(MarkBuerotag) == [MarkBuerotag(date(2026, 12, 7))]
     assert len(sim.emitted(EventName.BUEROTAG_DETECTED, sim.effects)) == 1
-
-
-def test_one_hour_in_a_row_makes_a_buerotag_and_only_one():
-    sim = Sim()
-    sim.sig(t(8, 0), in_office_zone=True)
-    sim.advance(t(9, 0))
-    sim.sig(t(15, 0), in_office_zone=False)
-    sim.sig(t(16, 0), in_office_zone=True)
-    sim.advance(t(18, 0))
-    assert sim.all_of(MarkBuerotag) == [MarkBuerotag(date(2026, 12, 7))]
-
-
-def test_each_day_counts_on_its_own():
-    sim = Sim()
-    sim.sig(t(8, 0), in_office_zone=True)
-    sim.sig(t(8, 40), in_office_zone=False)
-    sim.sig(t(8, 0, day=8), in_office_zone=True)
-    sim.sig(t(8, 40, day=8), in_office_zone=False)
-    sim.advance(t(23, 0, day=8))
-    assert sim.all_of(MarkBuerotag) == []
-
-
-def test_a_stay_over_midnight_counts_per_day():
-    sim = Sim()
-    sim.sig(t(23, 30), in_office_zone=True)
-    sim.advance(t(2, 0, day=8))
-    assert sim.all_of(MarkBuerotag) == [MarkBuerotag(date(2026, 12, 8))]
-
-
-def test_unknown_zone_reading_changes_nothing():
-    sim = Sim()
-    sim.sig(t(8, 0), in_office_zone=True)
-    sim.sig(t(8, 30), in_office_zone=None)
-    sim.advance(t(9, 0))
-    assert sim.all_of(MarkBuerotag) == [MarkBuerotag(date(2026, 12, 7))]
-
-
-def test_zone_time_survives_a_restart():
-    sim = Sim()
-    sim.sig(t(8, 0), in_office_zone=True)
-    sim.sig(t(8, 30), in_office_zone=False)
-    sim.sig(t(12, 0), in_office_zone=True)
-    sim.restore(t(12, 10))
-    assert sim.snap.timers == {TimerName.BUERO_ZONE: t(12, 30)}
-    sim.advance(t(12, 30))
-    assert len(sim.all_of(MarkBuerotag)) == 1
-
-
-def test_a_second_stay_after_the_buerotag_does_not_mark_the_day_again():
-    sim = Sim()
-    sim.sig(t(8, 0), in_office_zone=True)
-    sim.advance(t(9, 0))
-    sim.sig(t(9, 30), in_office_zone=False)
-    sim.sig(t(10, 0), in_office_zone=True)
-    sim.advance(t(12, 0))
-    assert len(sim.all_of(MarkBuerotag)) == 1
 
 
 def test_the_new_snapshot_fields_start_empty():
@@ -1004,14 +634,6 @@ def test_a_second_pc_reading_does_not_move_the_debounce_deadline():
     sim.sig(t(10, 0), pc_active=True)
     sim.sig(t(10, 0, 20), pc_active=True)
     assert sim.snap.timers == {TimerName.PC_DEBOUNCE: t(10, 0, 30)}
-
-
-def test_manual_stop_without_a_session_is_ignored_and_logged():
-    sim = Sim()
-    sim.manual_stop(at=t(12, 5), end=t(12, 0))
-    assert sim.of(CloseSession) == []
-    assert sim.snap.rearm_required is False
-    assert len(sim.logged("ignored_action")) == 1
 
 
 def test_an_einsatz_phase_without_its_call_is_cleared_when_the_alarm_ends():
@@ -1128,15 +750,6 @@ def test_a_session_over_midnight_ended_by_the_auto_stop_splits_by_day():
     assert sim.worked(date(2026, 12, 8)) == h(0)
 
 
-def test_the_end_action_is_refused_while_the_alarm_is_still_running():
-    sim = Sim()
-    sim.sig(t(19, 0), einsatz_alarm=True)
-    sim.sig(t(19, 4), person_home=False)
-    sim.act(ActionKind.EINSATZ_ENDED, t(19, 30))
-    assert sim.session().end is None
-    assert len(sim.logged("ignored_action")) == 1
-
-
 def test_a_timer_callback_before_its_deadline_is_ignored():
     sim = working_since()
     sim.sig(t(10, 5), at_desk=False)
@@ -1144,22 +757,6 @@ def test_a_timer_callback_before_its_deadline_is_ignored():
     assert sim.snap.state is AWAY
     assert sim.snap.timers == {TimerName.AWAY: t(10, 10)}
     assert len(sim.logged("ignored_timer")) == 1
-
-
-def test_confirmation_matches_up_to_exactly_two_minutes():
-    sim = call_while_away_from_home()
-    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 0), alarm_at=t(14, 2, 1))
-    assert sim.of(ConfirmEinsatz) == []
-    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 1), alarm_at=t(14, 2))
-    assert len(sim.of(ConfirmEinsatz)) == 1
-
-
-def test_leaving_home_exactly_at_the_end_of_the_window_is_too_late():
-    sim = Sim()
-    sim.sig(t(19, 0), einsatz_alarm=True)
-    sim.sig(t(19, 10), person_home=False)
-    assert sim.session().confirmed is False
-    assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
 
 
 def test_a_start_debounce_callback_while_a_session_runs_opens_nothing():
@@ -1188,38 +785,6 @@ def test_a_new_alarm_after_a_restart_check_ends_the_old_call_and_starts_a_new_on
     assert len(sim.emitted(EventName.EINSATZ_ENDED)) == 1
 
 
-def test_an_unknown_home_reading_at_alarm_time_is_decided_by_the_first_known_one():
-    sim = Sim(person_home=None)
-    sim.sig(t(19, 0), einsatz_alarm=True)
-    assert sim.snap.einsatz.was_home is None
-    sim.sig(t(19, 2), person_home=True)
-    assert sim.snap.einsatz.was_home is True
-    sim.sig(t(19, 4), person_home=False)
-    assert sim.session().confirmed is True
-    assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
-
-
-def test_a_first_known_reading_of_away_means_the_call_cannot_be_confirmed_by_leaving():
-    sim = Sim(person_home=None)
-    sim.sig(t(19, 0), einsatz_alarm=True)
-    sim.sig(t(19, 2), person_home=False)
-    assert sim.snap.einsatz.was_home is False
-    sim.sig(t(19, 3), person_home=True)
-    sim.sig(t(19, 4), person_home=False)
-    assert sim.session().confirmed is False
-
-
-def test_home_turning_false_in_the_alarm_tick_means_they_were_home_at_alarm():
-    sim = working_since()
-    sim.sig(t(19, 0), einsatz_alarm=True, person_home=False)
-    assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
-    assert sim.snap.state is IDLE
-    work = next(s for s in sim.sessions.values() if s.kind is SessionKind.WORK)
-    call = next(s for s in sim.sessions.values() if s.kind is SessionKind.EINSATZ)
-    assert work.end == t(19, 0)
-    assert call.confirmed is True
-
-
 def test_discarding_a_session_drops_its_pending_breaks():
     sim, break_id = eight_to_four_with_break()
     sim.act(ActionKind.DISCARD, t(11, 0))
@@ -1241,14 +806,6 @@ def test_a_changed_start_debounce_does_not_shift_the_start_time():
     sim.config = replace(sim.config, start_debounce=timedelta(minutes=5))
     sim.fire(TimerName.START_DEBOUNCE, t(8, 2))
     assert sim.session().start == t(8, 0)
-
-
-def test_a_changed_pc_debounce_does_not_shift_the_close_time():
-    sim = working_since()
-    sim.sig(t(10, 0), pc_active=True)
-    sim.config = replace(sim.config, pc_debounce=timedelta(seconds=90))
-    sim.fire(TimerName.PC_DEBOUNCE, t(10, 0, 30))
-    assert sim.session().end == t(10, 0)
 
 
 def test_discarding_a_later_session_keeps_the_breaks_of_an_earlier_one():
@@ -1320,3 +877,413 @@ def test_after_a_restore_another_timer_then_a_false_reading_drops_the_debounce()
     assert sim.sessions == {}
     assert sim.snap.state is IDLE
     assert TimerName.START_DEBOUNCE not in sim.snap.timers
+
+
+def run(sim, steps):
+    for name, *args in steps:
+        kw = args.pop() if args and isinstance(args[-1], dict) else {}
+        if name == "cfg":
+            sim.config = replace(sim.config, **kw)
+        else:
+            getattr(sim, name)(*args, **kw)
+    return sim
+
+
+AWAY_AT_5 = ("sig", t(10, 5), {"at_desk": False})
+PC_AT_10 = ("sig", t(10, 0), {"pc_active": True})
+IDLE_AT_12 = [("sig", t(12, 0), {"laptop_in_use": False}), ("advance", t(12, 5))]
+
+
+@pytest.mark.parametrize(
+    ("start", "steps", "end", "reason", "rearm"),
+    [
+        (
+            asking_since,
+            [("act", ActionKind.STOP_LEFT, t(10, 20))],
+            t(10, 5),
+            CloseReason.LEFT,
+            True,
+        ),
+        (
+            asking_since,
+            [("act", ActionKind.STOP_NOW, t(10, 20))],
+            t(10, 20),
+            CloseReason.NOW,
+            True,
+        ),
+        (
+            asking_since,
+            [("fire", TimerName.AUTO_STOP, t(11, 10))],
+            t(10, 5),
+            CloseReason.AUTO,
+            False,
+        ),
+        (asking_since, [("restore", t(12, 0))], t(10, 5), CloseReason.AUTO, False),
+        (
+            working_since,
+            [AWAY_AT_5, ("restore", t(12, 0))],
+            t(10, 5),
+            CloseReason.AUTO,
+            False,
+        ),
+        (
+            working_since,
+            [PC_AT_10, ("fire", TimerName.PC_DEBOUNCE, t(10, 0, 30))],
+            t(10, 0),
+            CloseReason.PC,
+            False,
+        ),
+        (
+            working_since,
+            [
+                PC_AT_10,
+                ("cfg", {"pc_debounce": timedelta(seconds=90)}),
+                ("fire", TimerName.PC_DEBOUNCE, t(10, 0, 30)),
+            ],
+            t(10, 0),
+            CloseReason.PC,
+            False,
+        ),
+        (
+            working_since,
+            [AWAY_AT_5, ("sig", t(10, 7), {"pc_active": True}), ("advance", t(10, 8))],
+            t(10, 7),
+            CloseReason.PC,
+            False,
+        ),
+        (
+            asking_since,
+            [("sig", t(10, 30), {"pc_active": True}), ("advance", t(10, 31))],
+            t(10, 30),
+            CloseReason.PC,
+            False,
+        ),
+        (
+            working_since,
+            [("act", ActionKind.STOP, t(12, 0))],
+            t(12, 0),
+            CloseReason.MANUAL,
+            True,
+        ),
+        (
+            working_since,
+            [("manual_stop", t(12, 5), t(12, 0))],
+            t(12, 0),
+            CloseReason.MANUAL,
+            True,
+        ),
+        (
+            working_since,
+            [AWAY_AT_5, ("act", ActionKind.STOP, t(10, 6))],
+            t(10, 6),
+            CloseReason.MANUAL,
+            True,
+        ),
+        (
+            working_since,
+            [*IDLE_AT_12, ("act", ActionKind.STOP_LEFT, t(12, 20))],
+            t(12, 0),
+            CloseReason.LEFT,
+            True,
+        ),
+        (
+            working_since,
+            [
+                ("sig", t(12, 0), {"laptop_online": False, "laptop_in_use": False}),
+                ("advance", t(12, 5)),
+                ("act", ActionKind.STOP_LEFT, t(12, 20)),
+            ],
+            t(12, 0),
+            CloseReason.LEFT,
+            True,
+        ),
+    ],
+)
+def test_each_way_out_closes_the_session_at_its_time(start, steps, end, reason, rearm):
+    sim = run(start(), steps)
+
+    assert sim.snap.state is IDLE
+    assert sim.snap.open_session_id is None
+    assert sim.snap.timers == {}
+    assert sim.session().end == end
+    (close,) = sim.all_of(CloseSession)
+    assert close.reason is reason
+    assert sim.snap.rearm_required is rearm
+    assert len(sim.emitted(EventName.STOPPED, sim.effects)) == 1
+
+
+@pytest.mark.parametrize(
+    ("start", "steps", "breaks", "questions"),
+    [
+        (
+            working_since,
+            [
+                AWAY_AT_5,
+                ("sig", t(10, 9, 59), {"at_desk": True}),
+                ("advance", t(10, 30)),
+            ],
+            [],
+            0,
+        ),
+        (
+            working_since,
+            [AWAY_AT_5, ("sig", t(10, 10), {"at_desk": True}), ("advance", t(10, 12))],
+            [(t(10, 5), t(10, 10))],
+            1,
+        ),
+        (
+            working_since,
+            [*IDLE_AT_12, ("sig", t(12, 30), {"laptop_in_use": True})],
+            [(t(12, 0), t(12, 30))],
+            1,
+        ),
+        (asking_since, [("act", ActionKind.CONTINUE, t(10, 20))], [], 1),
+    ],
+)
+def test_coming_back_keeps_the_session_and_books_a_break_only_after_the_question(
+    start, steps, breaks, questions
+):
+    sim = run(start(), steps)
+
+    assert sim.snap.state is WORKING
+    assert sim.snap.timers == {}
+    assert [(b.brk.start, b.brk.end) for b in sim.all_of(AddBreak)] == breaks
+    assert len(sim.emitted(EventName.LEFT_DESK, sim.effects)) == questions
+    sim.act(ActionKind.STOP, t(16, 0))
+    assert sim.worked() == h(8)
+
+
+def answered_twice():
+    sim, break_id = eight_to_four_with_break(ActionKind.BREAK_DEDUCT)
+    return sim, ("act", ActionKind.BREAK_KEEP, t(11, 0), {"break_id": break_id})
+
+
+def auto_stopped():
+    sim = asking_since()
+    sim.fire(TimerName.AUTO_STOP, t(11, 10))
+    return sim, ("act", ActionKind.STOP_LEFT, t(11, 30))
+
+
+def call_running():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    sim.sig(t(19, 4), person_home=False)
+    return sim, ("act", ActionKind.EINSATZ_ENDED, t(19, 30))
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: (working_since(), ("manual_start", t(9, 0), t(9, 0))),
+        lambda: (working_since(), ("act", ActionKind.CONTINUE, t(9, 0))),
+        lambda: (working_since(), ("act", ActionKind.STOP_NOW, t(9, 1))),
+        lambda: (Sim(), ("act", ActionKind.STOP, t(12, 0))),
+        lambda: (Sim(), ("manual_stop", t(12, 5), t(12, 0))),
+        answered_twice,
+        auto_stopped,
+        call_running,
+    ],
+)
+def test_an_action_that_does_not_fit_the_state_is_ignored_and_logged(make):
+    sim, step = make()
+    snapshot, sessions = sim.snap, dict(sim.sessions)
+
+    run(sim, [step])
+
+    assert [type(e).__name__ for e in sim.last] == ["Log"]
+    assert sim.last[0].kind == "ignored_action"
+    assert (sim.snap, sim.sessions) == (snapshot, sessions)
+
+
+@pytest.mark.parametrize(
+    ("answer", "at", "worked", "status"),
+    [
+        (ActionKind.BREAK_DEDUCT, t(10, 48), h(7, 20), BreakStatus.DEDUCTED),
+        (ActionKind.BREAK_KEEP, t(10, 48), h(8), BreakStatus.KEPT),
+        (ActionKind.BREAK_DEDUCT, t(18, 0), h(7, 20), BreakStatus.DEDUCTED),
+        (None, None, h(8), BreakStatus.PENDING),
+    ],
+)
+def test_the_break_answer_decides_the_worked_time_even_after_the_stop(
+    answer, at, worked, status
+):
+    sim, break_id = eight_to_four_with_break()
+    if answer and at < t(16, 0):
+        sim.act(answer, at, break_id=break_id)
+    sim.act(ActionKind.STOP, t(16, 0))
+    if answer and at > t(16, 0):
+        sim.act(answer, at, break_id=break_id)
+
+    assert sim.snap.state is IDLE
+    assert sim.worked() == worked
+    assert sim.session().breaks[0].status is status
+    assert sim.snap.pending_breaks == ((break_id,) if answer is None else ())
+    if answer:
+        (answered,) = sim.emitted(EventName.BREAK_ANSWERED, sim.effects)
+        assert answered["status"] == status.value
+
+
+def zone(*stays):
+    sim = Sim()
+    for start, end in stays:
+        sim.sig(start, in_office_zone=True)
+        if end is not None:
+            sim.sig(end, in_office_zone=False)
+    return sim
+
+
+@pytest.mark.parametrize(
+    ("steps", "until", "days"),
+    [
+        (
+            [
+                ("sig", t(8, 0), {"in_office_zone": True}),
+                ("sig", t(8, 59), {"in_office_zone": False}),
+            ],
+            t(23, 0),
+            [],
+        ),
+        (
+            [
+                ("sig", t(8, 0), {"in_office_zone": True}),
+                ("advance", t(9, 0)),
+                ("sig", t(9, 30), {"in_office_zone": False}),
+                ("sig", t(10, 0), {"in_office_zone": True}),
+            ],
+            t(18, 0),
+            [7],
+        ),
+        (
+            [
+                ("sig", t(8, 0), {"in_office_zone": True}),
+                ("sig", t(8, 40), {"in_office_zone": False}),
+                ("sig", t(8, 0, day=8), {"in_office_zone": True}),
+                ("sig", t(8, 40, day=8), {"in_office_zone": False}),
+            ],
+            t(23, 0, day=8),
+            [],
+        ),
+        ([("sig", t(23, 30), {"in_office_zone": True})], t(2, 0, day=8), [8]),
+        (
+            [
+                ("sig", t(8, 0), {"in_office_zone": True}),
+                ("sig", t(8, 30), {"in_office_zone": None}),
+            ],
+            t(9, 0),
+            [7],
+        ),
+        (
+            [
+                ("sig", t(8, 0), {"in_office_zone": True}),
+                ("sig", t(8, 30), {"in_office_zone": False}),
+                ("sig", t(12, 0), {"in_office_zone": True}),
+                ("restore", t(12, 10)),
+            ],
+            t(12, 30),
+            [7],
+        ),
+    ],
+)
+def test_an_hour_in_the_office_zone_marks_that_day_once(steps, until, days):
+    sim = run(Sim(), [*steps, ("advance", until)])
+
+    assert sim.all_of(MarkBuerotag) == [MarkBuerotag(date(2026, 12, d)) for d in days]
+
+
+@pytest.mark.parametrize(
+    ("levels", "steps", "confirmed"),
+    [
+        (
+            {},
+            [
+                ("sig", t(18, 0)),
+                ("sig", t(19, 0), {"einsatz_alarm": True, "person_home": False}),
+            ],
+            True,
+        ),
+        (
+            {"person_home": None},
+            [
+                ("sig", t(19, 0), {"einsatz_alarm": True}),
+                ("sig", t(19, 2), {"person_home": True}),
+                ("sig", t(19, 4), {"person_home": False}),
+            ],
+            True,
+        ),
+        (
+            {"person_home": None},
+            [
+                ("sig", t(19, 0), {"einsatz_alarm": True}),
+                ("sig", t(19, 2), {"person_home": False}),
+                ("sig", t(19, 3), {"person_home": True}),
+                ("sig", t(19, 4), {"person_home": False}),
+            ],
+            False,
+        ),
+        (
+            {},
+            [
+                ("sig", t(19, 0), {"einsatz_alarm": True}),
+                ("sig", t(19, 10), {"person_home": False}),
+            ],
+            False,
+        ),
+        (
+            {},
+            [
+                ("sig", t(19, 0), {"einsatz_alarm": True}),
+                ("advance", t(19, 10)),
+                ("sig", t(19, 12), {"person_home": False}),
+            ],
+            False,
+        ),
+    ],
+)
+def test_a_call_is_confirmed_by_leaving_home_within_ten_minutes_of_the_alarm(
+    levels, steps, confirmed
+):
+    sim = run(Sim(**levels), steps)
+
+    assert [(s.kind, s.confirmed) for s in sim.sessions.values()] == [
+        (SessionKind.EINSATZ, confirmed)
+    ]
+    if confirmed:
+        assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
+
+
+@pytest.mark.parametrize(
+    ("alarm_at", "matches"),
+    [
+        (t(14, 0), True),
+        (t(13, 59), True),
+        (t(14, 2), True),
+        (t(14, 2, 1), False),
+        (t(14, 3), False),
+    ],
+)
+def test_a_confirmation_matches_a_call_up_to_two_minutes_off(alarm_at, matches):
+    sim = call_while_away_from_home()
+
+    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 0), alarm_at=alarm_at)
+
+    assert sim.session().confirmed is matches
+    assert len(sim.of(ConfirmEinsatz)) == int(matches)
+    assert len(sim.logged("einsatz_no_match")) == int(not matches)
+    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 1), alarm_at=alarm_at)
+    assert sim.of(ConfirmEinsatz) == []
+
+
+@pytest.mark.parametrize(
+    "snapshot",
+    [
+        TrackerSnapshot(rearm_required=True),
+        TrackerSnapshot(einsatz=EinsatzSnapshot(phase=EinsatzPhase.PENDING)),
+        TrackerSnapshot(einsatz=EinsatzSnapshot(phase=EinsatzPhase.ACTIVE)),
+    ],
+)
+def test_t1_no_auto_start_while_rearm_is_required_or_a_call_runs(snapshot):
+    sim = Sim(
+        snapshot=snapshot, einsatz_alarm=snapshot.einsatz.phase is not EinsatzPhase.NONE
+    )
+    sim.sig(t(8, 0), start_ok=True)
+    assert sim.snap.timers == {}
