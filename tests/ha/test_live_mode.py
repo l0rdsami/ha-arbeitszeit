@@ -1,8 +1,10 @@
+from dataclasses import replace
 from unittest.mock import patch
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_capture_events
 
 from ._detect import (
@@ -17,6 +19,7 @@ from ._detect import (
 from ._helpers import call, entity_id, local, state
 from ._store_data import stored
 from .test_notifications import ON, phone_of, v
+from .test_panel import non_admin_client
 
 LIVE = ON
 SESSION_TAG = "arbeitszeit_session"
@@ -258,15 +261,18 @@ async def test_the_break_question_replaces_the_stop_question(
     [("DEDUCT", "deducted"), ("KEEP", "kept"), ("panel", "deducted")],
 )
 async def test_a_break_answer_settles_the_break_and_clears_the_question(
-    hass, hass_storage, freezer, how, status_after
+    hass, hass_ws_client, hass_storage, freezer, how, status_after
 ):
     phone = phone_of(hass)
-    entry = await break_asked(hass, freezer)
+    await break_asked(hass, freezer)
     (brk,) = stored(hass_storage)[0]["breaks"]
 
     if how == "panel":
-        assert entry.runtime_data.engine.answer_break(brk["id"], True)
-        await hass.async_block_till_done()
+        client = await non_admin_client(hass, hass_ws_client)
+        await client.send_json_auto_id(
+            {"type": "arbeitszeit/answer_break", "break_id": brk["id"], "deduct": True}
+        )
+        assert (await client.receive_json())["success"]
     else:
         await tap(hass, f"ARBEITSZEIT_BREAK_{how}_{brk['id']}")
 
@@ -592,6 +598,31 @@ async def test_the_oldest_pending_break_is_asked_first(hass, hass_storage, freez
     assert "Pause 10:00–10:15" in last_question(phone)["message"]
 
 
+async def test_editing_the_end_of_detected_work_allows_a_new_start_after_reload(
+    hass, hass_storage, freezer
+):
+    entry = await working(hass, freezer)
+    await run_to(hass, freezer, "08:30")
+    (running,) = stored(hass_storage)
+    await call(
+        hass,
+        "edit_session",
+        session_id=running["id"],
+        end="2026-12-07 08:15:00",
+        note="Korrektur",
+    )
+    assert status(hass, entry) == "inaktiv"
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await call(hass, "start")
+    closed, opened = stored(hass_storage)
+    assert span(closed) == (utc("08:02"), utc("08:15"))
+    assert (closed["source"], closed["note"]) == ("edited", "Korrektur")
+    assert opened["end"] is None
+    assert status(hass, entry) == "arbeitet"
+
+
 @pytest.mark.parametrize("service", ["stop", "discard_current", "start"])
 async def test_a_failed_save_of_a_live_service_changes_nothing(
     hass, hass_storage, freezer, service
@@ -600,6 +631,8 @@ async def test_a_failed_save_of_a_live_service_changes_nothing(
     await run_to(hass, freezer, "08:30")
     if service == "start":
         await call(hass, "stop")
+    await hass.async_block_till_done()
+    stops = async_capture_events(hass, "arbeitszeit_stopped")
     before = [dict(s) for s in stored(hass_storage)]
 
     with (
@@ -616,12 +649,80 @@ async def test_a_failed_save_of_a_live_service_changes_nothing(
     else:
         assert [s.end for s in sessions] == [None]
         assert status(hass, entry) == "arbeitet"
-    assert stored(hass_storage) == before or service == "start"
+    await hass.async_block_till_done()
+    assert stored(hass_storage) == before
+    assert stops == []
+    if service == "start":
+        await call(hass, "start")
+        assert status(hass, entry) == "arbeitet"
     if service == "stop":
         await call(hass, "stop")
         (session,) = exactly(stored(hass_storage), 1)
         assert span(session) == (utc("08:02"), utc("08:30"))
         assert status(hass, entry) == "inaktiv"
+
+
+@pytest.mark.parametrize("how", ["tap", "panel"])
+async def test_a_failed_save_of_a_break_answer_changes_nothing(
+    hass, hass_ws_client, hass_storage, freezer, how
+):
+    phone = phone_of(hass)
+    await break_asked(hass, freezer)
+    await hass.async_block_till_done()
+    (brk,) = stored(hass_storage)[0]["breaks"]
+    before = [dict(s) for s in stored(hass_storage)]
+    client = await non_admin_client(hass, hass_ws_client)
+
+    async def answer() -> bool:
+        if how == "tap":
+            await tap(hass, f"ARBEITSZEIT_BREAK_DEDUCT_{brk['id']}")
+            return True
+        await client.send_json_auto_id(
+            {"type": "arbeitszeit/answer_break", "break_id": brk["id"], "deduct": True}
+        )
+        return (await client.receive_json())["success"]
+
+    with patch.object(Store, "async_save", side_effect=OSError("disk full")):
+        assert (await answer()) is (how == "tap")
+
+    await hass.async_block_till_done()
+    assert stored(hass_storage) == before
+    assert cleared_tags(phone) == []
+    assert await answer() is True
+    assert [b["status"] for b in stored(hass_storage)[0]["breaks"]] == ["deducted"]
+
+
+async def test_a_session_closed_in_the_record_but_open_in_the_tracker_is_settled(
+    hass, hass_storage, freezer
+):
+    entry = await working(hass, freezer)
+    data = entry.runtime_data.data
+    data.sessions = [
+        replace(s, end=dt_util.parse_datetime(utc("08:03"))) for s in data.sessions
+    ]
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert status(hass, entry) == "inaktiv"
+    (closed,) = stored(hass_storage)
+    assert span(closed) == (utc("08:02"), utc("08:03"))
+    await call(hass, "start")
+    assert status(hass, entry) == "arbeitet"
+    assert len(stored(hass_storage)) == 2
+
+
+async def test_editing_the_start_of_detected_work_moves_the_tracker_start(
+    hass, hass_storage, freezer
+):
+    await working(hass, freezer)
+    (running,) = stored(hass_storage)
+
+    await call(
+        hass, "edit_session", session_id=running["id"], start="2026-12-07 07:30:00"
+    )
+
+    assert stored(hass_storage, "snapshot")["open_session_start"] == utc("07:30")
 
 
 def false_positives(hass_storage) -> list:
