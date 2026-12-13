@@ -708,15 +708,16 @@ class _Run:
 
     def _confirm_late(self, act: UserAction) -> None:
         wanted = act.alarm_at
-        matches = [
-            c
-            for c in self.calls
-            if wanted is not None and abs(c.alarm_at - wanted) <= self.cfg.einsatz_match
-        ]
+        gaps = (
+            []
+            if wanted is None
+            else [(abs(c.alarm_at - wanted), c) for c in self.calls]
+        )
+        matches = [(gap, c) for gap, c in gaps if gap <= self.cfg.einsatz_match]
         if not matches:
             self.log("einsatz_no_match", alarm_at=wanted)
             return
-        call = min(matches, key=lambda c: abs(c.alarm_at - wanted))  # type: ignore[operator]
+        _, call = min(matches, key=lambda m: m[0])
         if call.confirmed:
             return
         self._set_call(call, confirmed=True)

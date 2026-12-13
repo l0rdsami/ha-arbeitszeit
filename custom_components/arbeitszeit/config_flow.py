@@ -294,8 +294,8 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         minutes, errors = _read_week(user_input)
         if valid_from < week_start(self.runtime.today):
             errors["valid_from"] = "valid_from_too_early"
-        if not errors:
-            version = Schedule(valid_from, minutes)  # type: ignore[arg-type]
+        if minutes is not None and not errors:
+            version = Schedule(valid_from, minutes)
             schedules = put_version(self.runtime.data.schedules, version, replacing)
             if await self._saved(errors, self.runtime.set_schedules(schedules)):
                 return self._done()

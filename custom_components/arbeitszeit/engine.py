@@ -76,7 +76,7 @@ DETECTION_SOURCES = (
 EINSATZ_OPTIONS = ("einsatz_alarm", "einsatz_end")
 UNKNOWN = ("unknown", "unavailable")
 PERSON_UNKNOWN_AFTER = timedelta(minutes=10)
-PERSON_UNKNOWN_REASON = "Person unbekannt \N{EN DASH} Grundlast lernt nicht"
+PERSON_UNKNOWN_REASON = "Person unbekannt – Grundlast lernt nicht"
 PINS = {"base_w": "base_pinned", "sleep_delta_w": "sleep_delta_pinned"}
 KVM_KEY = "kvm"
 ADOPT_DROPS = (

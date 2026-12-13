@@ -65,3 +65,15 @@ Eine erkannte Sitzung zählt sofort als echte Sitzung. Arbeitszeit fragt währen
 - Die Dienste `arbeitszeit.start`, `stop`, `discard_current`, der Schalter „Tracking“ und der Knopf „Jetzt stoppen“ laufen über dieselbe Zustandsmaschine: Die automatischen Stopps gelten auch für eine von Hand gestartete Sitzung, und nach einem Stopp startet erst eine neue Sitzung, wenn die Erkennung einmal sicher „nicht am Platz“ gemeldet hat (ein unbekannter Sensorwert zählt nicht).
 
 In den Optionen unter „Erkennung“: Einstellungen (fixierte Grundwerte), „Neu einlernen“ (PC-Hardware oder Monitore) und „Laptop-Eingang einlernen“. Die Wartezeiten stehen unter „Verhalten“.
+
+## Entwicklung
+
+```bash
+.venv/bin/pytest                      # alles, ein Worker pro Kern
+.venv/bin/pytest -n0 tests/core       # ein Prozess (pdb, einzelner Test)
+.venv/bin/pytest tests/core tests/scripts -p no:homeassistant   # die reine Stufe ohne Home Assistant
+.venv/bin/pytest -m "not ha"          # ohne die Integrationstests unter tests/ha
+.venv/bin/python scripts/check_comments.py
+```
+
+`pre-commit install` richtet die Hooks ein. Vor dem Push laufen Lint, die Kommentar-Prüfung und die reine Stufe der Tests; CI führt alles aus. Im Code gibt es keine Kommentare: Entscheidungen stehen in [`docs/adr`](docs/adr/README.md).

@@ -78,7 +78,7 @@ class MailImport:
 @dataclass(frozen=True)
 class Schedule:
     valid_from: date
-    minutes: tuple[int, int, int, int, int, int, int]
+    minutes: tuple[int, ...]
 
 
 @dataclass(frozen=True)

@@ -16,16 +16,21 @@ repos:
     rev: v6.0.0
     hooks:
       - id: check-yaml
-        # blueprints use the HA-only !input tag; --unsafe still checks the syntax
         args: [--unsafe]
       - id: check-json
       - id: end-of-file-fixer
   - repo: local
     hooks:
-      # pre-push: the pure core tier (seconds) and lint; CI runs everything
       - id: ruff-check-push
         name: lint (ruff check, format --check)
         entry: bash -c '.venv/bin/ruff check . && .venv/bin/ruff format --check .'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+      - id: no-comments
+        name: no comments (checker and ESLint)
+        entry: bash -c '.venv/bin/python scripts/check_comments.py && (cd frontend && npx eslint .)'
         language: system
         pass_filenames: false
         always_run: true

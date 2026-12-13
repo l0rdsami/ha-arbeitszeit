@@ -1,0 +1,18 @@
+# 0003. Unknown readings and restarts
+
+- Status: Accepted
+- Date: 2026-12-13 (recorded from inline comments)
+
+## Context
+Sensors drop out, and Home Assistant restarts while a session runs. Neither may start, stop or move a session.
+
+## Decision
+- An unknown reading is never a "no". Only a known "not at the desk" lifts the re-arm block after a stop. An unknown KVM holds its wait instead of restarting it. A monitor poll that is unavailable or empty counts as unknown, whatever is stored.
+- A configured person whose state stays unknown stops the base-load learning and shows up in the reasons.
+- Timers that fell due during downtime fire with their original deadline, earliest first. A stop is back-dated to when it really happened, not to the boot.
+- A start debounce or a desk return that fell due during downtime is decided only by its own callback or by the next reading, never by another timer firing first.
+- After a restart, the alarm automation's run is gone. A helper reading "off" is then not the end of a call; the user is asked instead.
+- There is never more than one open work session. On start, the engine adopts a running manual session. A tracker snapshot that names an open detected session missing from the data recreates it with its id and start.
+
+## Consequences
+Tests for these rules live in `tests/core/test_tracker.py` and `tests/ha/test_detection_restart.py`. A change that "simplifies" unknown into false breaks them.
