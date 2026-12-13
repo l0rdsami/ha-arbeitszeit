@@ -53,7 +53,7 @@ KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 NOTHING = {"created": 0, "removed": 0}
 
 
-def _hours(value: timedelta | None) -> float | None:
+def hours(value: timedelta | None) -> float | None:
     return None if value is None else round(value.total_seconds() / 3600, 4)
 
 
@@ -320,11 +320,11 @@ class Runtime:
             days.append(
                 {
                     "date": day.isoformat(),
-                    "target_h": _hours(fig.target),
-                    "worked_h": _hours(fig.worked),
-                    "einsatz_credit_h": _hours(fig.credit),
-                    "booked_h": _hours(bookings.get(day)),
-                    "diff_h": _hours(ledger.booked_diff(day)),
+                    "target_h": hours(fig.target),
+                    "worked_h": hours(fig.worked),
+                    "einsatz_credit_h": hours(fig.credit),
+                    "booked_h": hours(bookings.get(day)),
+                    "diff_h": hours(ledger.booked_diff(day)),
                     "absence": absences.get(day),
                     "sessions": [
                         self._session_view(s)
@@ -339,10 +339,10 @@ class Runtime:
             "week_end": (monday + timedelta(days=6)).isoformat(),
             "today": self.today.isoformat(),
             "totals": {
-                "worked_h": _hours(total.worked),
-                "credit_h": _hours(total.credit),
-                "target_h": _hours(total.target),
-                "delta_h": _hours(total.delta),
+                "worked_h": hours(total.worked),
+                "credit_h": hours(total.credit),
+                "target_h": hours(total.target),
+                "delta_h": hours(total.delta),
             },
             "days": days,
             "pending_breaks": self.pending_breaks(),

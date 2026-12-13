@@ -559,7 +559,14 @@ class Engine:
         for effect in result.effects:
             match effect:
                 case tracker.OpenSession():
-                    self._open(effect)
+                    opened = Session(
+                        effect.session_id,
+                        effect.kind,
+                        effect.start,
+                        source=effect.source,
+                        confirmed=effect.confirmed,
+                    )
+                    data.sessions = [*data.sessions, opened]
                     changed = True
                 case tracker.ConfirmEinsatz():
                     changed |= self._update(
@@ -624,19 +631,7 @@ class Engine:
         )
 
     def _find(self, session_id: str) -> Session | None:
-        data = self.data
-        return next((s for s in data.sessions if s.id == session_id), None)
-
-    def _open(self, effect: tracker.OpenSession) -> None:
-        data = self.data
-        session = Session(
-            effect.session_id,
-            effect.kind,
-            effect.start,
-            source=effect.source,
-            confirmed=effect.confirmed,
-        )
-        data.sessions = [*data.sessions, session]
+        return next((s for s in self.data.sessions if s.id == session_id), None)
 
     def _update(self, session_id: str, change: Callable[[Session], Session]) -> bool:
         data = self.data

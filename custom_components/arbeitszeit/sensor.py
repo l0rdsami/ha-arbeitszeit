@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, timedelta
+from datetime import UTC
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
@@ -14,6 +14,7 @@ from homeassistant.const import EntityCategory, UnitOfPower, UnitOfTime
 from .core.model import TrackerState
 from .engine import signal_values
 from .entity import ArbeitszeitEntity, DetectionEntity, remove_stale
+from .runtime import hours as h
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -36,10 +37,6 @@ TRACKER_STATUS = {
 }
 
 
-def h(value: timedelta) -> float:
-    return round(value.total_seconds() / 3600, 4)
-
-
 def period(p: PeriodFigures) -> dict[str, float]:
     return {k: h(getattr(p, k)) for k in ("worked", "credit", "target", "delta")}
 
@@ -49,28 +46,18 @@ def iso(moment) -> str | None:
 
 
 def _calls(sessions: list[Session]) -> list[dict[str, Any]]:
-    return [
-        {
-            "id": c.id,
-            "start": iso(c.start),
-            "end": iso(c.end),
-        }
-        for c in sessions
-    ]
+    return [{"id": c.id, "start": iso(c.start), "end": iso(c.end)} for c in sessions]
 
 
 def _week_days(s: Summary) -> list[dict[str, Any]]:
-    def opt(value: timedelta | None) -> float | None:
-        return None if value is None else h(value)
-
     return [
         {
             "datum": d.day.isoformat(),
             "gearbeitet_h": h(d.worked),
             "einsatz_angerechnet_h": h(d.credit),
             "soll_h": h(d.target),
-            "gebucht_h": opt(d.booked),
-            "abweichung_h": opt(d.diff),
+            "gebucht_h": h(d.booked),
+            "abweichung_h": h(d.diff),
         }
         for d in s.week_days
     ]
