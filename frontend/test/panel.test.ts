@@ -1,54 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../src/main";
 import type { Hass, WeekData } from "../src/types";
-const WEEK: WeekData = {
-  week_start: "2026-12-07",
-  week_end: "2026-12-13",
-  today: "2026-12-09",
+import {
+  WEEK,
+  click,
+  day,
+  fakeHass,
+  q,
+  session,
+  settle,
+  text,
+} from "./fixtures";
+const PANEL_WEEK: WeekData = {
+  ...WEEK,
   totals: { worked_h: 7.5, credit_h: 0, target_h: 35, delta_h: -27.5 },
   days: [
-    {
-      date: "2026-12-07",
-      target_h: 7,
-      worked_h: 4,
-      einsatz_credit_h: 0,
-      booked_h: null,
-      diff_h: null,
-      absence: null,
-      sessions: [
-        {
-          id: "s1",
-          kind: "work",
-          date: "2026-12-07",
-          start_time: "08:00",
-          end_date: "2026-12-07",
-          end_time: "12:00",
-          note: "",
-          source: "manual",
-          running: false,
-          breaks: [],
-        },
-      ],
-    },
-    ...[1, 2, 3, 4, 5, 6].map((i) => ({
-      date: `2026-12-${String(7 + i).padStart(2, "0")}`,
-      target_h: i < 5 ? 7 : 0,
-      worked_h: 0,
-      einsatz_credit_h: 0,
-      booked_h: null,
-      diff_h: null,
-      absence: null,
-      sessions: [],
-    })),
-  ],
-  pending_breaks: [
-    {
-      id: "b1",
-      session_id: "s1",
-      date: "2026-12-07",
-      start_time: "10:00",
-      end_time: "10:30",
-    },
+    day(0, { worked_h: 4, sessions: [session("s1")] }),
+    ...[1, 2, 3, 4, 5, 6].map((i) => day(i)),
   ],
   forms: { sitzung_nachtragen: "script.late" },
 };
@@ -63,40 +31,8 @@ const validationError = {
   translation_key: "session_overlap",
   translation_placeholders: {},
 };
-function fakeHass(week: WeekData = WEEK) {
-  const callWS = vi.fn(async (msg: Record<string, unknown>) => {
-    if (msg.type === "arbeitszeit/week") return structuredClone(week);
-    return {};
-  });
-  const callService = vi.fn(async () => ({}));
-  const unsubscribe = vi.fn();
-  let push: (message: unknown) => void = () => {};
-  const subscribeMessage = vi.fn(
-    async (callback: (message: unknown) => void) => {
-      push = callback;
-      return unsubscribe;
-    },
-  );
-  const localize = vi.fn((key: string) => GERMAN[key] ?? "");
-  const loadBackendTranslation = vi.fn(async () => localize);
-  return {
-    callWS,
-    callService,
-    localize,
-    loadBackendTranslation,
-    connection: { subscribeMessage },
-    changed: () => push({}),
-    unsubscribe,
-    subscribeMessage,
-  } as unknown as Hass & {
-    callWS: typeof callWS;
-    callService: typeof callService;
-    loadBackendTranslation: typeof loadBackendTranslation;
-    changed: () => void;
-    unsubscribe: typeof unsubscribe;
-    subscribeMessage: typeof subscribeMessage;
-  };
-}
+const panelHass = (week: WeekData = PANEL_WEEK) =>
+  fakeHass({ "arbeitszeit/week": week }, {}, GERMAN);
 async function mount(hass: Hass) {
   const el = document.createElement("arbeitszeit-panel") as HTMLElement & {
     hass: Hass;
@@ -108,26 +44,13 @@ async function mount(hass: Hass) {
   await settle(el);
   return el;
 }
-async function settle(el: { updateComplete: Promise<boolean> }) {
-  for (let i = 0; i < 5; i++) {
-    await new Promise((r) => setTimeout(r, 0));
-    await el.updateComplete;
-  }
-}
-const text = (el: HTMLElement) =>
-  el.shadowRoot!.textContent!.replace(/\s+/g, " ");
-function click(el: HTMLElement, selector: string) {
-  const node = el.shadowRoot!.querySelector(selector) as HTMLElement | null;
-  expect(node, `nothing matches ${selector}`).not.toBeNull();
-  node!.click();
-}
 function field(el: HTMLElement, name: string): HTMLInputElement {
-  const node = el.shadowRoot!.querySelector(`[data-field=${name}]`);
+  const node = q(el, `[data-field=${name}]`);
   expect(node, `no field ${name}`).not.toBeNull();
   return node as HTMLInputElement;
 }
 function errorText(el: HTMLElement): string {
-  const node = el.shadowRoot!.querySelector("[data-error]");
+  const node = q(el, "[data-error]");
   expect(node, "no error shown").not.toBeNull();
   return node!.textContent ?? "";
 }
@@ -136,7 +59,7 @@ beforeEach(() => {
 });
 describe("the panel", () => {
   it("asks for the current week and shows its days with times and Soll/Ist", async () => {
-    const hass = fakeHass();
+    const hass = panelHass();
     const el = await mount(hass);
     expect(hass.callWS).toHaveBeenCalledWith({ type: "arbeitszeit/week" });
     const shown = text(el);
@@ -147,7 +70,7 @@ describe("the panel", () => {
     expect(shown).toContain("7:00");
   });
   it("navigates to the previous week", async () => {
-    const hass = fakeHass();
+    const hass = panelHass();
     const el = await mount(hass);
     click(el, "[data-action=prev-week]");
     await settle(el);
@@ -157,7 +80,7 @@ describe("the panel", () => {
     });
   });
   it("edits a session with exact times, refusing bad input first", async () => {
-    const hass = fakeHass();
+    const hass = panelHass();
     hass.callService.mockRejectedValueOnce(validationError);
     const el = await mount(hass);
     click(el, "[data-session=s1] [data-action=edit]");
@@ -187,7 +110,7 @@ describe("the panel", () => {
     );
   });
   it("deletes a session after confirmation", async () => {
-    const hass = fakeHass();
+    const hass = panelHass();
     const el = await mount(hass);
     click(el, "[data-session=s1] [data-action=delete]");
     await settle(el);
@@ -203,7 +126,7 @@ describe("the panel", () => {
     );
   });
   it("answers a break question over the websocket", async () => {
-    const hass = fakeHass();
+    const hass = panelHass();
     const el = await mount(hass);
     click(el, "[data-break=b1] [data-action=deduct]");
     await settle(el);
@@ -214,7 +137,7 @@ describe("the panel", () => {
     });
   });
   it("opens a form script in the more-info dialog", async () => {
-    const hass = fakeHass();
+    const hass = panelHass();
     const el = await mount(hass);
     const opened = vi.fn();
     el.addEventListener("hass-more-info", (e) =>
@@ -224,7 +147,7 @@ describe("the panel", () => {
     expect(opened).toHaveBeenCalledWith({ entityId: "script.late" });
   });
   it("says so when the data cannot be loaded", async () => {
-    const hass = fakeHass();
+    const hass = panelHass();
     hass.callWS.mockRejectedValue({
       code: "not_loaded",
       message: "Arbeitszeit ist nicht geladen.",
@@ -235,22 +158,17 @@ describe("the panel", () => {
 });
 describe("edits and refresh", () => {
   it("edits the end of a session that ran past midnight on its own day", async () => {
-    const night = structuredClone(WEEK);
+    const night = structuredClone(PANEL_WEEK);
     night.days[1].sessions = [
-      {
-        id: "n1",
+      session("n1", {
         kind: "einsatz",
         date: "2026-12-08",
         start_time: "23:30",
         end_date: "2026-12-09",
         end_time: "00:40",
-        note: "",
-        source: "manual",
-        running: false,
-        breaks: [],
-      },
+      }),
     ];
-    const hass = fakeHass(night);
+    const hass = panelHass(night);
     const el = await mount(hass);
     click(el, "[data-session=n1] [data-action=edit]");
     await settle(el);
@@ -269,7 +187,7 @@ describe("edits and refresh", () => {
     );
   });
   it("reloads when the integration says the data changed", async () => {
-    const hass = fakeHass();
+    const hass = panelHass();
     const el = await mount(hass);
     expect(hass.connection.subscribeMessage).toHaveBeenCalledWith(
       expect.any(Function),
