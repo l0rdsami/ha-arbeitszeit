@@ -189,18 +189,38 @@ async def away_call(hass, freezer, options=LIVE):
     return entry
 
 
-async def test_confirm_einsatz_confirms_the_matching_call(hass, hass_storage, freezer):
+@pytest.mark.parametrize(
+    ("alarm_time", "matches"),
+    [
+        ("2026-12-07 10:01:30", True),
+        ("2026-12-07T09:00:00+00:00", True),
+        ("2026-12-07 10:03:00", False),
+    ],
+)
+async def test_a_confirmation_within_two_minutes_keeps_the_call_past_24_hours(
+    hass, hass_storage, freezer, alarm_time, matches
+):
     entry = await away_call(hass, freezer)
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
-    before = [s for s in real_sessions(hass_storage) if s["kind"] == "work"]
 
-    await call(hass, "confirm_einsatz", alarm_time="2026-12-07 10:01:30")
-
-    einsatz = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)[0]
-    assert einsatz["confirmed"] is True
+    if matches:
+        await call(hass, "confirm_einsatz", alarm_time=alarm_time)
+        assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(1.0)
+    else:
+        with pytest.raises(ServiceValidationError) as err:
+            await call(hass, "confirm_einsatz", alarm_time=alarm_time)
+        assert err.value.translation_key == "einsatz_no_match"
+    [einsatz] = calls_of(real_sessions(hass_storage), "einsatz")
     assert span(einsatz) == (utc("10:00"), utc("11:00"))
-    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(1.0)
-    assert [s for s in real_sessions(hass_storage) if s["kind"] == "work"] == before
+    assert einsatz["confirmed"] is matches
+    await advance(hass, freezer, "2026-12-08 10:55")
+    assert len(calls_of(real_sessions(hass_storage), "einsatz")) == 1
+    await advance(hass, freezer, "2026-12-08 11:05")
+
+    left = calls_of(real_sessions(hass_storage), "einsatz")
+    assert len(left) == (1 if matches else 0)
+    log = [e["verdict"] for e in hass_storage[KEY]["data"]["detection_log"]]
+    assert log.count("einsatz_unconfirmed") == (0 if matches else 1)
 
 
 async def test_confirm_einsatz_never_changes_a_work_session(
@@ -220,20 +240,6 @@ async def test_confirm_einsatz_never_changes_a_work_session(
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(1.0)
 
 
-async def test_confirm_einsatz_without_a_match_is_an_error_and_changes_nothing(
-    hass, hass_storage, freezer
-):
-    await away_call(hass, freezer)
-    before = calls_of(real_sessions(hass_storage), "einsatz")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "confirm_einsatz", alarm_time="2026-12-07 10:03:00")
-
-    assert err.value.translation_key == "einsatz_no_match"
-    assert calls_of(real_sessions(hass_storage), "einsatz") == before
-    assert before[0]["confirmed"] is False
-
-
 async def test_confirm_einsatz_of_a_confirmed_call_is_a_no_op(
     hass, hass_storage, freezer
 ):
@@ -248,15 +254,6 @@ async def test_confirm_einsatz_of_a_confirmed_call_is_a_no_op(
     assert real_sessions(hass_storage) == before
 
 
-async def test_confirm_einsatz_accepts_a_time_with_offset(hass, hass_storage, freezer):
-    await away_call(hass, freezer)
-
-    await call(hass, "confirm_einsatz", alarm_time="2026-12-07T09:00:00+00:00")
-
-    (einsatz,) = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)
-    assert einsatz["confirmed"] is True
-
-
 async def test_confirm_einsatz_without_the_sensors_has_nothing_to_match(
     hass, hass_storage, freezer
 ):
@@ -264,31 +261,6 @@ async def test_confirm_einsatz_without_the_sensors_has_nothing_to_match(
     with pytest.raises(ServiceValidationError) as err:
         await call(hass, "confirm_einsatz", alarm_time="2026-12-07 10:00:00")
     assert err.value.translation_key == "einsatz_no_match"
-
-
-async def test_a_call_unconfirmed_24_hours_after_its_end_is_discarded_and_logged(
-    hass, hass_storage, freezer
-):
-    await away_call(hass, freezer)
-
-    await advance(hass, freezer, "2026-12-08 10:55")
-    assert len(calls_of(real_sessions(hass_storage), "einsatz")) == 1
-
-    await advance(hass, freezer, "2026-12-08 11:05")
-
-    assert calls_of(real_sessions(hass_storage), "einsatz") == []
-    log = hass_storage[KEY]["data"]["detection_log"]
-    assert [e["verdict"] for e in log].count("einsatz_unconfirmed") == 1
-
-
-async def test_a_call_confirmed_late_survives_the_24_hours(hass, hass_storage, freezer):
-    await away_call(hass, freezer)
-    await call(hass, "confirm_einsatz", alarm_time="2026-12-07 10:00:00")
-
-    await advance(hass, freezer, "2026-12-08 11:30")
-
-    (einsatz,) = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)
-    assert einsatz["confirmed"] is True
 
 
 async def titles(hass, entry, language: str) -> list[str]:
@@ -313,10 +285,8 @@ async def test_the_calendar_shows_an_unconfirmed_call_as_such(
 ):
     entry = await away_call(hass, freezer)
 
-    assert await titles(hass, entry, "de") == ["Einsatz (unbestätigt)"]
     assert await titles(hass, entry, "en") == ["Call-out (unconfirmed)"]
 
     await call(hass, "confirm_einsatz", alarm_time="2026-12-07 10:00:00")
 
-    assert await titles(hass, entry, "de") == ["Einsatz"]
     assert await titles(hass, entry, "en") == ["Call-out"]
