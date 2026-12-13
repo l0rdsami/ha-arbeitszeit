@@ -4,12 +4,7 @@ import pytest
 from homeassistant.exceptions import ServiceValidationError
 
 from ._helpers import call, hours, move_to, nothing_stored, setup, state
-
-KEY = "arbeitszeit.data"
-
-
-def stored(hass_storage: dict) -> list[dict]:
-    return hass_storage[KEY]["data"]["sessions"]
+from ._store_data import stored
 
 
 async def add(hass, date: str, start: str, end: str, **extra) -> dict:

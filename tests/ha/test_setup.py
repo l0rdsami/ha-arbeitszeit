@@ -6,9 +6,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from ._helpers import finish_flow
+from ._helpers import DOMAIN, finish_flow
 
-DOMAIN = "arbeitszeit"
 REPO = Path(__file__).parents[2]
 INTEGRATION = REPO / "custom_components" / DOMAIN
 

@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
 from ._helpers import DOMAIN, finish_flow, hours, local
-from ._store_data import KEY
+from ._store_data import stored
 
 
 def hm(h: int, m: int = 0) -> dict:
@@ -36,10 +36,10 @@ async def test_setup_with_no_sensors_works_with_the_default_schedule(
     assert entry.state is ConfigEntryState.LOADED
     assert hours(hass, entry, "target_today") == pytest.approx(7.0)
     assert entry.options.get("presence") is None
-    assert hass_storage[KEY]["data"]["schedules"] == [
+    assert stored(hass_storage, "schedules") == [
         {"valid_from": "2000-01-01", "minutes": [420, 420, 420, 420, 420, 0, 0]}
     ]
-    assert hass_storage[KEY]["data"]["balance_base"] == {
+    assert stored(hass_storage, "balance_base") == {
         "start_date": "2026-12-07",
         "start_minutes": 0,
     }
@@ -66,7 +66,7 @@ async def test_the_schedule_chosen_at_setup_sets_the_targets(
 
     [entry] = hass.config_entries.async_entries(DOMAIN)
     assert hours(hass, entry, "target_today") == pytest.approx(8.75)
-    assert hass_storage[KEY]["data"]["schedules"][0]["minutes"] == [
+    assert stored(hass_storage, "schedules")[0]["minutes"] == [
         525,
         525,
         525,

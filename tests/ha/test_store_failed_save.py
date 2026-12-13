@@ -11,10 +11,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.arbeitszeit.core.model import Session, SessionKind
 
-from ._helpers import call, hours, nothing_stored, setup
-from ._store_data import KEY
-
-DOMAIN = "arbeitszeit"
+from ._helpers import DOMAIN, call, hours, nothing_stored, setup
+from ._store_data import stored
 
 
 async def test_failed_delayed_save_stays_pending_and_is_flushed_on_unload(
@@ -46,7 +44,7 @@ async def test_failed_delayed_save_stays_pending_and_is_flushed_on_unload(
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert hass_storage[KEY]["data"]["sessions"][0]["id"] == "late"
+    assert stored(hass_storage)[0]["id"] == "late"
 
 
 async def test_a_failed_save_rolls_back_an_add_and_a_delete(
@@ -60,11 +58,11 @@ async def test_a_failed_save_rolls_back_an_add_and_a_delete(
         await call(hass, "add_session", **session)
     assert err.value.translation_key == "save_failed"
     assert hours(hass, entry, "today") == pytest.approx(0.0)
-    assert hass_storage[KEY]["data"]["sessions"] == []
+    assert stored(hass_storage) == []
     created = await call(hass, "add_session", **session)
     assert hours(hass, entry, "today") == pytest.approx(7.0)
 
     with disk_full, pytest.raises(HomeAssistantError):
         await call(hass, "delete_session", session_id=created["session_id"])
     assert hours(hass, entry, "today") == pytest.approx(7.0)
-    assert len(hass_storage[KEY]["data"]["sessions"]) == 1
+    assert len(stored(hass_storage)) == 1

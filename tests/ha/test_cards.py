@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import pytest
 from homeassistant.components import frontend
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.arbeitszeit.const import DOMAIN
 
 from ._detect import at, setup_detection
 from ._helpers import call, setup, state
+from ._store_data import KEY, file_of
 from .test_panel import NOW, admin_client, non_admin_client, scripted_week
 
 
@@ -65,13 +70,6 @@ async def test_the_resource_stays_after_unload_and_is_not_added_twice(hass, free
 async def test_a_failed_setup_still_loads_the_cards_and_they_say_not_loaded(
     hass, hass_ws_client, hass_storage
 ):
-    from homeassistant.config_entries import ConfigEntryState
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
-
-    from custom_components.arbeitszeit.const import DOMAIN
-
-    from ._store_data import KEY, file_of
-
     await with_frontend(hass)
     hass_storage[KEY] = file_of({"future": "format"}, version=2)
     entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")

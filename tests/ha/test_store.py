@@ -27,10 +27,8 @@ from custom_components.arbeitszeit.core.model import (
     TrackerState,
 )
 
-from ._helpers import nothing_stored
-from ._store_data import KEY, file_of, populated, same_facts
-
-DOMAIN = "arbeitszeit"
+from ._helpers import DOMAIN, nothing_stored
+from ._store_data import KEY, file_of, populated, same_facts, stored
 
 
 async def _setup(hass: HomeAssistant) -> MockConfigEntry:
@@ -197,8 +195,7 @@ async def test_local_times_are_stored_as_utc_and_survive_a_reload(
     ]
     await entry.runtime_data.store.async_save()
 
-    stored = [(s["start"], s["end"]) for s in hass_storage[KEY]["data"]["sessions"]]
-    assert stored == [
+    assert [(s["start"], s["end"]) for s in stored(hass_storage)] == [
         ("2026-12-01T07:12:00+00:00", "2026-12-01T11:30:00+00:00"),
         ("2026-07-01T06:12:00+00:00", None),
         ("2026-10-24T23:30:00+00:00", "2026-10-25T02:30:00+00:00"),
@@ -237,7 +234,7 @@ async def test_delayed_save_writes_after_one_second_or_with_the_next_save(
     freezer.tick(timedelta(seconds=1.5))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert hass_storage[KEY]["data"]["bookings"] == [
+    assert stored(hass_storage, "bookings") == [
         {"date": "2026-12-02", "minutes": 435, "note": ""}
     ]
 
@@ -248,7 +245,7 @@ async def test_delayed_save_writes_after_one_second_or_with_the_next_save(
     freezer.tick(timedelta(seconds=2))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert [b["minutes"] for b in hass_storage[KEY]["data"]["bookings"]] == [
+    assert [b["minutes"] for b in stored(hass_storage, "bookings")] == [
         435,
         420,
         60,
@@ -268,7 +265,7 @@ async def test_pending_delayed_save_is_flushed_on_unload(
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert hass_storage[KEY]["data"]["adjustments"] == [
+    assert stored(hass_storage, "adjustments") == [
         {"id": "j9", "date": "2026-12-02", "minutes": 60, "reason": ""}
     ]
 
@@ -284,7 +281,7 @@ async def test_detection_log_keeps_only_the_last_30_days(
     ]
     await entry.runtime_data.store.async_save()
 
-    log = hass_storage[KEY]["data"]["detection_log"]
+    log = stored(hass_storage, "detection_log")
     assert [e["verdict"] for e in log] == ["new"]
 
 

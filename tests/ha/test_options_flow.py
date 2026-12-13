@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 
 from ._helpers import call, hours, move_to, serve_holidays, setup, targets
-from ._store_data import KEY
+from ._store_data import stored
 from .test_holidays import DEFAULT_WEEK, PAYLOAD_2026, PAYLOAD_2027
 
 NOW = "2026-12-09 10:00"
@@ -46,7 +46,7 @@ async def submit(hass: HomeAssistant, result: dict, values: dict) -> dict:
 
 
 def schedules(hass_storage: dict) -> list[dict]:
-    return hass_storage[KEY]["data"]["schedules"]
+    return stored(hass_storage, "schedules")
 
 
 async def add_version(hass, entry, valid_from: str, days: dict = FOUR_DAYS) -> dict:
@@ -191,7 +191,7 @@ async def test_balance_start_and_starting_balance_can_be_edited(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert hours(hass, entry, "balance") == pytest.approx(balance)
-    assert hass_storage[KEY]["data"]["balance_base"] == {
+    assert stored(hass_storage, "balance_base") == {
         "start_date": start_date,
         "start_minutes": minutes,
     }
@@ -215,7 +215,7 @@ async def test_a_confirmed_reset_zeroes_the_balance_and_keeps_the_sessions(
     hass, hass_storage, freezer
 ):
     entry = await _worked_monday(hass, freezer)
-    sessions_before = deepcopy(hass_storage[KEY]["data"]["sessions"])
+    sessions_before = deepcopy(stored(hass_storage))
     await call(hass, "adjust_balance", hours="2:00", reason="synthetic")
     assert hours(hass, entry, "balance") == pytest.approx(-4.0)
 
@@ -226,9 +226,9 @@ async def test_a_confirmed_reset_zeroes_the_balance_and_keeps_the_sessions(
     result = await submit(hass, result, {"confirm": True})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert hass_storage[KEY]["data"]["sessions"] == sessions_before
+    assert stored(hass_storage) == sessions_before
     assert hours(hass, entry, "balance") == pytest.approx(0.0)
-    assert hass_storage[KEY]["data"]["balance_base"] == {
+    assert stored(hass_storage, "balance_base") == {
         "start_date": "2026-12-09",
         "start_minutes": -120,
     }

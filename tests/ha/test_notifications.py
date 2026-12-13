@@ -8,11 +8,11 @@ from pytest_homeassistant_custom_component.common import async_mock_service
 from ._detect import (
     ENTITY,
     exactly,
-    real_sessions,
     run_to,
     setup_detection,
     simulate_day,
 )
+from ._store_data import stored
 from .test_options_flow import open_step, submit
 
 SCRIPT = "script.test_notify_people"
@@ -57,7 +57,7 @@ async def test_without_a_script_nothing_is_pushed_anywhere(hass, hass_storage, f
 
     assert phone == []
     assert seen == []
-    assert real_sessions(hass_storage)
+    assert stored(hass_storage)
 
 
 async def test_the_switch_turns_the_notifications_off(hass, hass_storage, freezer):
@@ -78,7 +78,7 @@ async def test_a_script_that_fails_does_not_break_the_detection(
     hass.services.async_register("script", "test_notify_people", broken)
     await simulate_day(hass, freezer, until="13:10", options=ON)
 
-    assert real_sessions(hass_storage)
+    assert stored(hass_storage)
     assert "script is gone" in caplog.text
 
 

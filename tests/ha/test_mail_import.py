@@ -11,18 +11,14 @@ from pytest_homeassistant_custom_component.common import async_mock_service
 
 from ._helpers import call, setup
 from ._mail import encoded, invite
-from ._store_data import KEY, file_of
+from ._store_data import KEY, file_of, stored
 
 BLUEPRINTS = Path(__file__).parents[2] / "blueprints" / "automation"
 FULL = ["2026-12-04", "2026-12-07", "2026-12-08", "2026-12-09"]
 
 
-def absences(hass_storage: dict) -> list[dict]:
-    return hass_storage[KEY]["data"]["absences"]
-
-
 def days(hass_storage: dict) -> list[str]:
-    return sorted(a["date"] for a in absences(hass_storage))
+    return sorted(a["date"] for a in stored(hass_storage, "absences"))
 
 
 async def send(hass, text: str, *, wrap: bool = True) -> dict:
@@ -47,7 +43,7 @@ async def test_a_request_books_the_vacation_days(hass, hass_storage, freezer, to
     assert result["result"] == "imported"
     assert result["created"] == 4
     assert days(hass_storage) == FULL
-    assert {a["kind"] for a in absences(hass_storage)} == {"urlaub"}
+    assert {a["kind"] for a in stored(hass_storage, "absences")} == {"urlaub"}
     assert toasts["create"] == []
 
 
@@ -141,7 +137,7 @@ async def test_an_unclear_mail_asks_and_stores_nothing(
     result = await send(hass, invite(**extra))
 
     assert result["result"] == "asked"
-    assert absences(hass_storage) == []
+    assert stored(hass_storage, "absences") == []
     (notice,) = toasts["create"]
     assert "add_absence" in notice.data["message"]
 
@@ -357,7 +353,7 @@ async def test_the_blueprint_leaves_a_mail_unseen_that_needs_the_person(
     hass.bus.async_fire("imap_content", mail_event())
     await hass.async_block_till_done()
 
-    assert absences(hass_storage) == []
+    assert stored(hass_storage, "absences") == []
     assert len(toasts["create"]) == 1
     assert seen == []
 
@@ -376,4 +372,4 @@ async def test_the_blueprint_ignores_other_mailboxes_and_mails_without_a_calenda
 
     assert fetch == []
     assert seen == []
-    assert absences(hass_storage) == []
+    assert stored(hass_storage, "absences") == []

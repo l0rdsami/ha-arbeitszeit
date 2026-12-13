@@ -4,7 +4,6 @@ from ._detect import (
     at,
     exactly,
     monitors,
-    real_sessions,
     run_to,
     setup_detection,
     simulate_day,
@@ -12,13 +11,13 @@ from ._detect import (
     utc,
 )
 from ._helpers import state
-from ._store_data import KEY
+from ._store_data import stored
 
 
 async def test_a_detected_day_is_stored_with_exact_times(hass, hass_storage, freezer):
     await simulate_day(hass, freezer)
 
-    first, second = exactly(real_sessions(hass_storage), 2)
+    first, second = exactly(stored(hass_storage), 2)
     assert span(first) == (utc("08:02"), utc("12:00"))
     assert span(second) == (utc("14:00"), utc("16:00"))
     assert first["source"] == "detected"
@@ -35,7 +34,7 @@ async def test_the_detection_log_keeps_changes_not_every_reading(
 ):
     await simulate_day(hass, freezer)
 
-    log = hass_storage[KEY]["data"]["detection_log"]
+    log = stored(hass_storage, "detection_log")
     verdicts = [e["verdict"] for e in log]
     assert "arbeit" in verdicts
     assert 4 <= len(log) <= 40
@@ -51,7 +50,7 @@ async def test_the_power_window_is_re_evaluated_without_a_new_reading(
     await at(hass, freezer, "08:00", power="160.0")
     await run_to(hass, freezer, "08:06")
 
-    (running,) = exactly(real_sessions(hass_storage), 1)
+    (running,) = exactly(stored(hass_storage), 1)
     assert running["start"] == utc("08:02")
     assert running["end"] is None
 
@@ -70,7 +69,7 @@ async def test_the_kvm_wait_is_re_evaluated_without_a_new_reading(
     await at(hass, freezer, "08:00", monitors=monitors('{"S1": "0x11"}', "laptop"))
     await run_to(hass, freezer, "08:05")
 
-    (running,) = exactly(real_sessions(hass_storage), 1)
+    (running,) = exactly(stored(hass_storage), 1)
     assert running["start"] == utc("08:01")
 
 
@@ -83,7 +82,7 @@ async def test_kvm_is_read_from_the_json_state_of_the_monitors_sensor(
     await at(hass, freezer, "08:00", monitors='{"S1":"0x11","kvm":"laptop"}')
     await run_to(hass, freezer, "08:05")
 
-    (running,) = exactly(real_sessions(hass_storage), 1)
+    (running,) = exactly(stored(hass_storage), 1)
     assert running["start"] == utc("08:01")
 
 
@@ -113,7 +112,7 @@ async def test_a_kvm_attribute_still_works_as_a_fallback(hass, hass_storage, fre
     await at(hass, freezer, "08:00", monitors=('{"S1":"0x11"}', {"kvm": "laptop"}))
     await run_to(hass, freezer, "08:05")
 
-    assert len(real_sessions(hass_storage)) == 1
+    assert len(stored(hass_storage)) == 1
 
 
 async def test_the_amplifier_offsets_are_subtracted_from_the_power(
@@ -122,10 +121,10 @@ async def test_the_amplifier_offsets_are_subtracted_from_the_power(
     await setup_detection(hass, freezer)
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await run_to(hass, freezer, "08:05")
-    assert len(real_sessions(hass_storage)) == 1
+    assert len(stored(hass_storage)) == 1
     await at(hass, freezer, "08:05", presence="off")
     await run_to(hass, freezer, "09:15")
 
     await at(hass, freezer, "09:15", amp="on", amp_music="playing", presence="on")
     await run_to(hass, freezer, "09:30")
-    assert len(real_sessions(hass_storage)) == 1
+    assert len(stored(hass_storage)) == 1

@@ -5,9 +5,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.arbeitszeit.core.model import AwayCause, EinsatzPhase
 
+from ._helpers import DOMAIN
 from ._store_data import KEY, file_of, populated, same_facts
-
-DOMAIN = "arbeitszeit"
 
 EXTRA = {
     "pending_breaks": ["b1", "b2"],

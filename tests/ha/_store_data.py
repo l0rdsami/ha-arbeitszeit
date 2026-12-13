@@ -4,6 +4,11 @@ from copy import deepcopy
 
 KEY = "arbeitszeit.data"
 
+
+def stored(hass_storage: dict, name: str = "sessions") -> list[dict]:
+    return hass_storage[KEY]["data"][name]
+
+
 POPULATED: dict = {
     "sessions": [
         {
