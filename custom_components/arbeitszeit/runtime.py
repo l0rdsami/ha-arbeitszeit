@@ -22,6 +22,7 @@ from .core.model import (
     Adjustment,
     BalanceBase,
     Booking,
+    Break,
     MailImport,
     Schedule,
     Session,
@@ -345,8 +346,16 @@ class Runtime:
             ],
         }
 
-    def pending_breaks(self) -> list[dict[str, Any]]:
+    def waiting_breaks(self) -> list[tuple[Session, Break]]:
         waiting = set(self.engine.snapshot.pending_breaks) if self.engine else set()
+        return [
+            (s, b)
+            for s in sorted(self.data.sessions, key=lambda s: s.start)
+            for b in s.breaks
+            if b.id in waiting
+        ]
+
+    def pending_breaks(self) -> list[dict[str, Any]]:
         return [
             {
                 "id": b.id,
@@ -355,9 +364,7 @@ class Runtime:
                 "start_time": self._clock(b.start),
                 "end_time": self._clock(b.end),
             }
-            for s in sorted(self.data.sessions, key=lambda s: s.start)
-            for b in s.breaks
-            if b.id in waiting
+            for s, b in self.waiting_breaks()
         ]
 
     def _session(self, session_id: str) -> Session:

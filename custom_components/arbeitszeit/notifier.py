@@ -127,7 +127,6 @@ class Notifier:
     ) -> None:
         self.hass, self.entry, self.runtime = hass, entry, runtime
         self._session_up = self._session_sent = self._einsatz_up = False
-        self._question_up = False
         self._question_shows: str | None = None
         self._unsubs: list[Callable[[], None]] = []
 
@@ -276,7 +275,7 @@ class Notifier:
         )
 
     def _question(self, name: str, shows: str, message: str, actions: list) -> None:
-        self._question_up, self._question_shows = True, shows
+        self._question_shows = shows
         self._push(f"arbeitszeit ask {name}", message, QUESTION_TAG, actions)
 
     def _ask_to_stop(self, since: datetime) -> None:
@@ -315,7 +314,6 @@ class Notifier:
         )
         self._session_up = snap.open_session_id in real
         asking = snap.state is TrackerState.ASKING and snap.open_session_id in real
-        self._question_up = bool(snap.pending_breaks) or asking
         self._question_shows = (
             "stop" if asking else next(iter(snap.pending_breaks), None)
         )
@@ -327,7 +325,7 @@ class Notifier:
         if self._wanted_session() and not self._session_sent:
             self._send_session(self._away_since())
         since = self._away_since()
-        if self._asking() and not self._question_up and since is not None:
+        if self._asking() and self._question_shows is None and since is not None:
             self._ask_to_stop(since)
 
     def _away_since(self) -> datetime | None:
@@ -354,17 +352,10 @@ class Notifier:
             self._clear_tag(SESSION_TAG)
         elif not self._session_up and self._session_sent and wanted:
             self._send_session(self._away_since())
-        if not self._question_up or self._asking():
+        if self._question_shows is None or self._asking():
             return
-        waiting = set(self._engine.snapshot.pending_breaks) if self._engine else set()
         pending = sorted(
-            (
-                b
-                for s in self.runtime.data.sessions
-                for b in s.breaks
-                if b.id in waiting
-            ),
-            key=lambda b: b.start,
+            (b for _, b in self.runtime.waiting_breaks()), key=lambda b: b.start
         )
         shows = self._question_shows
         if shows not in (None, "stop") and any(b.id == shows for b in pending):
@@ -372,7 +363,7 @@ class Notifier:
         if pending:
             self._ask_break(pending[0].id, pending[0].start, pending[0].end)
         else:
-            self._question_up, self._question_shows = False, None
+            self._question_shows = None
             self._clear_tag(QUESTION_TAG)
 
     def _on_live_tap(self, action: str) -> None:
