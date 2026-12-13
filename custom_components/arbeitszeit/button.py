@@ -1,5 +1,3 @@
-"""Button „Jetzt stoppen“: closes the open work session now."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

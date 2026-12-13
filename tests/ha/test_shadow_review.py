@@ -1,10 +1,3 @@
-"""PR 10: reviewing detected sessions (IMPLEMENTATION §5.5).
-
-`arbeitszeit.review_shadow` is what the review notification's actions call:
-„Stimmt“ = confirm, „Korrigieren“ = correct (new start / end), „Stimmt nicht“ =
-reject. Open reviews stay answerable later.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -67,7 +60,6 @@ async def test_confirming_a_session_with_a_break_deducts_the_break(
     assert [(b["start"], b["end"], b["status"]) for b in real["breaks"]] == [
         (utc("10:00"), utc("10:30"), "deducted")
     ]
-    # 08:02-12:00 is 3:58, the 0:30 break is deducted: 3:28
     assert hours(hass, entry, "today") == pytest.approx(3 + 28 / 60, abs=1e-3)
 
 
@@ -85,9 +77,8 @@ async def test_correct_with_a_new_end_creates_the_corrected_session(
     assert result["session_id"] == real["id"]
     shadow = shadow_sessions(hass_storage)[1]
     assert shadow["review"] == "corrected"
-    # the deviation is recorded: reviewed minus detected
     assert (shadow["start_deviation_s"], shadow["end_deviation_s"]) == (0, 300)
-    assert shadow["end"] == utc("16:00")  # the detection itself stays as it was
+    assert shadow["end"] == utc("16:00")
     assert hours(hass, entry, "today") == pytest.approx(2 + 5 / 60, abs=1e-3)
 
 
@@ -160,17 +151,13 @@ async def test_open_reviews_are_listed_and_stay_answerable_later(
     await review(hass, second, "confirm")
     assert state(hass, entry, "shadow_open_reviews").state == "1"
 
-    await run_to(hass, freezer, "2026-12-09 09:00", step=900)  # two days later
+    await run_to(hass, freezer, "2026-12-09 09:00", step=900)
     await review(hass, first, "confirm")
     assert state(hass, entry, "shadow_open_reviews").state == "0"
     assert len(real_sessions(hass_storage)) == 2
 
 
-# -- shadow_report -------------------------------------------------------------
-
-
 async def three_sessions(hass, freezer):
-    """Three short detected sessions: 08:00-08:30, 10:00-10:20, 12:00-12:10."""
     entry = await setup_detection(hass, freezer, power="160.0")
     for when, presence in (
         ("08:00", "on"),
@@ -197,7 +184,6 @@ async def test_shadow_report_counts_and_deviations(hass, hass_storage, freezer):
     await review(hass, a, "confirm")
     await review(hass, b, "correct", end="2026-12-07 10:25:00")
     await review(hass, c, "reject")
-    # work the detection missed: nothing detected between 14:00 and 15:00
     await run_to(hass, freezer, "15:30")
     await call(
         hass,
@@ -217,10 +203,8 @@ async def test_shadow_report_counts_and_deviations(hass, hass_storage, freezer):
     assert report["rejected"] == 1
     assert report["pending"] == 0
     assert report["missed"] == 1
-    # confirmed counts as 0: (0 + 0) / 2 and (0 + 5) / 2 minutes
     assert report["average_start_deviation_min"] == pytest.approx(0.0)
     assert report["average_end_deviation_min"] == pytest.approx(2.5)
-    # the rejected session ended by the unanswered question timing out
     assert report["false_positive_causes"] == {"auto": 1}
 
 
@@ -300,7 +284,7 @@ async def test_a_call_out_added_by_hand_is_no_missed_detection(
 
 
 async def test_correct_refuses_an_end_in_the_future(hass, hass_storage, freezer):
-    await simulate_day(hass, freezer)  # the clock stands at 17:10
+    await simulate_day(hass, freezer)
     _, second = exactly(ids(hass_storage), 2)
 
     with pytest.raises(ServiceValidationError) as err:
@@ -314,7 +298,6 @@ async def test_correct_refuses_an_end_in_the_future(hass, hass_storage, freezer)
 async def test_correct_clips_a_partly_overlapping_break_to_the_new_span(
     hass, hass_storage, freezer
 ):
-    """The break 10:00-10:30 reaches into a session corrected to start at 10:15."""
     await simulate_day(hass, freezer)
     first, _ = exactly(ids(hass_storage), 2)
 

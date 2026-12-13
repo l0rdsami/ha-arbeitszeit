@@ -1,20 +1,3 @@
-"""The questions on the phone (IMPLEMENTATION §5.5, §7.4; PLAN §7b).
-
-With a notification script in the options the integration asks itself.
-
-Shadow mode: after every detected session the review, „Stimmt“, „Stimmt nicht“,
-„Korrigieren“. It answers the taps of those buttons, tells the phone when an answer
-is refused and clears the question as soon as the review has left the open list,
-however it was answered.
-
-Live mode: an ongoing notification while a session runs (tag
-`arbeitszeit_session`), the question when the desk is left and the break question
-(tag `arbeitszeit_frage`). The taps go to the tracker; a tap it refuses is answered
-with „Nicht übernommen: …“. Sending follows the tracker's events, clearing follows
-its state, so every way a question is settled (tap, service, panel, timer, PC,
-restart) takes it away, and nothing is cleared that was never sent.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -51,7 +34,7 @@ REVIEW_EVENT = "arbeitszeit_shadow_review"
 TAP_EVENT = "mobile_app_notification_action"
 PREFIX = "ARBEITSZEIT_REVIEW_"
 ANSWERS = {"OK": "confirm", "NO": "reject"}
-TESTER = "/developer-tools/action"  # without a form: run review_shadow by hand
+TESTER = "/developer-tools/action"
 GENERIC = "Die Prüfung wurde abgelehnt."
 
 LIVE_PREFIX = "ARBEITSZEIT_"
@@ -70,7 +53,6 @@ BREAK_ACTIONS = {
     "BREAK_KEEP_": ActionKind.BREAK_KEEP,
 }
 LIVE_EVENTS = ("started", "left_desk", "resumed", "break_question")
-# The calls are facts, not detections: they are announced in shadow mode too.
 EINSATZ_TAG = "arbeitszeit_einsatz"
 EINSATZ_EVENTS = ("einsatz_started", "einsatz_ended", "einsatz_check")
 NOT_OPEN = "Die Frage ist nicht mehr offen."
@@ -81,7 +63,6 @@ def _tag(session_id: str) -> str:
 
 
 def notify_script(entry: ArbeitszeitConfigEntry) -> str | None:
-    """The script every notification goes through; None = notifications are off."""
     options = entry.options
     if not options.get(OPT_NOTIFY, True):
         return None
@@ -89,25 +70,19 @@ def notify_script(entry: ArbeitszeitConfigEntry) -> str | None:
 
 
 def notify_persons(entry: ArbeitszeitConfigEntry) -> list[str]:
-    """Who is told: the chosen persons, else the configured person."""
     chosen = list(entry.options.get(OPT_NOTIFY_PERSONS) or [])
     person = entry.options.get("person")
     return chosen or ([person] if person else [])
 
 
 def script_service(hass: HomeAssistant, entity_id: str) -> str:
-    """The service of a script is named after its config key, not its entity id.
-
-    The entity id can be renamed in the UI; the registry's `unique_id` stays the
-    key. An entity that is not in the registry is called by its object id.
-    """
     entry = er.async_get(hass).async_get(entity_id)
     if entry is not None and entry.unique_id:
         return entry.unique_id
     return entity_id.partition(".")[2]
 
 
-SEND_TIMEOUT = 60  # seconds a send may wait for the end of the script's run
+SEND_TIMEOUT = 60
 _LOCK = f"{DOMAIN}_notify_lock"
 
 
@@ -118,15 +93,6 @@ async def async_send(
     message: str,
     data: dict[str, Any] | None = None,
 ) -> bool:
-    """Run the notify script with `persons`, `title`, `message` and `data`.
-
-    The script is called as its own service, `script.<id>`, and the call waits for
-    the end of the run (`script.turn_on` returns when it has started, and a script
-    of mode `single` drops a second run that starts meanwhile). So that two sends
-    never overlap, one lock serialises every send of the integration.
-
-    False when there is no script (the caller may fall back) or it failed.
-    """
     script = notify_script(entry)
     if script is None:
         return False
@@ -161,23 +127,16 @@ def spawn_send(
     coro: Coroutine[Any, Any, Any],
     name: str,
 ) -> None:
-    """A send runs in the background, so nothing waits for it, not the engine."""
     entry.async_create_background_task(hass, coro, f"arbeitszeit send {name}")
 
 
 def spawn_clear(
     hass: HomeAssistant, entry: ArbeitszeitConfigEntry, coro: Coroutine[Any, Any, Any]
 ) -> None:
-    """A clear is an entry task: an unload waits for it instead of cancelling it.
-
-    (A cancelled clear would leave the answered question on the phone.)
-    """
     entry.async_create_task(hass, coro, "arbeitszeit send clear question")
 
 
 class Notifier:
-    """Sends the question, answers the taps, clears what was answered."""
-
     def __init__(
         self, hass: HomeAssistant, entry: ArbeitszeitConfigEntry, runtime: Runtime
     ) -> None:
@@ -185,13 +144,10 @@ class Notifier:
         self.entry = entry
         self.runtime = runtime
         self._known: set[str] = set()
-        # what the phone shows from the live mode (sent and not yet cleared)
         self._session_up = False
         self._question_up = False
-        # what the question tag shows: "stop", or the id of the break asked
         self._question_shows: str | None = None
         self._session_sent = False
-        # the phone shows a message about a running call (started or „läuft noch?“)
         self._einsatz_up = False
         self._unsubs: list[Callable[[], None]] = []
 
@@ -200,7 +156,6 @@ class Notifier:
         return notify_script(self.entry) is not None
 
     def start(self) -> None:
-        # what is open now was asked before (or never will be): not again
         self._known = self._open_ids()
         self._remember_live()
         self._unsubs = [
@@ -220,8 +175,6 @@ class Notifier:
 
     def _open_ids(self) -> set[str]:
         return {r["id"] for r in self.runtime.open_reviews()}
-
-    # -- sending ---------------------------------------------------------------
 
     async def _send(self, message: str, data: dict[str, Any]) -> None:
         await async_send(self.hass, self.entry, "Arbeitszeit", message, data)
@@ -263,8 +216,6 @@ class Notifier:
             "arbeitszeit ask",
         )
 
-    # -- clearing --------------------------------------------------------------
-
     @callback
     def _on_update(self) -> None:
         self._clear_settled()
@@ -273,8 +224,6 @@ class Notifier:
         self._known = (self._known & now) | now
         for session_id in sorted(gone):
             self._clear(session_id)
-
-    # -- the taps --------------------------------------------------------------
 
     @callback
     def _on_tap(self, event: Event) -> None:
@@ -286,7 +235,7 @@ class Notifier:
                 self._on_live_tap(action.removeprefix(LIVE_PREFIX))
             return
         kind, _, session_id = action.removeprefix(PREFIX).partition("_")
-        if kind not in ANSWERS:  # „Korrigieren“ opens the form, nothing to answer
+        if kind not in ANSWERS:
             return
         self.entry.async_create_task(
             self.hass, self._answer(session_id, ANSWERS[kind]), "arbeitszeit answer"
@@ -294,7 +243,7 @@ class Notifier:
 
     async def _answer(self, session_id: str, decision: str) -> None:
         if session_id not in self._open_ids():
-            self._clear(session_id)  # answered elsewhere: only take the question away
+            self._clear(session_id)
             return
         try:
             await self.runtime.review_shadow(session_id, decision, None, None)
@@ -304,15 +253,11 @@ class Notifier:
                 {"channel": "Arbeitszeit"},
                 "refusal",
             )
-        # on success the open list changes and `_on_update` clears the question
 
     async def _reason(self, err: HomeAssistantError) -> str:
-        """The text of the refusal in the language of the instance."""
         if not isinstance(err, ServiceValidationError):
             return GENERIC
         return await refusal(self.hass, err) or GENERIC
-
-    # -- live mode: sending ----------------------------------------------------
 
     def _local(self, moment: datetime) -> str:
         return dt_util.as_local(moment).strftime("%H:%M")
@@ -343,8 +288,6 @@ class Notifier:
         elif name == "einsatz_ended":
             self._einsatz_ended(event.data)
 
-    # -- Einsatz (one tag: the next message replaces the one before) -------------
-
     def _einsatz(self, message: str, actions: list[dict[str, str]], name: str) -> None:
         data: dict[str, Any] = {"tag": EINSATZ_TAG, "channel": "Arbeitszeit"}
         if actions:
@@ -366,7 +309,6 @@ class Notifier:
         )
 
     def _einsatz_ended(self, data: Any) -> None:
-        """Only a call that was announced (or confirmed) is reported as over."""
         session = next(
             (s for s in self.runtime.data.sessions if s.id == data.get("session_id")),
             None,
@@ -382,7 +324,6 @@ class Notifier:
         self._einsatz(f"Einsatz beendet{span}", [], "arbeitszeit einsatz ended")
 
     def _send_session(self, away_since: datetime | None = None) -> None:
-        """The ongoing notification; the same tag replaces it, the timer runs on."""
         session = self.runtime.open_work()
         if session is None:
             return
@@ -463,10 +404,7 @@ class Notifier:
             "arbeitszeit ask break",
         )
 
-    # -- live mode: clearing ---------------------------------------------------
-
     def _remember_live(self) -> None:
-        """What the phone may still show from before a restart."""
         engine = self.runtime.engine
         snap = self.runtime.data.snapshot
         if engine is None or snap is None:
@@ -483,14 +421,13 @@ class Notifier:
         )
 
     def resume_live(self) -> None:
-        """After the engine's restore: show a running session again, drop the rest."""
         self._clear_settled()
         if not self.active:
             return
         if self._wanted_session() and not self._session_sent:
             self._send_session(self._away_since())
         if self._asking() and not self._question_up:
-            since = self._away_since()  # due while it was shadow: asked now
+            since = self._away_since()
             if since is not None:
                 self._ask_to_stop(since)
 
@@ -516,7 +453,6 @@ class Notifier:
         )
 
     def _pending_breaks(self) -> list[Any]:
-        """The breaks still waiting for an answer, the oldest first."""
         engine = self.runtime.engine
         if engine is None:
             return []
@@ -527,18 +463,11 @@ class Notifier:
         return sorted(found, key=lambda b: b.start)
 
     def _clear_settled(self) -> None:
-        """Take down what the tracker no longer asks for (once per tag).
-
-        Both questions share one tag. When the stop question is settled while an
-        older break is still unanswered, that break is asked again (oldest first):
-        the notification stays until answered (§5.3), and a stale „beenden?“ must
-        never stay.
-        """
         if self._session_up and not self._wanted_session():
             self._session_up = False
             self._clear_tag(SESSION_TAG)
         elif not self._session_up and self._session_sent and self._wanted_session():
-            self._send_session(self._away_since())  # e.g. a stop that was rolled back
+            self._send_session(self._away_since())
         if not self._question_up:
             return
         pending = self._pending_breaks()
@@ -546,10 +475,10 @@ class Notifier:
         if shows == "stop":
             if self._asking():
                 return
-        elif shows is not None and any(b.id == shows for b in pending):
+        elif (
+            shows is not None and any(b.id == shows for b in pending)
+        ) or self._asking():
             return
-        elif self._asking():
-            return  # the stop question is about to take the tag
         if pending:
             oldest = pending[0]
             self._ask_break_of(oldest.id, oldest.start, oldest.end)
@@ -565,8 +494,6 @@ class Notifier:
                 self.entry,
                 self._send("clear_notification", {"tag": tag}),
             )
-
-    # -- live mode: the taps -----------------------------------------------------
 
     def _on_live_tap(self, action: str) -> None:
         engine = self.runtime.engine
@@ -585,7 +512,6 @@ class Notifier:
     async def _live_answer(self, kind: ActionKind, break_id: str | None) -> None:
         engine = self.runtime.engine
         assert engine is not None
-        # shadow mode asks nothing live: such a tap must not touch a detection
         stale = (
             engine.shadow
             and kind is not ActionKind.EINSATZ_ENDED

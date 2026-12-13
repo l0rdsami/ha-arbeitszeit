@@ -1,12 +1,3 @@
-"""PR 7: the form blueprints (PLAN §7c): each runs the right service with its fields.
-
-The blueprint files of the repo are copied into a test HA, instantiated as scripts
-and run like the dashboard button does. The integration itself is real; only the
-notification service is replaced (a boundary), so the toast text can be read.
-
-Dec 2026: Mo 7 .. Fr 11, Sa 12, So 13, Mo 14. Jan 2027: Mo 4 .. Fr 8, Mi 6 = holiday.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -34,7 +25,6 @@ def stored(hass_storage: dict, name: str) -> list[dict]:
 
 
 async def run_form(hass, name: str, **fields) -> None:
-    """Instantiate the blueprint as a script (once per test) and press 'run'."""
     if not hass.services.has_service("script", name):
         target = Path(hass.config.path("blueprints/script/arbeitszeit"))
         await hass.async_add_executor_job(target.mkdir, 0o755, True, True)
@@ -89,9 +79,6 @@ def test_every_blueprint_is_german_with_labelled_fields_and_inputs(path):
         assert item.get("name"), f"{key} has no label"
 
 
-# -- Abwesenheit eintragen -------------------------------------------------
-
-
 async def test_absence_form_books_the_range_and_toasts_what_was_skipped(
     hass, hass_storage, freezer
 ):
@@ -142,7 +129,6 @@ async def test_absence_form_over_a_weekend_does_not_mention_the_weekend(
     await setup(hass, freezer)
     toasts = async_mock_service(hass, "persistent_notification", "create")
 
-    # Fri 11 Dec - Mon 14 Dec: Fri and Mon booked, Sat/Sun are no working days
     await run_form(
         hass,
         "abwesenheit_eintragen",
@@ -192,9 +178,6 @@ async def test_absence_over_a_session_needs_the_confirmation_checkbox(
         trotzdem=True,
     )
     assert [a["date"] for a in stored(hass_storage, "absences")] == ["2026-12-08"]
-
-
-# -- Sitzung nachtragen ----------------------------------------------------
 
 
 async def test_add_session_form_defaults_to_work(hass, hass_storage, freezer):
@@ -256,9 +239,6 @@ async def test_add_session_form_shows_the_overlap_error(hass, hass_storage, free
     assert len(stored(hass_storage, "sessions")) == 1
 
 
-# -- Sitzung korrigieren ---------------------------------------------------
-
-
 async def test_correct_form_changes_the_selected_sessions_times_and_note(
     hass, hass_storage, freezer
 ):
@@ -286,7 +266,7 @@ async def test_correct_form_changes_the_selected_sessions_times_and_note(
     by_note = {s["note"]: s for s in stored(hass_storage, "sessions")}
     assert by_note["korrigiert"]["start"] == "2026-12-09T07:30:00+00:00"
     assert by_note["korrigiert"]["end"] == "2026-12-09T09:45:00+00:00"
-    assert by_note[""]["start"] == "2026-12-09T10:00:00+00:00"  # the other: untouched
+    assert by_note[""]["start"] == "2026-12-09T10:00:00+00:00"
 
 
 async def test_correct_form_with_only_the_end_keeps_the_start(
@@ -345,9 +325,6 @@ async def test_correct_form_without_a_selection_shows_the_error(
     assert err.value.translation_key == "no_session_selected"
 
 
-# -- Saldo-Korrektur, Gebuchte Stunden -------------------------------------
-
-
 async def test_balance_form_books_signed_hours_with_reason(hass, hass_storage, freezer):
     await setup(hass, freezer, "2026-12-07 14:00")
 
@@ -393,11 +370,7 @@ async def test_booked_hours_form_shows_the_parse_error(hass, hass_storage, freez
     assert stored(hass_storage, "bookings") == []
 
 
-# -- Einsatz bearbeiten ----------------------------------------------------
-
-
 async def _selected_einsatz(hass, freezer):
-    """Mon 7 Dec 21:30-23:00 crosses 22:00, so a credit day can be picked."""
     entry = await setup(hass, freezer, "2026-12-08 10:00")
     await call(
         hass,
@@ -454,7 +427,6 @@ async def test_einsatz_form_leaves_untouched_what_is_left_at_unchanged(
         arbeitgeber_stunden="0:45",
     )
 
-    # only the employer's hours change now; credit day and "nicht anrechnen" stay
     await run_form(hass, "einsatz_bearbeiten", arbeitgeber_stunden="1:00")
 
     [s] = stored(hass_storage, "sessions")
@@ -518,7 +490,6 @@ async def test_absence_form_names_every_skipped_holiday(hass, hass_storage, free
     await setup(hass, freezer)
     toasts = async_mock_service(hass, "persistent_notification", "create")
 
-    # Wed 23 .. Fri 25 Dec: only the Wednesday is bookable
     await run_form(
         hass, "abwesenheit_eintragen", art="urlaub", von="2026-12-23", bis="2026-12-25"
     )
@@ -544,9 +515,6 @@ async def test_absence_form_does_not_mention_a_holiday_on_a_weekend(
     assert [t.data["message"] for t in toasts] == ["Urlaub: 2 Tage eingetragen"]
 
 
-# -- review follow-ups -----------------------------------------------------
-
-
 async def test_add_session_form_past_midnight_ends_the_next_day(
     hass, hass_storage, freezer
 ):
@@ -564,7 +532,7 @@ async def test_add_session_form_past_midnight_ends_the_next_day(
     [s] = stored(hass_storage, "sessions")
     assert s["kind"] == "einsatz"
     assert s["start"] == "2026-12-07T20:30:00+00:00"
-    assert s["end"] == "2026-12-07T23:30:00+00:00"  # 00:30 on Tue 8 Dec, Berlin
+    assert s["end"] == "2026-12-07T23:30:00+00:00"
 
 
 async def test_add_session_form_with_end_equal_to_start_is_still_refused(

@@ -1,5 +1,3 @@
-"""Shared base of the Arbeitszeit entities."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -20,8 +18,6 @@ if TYPE_CHECKING:
 
 
 class ArbeitszeitEntity(Entity):
-    """Updates whenever the runtime has recomputed the figures."""
-
     _attr_has_entity_name = True
     _attr_should_poll = False
 
@@ -45,8 +41,6 @@ class ArbeitszeitEntity(Entity):
 
 
 class DetectionEntity(ArbeitszeitEntity):
-    """Also updates after every evaluation of the detection."""
-
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(
@@ -57,7 +51,6 @@ class DetectionEntity(ArbeitszeitEntity):
 def remove_stale(
     hass: HomeAssistant, entry: ConfigEntry, platform: str, keys: tuple[str, ...]
 ) -> None:
-    """Drop entities of a feature that is off now (their data is untouched)."""
     registry = er.async_get(hass)
     for key in keys:
         if existing := registry.async_get_entity_id(

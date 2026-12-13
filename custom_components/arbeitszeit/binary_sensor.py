@@ -1,5 +1,3 @@
-"""Diagnostic binary sensors of the detection: laptop in use, start condition."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

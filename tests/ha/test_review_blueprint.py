@@ -1,11 +1,3 @@
-"""The correction form blueprint (IMPLEMENTATION §5.5, §7.4), run like a user does.
-
-The blueprint file of the repo is copied into a test HA and instantiated as a script.
-
-The day (`simulate_day`): two detected sessions, 08:02-12:00 (with a break) and
-14:00-16:00; the notification of each comes when it has ended (13:05, 17:05).
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -41,7 +33,6 @@ async def _copy(hass, kind: str, name: str) -> None:
 
 
 async def install_form(hass, entry) -> None:
-    """The correction form as a script, like the PR 7 forms."""
     await _copy(hass, "script", "erkennung_korrigieren")
     assert await async_setup_component(
         hass,
@@ -63,18 +54,6 @@ async def install_form(hass, entry) -> None:
     )
     await hass.async_block_till_done()
     hass.data["toasts"] = async_mock_service(hass, "persistent_notification", "create")
-
-
-# -- the blueprint files -------------------------------------------------------------
-
-
-# -- the notification ----------------------------------------------------------------
-
-
-# -- the taps ------------------------------------------------------------------------
-
-
-# -- the correction form -------------------------------------------------------------
 
 
 async def run_form(hass, **fields) -> None:
@@ -139,7 +118,7 @@ async def test_the_form_refuses_to_guess_between_several_open_reviews(
         "pending",
     ]
     (toast,) = hass.data["toasts"]
-    assert "Mo 08:02" in toast.data["message"]  # lists the candidates
+    assert "Mo 08:02" in toast.data["message"]
     assert "Mo 14:00" in toast.data["message"]
 
 
@@ -186,7 +165,7 @@ async def test_the_form_without_times_changes_nothing_and_says_so(
 
 
 async def test_the_form_with_nothing_to_review_says_so(hass, hass_storage, freezer):
-    entry = await simulate_day(hass, freezer, until="10:00")  # none has ended
+    entry = await simulate_day(hass, freezer, until="10:00")
     await install_form(hass, entry)
 
     await run_form(hass, ende="2026-12-07 11:30:00")
@@ -203,14 +182,11 @@ async def test_the_form_shows_a_refusal_as_the_error_of_the_service(
     await install_form(hass, entry)
 
     with pytest.raises(ServiceValidationError) as err:
-        await run_form(hass, ende="2026-12-07 07:00:00")  # before the start
+        await run_form(hass, ende="2026-12-07 07:00:00")
 
     assert err.value.translation_key == "end_before_start"
     assert real_sessions(hass_storage) == []
     assert shadow_sessions(hass_storage)[0]["review"] == "pending"
-
-
-# -- the question goes away however the review is answered ---------------------------
 
 
 async def review_by_service(hass, session_id: str, decision: str, **times) -> None:
@@ -221,9 +197,6 @@ async def review_by_service(hass, session_id: str, decision: str, **times) -> No
         blocking=True,
     )
     await hass.async_block_till_done()
-
-
-# -- a refused answer says so --------------------------------------------------------
 
 
 async def overlap_the_second_session(hass) -> None:
@@ -238,6 +211,3 @@ async def overlap_the_second_session(hass) -> None:
         },
         blocking=True,
     )
-
-
-# -- a reload is not an answer -------------------------------------------------------

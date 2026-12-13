@@ -1,5 +1,3 @@
-"""PR 1: the empty integration sets up, unloads and can be added cleanly."""
-
 import json
 from pathlib import Path
 

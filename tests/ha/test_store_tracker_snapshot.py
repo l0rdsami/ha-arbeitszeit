@@ -1,5 +1,3 @@
-"""PR 8: the tracker's extra restart state survives a save and a reload."""
-
 from datetime import UTC, date, datetime
 
 from homeassistant.core import HomeAssistant

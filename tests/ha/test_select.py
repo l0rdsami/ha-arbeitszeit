@@ -1,9 +1,3 @@
-"""PR 7: the session select and the services' default (IMPL §7.1/§7.2, PLAN §7c).
-
-Dec 2026: Mo 7, Di 8, Mi 9, Do 10, Fr 11, Mo 14, Di 15. Times are Berlin wall time
-(winter: UTC+1). "Last 14 days" = today and the 13 days before it (local days).
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -47,8 +41,8 @@ async def choose(hass, entry, option: str) -> None:
 
 async def test_lists_only_the_last_14_days_newest_first(hass, freezer):
     entry = await setup(hass, freezer, "2026-12-15 12:00")
-    await add(hass, "2026-12-01", "08:00:00", "09:00:00")  # 14 days ago: out
-    await add(hass, "2026-12-02", "08:12:00", "12:30:00")  # 13 days ago: in
+    await add(hass, "2026-12-01", "08:00:00", "09:00:00")
+    await add(hass, "2026-12-02", "08:12:00", "12:30:00")
     await add(hass, "2026-12-09", "09:00:00", "10:00:00")
     await add(hass, "2026-12-09", "20:00:00", "21:15:00", "einsatz")
     await add(hass, "2026-12-15", "08:00:00", "10:00:00")
@@ -75,7 +69,6 @@ async def test_the_list_follows_the_clock(hass, freezer):
     await add(hass, "2026-12-02", "08:12:00", "12:30:00")
     assert len(shown(hass, entry).attributes["options"]) == 1
 
-    # on 16 Dec the 2nd is 14 days back and drops out
     await move_to(hass, freezer, "2026-12-16 00:01")
 
     assert shown(hass, entry).attributes["options"] == []
@@ -182,9 +175,6 @@ async def test_picking_a_session_outside_the_list_is_refused(hass, freezer):
         await choose(hass, entry, "Di 01.12. 08:00–09:00 (Arbeit)")
 
 
-# -- label variants and review follow-ups ------------------------------------
-
-
 async def test_a_running_session_shows_laeuft_and_the_selection_follows_the_stop(
     hass, freezer
 ):
@@ -239,8 +229,6 @@ async def test_a_session_across_the_fall_back_hour_shows_wall_clock_times(
 ):
     from ._store_data import file_of
 
-    # Sun 25 Oct 2026: 03:00 CEST becomes 02:00 CET. 01:30 CEST (23:30Z) to
-    # 02:30 CET (01:30Z) is two hours of real time.
     hass_storage[KEY] = file_of(
         {
             "sessions": [
@@ -260,8 +248,6 @@ async def test_equal_labels_in_the_fall_back_hour_stay_two_options(
 ):
     from ._store_data import file_of
 
-    # 02:10-02:40 happens twice on Sun 25 Oct 2026: first in CEST (00:10Z-00:40Z),
-    # then in CET (01:10Z-01:40Z).
     hass_storage[KEY] = file_of(
         {
             "sessions": [

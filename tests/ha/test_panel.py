@@ -1,11 +1,3 @@
-"""PR 12: the sidebar panel „Arbeitszeit“ and its websocket data.
-
-The panel is registered by the integration (once, removed on unload) and visible
-to everybody; the week data comes from `arbeitszeit/week`, which must show the
-same numbers as the sensors. Editing goes through the existing services, so this
-file only tests what is new: the registration, the data and the break answers.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -26,7 +18,7 @@ from ._store_data import KEY
 
 CLIENT_ID = "https://example.com/app"
 PANEL = "arbeitszeit"
-NOW = "2026-12-11 16:00"  # Friday; the week is Mon 7 - Sun 13 Dec 2026
+NOW = "2026-12-11 16:00"
 
 
 async def week(client, **extra) -> dict:
@@ -41,8 +33,6 @@ async def ok_week(client, **extra) -> dict:
 
 
 async def admin_client(hass: HomeAssistant, hass_ws_client):
-    """Connects after the test froze the clock in 2026 (the fixture's token would
-    have expired by then)."""
     user = await hass.auth.async_create_user("Admin", group_ids=["system-admin"])
     refresh = await hass.auth.async_create_refresh_token(user, CLIENT_ID)
     return await hass_ws_client(hass, hass.auth.async_create_access_token(refresh))
@@ -56,7 +46,6 @@ async def non_admin_client(hass: HomeAssistant, hass_ws_client):
 
 
 async def scripted_week(hass: HomeAssistant, freezer):
-    """Synthetic data: sessions Mon-Thu, a call-out, a vacation day, one booking."""
     entry = await setup(hass, freezer, NOW)
     await call(hass, "add_session", date="2026-12-01", start="09:00", end="10:00")
     await call(hass, "add_session", date="2026-12-07", start="08:00", end="12:00")
@@ -82,9 +71,6 @@ async def scripted_week(hass: HomeAssistant, freezer):
     await call(hass, "add_session", date="2026-12-10", start="07:00", end="15:00")
     await call(hass, "set_booking", date="2026-12-07", hours="7:15")
     return entry
-
-
-# -- registration -------------------------------------------------------------
 
 
 async def test_the_panel_is_registered_for_everybody_with_title_and_icon(hass, freezer):
@@ -129,9 +115,6 @@ async def test_the_bundle_of_the_panel_is_served(hass, hass_client, freezer):
     assert response.status == 200
     assert "javascript" in response.headers["Content-Type"]
     assert "arbeitszeit-panel" in await response.text()
-
-
-# -- week data ----------------------------------------------------------------
 
 
 async def test_the_week_equals_the_sensors(hass, hass_ws_client, freezer):
@@ -207,7 +190,7 @@ async def test_other_weeks_can_be_navigated_to_by_any_date_in_them(
     await scripted_week(hass, freezer)
     client = await admin_client(hass, hass_ws_client)
 
-    previous = await ok_week(client, week_start="2026-12-03")  # a Thursday
+    previous = await ok_week(client, week_start="2026-12-03")
     later = await ok_week(client, week_start="2026-12-21")
 
     assert previous["week_start"] == "2026-11-30"
@@ -219,7 +202,6 @@ async def test_other_weeks_can_be_navigated_to_by_any_date_in_them(
     ]
     assert later["week_start"] == "2026-12-21"
     assert all(d["sessions"] == [] for d in later["days"])
-    # the target of a future week is the schedule's, not zero
     assert later["days"][0]["target_h"] == 7
 
 
@@ -256,9 +238,6 @@ async def test_without_a_loaded_entry_the_command_says_so(
     assert msg["error"]["code"] == "not_loaded"
 
 
-# -- open reviews and break questions -----------------------------------------
-
-
 async def test_open_shadow_reviews_are_listed_and_leave_when_answered(
     hass, hass_ws_client, hass_storage, freezer
 ):
@@ -290,7 +269,6 @@ async def test_without_detection_the_mode_is_none(hass, hass_ws_client, freezer)
 
 
 async def live_break_question(hass, freezer):
-    """Live detection: away 10:00-10:30, back at 10:30 → a pending break."""
     entry = await setup_detection(hass, freezer, options={"detection_mode": "live"})
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await at(hass, freezer, "10:00", presence="off")
@@ -344,9 +322,6 @@ async def test_answering_an_unknown_break_is_an_error(hass, hass_ws_client, free
     assert msg["error"]["code"] == "not_found"
 
 
-# -- the doubled calendar entity id -------------------------------------------
-
-
 async def german_detection_entry(hass: HomeAssistant, freezer, before=None):
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -394,9 +369,6 @@ def preregister(hass: HomeAssistant, entity_id: str):
     return make
 
 
-# -- the form scripts the panel can open --------------------------------------
-
-
 async def test_forms_lists_the_scripts_made_from_the_blueprints(
     hass, hass_ws_client, freezer
 ):
@@ -429,9 +401,6 @@ async def test_forms_lists_the_scripts_made_from_the_blueprints(
         "sitzung_nachtragen": "script.my_late_entry",
         "saldo_korrektur": "script.my_balance",
     }
-
-
-# -- review fixes: overnight sessions, inline correction, live updates --------
 
 
 async def test_sessions_carry_the_date_their_end_falls_on(
@@ -519,18 +488,14 @@ async def test_a_sensor_reading_that_changes_no_data_sends_no_event(
     await client.send_json_auto_id({"type": "arbeitszeit/subscribe"})
     assert (await client.receive_json())["success"]
 
-    put(hass, power="42.0")  # a reading, nothing is booked
+    put(hass, power="42.0")
     await hass.async_block_till_done()
     await client.send_json_auto_id({"type": "ping"})
 
     assert (await client.receive_json())["type"] == "pong"
 
 
-# -- the panel and the built-in review notification (PR 11) ---------------------
-
-
 async def answer_in_panel(client, session_id: str, decision: str, **times) -> dict:
-    """What the panel does: the `review_shadow` service over the websocket."""
     await client.send_json_auto_id(
         {
             "type": "call_service",

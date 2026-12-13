@@ -1,10 +1,3 @@
-"""PR 17 review: deleting a session by hand is not a false detection.
-
-`DELETE` ends the open session like „Stimmt nicht“ (discarded, re-arm), but writes
-no `false_positive` entry: a session the user started himself says nothing about
-the detection.
-"""
-
 from custom_components.arbeitszeit.core.model import TrackerState
 from custom_components.arbeitszeit.core.tracker import ActionKind, EventName
 

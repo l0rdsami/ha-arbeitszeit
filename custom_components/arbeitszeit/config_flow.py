@@ -1,9 +1,3 @@
-"""Config and options flow for Arbeitszeit (IMPLEMENTATION §7.5).
-
-Setup: old data (take over / start fresh), the work schedule, the sensors.
-Options: schedule versions, sensors, behaviour, holidays and the balance.
-"""
-
 from __future__ import annotations
 
 import re
@@ -74,7 +68,6 @@ DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sun
 DEFAULT_MINUTES = (420, 420, 420, 420, 420, 0, 0)
 MINUTES_PER_DAY = 24 * 60
 
-# option key -> entity domain; every one of them is optional
 SENSORS: dict[str, str] = {
     "presence": "binary_sensor",
     "pc_online": "binary_sensor",
@@ -91,7 +84,6 @@ SENSORS: dict[str, str] = {
 }
 
 
-# options that pin a learned base value (no pin = the learner decides)
 PIN_OPTIONS = ("base_w", "sleep_delta_w")
 
 
@@ -129,7 +121,6 @@ def _week_fields(minutes: tuple[int, ...]) -> dict[Any, Any]:
 
 
 def _read_week(user_input: dict[str, Any]) -> tuple[tuple[int, ...] | None, dict]:
-    """(minutes Mo..So, errors); a day has at most 24 hours."""
     minutes = [_minutes(user_input.get(day, {})) for day in DAYS]
     errors = {
         day: "day_too_long"
@@ -155,8 +146,6 @@ def _chosen_sensors(user_input: dict[str, Any]) -> dict[str, str]:
 
 
 class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Handle the setup of Arbeitszeit (single instance, see manifest)."""
-
     VERSION = 1
     MINOR_VERSION = 2
 
@@ -170,7 +159,6 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
         return ArbeitszeitOptionsFlow()
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
-        """Offer takeover if old data exists, otherwise go on with the schedule."""
         try:
             has_data = await async_has_data(self.hass)
         except StoreNewerError:
@@ -182,17 +170,14 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
         return await self.async_step_schedule()
 
     async def async_step_reinstall(self, user_input=None) -> ConfigFlowResult:
-        """Old data found: take it over or start fresh (archiving it)."""
         return self.async_show_menu(step_id="reinstall", menu_options=["keep", "fresh"])
 
     async def async_step_keep(self, user_input=None) -> ConfigFlowResult:
-        """Take over the old data; ask for a schedule only if it has none."""
         if await async_has_schedules(self.hass):
             return await self.async_step_sensors()
         return await self.async_step_schedule()
 
     async def async_step_fresh(self, user_input=None) -> ConfigFlowResult:
-        """Begin empty; the old data is archived when the entry is created."""
         self._fresh = True
         return await self.async_step_schedule()
 
@@ -222,8 +207,6 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class ArbeitszeitOptionsFlow(OptionsFlow):
-    """Settings after setup; changes to the data go through the runtime."""
-
     def __init__(self) -> None:
         self._editing: date | None = None
         self._inputs_before: dict[str, str] = {}
@@ -250,8 +233,6 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                 "balance",
             ],
         )
-
-    # -- schedule versions ----------------------------------------------
 
     async def async_step_schedule(self, user_input=None) -> ConfigFlowResult:
         return self.async_show_menu(
@@ -355,8 +336,6 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             return self._version_picker("schedule_delete")
         return self._done()
 
-    # -- detection ---------------------------------------------------------
-
     @property
     def _engine(self):
         return self.runtime.engine
@@ -368,7 +347,6 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         )
 
     async def async_step_detection_settings(self, user_input=None) -> ConfigFlowResult:
-        """Mode (shadow or live) and the pinned base values."""
         options = self.config_entry.options
         if user_input is not None:
             kept = {k: v for k, v in options.items() if k not in PIN_OPTIONS}
@@ -401,7 +379,6 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         )
 
     async def async_step_relearn(self, user_input=None) -> ConfigFlowResult:
-        """„Neu einlernen“: drop the samples of the PC hardware or the monitors."""
         engine = self._engine
         if engine is None:
             return self.async_abort(reason="no_detection")
@@ -423,7 +400,6 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         return self.async_show_form(step_id="relearn", data_schema=schema)
 
     async def async_step_learn_inputs(self, user_input=None) -> ConfigFlowResult:
-        """„Laptop-Eingang einlernen“: the inputs that changed since the form opened."""
         engine = self._engine
         if engine is None:
             return self.async_abort(reason="no_detection")
@@ -443,8 +419,6 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             step_id="learn_inputs", data_schema=vol.Schema({}), errors=errors
         )
 
-    # -- sensors, behaviour, holidays -----------------------------------
-
     async def async_step_sensors(self, user_input=None) -> ConfigFlowResult:
         options = self.config_entry.options
         if user_input is None:
@@ -456,7 +430,6 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         return self.async_create_entry(data={**kept, **_chosen_sensors(user_input)})
 
     async def async_step_notifications(self, user_input=None) -> ConfigFlowResult:
-        """Where the review question goes: the notify script and who it tells."""
         options = self.config_entry.options
         keys = (OPT_NOTIFY_SCRIPT, OPT_NOTIFY_PERSONS, OPT_NOTIFY, OPT_FORM)
         person = options.get("person")
@@ -467,14 +440,11 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                 for k in keys
                 if user_input.get(k) not in (None, "", [])
             }
-            # the configured person is the default: leave it unset, so a change of
-            # the person is followed
             if chosen.get(OPT_NOTIFY_PERSONS) == ([person] if person else None):
                 del chosen[OPT_NOTIFY_PERSONS]
             return self.async_create_entry(data={**kept, **chosen})
 
         def field(key: str, suggestion: Any = None):
-            """Stored or default values are only suggestions, so they can be cleared."""
             value = options.get(key, suggestion)
             if value:
                 return vol.Optional(key, description={"suggested_value": value})
@@ -533,7 +503,6 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         )
 
     def _regional_holidays(self) -> dict[str, str]:
-        """{name: note} of the cached holidays that carry a note."""
         found: dict[str, str] = {}
         for year in sorted(self.runtime.data.holidays):
             for name, entry in self.runtime.data.holidays[year].items():
@@ -566,8 +535,6 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                 description_placeholders={"notes": notes},
             )
         return self._done(holidays={name: user_input[name] for name in regional})
-
-    # -- balance --------------------------------------------------------
 
     async def async_step_balance(self, user_input=None) -> ConfigFlowResult:
         return self.async_show_menu(
@@ -639,7 +606,6 @@ def _clock(minutes: int) -> str:
     return f"{sign}{abs(minutes) // 60}:{abs(minutes) % 60:02d}"
 
 
-# fixed short labels (translation keys) of the known Bavarian regional days
 _HOLIDAY_LABELS = {
     "Augsburger Friedensfest": "holiday_note_friedensfest",
     "Mariä Himmelfahrt": "holiday_note_mariae_himmelfahrt",
@@ -652,7 +618,6 @@ _SENTENCE_END = re.compile(r"(\w+)([)\"“]*)\.\s+(?=[A-ZÄÖÜ])")
 
 
 def _holiday_label(name: str, note: str, texts: dict[str, str]) -> str:
-    """The fixed label of a known day; the API's note, shortened, for others."""
     key = _HOLIDAY_LABELS.get(name)
     if key and (label := texts.get(key)):
         return label
@@ -660,11 +625,6 @@ def _holiday_label(name: str, note: str, texts: dict[str, str]) -> str:
 
 
 def _first_sentence(note: str) -> str:
-    """The note up to the end of its first sentence.
-
-    A full stop after a known abbreviation ("Art.", "Abs.") or a single letter
-    ("z. B.") does not end the sentence.
-    """
     text = note.strip()
     for match in _SENTENCE_END.finditer(text):
         word = match.group(1).lower()

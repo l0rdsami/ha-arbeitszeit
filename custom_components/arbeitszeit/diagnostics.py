@@ -1,9 +1,3 @@
-"""Redacted diagnostics download (IMPLEMENTATION §2, §7.1).
-
-Entity ids of the install and monitor serials stay out; what is left is what is
-needed to see why the detection decided as it did.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -28,7 +22,6 @@ LOG_ENTRIES = 50
 
 
 def _redacted(reason: str, serials: list[str]) -> str:
-    """The reasons name monitors by serial; the download must not."""
     for serial in sorted(serials, key=len, reverse=True):
         reason = reason.replace(serial, "<monitor>")
     return reason

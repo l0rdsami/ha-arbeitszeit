@@ -1,10 +1,3 @@
-"""Websocket commands of the sidebar panel.
-
-Reading and answering is open to every user (the panel is too); everything that
-changes bookings goes through the `arbeitszeit.*` services, which do the
-validation.
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, date
@@ -25,7 +18,6 @@ from .sensor import TRACKER_STATUS, h
 if TYPE_CHECKING:
     from .runtime import Runtime
 
-# the form blueprints of the repository (file names without `.yaml`)
 FORM_BLUEPRINTS = frozenset(
     {
         "abwesenheit_eintragen",
@@ -45,7 +37,6 @@ def _runtime(hass: HomeAssistant) -> Runtime | None:
 
 
 def form_scripts(hass: HomeAssistant) -> dict[str, str]:
-    """Blueprint name -> entity id of the script made from it (the user names it)."""
     found: dict[str, str] = {}
     for entity_id in sorted(hass.states.async_entity_ids("script")):
         path = blueprint_in_script(hass, entity_id)
@@ -70,7 +61,6 @@ def async_register_commands(hass: HomeAssistant) -> None:
 def ws_week(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """The week containing `week_start` (default: today) with the open questions."""
     runtime = _runtime(hass)
     if runtime is None:
         connection.send_error(msg["id"], "not_loaded", "Arbeitszeit ist nicht geladen.")
@@ -111,15 +101,11 @@ def ws_answer_break(
 def ws_subscribe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """An (empty) event whenever the data changed (figures, reviews, break questions),
-    so the panel reloads at once instead of waiting for its timer."""
 
     @callback
     def changed() -> None:
         connection.send_message(websocket_api.event_message(msg["id"], {}))
 
-    # SIGNAL_UPDATED covers every change of the data; the detection signal fires on
-    # every sensor reading and would make the panel reload all the time.
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(
         hass, SIGNAL_UPDATED, changed
     )
@@ -131,7 +117,6 @@ def ws_subscribe(
 def ws_summary(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Today, week and balance for the summary card (the sensors' numbers)."""
     runtime = _runtime(hass)
     if runtime is None:
         connection.send_error(msg["id"], "not_loaded", "Arbeitszeit ist nicht geladen.")
@@ -169,7 +154,6 @@ def _figures(p: Any) -> dict[str, float]:
 def ws_detection(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Verdict, reasons and signals for the detection card."""
     runtime = _runtime(hass)
     if runtime is None:
         connection.send_error(msg["id"], "not_loaded", "Arbeitszeit ist nicht geladen.")

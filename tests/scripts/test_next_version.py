@@ -1,5 +1,3 @@
-"""Release version from the last tag and the merged PR title (PLAN §8b)."""
-
 import pytest
 
 from scripts.next_version import main, next_version

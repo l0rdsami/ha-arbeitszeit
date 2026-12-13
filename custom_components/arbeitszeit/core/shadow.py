@@ -1,12 +1,3 @@
-"""Shadow-mode review rules and report (IMPLEMENTATION §5.5).
-
-Pure: no clock, no Home Assistant. In shadow mode a detected session books
-nothing; the person reviews it. „Stimmt“ (`confirm`) and „Korrigieren“
-(`correct`) turn it into a real session, „Stimmt nicht“ (`reject`) into
-nothing. The detection itself is never changed, so the report can compare what
-was detected with what the person decided.
-"""
-
 from __future__ import annotations
 
 from collections import Counter
@@ -40,11 +31,8 @@ class ShadowReport:
     rejected: int = 0
     pending: int = 0
     missed: int = 0
-    # reviewed minus detected, in minutes, over the confirmed (0) and corrected
-    # sessions; None while there are none
     average_start_deviation_min: float | None = None
     average_end_deviation_min: float | None = None
-    # how the rejected sessions ended (the tracker's close reason) -> count
     false_positive_causes: dict[str, int] = field(default_factory=dict)
 
 
@@ -53,7 +41,6 @@ def _clock(moment: datetime, tz: ZoneInfo) -> str:
 
 
 def review_text(shadow: ShadowSession, tz: ZoneInfo) -> str:
-    """The review question, e.g. „Erkannt: Mo 08:12 to 12:30 (Weg 10:05 to 10:45)“."""
     session = shadow.session
     assert session.end is not None
     start = session.start.astimezone(tz)
@@ -90,10 +77,6 @@ def _deducted(breaks: list[Break]) -> list[Break]:
 def confirm(
     shadow: ShadowSession, new_id: str, at: datetime
 ) -> tuple[ShadowSession, Session]:
-    """„Stimmt“: a real session with the detected times.
-
-    The breaks are the „Weg“ times the review text showed, so they are deducted.
-    """
     _guard(shadow)
     detected = shadow.session
     session = Session(
@@ -122,7 +105,6 @@ def correct(
     start: datetime | None,
     end: datetime | None,
 ) -> tuple[ShadowSession, Session]:
-    """„Korrigieren“: a real session with the corrected times, deviation recorded."""
     _guard(shadow)
     if start is None and end is None:
         raise ValidationError("nothing_to_change")
@@ -137,8 +119,6 @@ def correct(
         start=begin,
         end=finish,
         source=SessionSource.EDITED,
-        # a break outside the corrected span has nothing to deduct from; one that
-        # reaches over its edge is cut to the span
         breaks=_deducted(_clipped(detected.breaks, begin, finish)),
     )
     reviewed = replace(
@@ -153,7 +133,6 @@ def correct(
 
 
 def reject(shadow: ShadowSession, at: datetime) -> ShadowSession:
-    """„Stimmt nicht“: a false positive, nothing is booked."""
     _guard(shadow)
     return replace(shadow, review=ReviewStatus.REJECTED, reviewed_at=at)
 
@@ -165,7 +144,6 @@ def report(
     last: date,
     tz: ZoneInfo,
 ) -> ShadowReport:
-    """Counts and deviations of the sessions that started on `first`..`last` (local)."""
 
     def in_range(moment: datetime) -> bool:
         return first <= moment.astimezone(tz).date() <= last

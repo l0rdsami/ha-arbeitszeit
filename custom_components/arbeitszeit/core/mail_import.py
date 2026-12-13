@@ -1,11 +1,3 @@
-"""Vacation mail (IMPLEMENTATION §5.8): the `text/calendar` part of a forwarded invite.
-
-Pure: text in, decision out. `evaluate` reads one Outlook invite and, given the
-SEQUENCE already imported for its UID, says what to do with the absences. Only the
-event's UID, SEQUENCE, METHOD, SUMMARY and start/end are read; organiser and
-attendees are never looked at, so nothing about people can reach storage or logs.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -21,8 +13,6 @@ SUMMARY_LIMIT = 80
 
 
 class MailError(Exception):
-    """The mail is not a usable invite. `reason` is a fixed key, never mail content."""
-
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
@@ -30,19 +20,15 @@ class MailError(Exception):
 
 @dataclass(frozen=True)
 class Import:
-    """Create the absences (or replace the ones of an earlier version)."""
-
     uid: str
     sequence: int
     first: date
-    last: date  # inclusive
+    last: date
     kind: AbsenceKind
 
 
 @dataclass(frozen=True)
 class Remove:
-    """The invite was cancelled: remove its absences."""
-
     uid: str
     sequence: int
 
@@ -50,17 +36,15 @@ class Remove:
 @dataclass(frozen=True)
 class Ignore:
     uid: str
-    reason: str  # "stale"
+    reason: str
 
 
 @dataclass(frozen=True)
 class Ask:
-    """Nothing is stored; the person is asked which kind of absence this is."""
-
     uid: str
     summary: str
     first: date | None
-    reason: str  # "unknown_kind" | "timed"
+    reason: str
 
 
 Decision = Import | Remove | Ignore | Ask
@@ -77,12 +61,10 @@ class _Event:
 
 
 def evaluate(payload: str, known_sequence: int | None) -> Decision:
-    """Decide what the mail means. Raises `MailError` for a broken one."""
     event = _read(_decode(payload))
     if event.method not in ("REQUEST", "CANCEL"):
         raise MailError("unsupported_method")
     if event.method == "CANCEL":
-        # Outlook often cancels with the SEQUENCE of the last request
         if known_sequence is not None and event.sequence < known_sequence:
             return Ignore(event.uid, "stale")
         return Remove(event.uid, event.sequence)
@@ -92,7 +74,6 @@ def evaluate(payload: str, known_sequence: int | None) -> Decision:
 
 
 def uid_of(payload: str) -> str:
-    """The invite's UID (to look up what was imported before). Raises `MailError`."""
     return _read(_decode(payload)).uid
 
 
@@ -108,7 +89,7 @@ def _request(event: _Event) -> Decision:
         end_params, end_value = event.end
         if not _is_date(end_params, end_value):
             raise MailError("bad_date")
-        last = _day(end_value) - timedelta(days=1)  # DTEND is exclusive
+        last = _day(end_value) - timedelta(days=1)
         if last < first:
             raise MailError("bad_range")
     kind = KINDS.get(event.summary.casefold())
@@ -132,7 +113,7 @@ def _read(text: str) -> _Event:
     lines: list[str] = []
     for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         if line[:1] in (" ", "\t") and lines:
-            lines[-1] += line[1:]  # RFC 5545 folding
+            lines[-1] += line[1:]
         else:
             lines.append(line)
     method = ""

@@ -1,8 +1,3 @@
-"""PR 4: balance adjustments, bookings and Einsatz edits through services.
-
-Dec 2026: Mo 7, Sa 12, So 13. Balance start = the day the integration is set up.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -19,7 +14,6 @@ def stored(hass_storage: dict, name: str) -> list[dict]:
 async def test_adjustment_dated_today_counts_in_both_balances_at_once(
     hass, hass_storage, freezer
 ):
-    # S-L10b, on a Saturday so that today's own delta is 0
     entry = await setup(hass, freezer, "2026-12-12 10:00")
 
     await call(hass, "adjust_balance", hours="2:00", reason="synthetic")
@@ -75,7 +69,6 @@ async def test_bad_booking_is_refused(hass, hass_storage, freezer, text, key):
 async def test_booking_is_compared_but_never_changes_the_balance(
     hass, hass_storage, freezer
 ):
-    # S-L16/S-L18: 7:00 tracked, 7:15 booked -> +0:15 difference, balance untouched
     entry = await setup(hass, freezer, "2026-12-07 16:00")
     await call(
         hass,
@@ -130,7 +123,6 @@ async def _call_on_monday(hass, start, end):
 
 
 async def test_call_over_22_oclock_needs_a_credit_day(hass, hass_storage, freezer):
-    # S-L12: Einsatz Mon 20:00-23:30 with 6:00 worked
     entry = await setup(hass, freezer, "2026-12-07 23:50")
     await call(
         hass,
@@ -142,7 +134,6 @@ async def test_call_over_22_oclock_needs_a_credit_day(hass, hass_storage, freeze
     )
     session_id = await _call_on_monday(hass, "20:00:00", "23:30:00")
 
-    # not picked: split by the 22:00 rule for display, nothing credited
     assert hours(hass, entry, "einsatz_today") == pytest.approx(2.0)
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
     missing = state(hass, entry, "einsatz_credited_today").attributes[
@@ -150,7 +141,6 @@ async def test_call_over_22_oclock_needs_a_credit_day(hass, hass_storage, freeze
     ]
     assert [m["id"] for m in missing] == [session_id]
 
-    # picked: start day -> whole call on Monday, credit capped at 7:00 - 6:00
     await call(hass, "edit_einsatz", session_id=session_id, credit_next_day=False)
     assert hours(hass, entry, "einsatz_today") == pytest.approx(3.5)
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(1.0)
@@ -160,7 +150,6 @@ async def test_call_over_22_oclock_needs_a_credit_day(hass, hass_storage, freeze
         == []
     )
 
-    # picked: next day -> nothing on Monday any more
     await call(hass, "edit_einsatz", session_id=session_id, credit_next_day=True)
     assert hours(hass, entry, "einsatz_today") == pytest.approx(0.0)
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
@@ -170,7 +159,6 @@ async def test_call_over_22_oclock_needs_a_credit_day(hass, hass_storage, freeze
 async def test_no_credit_and_employer_credit_override_the_rule(
     hass, hass_storage, freezer
 ):
-    # S-L13/S-L14: 6:30 worked + a 2:00 call
     entry = await setup(hass, freezer, "2026-12-07 21:00")
     await call(
         hass,

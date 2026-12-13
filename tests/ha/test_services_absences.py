@@ -1,9 +1,3 @@
-"""PR 4: absences through services (IMPL §7.2, PLAN §7c).
-
-Dec 2026: Mo 7, Di 8, Mi 9, Do 10, Fr 11. Jan 2027: Mo 4 .. Fr 8, Mi 6 = holiday
-(seeded into the holiday cache; fetching holidays is not part of this PR).
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -54,7 +48,6 @@ async def test_range_skips_the_holiday_and_reports_it(hass, hass_storage, freeze
 async def test_weekend_inside_a_range_is_skipped(hass, hass_storage, freezer):
     await setup(hass, freezer)
 
-    # Fri 11 Dec - Mon 14 Dec 2026
     result = await call(
         hass,
         "add_absence",
@@ -116,7 +109,6 @@ async def test_flex_day_keeps_the_target(hass, hass_storage, freezer):
     )
 
     assert hours(hass, entry, "target_today") == pytest.approx(7.0)
-    # S-L6: nothing worked on a Gleittag, so today's delta is -7:00
     assert hours(hass, entry, "balance_incl_today") == pytest.approx(-7.0)
 
 
@@ -159,7 +151,6 @@ async def test_absence_over_a_day_with_a_session_needs_force(
 async def test_office_day_over_a_session_needs_no_force_and_is_left_out(
     hass, hass_storage, freezer
 ):
-    # S-L5: a Bürotag with 2:00 of home work changes neither week nor balance
     entry = await setup(hass, freezer, "2026-12-07 16:00")
     await call(
         hass,

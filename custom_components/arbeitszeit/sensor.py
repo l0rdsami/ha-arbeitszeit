@@ -1,5 +1,3 @@
-"""Sensors: today / week / month, balance, bookings difference, status."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -39,7 +37,6 @@ TRACKER_STATUS = {
 
 
 def h(value: timedelta) -> float:
-    """Hours, rounded to 4 decimals (0.36 s) for display."""
     return round(value.total_seconds() / 3600, 4)
 
 
@@ -204,8 +201,6 @@ class ArbeitszeitSensor(ArbeitszeitEntity, SensorEntity):
 
 
 class DetectionSensor(DetectionEntity, SensorEntity):
-    """What the detection sees right now, and why (diagnostic)."""
-
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = VERDICTS
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -233,8 +228,6 @@ class DetectionSensor(DetectionEntity, SensorEntity):
 
 
 class CalibrationSensor(DetectionEntity, SensorEntity):
-    """A learned power value (diagnostic)."""
-
     _attr_device_class = SensorDeviceClass.POWER
     _attr_native_unit_of_measurement = UnitOfPower.WATT
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -250,8 +243,6 @@ class CalibrationSensor(DetectionEntity, SensorEntity):
 
 
 class OpenReviewsSensor(DetectionEntity, SensorEntity):
-    """Detected sessions waiting for „Stimmt“ / „Stimmt nicht“."""
-
     def __init__(self, runtime) -> None:
         super().__init__(runtime, "shadow_open_reviews")
 

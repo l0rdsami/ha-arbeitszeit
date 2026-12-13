@@ -1,10 +1,3 @@
-"""PR 10b: the detection in the options (IMPLEMENTATION §6, §7.5).
-
-Options -> „Erkennung“ is a menu: the settings (mode, pins), „Neu einlernen“ and
-„Laptop-Eingang einlernen“. The delays are in „Verhalten“ (§7.5). Everything is
-synthetic: made-up monitor serials, made-up watts.
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -59,12 +52,6 @@ def full_learner() -> tuple[Calibration, LearnerState]:
 
 def stored_learner(hass_storage) -> tuple[Calibration, LearnerState]:
     return learner_codec.decode(hass_storage[LEARNER_KEY]["data"])
-
-
-# -- the menu ------------------------------------------------------------------------
-
-
-# -- mode and pins -------------------------------------------------------------------
 
 
 async def test_the_mode_defaults_to_shadow_and_live_can_be_chosen(
@@ -131,11 +118,7 @@ async def test_a_pin_must_be_a_sensible_wattage(hass, hass_storage, freezer):
         await submit(hass, result, {"detection_mode": "shadow", "base_w": -5})
 
 
-# -- delays (Verhalten) --------------------------------------------------------------
-
-
 async def test_a_longer_away_delay_postpones_the_question(hass, hass_storage, freezer):
-    """Leaving at 12:00: with 5 min the question comes 12:05, with 20 min 12:20."""
     entry = await setup_detection(hass, freezer, NOW)
     result = await open_step(hass, entry, "behaviour")
     await submit(
@@ -149,14 +132,12 @@ async def test_a_longer_away_delay_postpones_the_question(hass, hass_storage, fr
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await at(hass, freezer, "12:00", presence="off")
     await run_to(hass, freezer, "12:10")
-    assert (
-        state(hass, entry, "status").state == "inaktiv"
-    )  # shadow: Status is real only
+    assert state(hass, entry, "status").state == "inaktiv"
     engine = entry.runtime_data.engine
     assert engine.snapshot.state.value == "away"
     await run_to(hass, freezer, "12:25")
     assert engine.snapshot.state.value == "asking"
-    await run_to(hass, freezer, "12:55")  # 20 + 30 min after leaving
+    await run_to(hass, freezer, "12:55")
     assert engine.snapshot.state.value == "idle"
 
 
@@ -170,9 +151,6 @@ async def test_a_delay_of_zero_is_refused(hass, hass_storage, freezer):
             result,
             {"crediting": True, "calendar_view": True, "away_delay": 0},
         )
-
-
-# -- „Neu einlernen“ -----------------------------------------------------------------
 
 
 async def relearn(hass, entry, part: str) -> dict:
@@ -190,7 +168,7 @@ async def test_relearning_the_monitors_drops_only_their_samples(
     result = await relearn(hass, entry, "monitors")
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    learner = stored_learner(hass_storage)[1]  # written at once, not at unload
+    learner = stored_learner(hass_storage)[1]
     assert learner.monitors == ()
     full = full_learner()[1]
     assert learner.pc_use == full.pc_use
@@ -243,15 +221,12 @@ async def test_relearning_survives_a_restart(hass, hass_storage, freezer):
 async def test_without_detection_there_is_nothing_to_relearn(
     hass, hass_storage, freezer
 ):
-    entry = await setup(hass, freezer, "2026-12-09 10:00")  # no sensors
+    entry = await setup(hass, freezer, "2026-12-09 10:00")
 
     for step in ("relearn", "learn_inputs"):
         result = await open_step(hass, entry, "detection", step)
         assert result["type"] is FlowResultType.ABORT
         assert result["reason"] == "no_detection"
-
-
-# -- „Laptop-Eingang einlernen“ ------------------------------------------------------
 
 
 async def agent_setup(hass, freezer, **extra):
@@ -272,7 +247,7 @@ async def test_the_input_of_the_monitor_that_changed_is_stored(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     calib, _ = stored_learner(hass_storage)
-    assert dict(calib.laptop_inputs) == {"SN-A": "0x0f"}  # SN-B did not change
+    assert dict(calib.laptop_inputs) == {"SN-A": "0x0f"}
     assert calib.unusable_monitors == frozenset()
 
 
@@ -296,11 +271,10 @@ async def test_a_monitor_going_dark_is_marked_not_evaluable(
 async def test_a_monitor_missing_from_the_reading_counts_as_aus(
     hass, hass_storage, freezer
 ):
-    """It stops answering on the other input and LNXlink leaves it out."""
     entry = await agent_setup(hass, freezer)
     result = await open_step(hass, entry, "detection", "learn_inputs")
 
-    put(hass, monitors=monitors('{"SN-B":"0x05"}', "pc"))  # SN-A is gone
+    put(hass, monitors=monitors('{"SN-B":"0x05"}', "pc"))
     result = await submit(hass, result, {})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -395,7 +369,6 @@ async def test_the_sensor_failing_while_the_form_is_open_is_an_error(
 async def test_a_monitor_that_only_appears_later_is_not_learned(
     hass, hass_storage, freezer
 ):
-    """A new serial has no „before“: it is not a change of an input."""
     entry = await agent_setup(hass, freezer)
     result = await open_step(hass, entry, "detection", "learn_inputs")
 
@@ -416,6 +389,3 @@ async def test_the_learned_input_survives_a_restart(hass, hass_storage, freezer)
     await hass.async_block_till_done()
 
     assert dict(stored_learner(hass_storage)[0].laptop_inputs) == {"SN-A": "0x0f"}
-
-
-# -- German texts --------------------------------------------------------------------

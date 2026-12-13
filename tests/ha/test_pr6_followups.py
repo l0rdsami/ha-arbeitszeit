@@ -1,8 +1,3 @@
-"""PR 6 follow-ups: balance start in the future, holiday notes.
-
-Now = Mon 7 Dec 2026 08:00 Berlin; a workday with a 7:00 target and nothing worked.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -15,7 +10,7 @@ from .test_options_flow import open_step, submit
 
 @pytest.mark.parametrize(
     ("start", "incl_today"),
-    [("2026-12-08", 0.0), ("2026-12-07", -7.0)],  # tomorrow: nothing; today: counts
+    [("2026-12-08", 0.0), ("2026-12-07", -7.0)],
 )
 async def test_balance_incl_today_counts_today_only_from_the_start_day_on(
     hass, hass_storage, freezer, start, incl_today

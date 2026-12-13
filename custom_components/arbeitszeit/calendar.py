@@ -1,11 +1,3 @@
-"""Optional calendar view of the sessions (PLAN §5, IMPLEMENTATION §7.1).
-
-A view on the store, never a second copy: every event is a session, and an edit
-made in the calendar goes through the same runtime operations (and so the same
-validation) as the services. Events are created as work sessions; a call-out is
-added with the `add_session` service.
-"""
-
 from __future__ import annotations
 
 import functools
@@ -38,8 +30,6 @@ if TYPE_CHECKING:
 KEY = "calendar"
 SHADOW_KEY = "shadow_calendar"
 ONE_MINUTE = timedelta(minutes=1)
-# HA's calendar trigger polls 15 minutes ahead; its windows run a little longer
-# when a poll is late, so anything up to twice that counts as trigger-sized.
 TRIGGER_SPAN = timedelta(minutes=30)
 UNCONFIRMED = "einsatz_unconfirmed"
 DEFAULT_TITLES = {
@@ -50,7 +40,6 @@ DEFAULT_TITLES = {
 
 
 def title_of(session: Session, titles: dict[str, str]) -> str:
-    """A call that was not confirmed (yet) says so in the calendar."""
     if session.kind is SessionKind.EINSATZ and not session.confirmed:
         return titles[UNCONFIRMED]
     return titles[session.kind.value]
@@ -69,7 +58,6 @@ async def async_setup_entry(
     if calendar_enabled(entry):
         async_add_entities([SessionCalendar(entry.runtime_data)])
         return
-    # Option off: the entity goes away, the data stays.
     registry = er.async_get(hass)
     if existing := registry.async_get_entity_id(
         "calendar", DOMAIN, f"{entry.entry_id}_{KEY}"
@@ -84,8 +72,6 @@ def _unsupported() -> ServiceValidationError:
 
 
 def _german(method):
-    """HA's calendar handlers send `str(error)`, which is English: re-raise the
-    integration's validation errors with the message in the user's language."""
 
     @functools.wraps(method)
     async def wrapper(self, *args: Any, **kwargs: Any):
@@ -98,14 +84,13 @@ def _german(method):
 
 
 def _moment(value: Any) -> datetime:
-    """A start or end from the calendar; all-day values are no work session."""
     if isinstance(value, datetime):
         return value
     raise _unsupported()
 
 
 class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
-    _attr_name = None  # named after the device: calendar.arbeitszeit
+    _attr_name = None
     _attr_supported_features = (
         CalendarEntityFeature.CREATE_EVENT
         | CalendarEntityFeature.DELETE_EVENT
@@ -123,10 +108,7 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         self._titles = await self._load_titles()
 
     async def _localised(self, err: ServiceValidationError) -> HomeAssistantError:
-        """`err` with its message in the user's language, placeholders filled."""
         return HomeAssistantError(await refusal(self.hass, err) or str(err))
-
-    # -- reading ---------------------------------------------------------
 
     async def _load_titles(self) -> dict[str, str]:
         texts = await translations(self.hass, "common")
@@ -142,10 +124,6 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         now: datetime,
         window: tuple[datetime, datetime],
     ) -> CalendarEvent:
-        # An open session is listed up to now. For a trigger-sized window that
-        # reaches into the future it is still going on, so it ends beyond the
-        # window: otherwise HA's calendar trigger sees an `end` at every poll.
-        # Day, week and month views keep "up to now" (no bar to the screen edge).
         end = session.end or max(now, session.start + ONE_MINUTE)
         first, last = window
         if session.end is None and last > now and last - first <= TRIGGER_SPAN:
@@ -169,7 +147,6 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
 
     @property
     def event(self) -> CalendarEvent | None:
-        """The session in progress, else the next one (state `on` / `off`)."""
         now = dt_util.now()
         events = self._events(self._titles, (now, now + ONE_MINUTE))
         current = [e for e in events if e.start <= now < e.end]
@@ -181,7 +158,6 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
     @callback
     def _refresh(self) -> None:
         if self._language != self.hass.config.language:
-            # titles come in the user's language: reload them, then write
             self.hass.async_create_task(self._reload_titles())
             return
         self.async_write_ha_state()
@@ -200,8 +176,6 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
             for e in self._events(titles, (start_date, end_date))
             if e.start < end_date and e.end > start_date
         ]
-
-    # -- editing: the same operations as the services ---------------------
 
     @_german
     async def async_create_event(self, **kwargs: Any) -> None:
@@ -235,8 +209,6 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
                     translation_domain=DOMAIN, translation_key="calendar_title_fixed"
                 )
             if current.end is None and end is not None:
-                # a live window shows a running session ending after now; an end
-                # at or before now would be an attempt to stop it
                 if end <= dt_util.now():
                     raise ServiceValidationError(
                         translation_domain=DOMAIN, translation_key="calendar_open_end"
@@ -255,11 +227,6 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
 
 
 class ShadowCalendar(DetectionEntity, CalendarEntity):
-    """The detected sessions of shadow mode, with their review result.
-
-    A view only: a detection is changed by reviewing it, not by editing it here.
-    """
-
     _attr_supported_features = CalendarEntityFeature(0)
 
     def __init__(self, runtime: Runtime) -> None:

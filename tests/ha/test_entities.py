@@ -1,17 +1,3 @@
-"""PR 4: sensors after a scripted week, hand-calculated (IMPL §4, §7.1).
-
-Week Mo 30 Nov - So 6 Dec 2026, "now" = Fr 4 Dec 12:00; the integration is set up on
-Mo 30 Nov, which is the balance start. Standard schedule Mo-Fr 7 h, no holidays.
-
-| Day      | Entries                                    | credited | delta |
-| Mo 30.11 | work 8-15 (7:00); booked 7:15              | 7:00     |  0:00 |
-| Di  1.12 | work 8-14:30 (6:30) + Einsatz 19-21 (2:00) | 7:00     |  0:00 |
-|          | credit = min(2:00, 7:00 - 6:30) = 0:30; booked 7:00           |
-| Mi  2.12 | work 8-16 (8:00) + Einsatz 18-19 (1:00)    | 8:00     | +1:00 |
-| Do  3.12 | vacation, target 0                         | 0:00     |  0:00 |
-| Fr  4.12 | session open since 10:00, now 12:00        | 2:00     | -5:00 |
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -28,7 +14,6 @@ async def _scripted_week(hass, freezer):
         ("2026-12-02", "work", "08:00:00", "16:00:00"),
         ("2026-12-02", "einsatz", "18:00:00", "19:00:00"),
     ):
-        # entries can only end in the past: the clock follows the script
         await move_to(hass, freezer, f"{day} {end[:5]}")
         await call(hass, "add_session", date=day, start=start, end=end, kind=kind)
     await call(
@@ -78,7 +63,7 @@ async def test_period_sensors_expose_their_parts(hass, hass_storage, freezer):
     month = state(hass, entry, "month").attributes
     assert month["worked"] == pytest.approx(16.5)
     assert month["credit"] == pytest.approx(0.5)
-    assert month["target"] == pytest.approx(154.0)  # 23 weekdays - 1 vacation day
+    assert month["target"] == pytest.approx(154.0)
     assert month["delta"] == pytest.approx(-137.0)
 
     today = state(hass, entry, "today").attributes
@@ -135,7 +120,6 @@ async def test_week_overview_lists_the_seven_days(hass, hass_storage, freezer):
 async def test_days_without_a_booking_are_counted(hass, hass_storage, freezer):
     entry = await _scripted_week(hass, freezer)
 
-    # Wed (worked, not booked) and Fri (today); the vacation day does not count
     assert state(hass, entry, "booked_diff_week").attributes["tage_ohne_buchung"] == 2
 
 
@@ -159,7 +143,7 @@ async def test_status_and_its_attributes(hass, hass_storage, freezer):
 
 
 async def test_target_today_is_zero_on_a_weekend(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, "2026-12-12 10:00")  # Saturday
+    entry = await setup(hass, freezer, "2026-12-12 10:00")
 
     assert hours(hass, entry, "target_today") == pytest.approx(0.0)
 

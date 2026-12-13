@@ -1,8 +1,3 @@
-"""PR 5: the setup flow (IMPL §7.5): schedule, then sensors, all optional.
-
-Dec 2026: Mo 7, Fr 11.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -39,7 +34,7 @@ async def test_setup_with_no_sensors_works_with_the_default_schedule(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     [entry] = hass.config_entries.async_entries(DOMAIN)
     assert entry.state is ConfigEntryState.LOADED
-    assert hours(hass, entry, "target_today") == pytest.approx(7.0)  # Monday
+    assert hours(hass, entry, "target_today") == pytest.approx(7.0)
     assert entry.options.get("presence") is None
     assert hass_storage[KEY]["data"]["schedules"] == [
         {"valid_from": "2000-01-01", "minutes": [420, 420, 420, 420, 420, 0, 0]}
@@ -53,7 +48,6 @@ async def test_setup_with_no_sensors_works_with_the_default_schedule(
 async def test_the_schedule_chosen_at_setup_sets_the_targets(
     hass, hass_storage, freezer
 ):
-    # 4-day week Mo-Do 8:45, Friday free
     result = await _start(hass, freezer, "2026-12-07 08:00")
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
@@ -138,7 +132,6 @@ async def test_takeover_asks_for_a_schedule_when_the_old_data_has_none(
         0,
         0,
     ]
-    # the old facts are untouched
     assert hass_storage[KEY]["data"]["balance_base"] == populated()["balance_base"]
 
 

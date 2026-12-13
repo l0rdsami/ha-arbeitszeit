@@ -1,10 +1,3 @@
-"""Wires the store and the pure core to Home Assistant: operations and figures.
-
-Every operation validates first, changes the in-memory data, saves at once and
-then tells the entities to update. Totals are never stored; `summary` is
-recomputed from the facts after each change and once a minute.
-"""
-
 from __future__ import annotations
 
 import functools
@@ -60,16 +53,14 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# Until the options flow exists: Mo-Fr 7 h from the beginning of time.
 DEFAULT_SCHEDULE = Schedule(date(2000, 1, 1), (420, 420, 420, 420, 420, 0, 0))
 ZERO = timedelta(0)
-PICKER_DAYS = 14  # today and the 13 days before it
+PICKER_DAYS = 14
 WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 
 
 def _hours(value: timedelta) -> float:
-    """Hours rounded like the sensors' (4 decimals)."""
     return round(value.total_seconds() / 3600, 4)
 
 
@@ -85,8 +76,6 @@ class WeekDay:
 
 @dataclass(frozen=True)
 class Summary:
-    """Everything the entities show, computed once per refresh."""
-
     now: datetime
     today: DayFigures
     week: PeriodFigures
@@ -101,14 +90,13 @@ class Summary:
     needs_credit_day: list[Session]
     needs_manual: list[Session]
     tracker_state: TrackerState = TrackerState.IDLE
-    einsatz_running: bool = False  # a confirmed call is going on
+    einsatz_running: bool = False
     away_since: datetime | None = None
 
 
 def _translated[R](
     func: Callable[..., Awaitable[R]],
 ) -> Callable[..., Awaitable[R]]:
-    """Turn a core `ValidationError` into a German `ServiceValidationError`."""
 
     @functools.wraps(func)
     async def wrapper(*args: Any, **kwargs: Any) -> R:
@@ -127,31 +115,23 @@ def _translated[R](
 
 
 def calendar_enabled(entry: ConfigEntry) -> bool:
-    """The calendar view is on unless the option says otherwise."""
     return entry.options.get("calendar_view", True)
 
 
 class Runtime:
-    """Operations on the data and the figures derived from it."""
-
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, store: ArbeitszeitStore
     ) -> None:
         self.hass = hass
         self.entry = entry
         self.store = store
-        # what the entities were set up with; a change needs a reload
         self.calendar_view: bool = calendar_enabled(entry)
-        # the session the edit forms act on by default (the select entity)
         self.selected_session_id: str | None = None
-        # the detection, if any sensor is set up (else manual use only)
         self.engine: Engine | None = None
         self.detection_signature = detection_signature(entry.options)
         self.summary = self._summarise()
         if engine_wanted(entry.options):
             self.engine = Engine(self)
-
-    # -- plumbing ------------------------------------------------------
 
     @property
     def data(self) -> StoreData:
@@ -171,12 +151,10 @@ class Runtime:
         return dt_util.get_default_time_zone()
 
     def refresh(self) -> None:
-        """Recompute the figures and let every entity update."""
         self.summary = self._summarise()
         async_dispatcher_send(self.hass, SIGNAL_UPDATED)
 
     async def _commit(self, **changes: Any) -> None:
-        """Apply `changes` to the data and save; a failed save undoes them."""
         before = {name: getattr(self.data, name) for name in changes}
         for name, value in changes.items():
             setattr(self.data, name, value)
@@ -191,13 +169,6 @@ class Runtime:
         self.refresh()
 
     async def async_initialise(self) -> None:
-        """First setup: store the schedule and the balance start.
-
-        The balance starts on the day the entry was created and the schedule is
-        the one chosen in the setup flow (default Mo-Fr 7 h), valid from the
-        beginning of time. Both are stored once, so a reinstall that takes the
-        old data over keeps them.
-        """
         changes: dict[str, Any] = {}
         if self.data.balance_base is None:
             created = self.entry.created_at.astimezone(self.tz).date()
@@ -209,19 +180,15 @@ class Runtime:
         if changes:
             await self._commit(**changes)
 
-    # -- settings (options flow) ---------------------------------------
-
     @property
     def today(self) -> date:
         return dt_util.now().date()
 
     def editable_schedules(self) -> list[Schedule]:
-        """Versions starting in the current week or later."""
         monday = week_start(self.today)
         return [s for s in self.data.schedules if s.valid_from >= monday]
 
     def current_minutes(self) -> tuple[int, ...]:
-        """The weekly minutes in force today (to prefill forms)."""
         valid = [s for s in self.data.schedules if s.valid_from <= self.today]
         return (
             max(valid, key=lambda s: s.valid_from) if valid else DEFAULT_SCHEDULE
@@ -234,10 +201,6 @@ class Runtime:
         await self._commit(balance_base=base)
 
     async def reset_balance(self) -> None:
-        """Balance 0 from today on; sessions and everything else stay.
-
-        Adjustments dated today count at once, so the start takes them out again.
-        """
         today = self.today
         counted = sum(a.minutes for a in self.data.adjustments if a.date == today)
         await self._commit(balance_base=BalanceBase(today, -counted))
@@ -246,7 +209,7 @@ class Runtime:
         data = self.data
         base = data.balance_base or BalanceBase(
             self.entry.created_at.astimezone(self.tz).date()
-        )  # only until `async_initialise` has stored it
+        )
         return Ledger(
             sessions=data.sessions,
             schedules=data.schedules or [DEFAULT_SCHEDULE],
@@ -265,10 +228,6 @@ class Runtime:
         return resolve_holidays(None, self.data.holidays, switches)
 
     async def async_refresh_holidays(self) -> None:
-        """Fetch this and next year if the cache is stale or incomplete (weekly).
-
-        A year that cannot be fetched keeps its cached payload.
-        """
         now = dt_util.utcnow()
         this_year = dt_util.now().year
         years = [this_year, this_year + 1]
@@ -292,11 +251,9 @@ class Runtime:
             _LOGGER.warning("Could not save the fetched holidays")
 
     def _aware(self, value: datetime) -> datetime:
-        """A naive datetime from a form is local wall time."""
         return value if value.tzinfo else value.replace(tzinfo=self.tz)
 
     def today_worked(self) -> timedelta:
-        """Worked time of today so far (a running session counts up to now)."""
         now = dt_util.now()
         return self._ledger(now).day(now.date()).worked
 
@@ -317,11 +274,6 @@ class Runtime:
         raise ValidationError("session_not_found")
 
     def _label(self, session: Session) -> str:
-        """Wall-clock label of a session in the picker.
-
-        Like `Mo 01.12. 08:12\N{EN DASH}12:30 (Arbeit)`; a running session ends in
-        `läuft`.
-        """
         start = session.start.astimezone(self.tz)
         end = (
             session.end.astimezone(self.tz).strftime("%H:%M")
@@ -334,7 +286,6 @@ class Runtime:
         )
 
     def _recent(self) -> list[Session]:
-        """Sessions of the last 14 days, newest first."""
         first = self.today - timedelta(days=PICKER_DAYS - 1)
         recent = [
             s for s in self.data.sessions if s.start.astimezone(self.tz).date() >= first
@@ -342,7 +293,6 @@ class Runtime:
         return sorted(recent, key=lambda s: s.start, reverse=True)
 
     def _labels(self, sessions: list[Session]) -> dict[str, str]:
-        """id -> unique label; equal labels (the fall-back hour) get the zone."""
         labels = {s.id: self._label(s) for s in sessions}
         counts = Counter(labels.values())
         for s in sessions:
@@ -351,27 +301,24 @@ class Runtime:
                 labels[s.id] = f"{labels[s.id][:-1]}, {zone})"
         counts = Counter(labels.values())
         seen: Counter[str] = Counter()
-        for s in sessions:  # still equal (cannot happen for real data): number them
+        for s in sessions:
             if counts[labels[s.id]] > 1:
                 seen[labels[s.id]] += 1
                 labels[s.id] = f"{labels[s.id]} ({seen[labels[s.id]]})"
         return labels
 
     def session_choices(self) -> dict[str, str]:
-        """label -> session id of the last 14 days, newest first."""
         recent = self._recent()
         labels = self._labels(recent)
         return {labels[s.id]: s.id for s in recent}
 
     def label_of(self, session_id: str) -> str:
-        """The picker label of a session (a plain one if it is out of the list)."""
         for label, sid in self.session_choices().items():
             if sid == session_id:
                 return label
         return self._label(self._session(session_id))
 
     def selected_label(self) -> str | None:
-        """The label of the selected session; None if it is gone or too old."""
         return next(
             (
                 label
@@ -386,7 +333,6 @@ class Runtime:
         self.refresh()
 
     def _target_session(self, session_id: str | None) -> str:
-        """An explicit id wins; otherwise the session picked in the select."""
         if session_id:
             return session_id
         if self.selected_label() is None:
@@ -396,8 +342,6 @@ class Runtime:
 
     def _replaced(self, new: Session) -> list[Session]:
         return [new if s.id == new.id else s for s in self.data.sessions]
-
-    # -- figures -------------------------------------------------------
 
     def _summarise(self) -> Summary:
         now = dt_util.now()
@@ -443,7 +387,6 @@ class Runtime:
                 s.kind is SessionKind.EINSATZ and s.end is None and s.confirmed
                 for s in self.data.sessions
             ),
-            # in shadow mode nothing is booked: Status follows the real sessions
             tracker_state=self.engine.snapshot.state
             if self.engine and self.engine.reports_state
             else TrackerState.IDLE,
@@ -453,11 +396,6 @@ class Runtime:
         )
 
     def week_view(self, any_day: date) -> dict[str, Any]:
-        """The week of `any_day` for the sidebar panel.
-
-        Figures come from the same ledger as the sensors; the sessions are shown
-        in local wall-clock time on the day they started.
-        """
         monday = week_start(any_day)
         ledger = self._ledger(dt_util.now())
         bookings = {b.date: b.minutes for b in self.data.bookings}
@@ -532,7 +470,6 @@ class Runtime:
         }
 
     def pending_breaks(self) -> list[dict[str, Any]]:
-        """Breaks of real sessions that still wait for „abziehen?“."""
         if self.engine is None:
             return []
         waiting = set(self.engine.snapshot.pending_breaks)
@@ -549,11 +486,8 @@ class Runtime:
             if b.id in waiting
         ]
 
-    # -- work sessions -------------------------------------------------
-
     @_translated
     async def start(self, start: datetime | None = None) -> str:
-        """Open a work session at `start` (default now)."""
         if self.open_work() is not None:
             raise ValidationError("session_already_open")
         now = dt_util.now()
@@ -567,8 +501,6 @@ class Runtime:
             source=SessionSource.MANUAL,
         )
         if self.engine is not None and self.engine.live:
-            # live: the tracker runs this session, so its automatic stops apply
-            # and its re-arm block holds after the stop
             mark = self.engine.checkpoint()
             session_id = self.engine.manual_start(begin)
             if session_id is None:
@@ -580,7 +512,6 @@ class Runtime:
 
     @_translated
     async def stop(self, end: datetime | None = None) -> None:
-        """Close the open work session at `end` (default now)."""
         current = self.open_work()
         if current is None:
             raise ValidationError("no_open_session")
@@ -614,11 +545,6 @@ class Runtime:
         )
 
     def _tracker_runs(self, session: Session) -> bool:
-        """Is this the real session the tracker is running?
-
-        Then it, and not the data, closes or discards it: a tracker that did not
-        hear of the stop would close it again later and move its end.
-        """
         return (
             self.engine is not None
             and self.engine.snapshot.open_session_id == session.id
@@ -633,10 +559,6 @@ class Runtime:
         await self._persist(mark)
 
     async def _persist(self, mark: tuple[Any, ...]) -> None:
-        """Save what the engine changed in memory, then update the entities.
-
-        A failed save puts the engine's change back, like every other operation.
-        """
         try:
             await self.store.async_save()
         except Exception as err:
@@ -669,7 +591,6 @@ class Runtime:
     async def add_span(
         self, start: datetime, end: datetime, kind: SessionKind, note: str
     ) -> str:
-        """Like `add_session`, for a span that may cross midnight (calendar)."""
         return await self._insert(self._aware(start), self._aware(end), kind, note)
 
     async def _insert(
@@ -700,7 +621,6 @@ class Runtime:
         end: datetime | None,
         note: str | None,
     ) -> str:
-        """Returns the picker label of the edited session."""
         current = self._session(self._target_session(session_id))
         if start is None and end is None and note is None:
             raise ValidationError("nothing_to_change")
@@ -726,7 +646,6 @@ class Runtime:
 
     @_translated
     async def delete_session(self, session_id: str | None) -> str:
-        """Returns the picker label the deleted session had."""
         current = self._session(self._target_session(session_id))
         label = self.label_of(current.id)
         if self._tracker_runs(current):
@@ -737,12 +656,9 @@ class Runtime:
         )
         return label
 
-    # -- shadow mode ---------------------------------------------------
-
     def _is_missed_detection(
         self, kind: SessionKind, start: datetime, end: datetime
     ) -> bool:
-        """Work added by hand in shadow mode that no detected session covers."""
         if (
             self.engine is None
             or self.engine.mode is not DetectionMode.SHADOW
@@ -769,7 +685,6 @@ class Runtime:
         start: datetime | None,
         end: datetime | None,
     ) -> dict[str, Any]:
-        """„Stimmt“ / „Korrigieren“ / „Stimmt nicht“ for a detected session."""
         index = self._shadow(session_id)
         shadow = self.data.shadow_sessions[index]
         now = dt_util.utcnow()
@@ -828,7 +743,6 @@ class Runtime:
         }
 
     def open_reviews(self) -> list[dict[str, Any]]:
-        """Finished detections still waiting for „Stimmt“ / „Stimmt nicht“."""
         return [
             {
                 "id": s.session.id,
@@ -837,7 +751,6 @@ class Runtime:
                 if s.session.end
                 else None,
                 "text": shadow_rules.review_text(s, self.tz),
-                # local wall-clock fields, for correcting it in the panel
                 "date": s.session.start.astimezone(self.tz).date().isoformat(),
                 "start_time": s.session.start.astimezone(self.tz).strftime("%H:%M"),
                 "end_date": s.session.end.astimezone(self.tz).date().isoformat(),
@@ -846,8 +759,6 @@ class Runtime:
             for s in self.data.shadow_sessions
             if s.review is ReviewStatus.PENDING and s.session.end is not None
         ]
-
-    # -- absences ------------------------------------------------------
 
     @_translated
     async def add_absence(
@@ -878,7 +789,6 @@ class Runtime:
         return {
             "created": len(created),
             "skipped": [d.isoformat() for d in skipped],
-            # the skipped days that would normally have been working days
             "holidays": [
                 d.isoformat()
                 for d in skipped
@@ -887,11 +797,6 @@ class Runtime:
         }
 
     async def import_absence_mail(self, payload: str) -> dict[str, Any]:
-        """Book, update or remove the absences of a forwarded vacation invite.
-
-        A mail that cannot be used (broken, kind unclear, clashes with another
-        absence or a work day) changes nothing and leaves a persistent notice.
-        """
         try:
             uid = mail_import.uid_of(payload)
             known = next((m for m in self.data.mail_imports if m.uid == uid), None)
@@ -918,7 +823,6 @@ class Runtime:
                     mail_imports=self._mail_record(uid, decision.sequence, ()),
                 )
                 await self._mail_dismiss(uid)
-                # a cancel that came before its request is only remembered
                 result = "removed" if known is not None else "ignored"
                 return {"result": result, "created": 0, "removed": removed}
         return await self._import_days(decision, known)
@@ -1003,8 +907,6 @@ class Runtime:
             raise ValidationError("absence_not_found")
         await self._commit(absences=[a for a in self.data.absences if a.date != day])
 
-    # -- balance, bookings ---------------------------------------------
-
     @_translated
     async def adjust_balance(self, hours: str, reason: str, day: date | None) -> None:
         minutes = validation.parse_hours(hours, allow_negative=True)
@@ -1026,11 +928,8 @@ class Runtime:
             raise ValidationError("booking_not_found")
         await self._commit(bookings=[b for b in self.data.bookings if b.date != day])
 
-    # -- Einsatz -------------------------------------------------------
-
     @_translated
     async def confirm_einsatz(self, alarm_time: datetime) -> None:
-        """Late confirmation („zugesagt“) of the call that began at `alarm_time`."""
         if self.engine is None:
             raise ValidationError("einsatz_no_match")
         mark = self.engine.checkpoint()
@@ -1049,7 +948,6 @@ class Runtime:
         credit_next_day: bool | None,
         clear_employer_credit: bool = False,
     ) -> str:
-        """Returns the picker label of the edited call."""
         current = self._session(self._target_session(session_id))
         if current.kind is not SessionKind.EINSATZ:
             raise ValidationError("not_einsatz")

@@ -1,9 +1,3 @@
-"""PR 16: the office zone feeds the Bürotag (IMPLEMENTATION §5.6b).
-
-The person's state names the zone they are in; one hour per local day in the
-configured zone makes a Bürotag. Synthetic names only.
-"""
-
 from __future__ import annotations
 
 from ._detect import DAY, at, run_to, setup_detection
@@ -74,7 +68,6 @@ async def test_home_and_other_zones_do_not_count(hass, freezer):
 
 
 async def test_flapping_between_away_and_the_zone_keeps_the_daily_total(hass, freezer):
-    """Real data: the person flaps for 1-4 minutes; the day's total still adds up."""
     entry = await start(hass, freezer)
     for when, place in (
         ("08:00", ZONE_NAME),
@@ -86,7 +79,6 @@ async def test_flapping_between_away_and_the_zone_keeps_the_daily_total(hass, fr
         ("09:04", ZONE_NAME),
     ):
         await go(hass, freezer, when, place)
-    # 20 + 17 + 19 = 56 minutes so far, the 4 more come at 09:08
     await run_to(hass, freezer, "09:07")
     assert days(entry) == []
     await run_to(hass, freezer, "09:09")
@@ -98,7 +90,6 @@ async def test_unknown_person_or_missing_zone_changes_nothing(hass, freezer):
     await go(hass, freezer, "08:00", ZONE_NAME)
     await go(hass, freezer, "08:30", "unknown")
     await run_to(hass, freezer, "09:05")
-    # unknown neither counts as time in the zone nor resets what was counted
     assert days(entry) == [(DAY, "buerotag", "zone")]
 
 
@@ -144,7 +135,7 @@ async def test_the_time_in_the_zone_survives_a_restart(hass, freezer):
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    await run_to(hass, freezer, "08:40")  # downtime, the person stays in the zone
+    await run_to(hass, freezer, "08:40")
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 

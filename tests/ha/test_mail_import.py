@@ -1,11 +1,3 @@
-"""PR 19: vacation mails become absences (IMPLEMENTATION §5.8).
-
-Dec 2026: Fr 4, Sa 5, So 6, Mo 7, Di 8, Mi 9, Do 10. The invite 4.-9. (DTEND the
-10th, exclusive) books Fr 4 and Mo 7 - Mi 9: the weekend is skipped like in
-`add_absence`. Only the IMAP service and the persistent notification are replaced
-(boundaries); the integration is real.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -323,7 +315,7 @@ async def test_an_update_with_no_bookable_day_says_so(
         invite(
             sequence=1,
             start="DTSTART;VALUE=DATE:20261205",
-            end="DTEND;VALUE=DATE:20261207",  # Sa 5, So 6
+            end="DTEND;VALUE=DATE:20261207",
         ),
     )
 
@@ -342,7 +334,7 @@ async def test_a_first_import_with_no_bookable_day_does_not_claim_a_removal(
         hass,
         invite(
             start="DTSTART;VALUE=DATE:20261205",
-            end="DTEND;VALUE=DATE:20261207",  # Sa 5, So 6
+            end="DTEND;VALUE=DATE:20261207",
         ),
     )
 
@@ -354,7 +346,7 @@ async def test_a_clashing_update_keeps_the_earlier_import(
     hass, hass_storage, freezer, toasts
 ):
     await setup(hass, freezer)
-    await send(hass, invite(end="DTEND;VALUE=DATE:20261208"))  # 4 and 7
+    await send(hass, invite(end="DTEND;VALUE=DATE:20261208"))
     await call(
         hass,
         "add_absence",
@@ -363,7 +355,7 @@ async def test_a_clashing_update_keeps_the_earlier_import(
         kind="krank",
     )
 
-    result = await send(hass, invite(sequence=1))  # now 4. - 9.
+    result = await send(hass, invite(sequence=1))
 
     assert result["result"] == "conflict"
     assert days(hass_storage) == ["2026-12-04", "2026-12-07", "2026-12-09"]
@@ -394,9 +386,6 @@ async def test_no_attendee_data_is_stored_or_logged(
     )
     for secret in ("Synthetic", "boss@", "person@"):
         assert secret not in everything
-
-
-# -- the automation blueprint ------------------------------------------------
 
 
 async def install_automation(hass, text: str | None = None):
@@ -435,7 +424,6 @@ async def install_automation(hass, text: str | None = None):
 
 
 def as_text(data: dict) -> dict:
-    """The IMAP services take `cv.string`: a template's 7 and 7 as text are the same."""
     return {key: str(value) for key, value in data.items()}
 
 

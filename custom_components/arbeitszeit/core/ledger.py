@@ -1,8 +1,3 @@
-"""Per-day, week and month figures, Einsatz credit and balance.
-
-Only facts are stored; everything here is recomputed from them.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -65,15 +60,12 @@ class PeriodFigures:
 def _overlap(
     a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime
 ) -> timedelta:
-    # Convert to UTC: aware datetimes sharing a tzinfo would subtract wall time.
     start = max(a_start.astimezone(UTC), b_start.astimezone(UTC))
     end = min(a_end.astimezone(UTC), b_end.astimezone(UTC))
     return max(end - start, ZERO)
 
 
 class Ledger:
-    """Read-only view over the stored facts at a given moment `now`."""
-
     def __init__(
         self,
         *,
@@ -98,8 +90,6 @@ class Ledger:
         self._adjustments = list(adjustments)
         self._bookings = {b.date: b.minutes for b in bookings}
         self._crediting = crediting
-
-    # -- helpers -------------------------------------------------------
 
     @property
     def today(self) -> date:
@@ -144,7 +134,6 @@ class Ledger:
         return local.date()
 
     def _credit_day(self, s: Session) -> date:
-        """The calendar day the call started, or the one after."""
         first = s.start.astimezone(self._tz).date()
         return first + timedelta(days=1) if s.credit_next_day else first
 
@@ -157,7 +146,6 @@ class Ledger:
         return self._einsatz_day(s.start) != self._einsatz_day(last)
 
     def needs_manual(self, s: Session) -> bool:
-        """Longer than the flag can place: >2 calendar days or >1 22:00 marks."""
         last = self._last_instant(s)
         calendar = (
             last.astimezone(self._tz).date() - s.start.astimezone(self._tz).date()
@@ -169,7 +157,6 @@ class Ledger:
         return s.kind is SessionKind.EINSATZ and s.confirmed and not s.no_credit
 
     def needs_credit_day(self) -> list[Session]:
-        """Credited calls over the 22:00 mark whose day the user has not chosen."""
         return [
             s
             for s in self._sessions
@@ -180,7 +167,6 @@ class Ledger:
         ]
 
     def needs_manual_handling(self) -> list[Session]:
-        """Credited calls too long for the next-day flag to place."""
         return [
             s
             for s in self._sessions
@@ -188,7 +174,6 @@ class Ledger:
         ]
 
     def _einsatz_sessions(self, day: date) -> list[tuple[Session, timedelta, bool]]:
-        """(call, duration on `day`, creditable) for the calls touching `day`."""
         lo, hi = self._einsatz_window(day)
         found = []
         for s in self._sessions:
@@ -197,7 +182,6 @@ class Ledger:
             if not self.crosses_cutoff(s):
                 part, creditable = _overlap(s.start, self._end(s), lo, hi), True
             elif s.credit_next_day is None or self.needs_manual(s):
-                # shown split by the 22:00 rule, but credited nowhere yet
                 part, creditable = _overlap(s.start, self._end(s), lo, hi), False
             elif day == self._credit_day(s):
                 part, creditable = self._end(s) - s.start, True
@@ -229,8 +213,6 @@ class Ledger:
         rest = sum((d for s, d in eligible if s.employer_credit_minutes is None), ZERO)
         room = max(ZERO, target - worked - employer)
         return employer + min(rest, room)
-
-    # -- per day -------------------------------------------------------
 
     def day(self, day: date) -> DayFigures:
         target = timedelta(minutes=self._target(day))
@@ -266,10 +248,7 @@ class Ledger:
             current += timedelta(days=1)
         return self._period(days)
 
-    # -- balance -------------------------------------------------------
-
     def balance(self) -> timedelta:
-        """Start balance + closed days + adjustments up to and including today."""
         start, today = self._base.start_date, self.today
         total = timedelta(minutes=self._base.start_minutes)
         day = start
@@ -290,18 +269,14 @@ class Ledger:
 
     def balance_incl_today(self) -> timedelta:
         if self.today < self._base.start_date:
-            return self.balance()  # the balance has not started: today is not in it
+            return self.balance()
         today = self.day(self.today)
         return self.balance() + (ZERO if today.excluded else today.delta)
-
-    # -- booked hours (comparison only, never part of the balance) ------
 
     def booked_diff(self, day: date) -> timedelta | None:
         if day not in self._bookings:
             return None
         figures = self.day(day)
-        # On a Bürotag only the tracked home-office time is compared; an
-        # employer credit override must not leak into it.
         tracked = figures.worked if figures.excluded else figures.credited
         return timedelta(minutes=self._bookings[day]) - tracked
 

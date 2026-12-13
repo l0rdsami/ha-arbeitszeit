@@ -1,16 +1,3 @@
-"""PR 11: the integration asks for the review itself (IMPLEMENTATION §5.5, §7.4).
-
-No automation is needed: with a notification script in the options, every detected
-session sends the question through that script, the taps are answered by the
-integration and a question that was answered goes away. The script is the boundary:
-the script's own service is replaced (its fields are `persons`, `title`,
-`message`, `data`), everything else is the real integration. There is never a
-`notify.*` call.
-
-The day (`simulate_day`): two detected sessions, 08:02-12:00 and 14:00-16:00; the
-question of each comes when it has ended (13:05, 17:05).
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -40,18 +27,15 @@ ON = {"notify_script": SCRIPT, "notify_persons": [PERSON]}
 
 
 def phone_of(hass) -> list:
-    """The notify script (the boundary); returns the calls of `script.<id>`."""
     return async_mock_service(hass, "script", "test_notify_people")
 
 
 def v(call) -> dict:
-    """What the script receives: persons, title, message, data."""
     assert (call.domain, call.service) == ("script", "test_notify_people")
     return call.data
 
 
 def notify_calls(hass) -> list:
-    """Every service call in the `notify` domain, whoever makes it."""
     seen: list = []
     hass.bus.async_listen(
         "call_service",
@@ -102,9 +86,6 @@ async def review(hass, session_id: str, decision: str, **times) -> None:
         blocking=True,
     )
     await hass.async_block_till_done()
-
-
-# -- sending -------------------------------------------------------------------------
 
 
 async def test_a_detected_session_asks_the_phone_with_three_actions(
@@ -185,8 +166,8 @@ async def test_there_is_never_a_notify_call(hass, hass_storage, freezer):
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert phone  # the script was used ...
-    assert seen == []  # ... and notify never
+    assert phone
+    assert seen == []
 
 
 async def test_nothing_is_asked_before_a_session_has_ended(hass, hass_storage, freezer):
@@ -201,7 +182,7 @@ async def test_without_a_script_no_question_is_pushed(hass, hass_storage, freeze
     await simulate_day(hass, freezer, until="13:10")
 
     assert phone == []
-    assert len(shadow_sessions(hass_storage)) == 1  # the detection itself runs
+    assert len(shadow_sessions(hass_storage)) == 1
 
 
 async def test_the_switch_turns_the_notifications_off(hass, hass_storage, freezer):
@@ -217,7 +198,7 @@ async def test_the_notifications_are_on_by_default_once_a_script_is_set(
     hass, hass_storage, freezer
 ):
     phone = phone_of(hass)
-    await simulate_day(hass, freezer, until="13:10", options=ON)  # no switch value
+    await simulate_day(hass, freezer, until="13:10", options=ON)
 
     assert len(asked(phone)) == 1
 
@@ -250,8 +231,6 @@ async def test_the_correction_action_opens_the_chosen_form(hass, hass_storage, f
 async def test_without_a_form_the_correction_action_opens_the_action_tester(
     hass, hass_storage, freezer
 ):
-    """The integration creates no script. Without one the tap opens the page where
-    `arbeitszeit.review_shadow` (decision correct) can be run by hand."""
     phone = phone_of(hass)
     await simulate_day(hass, freezer, until="13:10", options=ON)
 
@@ -272,9 +251,6 @@ async def test_an_old_question_is_not_asked_again_after_a_restart(
 
     assert len(asked(phone)) == 1
     assert cleared(phone) == []
-
-
-# -- the taps ------------------------------------------------------------------------
 
 
 async def test_stimmt_confirms_the_session_and_clears_the_question(
@@ -364,7 +340,6 @@ async def test_other_notification_actions_are_ignored(hass, hass_storage, freeze
 async def test_taps_are_ignored_while_the_notifications_are_off(
     hass, hass_storage, freezer
 ):
-    """A user with the optional blueprint and the switch off: the blueprint answers."""
     phone = phone_of(hass)
     await simulate_day(
         hass, freezer, until="13:10", options={**ON, "notifications": False}
@@ -399,7 +374,7 @@ async def test_a_tap_on_a_question_that_was_answered_elsewhere_only_clears_it(
     await review(hass, session["id"], "reject")
     before = len(cleared(phone))
 
-    await tapped(hass, "OK", session["id"])  # the question was still on the phone
+    await tapped(hass, "OK", session["id"])
 
     assert real_sessions(hass_storage) == []
     assert shadow_sessions(hass_storage)[0]["review"] == "rejected"
@@ -417,9 +392,6 @@ async def test_a_tap_on_an_unknown_question_only_clears_it(hass, hass_storage, f
     (gone,) = exactly(cleared(phone), 1)
     assert v(gone)["data"]["tag"] == "arbeitszeit_review_no-such-session"
     assert refused(phone) == []
-
-
-# -- a refused answer ----------------------------------------------------------------
 
 
 async def overlap_the_second_session(hass) -> None:
@@ -444,9 +416,9 @@ async def test_a_refused_stimmt_says_why_and_keeps_the_question(
 
     (notice,) = exactly(refused(phone), 1)
     assert v(notice)["message"].startswith("Nicht übernommen: ")
-    assert "überschneidet" in v(notice)["message"]  # the German error text
+    assert "überschneidet" in v(notice)["message"]
     assert shadow_sessions(hass_storage)[1]["review"] == "pending"
-    assert len(real_sessions(hass_storage)) == 1  # only the one added by hand
+    assert len(real_sessions(hass_storage)) == 1
     assert cleared(phone) == []
 
 
@@ -458,7 +430,7 @@ async def test_a_refusal_in_english_still_says_it_in_a_sentence(
     _, second = exactly(shadow_sessions(hass_storage), 2)
     await overlap_the_second_session(hass)
 
-    await tapped(hass, "OK", second["id"])  # language is en
+    await tapped(hass, "OK", second["id"])
 
     (notice,) = exactly(refused(phone), 1)
     assert len(v(notice)["message"]) > len("Nicht übernommen: ") + 5
@@ -469,7 +441,7 @@ async def test_a_refusal_does_not_stop_the_next_taps(hass, hass_storage, freezer
     await simulate_day(hass, freezer, options=ON)
     first, second = exactly(shadow_sessions(hass_storage), 2)
     await overlap_the_second_session(hass)
-    await tapped(hass, "OK", second["id"])  # refused
+    await tapped(hass, "OK", second["id"])
 
     await tapped(hass, "OK", first["id"])
 
@@ -478,9 +450,6 @@ async def test_a_refusal_does_not_stop_the_next_taps(hass, hass_storage, freezer
         "pending",
     ]
     assert len(refused(phone)) == 1
-
-
-# -- the question goes away however the review is answered ---------------------------
 
 
 async def test_a_correction_clears_the_question(hass, hass_storage, freezer):
@@ -522,12 +491,9 @@ async def test_only_the_answered_question_is_cleared(hass, hass_storage, freezer
 
 async def test_a_new_detection_clears_no_question(hass, hass_storage, freezer):
     phone = phone_of(hass)
-    await simulate_day(hass, freezer, options=ON)  # two detections, none answered
+    await simulate_day(hass, freezer, options=ON)
 
     assert cleared(phone) == []
-
-
-# -- unload --------------------------------------------------------------------------
 
 
 async def test_after_the_unload_nothing_is_sent_and_no_tap_is_answered(
@@ -561,10 +527,7 @@ async def test_a_reload_does_not_answer_a_tap_twice(hass, hass_storage, freezer)
     await tapped(hass, "OK", session["id"])
 
     assert len(real_sessions(hass_storage)) == 1
-    assert len(cleared(phone)) == 1  # one listener, not two
-
-
-# -- the options ---------------------------------------------------------------------
+    assert len(cleared(phone)) == 1
 
 
 async def test_the_notifications_are_set_in_the_options(hass, hass_storage, freezer):
@@ -590,7 +553,7 @@ async def test_the_notifications_are_set_in_the_options(hass, hass_storage, free
     assert entry.options["notify_persons"] == [PERSON, OTHER_PERSON]
     assert entry.options["notifications"] is True
     assert entry.options["correction_form"] == FORM
-    await run_to(hass, freezer, "13:10")  # no reload needed to start asking
+    await run_to(hass, freezer, "13:10")
     assert len(asked(phone)) == 1
 
 
@@ -643,9 +606,6 @@ async def test_without_notify_people_there_is_no_default_script(
     assert not script_key.description
 
 
-# -- a reload is not an answer -------------------------------------------------------
-
-
 async def test_a_reload_clears_no_question_and_the_review_stays_pending(
     hass, hass_storage, freezer
 ):
@@ -658,8 +618,8 @@ async def test_a_reload_clears_no_question_and_the_review_stays_pending(
 
     assert cleared(phone) == []
     assert shadow_sessions(hass_storage)[0]["review"] == "pending"
-    assert len(asked(phone)) == 1  # not asked a second time
-    await tapped(hass, "OK", session["id"])  # the old question still works
+    assert len(asked(phone)) == 1
+    await tapped(hass, "OK", session["id"])
     assert len(real_sessions(hass_storage)) == 1
 
 
@@ -669,24 +629,19 @@ async def test_an_options_change_clears_no_question(hass, hass_storage, freezer)
 
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, "away_delay": 7}
-    )  # a detection setting: the entry reloads
+    )
     await hass.async_block_till_done()
 
     assert cleared(phone) == []
     assert shadow_sessions(hass_storage)[0]["review"] == "pending"
 
 
-# -- a session that closes while the integration starts ------------------------------
-
-
 async def test_a_session_that_closes_during_startup_is_asked(
     hass, hass_storage, freezer
 ):
-    """HA was down past the auto-stop: the restore closes the session, and the
-    question for it must still reach the phone."""
     phone = phone_of(hass)
     entry = await simulate_day(hass, freezer, until="12:30", options=ON)
-    assert asked(phone) == []  # still open: the auto-stop is pending
+    assert asked(phone) == []
     assert entry.runtime_data.open_reviews() == []
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
@@ -703,7 +658,6 @@ async def test_a_session_that_closes_during_startup_is_asked(
 async def test_a_restart_does_not_ask_a_second_time_for_an_answered_question_set(
     hass, hass_storage, freezer
 ):
-    """Two restarts in a row: the question that was sent is not sent again."""
     phone = phone_of(hass)
     entry = await simulate_day(hass, freezer, until="13:10", options=ON)
     for _ in range(2):
@@ -712,8 +666,6 @@ async def test_a_restart_does_not_ask_a_second_time_for_an_answered_question_set
 
     assert len(asked(phone)) == 1
 
-
-# -- the calibration notice ----------------------------------------------------------
 
 QUIET = {"presence": "off", "laptop": "not_home", "person": "home", "power": "61.0"}
 
@@ -755,6 +707,3 @@ async def test_without_a_script_no_review_is_pushed_anywhere(
 
     assert phone == []
     assert seen == []
-
-
-# -- options of older versions -------------------------------------------------------

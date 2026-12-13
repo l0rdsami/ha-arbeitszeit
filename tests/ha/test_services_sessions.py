@@ -1,8 +1,3 @@
-"""PR 4: manual work sessions through services, switch and button (IMPL §7.1/§7.2).
-
-All times Berlin wall time (winter: UTC+1). Expected values are hand-calculated.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -99,7 +94,6 @@ async def test_end_not_after_start_is_refused(hass, hass_storage, freezer, end):
 
 
 async def test_error_text_is_german(hass, hass_storage, freezer):
-    # str(ServiceValidationError) is English by design; the UI translates the key
     await setup(hass, freezer, "2026-12-07 14:00", language="de")
     await call(
         hass,
@@ -144,7 +138,7 @@ async def test_start_and_stop_with_the_clock(hass, hass_storage, freezer):
     [closed] = stored(hass_storage)
     assert closed["end"] == "2026-12-07T11:30:00+00:00"
     assert state(hass, entry, "status").state == "inaktiv"
-    assert hours(hass, entry, "today") == pytest.approx(4.3)  # 4:18
+    assert hours(hass, entry, "today") == pytest.approx(4.3)
 
 
 async def test_start_with_an_explicit_time_and_stop_with_an_explicit_time(
@@ -234,7 +228,6 @@ async def test_edit_session_can_cross_midnight(hass, hass_storage, freezer):
         hass, "edit_session", session_id=added["session_id"], end="2026-12-08 02:00:00"
     )
 
-    # 22:00-02:00 = 2:00 on Monday and 2:00 on Tuesday (today)
     assert hours(hass, entry, "today") == pytest.approx(2.0)
     assert hours(hass, entry, "week") == pytest.approx(4.0)
 
@@ -394,13 +387,11 @@ async def test_session_over_midnight_counts_on_both_days(hass, hass_storage, fre
 
     await move_to(hass, freezer, "2026-12-08 00:30")
 
-    # 23:00-00:30: 1:00 on Monday, 0:30 on Tuesday (today)
     assert hours(hass, entry, "today") == pytest.approx(0.5)
     assert hours(hass, entry, "week") == pytest.approx(1.5)
 
 
 async def test_dst_end_night_counts_real_elapsed_time(hass, hass_storage, freezer):
-    # 25 Oct 2026: clocks go back 03:00 -> 02:00, so 01:30-03:30 local is 3 h
     entry = await setup(hass, freezer, "2026-10-25 12:00")
 
     await call(

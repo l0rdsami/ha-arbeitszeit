@@ -1,5 +1,3 @@
-"""PR 3 review follow-ups, fixed in PR 4: odd file contents, blocking calls."""
-
 from __future__ import annotations
 
 import asyncio
@@ -52,9 +50,9 @@ async def test_archive_probes_the_file_system_off_the_event_loop(
             try:
                 asyncio.get_running_loop()
             except RuntimeError:
-                probes.append(False)  # worker thread: no running loop
+                probes.append(False)
             else:
-                probes.append(True)  # called on the event loop
+                probes.append(True)
         return real(path)
 
     monkeypatch.setattr(os.path, "exists", watching)

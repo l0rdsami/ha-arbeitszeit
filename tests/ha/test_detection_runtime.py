@@ -1,10 +1,3 @@
-"""PR 10: detection wired into HA, end to end with fake sensor states.
-
-IMPLEMENTATION §5.5 (shadow mode), §6 (inputs), §9 PR 10. Berlin is UTC+1 on
-Mon 7 Dec 2026, so 08:02 local is 07:02 UTC. Defaults of the integration: away
-delay 5 min, auto-stop 60 min, start debounce 2 min, power window 2 min.
-"""
-
 from __future__ import annotations
 
 from datetime import datetime
@@ -29,8 +22,6 @@ from ._detect import (
 from ._helpers import call, local, state
 from ._store_data import KEY
 
-# -- a simulated day in shadow mode -------------------------------------------
-
 
 async def test_a_detected_day_is_stored_as_shadow_sessions_with_exact_times(
     hass, hass_storage, freezer
@@ -38,8 +29,6 @@ async def test_a_detected_day_is_stored_as_shadow_sessions_with_exact_times(
     await simulate_day(hass, freezer)
 
     first, second = exactly(shadow_sessions(hass_storage), 2)
-    # start = when the conditions first held (08:02, after the 2-min power
-    # window), not +2 min debounce; end = when the person left, not the timeout
     assert span(first) == (utc("08:02"), utc("12:00"))
     assert span(second) == (utc("14:00"), utc("16:00"))
     assert first["source"] == "detected"
@@ -68,8 +57,7 @@ async def test_a_review_event_follows_each_detected_session(
     reviews = async_capture_events(hass, "arbeitszeit_shadow_review")
 
     await simulate_day(hass, freezer, until="13:10")
-    assert len(reviews) == 1  # the second session is still ahead
-    # sent when the session ended (the unanswered question timed out at 13:05)
+    assert len(reviews) == 1
     assert reviews[0].time_fired == local("2026-12-07 13:05")
     data = reviews[0].data
     assert data["session_id"] == shadow_sessions(hass_storage)[0]["id"]
@@ -84,15 +72,12 @@ async def test_a_review_event_follows_each_detected_session(
     await run_to(hass, freezer, "17:10")
     assert len(reviews) == 2
     assert reviews[1].data["session_id"] == shadow_sessions(hass_storage)[1]["id"]
-    assert "Weg" not in reviews[1].data["text"]  # no break in the second one
+    assert "Weg" not in reviews[1].data["text"]
 
 
 async def test_the_status_ignores_the_detection_in_shadow_mode(
     hass, hass_storage, freezer
 ):
-    """Decision (PR 10 review, finding 5): in shadow mode nothing is booked, so
-    Status comes from the real sessions only; the detection shows on "Erkennung"
-    and the shadow calendar."""
     entry = await setup_detection(hass, freezer)
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await run_to(hass, freezer, "08:05")
@@ -113,7 +98,7 @@ async def test_a_manual_session_shows_as_working_whatever_the_detection_says(
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await call(hass, "start", start_time="2026-12-07T08:00:00")
     await at(hass, freezer, "10:00", presence="off")
-    await run_to(hass, freezer, "10:06")  # the detection is "away" and asks
+    await run_to(hass, freezer, "10:06")
 
     assert state(hass, entry, "status").state == "arbeitet"
 
@@ -126,20 +111,16 @@ async def test_the_detection_log_keeps_changes_not_every_reading(
     log = hass_storage[KEY]["data"]["detection_log"]
     verdicts = [e["verdict"] for e in log]
     assert "arbeit" in verdicts
-    assert 4 <= len(log) <= 40  # a day of minute ticks would be 600+
+    assert 4 <= len(log) <= 40
     assert {e["mode"] for e in log} == {"shadow"}
     start = next(e for e in log if e["verdict"] == "arbeit")
     assert start["at"] == utc("08:02")
     assert start["signals"]["start_ok"] is True
 
 
-# -- periodic re-evaluation ----------------------------------------------------
-
-
 async def test_the_power_window_is_re_evaluated_without_a_new_reading(
     hass, hass_storage, freezer
 ):
-    """Power rises once at 08:00 and never changes again: 2 min later it counts."""
     await setup_detection(hass, freezer, presence="on")
     await at(hass, freezer, "08:00", power="160.0")
     await run_to(hass, freezer, "08:06")
@@ -152,7 +133,6 @@ async def test_the_power_window_is_re_evaluated_without_a_new_reading(
 async def test_the_kvm_wait_is_re_evaluated_without_a_new_reading(
     hass, hass_storage, freezer
 ):
-    """Agent alive (PC asleep): the monitors count as on the laptop after 60 s."""
     await setup_detection(
         hass,
         freezer,
@@ -171,7 +151,6 @@ async def test_the_kvm_wait_is_re_evaluated_without_a_new_reading(
 async def test_kvm_is_read_from_the_json_state_of_the_monitors_sensor(
     hass, hass_storage, freezer
 ):
-    """The live sensor has no attribute: {serial: input, "kvm": pc|laptop}."""
     await setup_detection(
         hass, freezer, presence="on", pc_agent="on", monitors='{"S1":"0x12","kvm":"pc"}'
     )
@@ -193,7 +172,7 @@ async def test_the_kvm_key_is_not_taken_for_a_monitor(hass, hass_storage, freeze
     await run_to(hass, freezer, "07:55")
 
     reasons = state(hass, entry, "detection").attributes["gruende"]
-    assert "Monitor S1" in str(reasons)  # the premise: monitors are judged at all
+    assert "Monitor S1" in str(reasons)
     assert "kvm" not in str(reasons).lower()
 
 
@@ -211,12 +190,6 @@ async def test_a_kvm_attribute_still_works_as_a_fallback(hass, hass_storage, fre
     assert len(shadow_sessions(hass_storage)) == 1
 
 
-# -- sensor outages never start or stop ----------------------------------------
-
-
-# -- the PC takes over ---------------------------------------------------------
-
-
 async def test_the_amplifier_offsets_are_subtracted_from_the_power(
     hass, hass_storage, freezer
 ):
@@ -225,10 +198,8 @@ async def test_the_amplifier_offsets_are_subtracted_from_the_power(
     await run_to(hass, freezer, "08:05")
     assert len(shadow_sessions(hass_storage)) == 1
     await at(hass, freezer, "08:05", presence="off")
-    await run_to(hass, freezer, "09:15")  # asked 08:10, closed 09:10 at 08:05
+    await run_to(hass, freezer, "09:15")
 
-    # 160 W with the amp on and music playing is 160 - 40 - 20 = 100 W: only 59 W
-    # over the 41 W base, below the 80 W threshold -> the laptop is not in use
     await at(hass, freezer, "09:15", amp="on", amp_music="playing", presence="on")
     await run_to(hass, freezer, "09:30")
     assert len(shadow_sessions(hass_storage)) == 1

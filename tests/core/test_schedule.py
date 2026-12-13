@@ -1,5 +1,3 @@
-"""Target hours per date: schedules, holidays, absences (IMPLEMENTATION §4)."""
-
 from datetime import date
 
 import pytest
@@ -11,18 +9,15 @@ from custom_components.arbeitszeit.core.schedule import (
     target_minutes,
 )
 
-# Mo-Fr 7:00 h = 420 min
 STANDARD = Schedule(
     valid_from=date(2026, 1, 1), minutes=(420, 420, 420, 420, 420, 0, 0)
 )
-# Mo-Do 8:45 h = 525 min, Friday free, from 1 March 2026
 FOUR_DAYS = Schedule(valid_from=date(2026, 3, 1), minutes=(525, 525, 525, 525, 0, 0, 0))
 
 MON = date(2026, 12, 7)
 FRI = date(2026, 12, 11)
 SAT = date(2026, 12, 12)
 
-# Shape of the feiertage-api.de response (?nur_land=BY)
 PAYLOAD_2026 = {
     "Neujahrstag": {"datum": "2026-01-01", "hinweis": ""},
     "Augsburger Friedensfest": {
@@ -38,7 +33,6 @@ PAYLOAD_2026 = {
         "hinweis": "Kein gesetzlicher Feiertag",
     },
 }
-# The integration fetches one payload per year: {year: payload}
 PAYLOAD = {2026: PAYLOAD_2026}
 
 
@@ -61,7 +55,6 @@ def test_no_schedule_valid_yet_means_zero():
 
 def test_schedule_change_applies_from_its_date_on():
     schedules = [STANDARD, FOUR_DAYS]
-    # Fri 27 Feb: still the old week; Mon 2 Mar and Fri 6 Mar: the new one.
     assert scheduled_minutes(date(2026, 2, 27), schedules) == 420
     assert scheduled_minutes(date(2026, 3, 2), schedules) == 525
     assert scheduled_minutes(date(2026, 3, 6), schedules) == 0
@@ -97,10 +90,10 @@ def test_plain_workday_and_weekend_targets():
 
 def test_regional_holidays_default_switches_for_bavaria():
     holidays = resolve_holidays(PAYLOAD, None)
-    assert date(2026, 1, 1) in holidays  # national
-    assert date(2026, 8, 15) in holidays  # Mariä Himmelfahrt: on
-    assert date(2026, 8, 8) not in holidays  # Friedensfest: off
-    assert date(2026, 11, 18) not in holidays  # Buß- und Bettag: off
+    assert date(2026, 1, 1) in holidays
+    assert date(2026, 8, 15) in holidays
+    assert date(2026, 8, 8) not in holidays
+    assert date(2026, 11, 18) not in holidays
 
 
 def test_buss_und_bettag_is_a_normal_workday_by_default():

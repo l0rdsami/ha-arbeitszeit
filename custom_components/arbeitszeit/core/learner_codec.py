@@ -1,16 +1,3 @@
-"""Compact JSON form of the learned calibration and its sample histories.
-
-Pure. The histories of `LearnerState` are capped at `HISTORY_CAP` (20 000)
-samples each. Samples come at most once a minute and only while the desk is
-free, so 20 000 are about 14 days at the very most (one sample every minute round
-the clock) and usually more: that is the effective window of the 30-day
-`sleep_delta` and `pc_use` statistics. Written as `[time, watt]` pairs they would
-be several MB, so a history is stored as two flat integer lists: the gaps in
-seconds between the samples (the first one absolute, as epoch seconds) and the
-power in tenths of a watt. All power values are kept to 0.1 W; that is below
-what the sensors resolve.
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -70,7 +57,6 @@ def _scalar(value: float | None) -> float | None:
 
 
 def encode(calib: Calibration, learner: LearnerState) -> dict[str, Any]:
-    """The JSON-able content of the learner file."""
     return {
         "version": VERSION,
         "calibration": {
@@ -94,7 +80,6 @@ def encode(calib: Calibration, learner: LearnerState) -> dict[str, Any]:
 
 
 def decode(data: dict[str, Any]) -> tuple[Calibration, LearnerState]:
-    """Inverse of `encode`; anything unusable gives the defaults, never an error."""
     try:
         return _decode(data)
     except KeyError, TypeError, ValueError, AttributeError, OverflowError, OSError:

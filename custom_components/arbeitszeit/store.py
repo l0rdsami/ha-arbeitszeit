@@ -1,13 +1,3 @@
-"""Persistent storage: one file with a fixed key, versioned, migrated on load.
-
-The key is fixed (not the config entry id) and removing the integration never
-deletes the file, so a re-added integration can take the old data over.
-All datetimes are written as UTC ISO strings and must be timezone-aware.
-A file with broken JSON is quarantined by Home Assistant's own `.corrupt`
-handling, which this module relies on. Files that parse as JSON but cannot be
-used (newer version, bad values) are refused and never rewritten.
-"""
-
 from __future__ import annotations
 
 import os
@@ -33,34 +23,26 @@ if TYPE_CHECKING:
 STORAGE_KEY = "arbeitszeit.data"
 STORAGE_VERSION = 1
 STORAGE_MINOR_VERSION = 1
-SAVE_DELAY = 1  # seconds; at most one write per second for debounced saves
+SAVE_DELAY = 1
 DETECTION_LOG_DAYS = 30
 
-# One entry per version step: MIGRATIONS[n] turns version n data into n + 1.
-# A missing step raises StoreMigrationError instead of a bare KeyError.
 MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {}
 
 
 class StoreError(Exception):
-    """The stored file cannot be used."""
+    pass
 
 
 class StoreNewerError(StoreError):
-    """The file was written by a newer version of the integration."""
+    pass
 
 
 class StoreUnreadableError(StoreError):
-    """The file is not valid Arbeitszeit data."""
+    pass
 
 
 class StoreMigrationError(Exception):
-    """A migration step is missing (a bug in the integration, not in the file)."""
-
-
-# ── serialisation ────────────────────────────────────────────────────────────
-# The model dataclasses are written field by field and read back by their type
-# hints; a missing key takes the field's default. A detected shadow session is
-# stored flat: the session's fields plus the review's.
+    pass
 
 
 def _enc(value: Any) -> Any:
@@ -108,10 +90,10 @@ def _dec(tp: Any, value: Any) -> Any:
         )
     if isinstance(tp, type) and is_dataclass(tp):
         if tp is Session and "end" not in value:
-            raise KeyError("end")  # a missing end would read as a running session
+            raise KeyError("end")
         return tp(**_dec_fields(tp, value))
     if isinstance(tp, type):
-        if issubclass(tp, datetime):  # (`issubclass`: a frozen clock swaps the classes)
+        if issubclass(tp, datetime):
             parsed = tp.fromisoformat(value)
             if parsed.tzinfo is None:
                 raise ValueError(f"naive datetime in stored data: {value}")
@@ -130,18 +112,13 @@ def _dec_fields(cls: type, data: dict[str, Any]) -> dict[str, Any]:
 
 
 def data_to_dict(data: StoreData, now: datetime | None = None) -> dict[str, Any]:
-    """The JSON-able file content. Log entries older than 30 days are dropped."""
     cutoff = (now or dt_util.utcnow()) - timedelta(days=DETECTION_LOG_DAYS)
     log = [e for e in data.detection_log if e.at >= cutoff]
     return _enc(replace(data, detection_log=log))
 
 
 def data_from_dict(d: dict[str, Any]) -> StoreData:
-    """Inverse of `data_to_dict`; missing keys fall back to empty defaults."""
     return StoreData(**_dec_fields(StoreData, d))
-
-
-# ── storage ──────────────────────────────────────────────────────────────────
 
 
 class _Store(Store[dict[str, Any]]):
@@ -191,41 +168,34 @@ def _parse(raw: Any) -> StoreData:
 
 
 class ArbeitszeitStore:
-    """The integration's single source of truth, held in memory as `data`."""
-
     def __init__(self, hass: HomeAssistant) -> None:
         self.data = StoreData()
         self._store = _store(hass)
         self._pending = False
 
     async def async_load(self) -> None:
-        """Read the file; raises StoreNewerError / StoreUnreadableError."""
         raw = await _load_raw(self._store)
         self.data = StoreData() if raw is None else _parse(raw)
 
     async def async_save(self) -> None:
-        """Write now (session open/close and other changes that must not be lost)."""
         self._pending = False
         await self._store.async_save(data_to_dict(self.data))
 
     def schedule_save(self) -> None:
-        """Write within a second; repeated calls collapse into one write."""
         self._pending = True
         self._store.async_delay_save(self._serialise_pending, SAVE_DELAY)
 
     def _serialise_pending(self) -> dict[str, Any]:
         serialised = data_to_dict(self.data)
-        self._pending = False  # only once it worked, else the flush still retries
+        self._pending = False
         return serialised
 
     async def async_flush(self) -> None:
-        """Write a scheduled save immediately (on unload)."""
         if self._pending:
             await self.async_save()
 
 
 async def async_has_data(hass: HomeAssistant) -> bool:
-    """True if the file holds user facts (not just caches, snapshot or log)."""
     raw = await _load_raw(_store(hass))
     if raw is None:
         return False
@@ -241,10 +211,6 @@ async def async_has_data(hass: HomeAssistant) -> bool:
 
 
 async def async_archive(hass: HomeAssistant) -> str:
-    """Move the data to `<key>.bak-<date>` (numbered if taken); return that key.
-
-    A name is taken if a file of that name exists, readable or not.
-    """
     source = _store(hass)
     raw = await _load_raw(source)
     base = f"{STORAGE_KEY}.bak-{dt_util.now().date().isoformat()}"
@@ -260,25 +226,15 @@ async def async_archive(hass: HomeAssistant) -> str:
 
 
 async def async_has_schedules(hass: HomeAssistant) -> bool:
-    """True if the file already holds a work schedule."""
     raw = await _load_raw(_store(hass))
     return raw is not None and bool(_parse(raw).schedules)
 
-
-# ── learner (calibration and sample histories) ───────────────────────────────
 
 LEARNER_KEY = "arbeitszeit.learner"
 LEARNER_VERSION = 2
 
 
 class LearnerStore:
-    """The learned calibration, apart from the main file and written rarely.
-
-    The sample histories are big (see `core.learner_codec`) and change with every
-    reading, so they never go through the main store's save path. An unreadable or
-    newer file gives the defaults; a newer one is never overwritten.
-    """
-
     def __init__(self, hass: HomeAssistant) -> None:
         self._store: Store[dict[str, Any]] = Store(
             hass, LEARNER_VERSION, LEARNER_KEY, atomic_writes=True
@@ -306,12 +262,6 @@ class LearnerStore:
         current: Callable[[], tuple[Calibration, LearnerState]],
         delay: float,
     ) -> None:
-        """One delayed write; later calls while it waits do nothing.
-
-        `Store.async_delay_save` restarts its timer on every call, so a call per
-        reading would never write. The data is encoded when the write runs, and
-        HA flushes a waiting write on shutdown (a restart does not unload entries).
-        """
         if self._readonly or self._pending:
             return
         self._pending = True

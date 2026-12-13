@@ -1,5 +1,3 @@
-"""Shadow-mode review rules and report (IMPLEMENTATION §5.5), pure."""
-
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
@@ -29,7 +27,6 @@ AT = t(17, 0)
 
 
 def detected(start=(8, 2), end=(12, 0), breaks=(), **extra):
-    """A detected session on Mon 7 Dec 2026, local times."""
     return ShadowSession(
         session=Session(
             id="sh1",
@@ -46,9 +43,6 @@ def detected(start=(8, 2), end=(12, 0), breaks=(), **extra):
     )
 
 
-# -- confirm ----------------------------------------------------------------------
-
-
 def test_confirm_gives_a_real_session_with_identical_times():
     shadow, session = confirm(detected(), "real1", AT)
 
@@ -60,7 +54,7 @@ def test_confirm_gives_a_real_session_with_identical_times():
     assert shadow.result_id == "real1"
     assert shadow.reviewed_at == AT
     assert (shadow.start_deviation_s, shadow.end_deviation_s) == (0, 0)
-    assert shadow.session == detected().session  # the detection is kept as it was
+    assert shadow.session == detected().session
 
 
 def test_confirm_deducts_the_breaks_the_review_text_showed():
@@ -69,9 +63,6 @@ def test_confirm_deducts_the_breaks_the_review_text_showed():
     assert [(b.start, b.end, b.status) for b in session.breaks] == [
         (t(10, 0), t(10, 30), BreakStatus.DEDUCTED)
     ]
-
-
-# -- correct ----------------------------------------------------------------------
 
 
 def test_correct_the_end_records_the_deviation():
@@ -121,9 +112,6 @@ def test_correct_works_on_times_given_in_another_zone():
     assert session.end == t(12, 5)
 
 
-# -- reject -------------------------------------------------------------------------
-
-
 def test_reject_marks_the_detection_and_makes_no_session():
     shadow = reject(detected(), AT)
 
@@ -131,9 +119,6 @@ def test_reject_marks_the_detection_and_makes_no_session():
     assert shadow.reviewed_at == AT
     assert shadow.result_id is None
     assert (shadow.start_deviation_s, shadow.end_deviation_s) == (None, None)
-
-
-# -- guards -------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("review", [ReviewStatus.CONFIRMED, ReviewStatus.REJECTED])
@@ -159,9 +144,6 @@ def test_a_running_detection_cannot_be_reviewed():
         with pytest.raises(ValidationError) as err:
             act()
         assert err.value.key == "shadow_still_open"
-
-
-# -- the review text ------------------------------------------------------------------
 
 
 def test_review_text_names_the_times_and_the_breaks():
@@ -190,8 +172,6 @@ def test_review_text_uses_local_time_whatever_the_zone_of_the_value():
 
     assert text == "Erkannt: Mo 08:02–12:00. Stimmt das?"
 
-
-# -- report ---------------------------------------------------------------------------
 
 DAY = date(2026, 12, 7)
 
@@ -231,7 +211,6 @@ def test_report_counts_averages_and_causes():
 
     assert (result.confirmed, result.corrected, result.rejected) == (1, 1, 3)
     assert result.pending == 1
-    # confirmed counts as 0 deviation: (0 - 60) / 2 s and (0 + 300) / 2 s
     assert result.average_start_deviation_min == pytest.approx(-0.5)
     assert result.average_end_deviation_min == pytest.approx(2.5)
     assert result.false_positive_causes == {"auto": 2, "pc": 1}
@@ -242,7 +221,7 @@ def test_report_selects_by_the_local_start_day():
         reviewed(ReviewStatus.CONFIRMED, 0, 0),
         session=replace(
             reviewed(ReviewStatus.CONFIRMED, 0, 0).session,
-            start=datetime(2026, 12, 6, 23, 30, tzinfo=UTC),  # 00:30 local on the 7th
+            start=datetime(2026, 12, 6, 23, 30, tzinfo=UTC),
             end=datetime(2026, 12, 7, 0, 30, tzinfo=UTC),
         ),
     )

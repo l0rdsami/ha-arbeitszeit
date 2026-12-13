@@ -1,5 +1,3 @@
-"""Arbeitszeit: work-time tracking for Home Assistant."""
-
 from __future__ import annotations
 
 import logging
@@ -39,7 +37,6 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the services once, independent of config entries."""
     async_register_services(hass)
     async_register_commands(hass)
     await async_register_cards(hass)
@@ -47,12 +44,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) -> bool:
-    """Set up Arbeitszeit from a config entry."""
     store = ArbeitszeitStore(hass)
     try:
         await store.async_load()
     except StoreNewerError as err:
-        # Never overwrite data written by a newer version.
         raise ConfigEntryError(
             translation_domain=DOMAIN, translation_key="newer_data"
         ) from err
@@ -63,8 +58,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     runtime = Runtime(hass, entry, store)
     entry.runtime_data = runtime
     await runtime.async_initialise()
-    # before the engine: its restore may close a session, and that question must
-    # not be missed (what is open now was asked before)
     notifier = Notifier(hass, entry, runtime)
     notifier.start()
     entry.async_on_unload(notifier.stop)
@@ -73,7 +66,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
         await runtime.engine.async_start()
         notifier.resume_live()
 
-    # Today's and a running session's figures move with the clock.
     @callback
     def _tick(_now: datetime) -> None:
         runtime.refresh()
@@ -84,11 +76,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
         )
     )
 
-    # Holidays: fetch now (without holding up the setup), then check daily; the
-    # cache itself is only refreshed once a week.
     @callback
     def _check_holidays(_now: datetime | None = None) -> None:
-        # tied to the entry: unloading cancels a fetch that is still running
         entry.async_create_background_task(
             hass, runtime.async_refresh_holidays(), "arbeitszeit holiday refresh"
         )
@@ -106,12 +95,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
 
 
 async def _options_updated(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) -> None:
-    """Options (crediting, holiday switches) change the figures at once.
-
-    Switching the calendar view, the sensors or the shadow / live mode adds or
-    removes entities and rebuilds the detection, which needs a reload (the stored
-    data is untouched by it).
-    """
     runtime = entry.runtime_data
     if (
         calendar_enabled(entry) != runtime.calendar_view
@@ -125,7 +108,6 @@ async def _options_updated(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) -
 async def async_unload_entry(
     hass: HomeAssistant, entry: ArbeitszeitConfigEntry
 ) -> bool:
-    """Unload a config entry; pending writes are flushed first."""
     runtime = entry.runtime_data
     if runtime.engine is not None:
         await runtime.engine.async_stop()

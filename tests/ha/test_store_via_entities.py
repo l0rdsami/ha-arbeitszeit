@@ -1,8 +1,3 @@
-"""Store scenarios driven through services and entities (asked for in the PR 3 review).
-
-Dec 2026: Mo 7, Di 8. Berlin winter time (UTC+1).
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -48,7 +43,7 @@ async def test_removing_and_re_adding_with_takeover_brings_the_numbers_back(
     week = hours(hass, entry, "week")
     assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
-    assert hass_storage[KEY]["data"]["sessions"]  # the file stays
+    assert hass_storage[KEY]["data"]["sessions"]
 
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}

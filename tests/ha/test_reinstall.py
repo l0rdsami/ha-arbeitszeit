@@ -1,5 +1,3 @@
-"""PR 3: re-adding the integration offers to take over or archive old data."""
-
 from __future__ import annotations
 
 import json
@@ -88,16 +86,10 @@ async def test_fresh_start_archives_the_old_data_and_begins_empty(
     assert hass_storage[BACKUP]["data"] == populated()
     [entry] = hass.config_entries.async_entries(DOMAIN)
     assert entry.runtime_data.data.sessions == []
-    # the new installation starts its balance on the day it was set up
     assert entry.runtime_data.data.balance_base.start_date.isoformat() == "2026-12-02"
 
 
 def _occupy(hass: HomeAssistant, tmp_path: Path, key: str, content: dict) -> Path:
-    """Put a real file into the config dir's .storage.
-
-    Home Assistant's own storage is mocked in tests, so this is what a backup
-    left on disk by an earlier run looks like to the file system.
-    """
     hass.config.config_dir = str(tmp_path)
     path = tmp_path / ".storage" / key
     path.parent.mkdir(exist_ok=True)

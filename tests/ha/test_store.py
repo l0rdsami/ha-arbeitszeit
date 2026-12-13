@@ -1,5 +1,3 @@
-"""PR 3: persistent store: file format, survival across reload and removal."""
-
 from __future__ import annotations
 
 from copy import deepcopy
@@ -103,7 +101,6 @@ async def test_existing_file_is_loaded_into_the_model(
 
     assert data.detection_log[0].mode is DetectionMode.SHADOW
     assert data.detection_log[0].signals["power_w"] == 168.5
-    # JSON object keys are strings; the model uses integer years
     assert set(data.holidays) == {2026, 2027}
     assert data.holidays[2027]["Neujahrstag"]["datum"] == "2027-01-01"
     assert data.holidays_fetched_at == datetime(2026, 11, 30, 3, 0, tzinfo=UTC)
@@ -115,7 +112,7 @@ async def test_saving_writes_back_exactly_the_same_file_content(
     freezer.move_to("2026-12-02 12:00:00+00:00")
     hass_storage[KEY] = file_of(populated())
     entry = await _setup(hass)
-    hass_storage.pop(KEY)  # a save that writes nothing must not pass
+    hass_storage.pop(KEY)
 
     await entry.runtime_data.async_save()
 
@@ -181,13 +178,13 @@ async def test_local_times_are_stored_as_utc(
         Session(
             id="winter",
             kind=SessionKind.WORK,
-            start=datetime(2026, 12, 1, 8, 12, tzinfo=berlin),  # UTC+1
+            start=datetime(2026, 12, 1, 8, 12, tzinfo=berlin),
             end=datetime(2026, 12, 1, 12, 30, tzinfo=berlin),
         ),
         Session(
             id="summer",
             kind=SessionKind.WORK,
-            start=datetime(2026, 7, 1, 8, 12, tzinfo=berlin),  # UTC+2
+            start=datetime(2026, 7, 1, 8, 12, tzinfo=berlin),
             end=None,
         ),
     ]
@@ -257,9 +254,7 @@ async def test_detection_log_keeps_only_the_last_30_days(
     freezer.move_to("2026-12-02 12:00:00+00:00")
     entry = await _setup(hass)
     entry.runtime_data.data.detection_log += [
-        # 31 days old (2026-11-01 11:00) -> dropped
         DetectionLogEntry(at=datetime(2026, 11, 1, 11, 0, tzinfo=UTC), verdict="old"),
-        # 29 days old (2026-11-03 12:00) -> kept
         DetectionLogEntry(at=datetime(2026, 11, 3, 12, 0, tzinfo=UTC), verdict="new"),
     ]
     await entry.runtime_data.async_save()
@@ -282,7 +277,7 @@ def _unknown_kind() -> dict:
 
 def _naive_time() -> dict:
     data = populated()
-    data["sessions"][0]["start"] = "2026-12-01T07:12:00"  # no timezone
+    data["sessions"][0]["start"] = "2026-12-01T07:12:00"
     return data
 
 
@@ -345,7 +340,6 @@ async def test_session_over_the_dst_end_night_keeps_three_hours_after_reload(
 ) -> None:
     berlin = ZoneInfo("Europe/Berlin")
     entry = await _setup(hass)
-    # 2026-10-25: 03:00 CEST becomes 02:00 CET; 01:30 CEST .. 03:30 CET = 3:00 h
     entry.runtime_data.data.sessions.append(
         Session(
             id="dst",

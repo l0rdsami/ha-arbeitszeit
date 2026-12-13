@@ -1,15 +1,3 @@
-"""PR 18: Einsatz in the runtime (IMPLEMENTATION §4, §5.4, §7.2-7.4, row 18).
-
-The fake world is the one of the detection tests plus the two Einsatz sensors
-(`einsatz_alarm` = the alarm automation running, `einsatz_end` = the fallback) and
-the person. The notify script is the boundary; there is never a `notify.*` call.
-
-The day (all synthetic, Mon 7 Dec 2026, Berlin = UTC+1): the work session starts
-at 08:02. Leaving home for a call is the person turning `not_home` within 10
-minutes of the alarm; a call that is not confirmed that way waits for the late
-confirmation (`arbeitszeit.confirm_einsatz`).
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -55,7 +43,6 @@ def calls_of(real: list[dict], kind: str) -> list[dict]:
 
 
 async def working(hass, freezer, options=LIVE):
-    """At the desk from 08:00: the work session has started at 08:02."""
     entry = await setup_detection(hass, freezer, options=options)
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await run_to(hass, freezer, "08:05")
@@ -63,7 +50,6 @@ async def working(hass, freezer, options=LIVE):
 
 
 async def leave_for_call(hass, freezer, alarm: str, leaves: str) -> None:
-    """The alarm at `alarm`, the person leaves home (and the desk) at `leaves`."""
     await at(hass, freezer, alarm, einsatz_alarm="on")
     await at(hass, freezer, leaves, person="not_home", presence="off")
 
@@ -74,9 +60,6 @@ def sent(calls, tag: str = TAG) -> list:
         for c in calls
         if v(c)["data"].get("tag") == tag and v(c)["message"] != "clear_notification"
     ]
-
-
-# -- the full flow --
 
 
 async def test_a_call_that_starts_when_leaving_home_closes_the_work_session(
@@ -90,9 +73,9 @@ async def test_a_call_that_starts_when_leaving_home_closes_the_work_session(
 
     work = exactly(calls_of(real_sessions(hass_storage), "work"), 1)[0]
     einsatz = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)[0]
-    assert span(work) == (utc("08:02"), utc("10:00"))  # closed at the alarm time
+    assert span(work) == (utc("08:02"), utc("10:00"))
     assert einsatz["start"] == utc("10:00")
-    assert einsatz["end"] is None  # the call is running
+    assert einsatz["end"] is None
     assert einsatz["confirmed"] is True
     assert len(seen["einsatz_started"]) == 1
     assert seen["einsatz_ended"] == [] and seen["einsatz_check"] == []
@@ -106,9 +89,7 @@ def entry_of(hass):
 @pytest.mark.parametrize(
     ("alarm", "off", "worked", "einsatz", "credited"),
     [
-        # S-L2: 6:30 worked + 2:00 call -> credit 0:30 (target 7:00), 7:00 counted
         ("14:32", "16:32", 6.5, 2.0, 0.5),
-        # S-L3: 8:00 worked + 1:00 call -> credit 0 (target already reached)
         ("16:02", "17:02", 8.0, 1.0, 0.0),
     ],
 )
@@ -124,9 +105,6 @@ async def test_the_credit_of_a_call_follows_the_ledger(
     assert hours(hass, entry, "einsatz_today") == pytest.approx(einsatz)
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(credited)
     assert hours(hass, entry, "today") == pytest.approx(worked + credited)
-
-
-# -- restart --
 
 
 async def test_the_tap_beendet_jetzt_closes_the_call_at_the_tap(
@@ -169,9 +147,6 @@ async def test_the_tap_beendet_jetzt_works_in_shadow_mode_too(
     assert [c for c in phone if v(c)["message"].startswith("Nicht übernommen")] == []
 
 
-# -- notifications: only through the script --
-
-
 async def test_started_and_ended_are_sent_through_the_notify_script_only(
     hass, hass_storage, freezer
 ):
@@ -201,9 +176,6 @@ async def test_an_unconfirmed_call_sends_no_notification(hass, hass_storage, fre
     assert sent(phone) == []
 
 
-# -- shadow mode: the call is a fact, the detected work is only a proposal --
-
-
 async def test_in_shadow_mode_the_call_is_real_and_closes_the_detected_session(
     hass, hass_storage, freezer
 ):
@@ -223,11 +195,7 @@ async def test_in_shadow_mode_the_call_is_real_and_closes_the_detected_session(
     assert len(sent(phone)) == 2
 
 
-# -- only the Einsatz sensors set up --
-
-
 async def test_the_einsatz_sensors_alone_are_enough(hass, hass_storage, freezer):
-    # not `setup_detection`: it always adds every detection source
     await hass.config.async_set_time_zone("Europe/Berlin")
     hass.config.language = "en"
     freezer.move_to(local(f"{DAY} 07:50"))
@@ -253,11 +221,7 @@ async def test_the_einsatz_sensors_alone_are_enough(hass, hass_storage, freezer)
     assert einsatz["confirmed"] is True
 
 
-# -- late confirmation --
-
-
 async def away_call(hass, freezer, options=LIVE):
-    """Alarm at 10:00 while the person is already away (unconfirmed), over 11:00."""
     entry = await setup_detection(hass, freezer, options=options, person="not_home")
     await at(hass, freezer, "10:00", einsatz_alarm="on")
     await run_to(hass, freezer, "10:15")
@@ -271,7 +235,6 @@ async def test_confirm_einsatz_confirms_the_matching_call(hass, hass_storage, fr
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
     before = [s for s in real_sessions(hass_storage) if s["kind"] == "work"]
 
-    # 1 minute 30 off is within ±2 minutes; a naive time is local time
     await call(hass, "confirm_einsatz", alarm_time="2026-12-07 10:01:30")
 
     einsatz = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)[0]
@@ -344,13 +307,10 @@ async def test_confirm_einsatz_without_the_sensors_has_nothing_to_match(
     assert err.value.translation_key == "einsatz_no_match"
 
 
-# -- 24 hours --
-
-
 async def test_a_call_unconfirmed_24_hours_after_its_end_is_discarded_and_logged(
     hass, hass_storage, freezer
 ):
-    await away_call(hass, freezer)  # ended 11:00
+    await away_call(hass, freezer)
 
     await advance(hass, freezer, "2026-12-08 10:55")
     assert len(calls_of(real_sessions(hass_storage), "einsatz")) == 1
@@ -370,9 +330,6 @@ async def test_a_call_confirmed_late_survives_the_24_hours(hass, hass_storage, f
 
     (einsatz,) = exactly(calls_of(real_sessions(hass_storage), "einsatz"), 1)
     assert einsatz["confirmed"] is True
-
-
-# -- calendar --
 
 
 async def titles(hass, entry, language: str) -> list[str]:

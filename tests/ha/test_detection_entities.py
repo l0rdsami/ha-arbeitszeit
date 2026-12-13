@@ -1,7 +1,3 @@
-"""PR 10: diagnostics (sensor, binary sensors, download), the shadow calendar and
-the shadow / live setting (IMPLEMENTATION §5.5, §7.1).
-"""
-
 from __future__ import annotations
 
 import json
@@ -32,14 +28,11 @@ from ._helpers import (
     state,
 )
 
-# -- „Erkennung“ and the diagnostic binary sensors -----------------------------
-
 
 async def test_the_detection_sensor_says_what_it_sees_and_why(
     hass, hass_storage, freezer
 ):
     entry = await setup_detection(hass, freezer)
-    # right after the start the 2-minute power window is not full yet
     unknown = state(hass, entry, "detection")
     assert unknown.state == "unbekannt"
     assert "Leistung unbekannt" in unknown.attributes["gruende"]
@@ -76,7 +69,7 @@ async def test_the_binary_sensors_follow_laptop_use_and_start_ok(
     entry = await setup_detection(hass, freezer)
     assert state(hass, entry, "laptop_work", "binary_sensor").state == "unknown"
 
-    await at(hass, freezer, "08:00", power="160.0")  # at the laptop, nobody at the desk
+    await at(hass, freezer, "08:00", power="160.0")
     await run_to(hass, freezer, "08:03")
     assert state(hass, entry, "laptop_work", "binary_sensor").state == "on"
     assert state(hass, entry, "start_ok", "binary_sensor").state == "off"
@@ -126,9 +119,6 @@ async def test_adding_sensors_later_starts_the_detection(hass, hass_storage, fre
     assert entity_id(entry, hass, "sensor", "detection") is not None
 
 
-# -- diagnostics download --------------------------------------------------------
-
-
 async def test_the_diagnostics_download_is_complete_and_redacted(
     hass, hass_storage, freezer
 ):
@@ -138,15 +128,12 @@ async def test_the_diagnostics_download_is_complete_and_redacted(
 
     text = json.dumps(data, default=str)
     for entity in ENTITY.values():
-        assert entity not in text  # the install's entity ids stay out
+        assert entity not in text
     assert data["tracker"]["state"] == "working"
     assert data["calibration"]["base_w"] == 41.0
     assert data["shadow"]["sessions"] == 1
     assert data["detection"]["signals"]["start_ok"] is True
     assert data["detection_log"]
-
-
-# -- shadow calendar ---------------------------------------------------------------
 
 
 async def test_the_shadow_calendar_shows_the_detected_sessions(
@@ -164,7 +151,6 @@ async def test_the_shadow_calendar_shows_the_detected_sessions(
     ]
     assert {e["summary"] for e in found} == {"Detected"}
     assert {e["description"] for e in found} == {"Pending review"}
-    # a view only: nothing can be created, moved or deleted in it
     assert hass.states.get(eid).attributes["supported_features"] == 0
 
 
@@ -212,9 +198,6 @@ async def _events(hass, eid, first, last):
     ]
 
 
-# -- shadow / live ----------------------------------------------------------------
-
-
 async def test_shadow_mode_is_the_default(hass, hass_storage, freezer):
     entry = await setup_detection(hass, freezer)
 
@@ -230,20 +213,17 @@ async def test_the_diagnostics_reasons_do_not_name_the_monitor_serials(
     )
     await run_to(hass, freezer, "07:55")
     sensor = state(hass, entry, "detection")
-    assert "ZX99SERIAL" in str(sensor.attributes["gruende"])  # the premise
+    assert "ZX99SERIAL" in str(sensor.attributes["gruende"])
 
     data = await async_get_config_entry_diagnostics(hass, entry)
 
     assert "ZX99SERIAL" not in json.dumps(data, default=str)
-    assert data["detection"]["reasons"]  # the reasons themselves stay
+    assert data["detection"]["reasons"]
 
 
 async def test_the_diagnostics_hide_serials_that_are_missing_from_the_latest_poll(
     hass, hass_storage, freezer
 ):
-    """PR 10 recheck R1: the detection keeps a serial for one poll after it
-    vanished from the JSON, and its reasons still name it. Serials of the learned
-    calibration (laptop inputs, unusable monitors) are hidden the same way."""
     entry = await setup_detection(
         hass,
         freezer,
@@ -259,9 +239,9 @@ async def test_the_diagnostics_hide_serials_that_are_missing_from_the_latest_pol
         unusable_monitors=frozenset({"SN-DARK"}),
     )
     at_poll = '{"SN-STAYS":"0x12"}'
-    await at(hass, freezer, "07:56", monitors=at_poll)  # SN-GONE missed once
+    await at(hass, freezer, "07:56", monitors=at_poll)
     reasons = state(hass, entry, "detection").attributes["gruende"]
-    assert "SN-GONE" in str(reasons)  # the premise: the reasons name a vanished one
+    assert "SN-GONE" in str(reasons)
 
     data = await async_get_config_entry_diagnostics(hass, entry)
 

@@ -1,10 +1,3 @@
-"""PR 5: the options flow (IMPL §7.5): schedule versions, balance, behaviour,
-sensors and the regional holiday switches.
-
-Now = Wed 9 Dec 2026 10:00 Berlin; Monday of this week is 7 Dec. Default schedule
-Mo-Fr 7:00 (from the setup), start of the balance = the day of setup.
-"""
-
 from __future__ import annotations
 
 from copy import deepcopy
@@ -26,7 +19,6 @@ def hm(h: int, m: int = 0) -> dict:
 
 
 def week(*hours_per_day: tuple[int, int]) -> dict:
-    """Mo..So as duration inputs; days not given are free."""
     padded = [*hours_per_day, *[(0, 0)] * (7 - len(hours_per_day))]
     return {day: hm(*value) for day, value in zip(DAYS, padded, strict=True)}
 
@@ -36,7 +28,6 @@ FOUR_DAY_MINUTES = [525, 525, 525, 525, 0, 0, 0]
 
 
 async def open_step(hass: HomeAssistant, entry, *path: str) -> dict:
-    """Open the options flow and follow menu choices down to a form."""
     result = await hass.config_entries.options.async_init(entry.entry_id)
     for choice in path:
         assert result["type"] is FlowResultType.MENU, result
@@ -63,9 +54,6 @@ async def add_version(hass, entry, valid_from: str, days: dict = FOUR_DAYS) -> d
     return await submit(hass, result, {"valid_from": valid_from, **days})
 
 
-# -- menus --
-
-
 async def test_the_options_menu_lists_the_settings(hass, hass_storage, freezer):
     entry = await setup(hass, freezer, NOW)
 
@@ -83,9 +71,6 @@ async def test_the_options_menu_lists_the_settings(hass, hass_storage, freezer):
     ]
 
 
-# -- schedule versions --
-
-
 async def test_a_version_valid_from_this_weeks_monday_changes_this_weeks_targets(
     hass, hass_storage, freezer
 ):
@@ -96,7 +81,7 @@ async def test_a_version_valid_from_this_weeks_monday_changes_this_weeks_targets
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert targets(hass, entry) == [8.75, 8.75, 8.75, 8.75, 0.0, 0.0, 0.0]
-    assert hours(hass, entry, "target_today") == pytest.approx(8.75)  # Wednesday
+    assert hours(hass, entry, "target_today") == pytest.approx(8.75)
     assert schedules(hass_storage) == [
         {"valid_from": "2000-01-01", "minutes": [420, 420, 420, 420, 420, 0, 0]},
         {"valid_from": "2026-12-07", "minutes": FOUR_DAY_MINUTES},
@@ -123,9 +108,9 @@ async def test_a_future_version_applies_from_its_date_on(hass, hass_storage, fre
     await add_version(hass, entry, "2026-12-14")
 
     assert hours(hass, entry, "target_today") == pytest.approx(7.0)
-    await move_to(hass, freezer, "2026-12-14 10:00")  # Monday
+    await move_to(hass, freezer, "2026-12-14 10:00")
     assert hours(hass, entry, "target_today") == pytest.approx(8.75)
-    await move_to(hass, freezer, "2026-12-18 10:00")  # Friday is free now
+    await move_to(hass, freezer, "2026-12-18 10:00")
     assert hours(hass, entry, "target_today") == pytest.approx(0.0)
 
 
@@ -217,9 +202,6 @@ async def test_without_an_editable_version_edit_and_delete_abort(
     assert result["reason"] == "no_editable_versions"
 
 
-# -- balance --
-
-
 async def test_balance_start_and_starting_balance_can_be_edited(
     hass, hass_storage, freezer
 ):
@@ -231,7 +213,6 @@ async def test_balance_start_and_starting_balance_can_be_edited(
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    # closed workdays Dec 1, 2, 3, 4, 7, 8 = 6 x 7:00 = 42:00 below target
     assert hours(hass, entry, "balance") == pytest.approx(5.5 - 42.0)
     assert hass_storage[KEY]["data"]["balance_base"] == {
         "start_date": "2026-12-01",
@@ -245,7 +226,6 @@ async def test_a_negative_starting_balance_is_allowed(hass, hass_storage, freeze
     result = await open_step(hass, entry, "balance", "balance_start")
     await submit(hass, result, {"start_date": "2026-12-08", "start_balance": "-2,5"})
 
-    # only Tue 8 Dec is closed: -7:00
     assert hours(hass, entry, "balance") == pytest.approx(-2.5 - 7.0)
 
 
@@ -264,7 +244,6 @@ async def test_an_invalid_starting_balance_is_rejected(hass, hass_storage, freez
 
 
 async def _worked_monday(hass, freezer):
-    # the balance starts on the day of setup: Monday evening
     entry = await setup(hass, freezer, "2026-12-07 16:30")
     await call(
         hass,
@@ -275,7 +254,7 @@ async def _worked_monday(hass, freezer):
         kind="work",
     )
     await move_to(hass, freezer, NOW)
-    return entry  # Mon +1:00, Tue -7:00 -> Saldo -6:00
+    return entry
 
 
 async def test_reset_needs_the_checkbox(hass, hass_storage, freezer):
@@ -306,7 +285,7 @@ async def test_confirmed_reset_zeroes_the_balance_and_keeps_the_sessions(
         "start_date": "2026-12-09",
         "start_minutes": 0,
     }
-    assert hours(hass, entry, "week") == pytest.approx(8.0)  # still counted
+    assert hours(hass, entry, "week") == pytest.approx(8.0)
 
 
 async def test_reset_gives_zero_even_with_an_adjustment_dated_today(
@@ -320,8 +299,6 @@ async def test_reset_gives_zero_even_with_an_adjustment_dated_today(
     await submit(hass, result, {"confirm": True})
 
     assert hours(hass, entry, "balance") == pytest.approx(0.0)
-    # from tomorrow on the adjustment is part of the new start, not counted twice:
-    # Wed 9 Dec closes at -7:00 (target, nothing worked)
     await move_to(hass, freezer, "2026-12-10 10:00")
     assert hours(hass, entry, "balance") == pytest.approx(-7.0)
 
@@ -337,9 +314,6 @@ async def test_options_of_an_entry_that_is_not_loaded_abort_with_a_reason(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "not_loaded"
-
-
-# -- behaviour --
 
 
 async def test_crediting_can_be_switched_off(hass, hass_storage, freezer):
@@ -360,20 +334,15 @@ async def test_crediting_can_be_switched_off(hass, hass_storage, freezer):
         end="20:00:00",
         kind="einsatz",
     )
-    # S-L2: 6:30 + min(2:00, 7:00 - 6:30) = 7:00
     assert hours(hass, entry, "today") == pytest.approx(7.0)
 
     result = await open_step(hass, entry, "behaviour")
     result = await submit(hass, result, {"crediting": False})
 
-    # S-L11: crediting off -> credit 0
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["crediting"] is False
     assert hours(hass, entry, "today") == pytest.approx(6.5)
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
-
-
-# -- sensors --
 
 
 async def test_sensors_can_be_set_and_cleared(hass, hass_storage, freezer):
@@ -402,9 +371,6 @@ async def test_changing_sensors_keeps_the_other_options(hass, hass_storage, free
     await submit(hass, result, {"person": "person.test"})
 
     assert entry.options["crediting"] is False
-
-
-# -- regional holidays --
 
 
 async def test_only_days_with_a_note_are_switchable_and_show_the_defaults(
@@ -463,14 +429,13 @@ async def test_holiday_switches_change_the_targets(
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    # Tue 8 Dec is a workday, Thu 10 Dec (Friedensfest) is a holiday
     assert targets(hass, entry) == [7.0, 7.0, 7.0, 0.0, 7.0, 0.0, 0.0]
 
 
 async def test_without_any_holiday_data_the_switches_abort(
     hass, hass_storage, holiday_api, freezer
 ):
-    entry = await setup(hass, freezer, NOW)  # every fetch fails, nothing cached
+    entry = await setup(hass, freezer, NOW)
 
     result = await open_step(hass, entry, "holidays")
 

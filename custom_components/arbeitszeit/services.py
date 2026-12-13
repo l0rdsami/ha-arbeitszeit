@@ -1,5 +1,3 @@
-"""Service handlers of `arbeitszeit.*`: schema first, then the runtime does the work."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -18,7 +16,6 @@ if TYPE_CHECKING:
     from .runtime import Runtime
 
 NOTE = {vol.Optional("note", default=""): cv.string}
-# without an id the form acts on the session picked in the select entity
 SESSION_ID = {vol.Optional("session_id"): cv.string}
 
 
@@ -137,7 +134,6 @@ def _schema(fields: dict) -> vol.Schema:
     return vol.Schema(fields)
 
 
-# name -> (handler, schema)
 SERVICES = {
     "start": (_start, _schema({vol.Optional("start_time"): cv.datetime})),
     "stop": (_stop, _schema({vol.Optional("end_time"): cv.datetime})),
@@ -242,7 +238,6 @@ SERVICES = {
 
 
 def async_register_services(hass: HomeAssistant) -> None:
-    """Register the domain's services once (not per config entry)."""
     for name, (handler, schema) in SERVICES.items():
         hass.services.async_register(
             DOMAIN,

@@ -1,17 +1,3 @@
-"""PR 17: live mode (IMPLEMENTATION §5.3–5.6, §7.4; PLAN §3, §7b).
-
-In live mode the tracker's sessions are real sessions, nothing is reviewed, and the
-integration talks to the phone itself: an ongoing notification while a session
-runs, the question when the desk is left, the break question. Everything goes
-through the notify script (the boundary, replaced by a recording service); taps
-are `mobile_app_notification_action` events.
-
-The day (all synthetic, Mon 7 Dec 2026, Berlin = UTC+1): arrive 08:00, the laptop
-counts as in use from 08:02 and the session starts then. Leaving the desk at
-09:00 is asked at 09:05 and, unanswered, ends at 09:00 when the hour is over at
-10:05.
-"""
-
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -41,7 +27,6 @@ QUESTION_TAG = "arbeitszeit_frage"
 
 
 def of_tag(calls, tag: str) -> list:
-    """What was sent (not cleared) on one tag."""
     return [
         c
         for c in calls
@@ -67,7 +52,6 @@ def status(hass, entry) -> str:
 
 
 async def working(hass, freezer, options=LIVE):
-    """Live mode, at the desk from 08:00: the session has started at 08:02."""
     entry = await setup_detection(hass, freezer, options=options)
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await run_to(hass, freezer, "08:05")
@@ -75,7 +59,6 @@ async def working(hass, freezer, options=LIVE):
 
 
 async def asked(hass, freezer, options=LIVE):
-    """Left the desk at 09:00; the question came at 09:05."""
     entry = await working(hass, freezer, options)
     await at(hass, freezer, "09:00", presence="off")
     await run_to(hass, freezer, "09:06")
@@ -84,9 +67,6 @@ async def asked(hass, freezer, options=LIVE):
 
 def action_ids(call) -> list[tuple[str, str]]:
     return [(a["action"], a["title"]) for a in v(call)["data"]["actions"]]
-
-
-# -- a live session is a real session --
 
 
 async def test_a_detected_session_is_real_and_is_not_reviewed(
@@ -133,9 +113,6 @@ async def test_the_status_follows_the_tracker_in_live_mode(hass, hass_storage, f
     assert status(hass, entry) == "weg"
     await run_to(hass, freezer, "09:06")
     assert status(hass, entry) == "nachfrage"
-
-
-# -- the ongoing notification --
 
 
 async def test_the_start_sends_the_ongoing_session_notification(
@@ -195,9 +172,6 @@ async def test_coming_back_updates_the_session_notification_again(
     assert "08:02" in v(last)["message"]
 
 
-# -- the question --
-
-
 async def test_leaving_the_desk_asks_with_the_three_actions(
     hass, hass_storage, freezer
 ):
@@ -248,7 +222,7 @@ async def test_weiterarbeiten_keeps_the_session_and_takes_the_question_away(
     entry = await asked(hass, freezer)
 
     await tap(hass, "ARBEITSZEIT_CONTINUE")
-    await run_to(hass, freezer, "11:00")  # beyond the hour: no stop any more
+    await run_to(hass, freezer, "11:00")
 
     (session,) = exactly(real_sessions(hass_storage), 1)
     assert session["end"] is None
@@ -278,16 +252,12 @@ async def test_coming_back_to_the_desk_takes_the_stop_question_away(
     await at(hass, freezer, "09:20", presence="on")
     await run_to(hass, freezer, "09:30")
 
-    assert QUESTION_TAG not in cleared_tags(phone)  # replaced by the break question
+    assert QUESTION_TAG not in cleared_tags(phone)
     last = of_tag(phone, QUESTION_TAG)[-1]
     assert "Pause" in v(last)["message"]
 
 
-# -- the break question --
-
-
 async def break_asked(hass, freezer):
-    """Away 09:00–09:20, back: „Pause 09:00–09:20 (20 min) abziehen?“."""
     entry = await asked(hass, freezer)
     await at(hass, freezer, "09:20", presence="on")
     await run_to(hass, freezer, "09:30")
@@ -324,7 +294,7 @@ async def test_ja_abziehen_deducts_the_break_and_clears_the_question(
     (session,) = real_sessions(hass_storage)
     assert [b["status"] for b in session["breaks"]] == ["deducted"]
     assert cleared_tags(phone) == [QUESTION_TAG]
-    assert session["end"] is None  # the session itself runs on
+    assert session["end"] is None
 
 
 async def test_nein_war_arbeit_keeps_the_break_as_work(hass, hass_storage, freezer):
@@ -362,16 +332,13 @@ async def test_an_unanswered_break_question_outlives_the_session(
 
     await call(hass, "stop")
 
-    assert cleared_tags(phone) == [SESSION_TAG]  # the break is still to be answered
+    assert cleared_tags(phone) == [SESSION_TAG]
     (session,) = real_sessions(hass_storage)
     (brk,) = session["breaks"]
     await tap(hass, f"ARBEITSZEIT_BREAK_DEDUCT_{brk['id']}")
     (session,) = real_sessions(hass_storage)
     assert [b["status"] for b in session["breaks"]] == ["deducted"]
     assert QUESTION_TAG in cleared_tags(phone)
-
-
-# -- „Stimmt nicht“ and refusals --
 
 
 async def test_stimmt_nicht_discards_the_session_and_clears(
@@ -397,7 +364,7 @@ async def test_after_stimmt_nicht_the_session_does_not_restart_at_once(
     await working(hass, freezer)
     await tap(hass, "ARBEITSZEIT_DISCARD")
 
-    await run_to(hass, freezer, "08:30")  # still at the desk, start_ok holds
+    await run_to(hass, freezer, "08:30")
 
     assert real_sessions(hass_storage) == []
 
@@ -419,12 +386,12 @@ async def test_stoppen_on_the_session_notification_stops_now(
 async def test_a_late_answer_is_refused_with_a_reason(hass, hass_storage, freezer):
     phone = phone_of(hass)
     await asked(hass, freezer)
-    await run_to(hass, freezer, "10:10")  # closed by itself at 09:00
+    await run_to(hass, freezer, "10:10")
     before = real_sessions(hass_storage)
 
     await tap(hass, "ARBEITSZEIT_STOP_NOW")
 
-    assert real_sessions(hass_storage) == before  # never moves a closed session
+    assert real_sessions(hass_storage) == before
     (refusal,) = exactly(refusals(phone), 1)
     assert v(refusal)["message"].startswith("Nicht übernommen: ")
     assert len(v(refusal)["message"]) > len("Nicht übernommen: ")
@@ -437,7 +404,7 @@ async def test_an_answer_to_a_question_that_is_not_asked_is_refused(
     phone = phone_of(hass)
     entry = await working(hass, freezer)
 
-    await tap(hass, "ARBEITSZEIT_STOP_LEFT")  # nothing was asked
+    await tap(hass, "ARBEITSZEIT_STOP_LEFT")
 
     assert status(hass, entry) == "arbeitet"
     exactly(refusals(phone), 1)
@@ -462,9 +429,6 @@ async def test_a_tap_with_an_action_of_another_app_is_none_of_our_business(
     await tap(hass, "SOMETHING_ELSE")
 
     assert len(phone) == before
-
-
-# -- every way a question is settled clears it --
 
 
 async def test_the_stop_service_clears_both_tags(hass, hass_storage, freezer):
@@ -495,9 +459,6 @@ async def test_a_clear_is_sent_once_per_tag(hass, hass_storage, freezer):
     assert cleared_tags(phone) == [SESSION_TAG]
 
 
-# -- the manual services go through the tracker --
-
-
 async def test_the_start_service_starts_a_tracked_session(hass, hass_storage, freezer):
     started = async_capture_events(hass, "arbeitszeit_started")
     phone = phone_of(hass)
@@ -519,7 +480,7 @@ async def test_a_manually_started_session_follows_the_automatic_stops(
 ):
     phone = phone_of(hass)
     entry = await setup_detection(hass, freezer, now="2026-12-07 08:00", options=LIVE)
-    await call(hass, "start")  # nobody is at the desk
+    await call(hass, "start")
 
     await run_to(hass, freezer, "08:07")
 
@@ -561,7 +522,6 @@ async def test_a_stop_without_a_session_is_refused_as_before(
 async def test_a_manual_stop_is_not_overwritten_by_a_later_tracker_close(
     hass, hass_storage, freezer
 ):
-    """The bug this PR closes: the tracker used to close what the service had closed."""
     await working(hass, freezer)
     await run_to(hass, freezer, "08:30")
     await call(hass, "stop")
@@ -580,10 +540,10 @@ async def test_after_a_manual_stop_at_the_desk_nothing_restarts_until_start_ok_f
     await run_to(hass, freezer, "08:30")
     await call(hass, "stop")
 
-    await run_to(hass, freezer, "08:45")  # still sitting there
+    await run_to(hass, freezer, "08:45")
     exactly(real_sessions(hass_storage), 1)
 
-    await at(hass, freezer, "08:46", presence="off")  # known: not at the desk
+    await at(hass, freezer, "08:46", presence="off")
     await at(hass, freezer, "08:50", presence="on")
     await run_to(hass, freezer, "08:55")
 
@@ -597,7 +557,7 @@ async def test_an_unknown_reading_does_not_clear_the_rearm(hass, hass_storage, f
     await run_to(hass, freezer, "08:30")
     await call(hass, "stop")
 
-    await at(hass, freezer, "08:40", presence="unavailable")  # unknown, not „away“
+    await at(hass, freezer, "08:40", presence="unavailable")
     await at(hass, freezer, "08:45", presence="on")
     await run_to(hass, freezer, "09:00")
 
@@ -640,9 +600,6 @@ async def test_the_switch_starts_and_stops_through_the_tracker(
     assert status(hass, entry) == "inaktiv"
 
 
-# -- notifications off / shadow --
-
-
 async def test_without_a_script_live_mode_still_tracks(hass, hass_storage, freezer):
     await asked(hass, freezer, {"detection_mode": "live"})
     await run_to(hass, freezer, "10:10")
@@ -661,9 +618,6 @@ async def test_taps_of_the_live_questions_do_nothing_to_a_shadow_session(
     (shadow,) = exactly(shadow_sessions(hass_storage), 1)
     assert shadow["end"] is None
     assert shadow["id"]
-
-
-# -- restart --
 
 
 async def test_a_restart_during_a_session_shows_the_notification_again_once(
@@ -687,7 +641,7 @@ async def test_a_question_settled_during_the_downtime_is_taken_away_at_restart(
 ):
     phone = phone_of(hass)
     entry = await asked(hass, freezer)
-    freezer.move_to(local("2026-12-07 10:10"))  # the hour ran out while HA was down
+    freezer.move_to(local("2026-12-07 10:10"))
 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
@@ -709,9 +663,6 @@ async def test_a_restart_without_anything_open_sends_nothing(
     assert phone == []
 
 
-# -- switching the mode while a session runs --
-
-
 async def switch_mode(hass, entry, mode: str) -> None:
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, "detection_mode": mode}
@@ -730,7 +681,7 @@ async def test_shadow_to_live_keeps_the_running_detected_session_as_live(
     await switch_mode(hass, entry, "live")
     await run_to(hass, freezer, "09:00")
 
-    (session,) = exactly(real_sessions(hass_storage), 1)  # moved, not copied
+    (session,) = exactly(real_sessions(hass_storage), 1)
     assert session["start"] == utc("08:02")
     assert session["id"] == shadow["id"]
     assert session["end"] is None
@@ -751,10 +702,10 @@ async def test_a_manual_session_of_shadow_mode_is_adopted_when_going_live(
     hass, hass_storage, freezer
 ):
     entry = await setup_detection(hass, freezer, now="2026-12-07 08:00", options=ON)
-    await call(hass, "start")  # shadow mode: a plain real session
+    await call(hass, "start")
     await switch_mode(hass, entry, "live")
     await at(hass, freezer, "08:01", presence="on", power="160.0")
-    await run_to(hass, freezer, "08:30")  # detection would start one at 08:03
+    await run_to(hass, freezer, "08:30")
 
     exactly(real_sessions(hass_storage), 1)
     assert status(hass, entry) == "arbeitet"
@@ -792,17 +743,13 @@ async def test_a_pending_break_of_a_live_session_can_be_answered_after_going_sha
     assert [b["status"] for b in session["breaks"]] == ["deducted"]
 
 
-# -- review of 401d55d: B1, B2, S1 and the nits --
-
-
 async def test_a_manual_and_a_detected_session_going_live_leave_exactly_one(
     hass, hass_storage, freezer
 ):
-    """B1: the manual session wins; the detection it covers is dropped, unreviewed."""
     phone = phone_of(hass)
-    entry = await working(hass, freezer, ON)  # detected (shadow) from 08:02
+    entry = await working(hass, freezer, ON)
     await run_to(hass, freezer, "08:30")
-    await call(hass, "start")  # a real manual session, 08:30
+    await call(hass, "start")
     assert len(real_sessions(hass_storage)) == 1
 
     await switch_mode(hass, entry, "live")
@@ -813,11 +760,11 @@ async def test_a_manual_and_a_detected_session_going_live_leave_exactly_one(
     assert session["start"] == utc("08:30")
     assert session["end"] is None
     assert [s for s in shadow_sessions(hass_storage) if s["end"] is None] == []
-    assert hours(hass, entry, "today") == pytest.approx(0.5)  # counted once
+    assert hours(hass, entry, "today") == pytest.approx(0.5)
     assert status(hass, entry) == "arbeitet"
     assert [c for c in phone if v(c)["message"].startswith("Erkannt")] == []
 
-    await call(hass, "stop")  # the tracker runs the manual one
+    await call(hass, "stop")
     (session,) = exactly(real_sessions(hass_storage), 1)
     assert span(session) == (utc("08:30"), utc("09:00"))
 
@@ -836,7 +783,6 @@ async def test_the_dropped_detection_is_not_reviewed_or_counted(
 
 
 async def stop_question_over_old_break(hass, freezer, options=LIVE):
-    """Break 09:00-09:20 unanswered; away again from 11:00, asked at 11:05."""
     entry = await break_asked(hass, freezer)
     await at(hass, freezer, "11:00", presence="off")
     await run_to(hass, freezer, "11:06")
@@ -854,7 +800,6 @@ def last_question(phone):
 async def test_a_settled_stop_question_gives_the_phone_back_the_pending_break(
     hass, hass_storage, freezer, settle
 ):
-    """B2: no stale „Arbeitszeit beenden?“; the older break is asked again."""
     phone = phone_of(hass)
     await stop_question_over_old_break(hass, freezer)
     assert "beenden" in last_question(phone)["message"]
@@ -882,7 +827,7 @@ async def test_a_settled_stop_question_gives_the_phone_back_the_pending_break(
 async def test_answering_the_re_asked_break_clears_the_tag(hass, hass_storage, freezer):
     phone = phone_of(hass)
     await stop_question_over_old_break(hass, freezer)
-    await run_to(hass, freezer, "12:10")  # auto-stop at 11:00
+    await run_to(hass, freezer, "12:10")
     (session,) = real_sessions(hass_storage)
     (brk,) = session["breaks"]
 
@@ -893,11 +838,11 @@ async def test_answering_the_re_asked_break_clears_the_tag(hass, hass_storage, f
 
 async def test_the_oldest_pending_break_is_asked_first(hass, hass_storage, freezer):
     phone = phone_of(hass)
-    await break_asked(hass, freezer)  # 09:00-09:20 pending
+    await break_asked(hass, freezer)
     await at(hass, freezer, "10:00", presence="off")
     await run_to(hass, freezer, "10:06")
     await at(hass, freezer, "10:15", presence="on")
-    await run_to(hass, freezer, "10:30")  # 10:00-10:15 pending, shown now
+    await run_to(hass, freezer, "10:30")
     assert "Pause 10:00" in last_question(phone)["message"]
     await at(hass, freezer, "11:00", presence="off")
     await run_to(hass, freezer, "11:06")
@@ -925,7 +870,6 @@ async def test_the_stop_question_is_still_cleared_when_no_break_is_pending(
 async def test_after_going_shadow_a_kept_session_still_asks_and_emits(
     hass, hass_storage, freezer
 ):
-    """S1: the question and the bus events of a session kept as real."""
     phone = phone_of(hass)
     entry = await working(hass, freezer)
     await switch_mode(hass, entry, "shadow")
@@ -950,7 +894,7 @@ async def test_after_going_shadow_a_kept_session_asks_its_break_question(
     await run_to(hass, freezer, "09:30")
 
     (session,) = real_sessions(hass_storage)
-    assert [b["status"] for b in session["breaks"]] == ["pending"]  # not auto-kept
+    assert [b["status"] for b in session["breaks"]] == ["pending"]
 
 
 async def test_after_going_shadow_a_discard_still_reaches_the_bus(
@@ -983,7 +927,6 @@ async def test_after_going_shadow_a_late_break_answer_reaches_the_bus(
 async def test_going_live_while_the_question_is_due_asks_it(
     hass, hass_storage, freezer
 ):
-    """N2: the stop question was never sent in shadow mode."""
     phone = phone_of(hass)
     entry = await asked(hass, freezer, ON)
     assert of_tag(phone, QUESTION_TAG) == []
@@ -1012,7 +955,6 @@ async def test_a_restart_while_asking_does_not_ask_again(hass, hass_storage, fre
 async def test_a_failed_save_of_a_live_service_changes_nothing(
     hass, hass_storage, freezer, service
 ):
-    """N3: like the direct path, a failed save rolls the change back."""
     entry = await working(hass, freezer)
     await run_to(hass, freezer, "08:30")
     if service == "start":
@@ -1028,10 +970,10 @@ async def test_a_failed_save_of_a_live_service_changes_nothing(
     assert err.value.translation_key == "save_failed"
     sessions = entry.runtime_data.data.sessions
     if service == "start":
-        assert [s.end is not None for s in sessions] == [True]  # no new session
+        assert [s.end is not None for s in sessions] == [True]
         assert status(hass, entry) == "inaktiv"
     else:
-        assert [s.end for s in sessions] == [None]  # still running
+        assert [s.end for s in sessions] == [None]
         assert status(hass, entry) == "arbeitet"
     assert real_sessions(hass_storage) == before or service == "start"
 

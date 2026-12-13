@@ -1,11 +1,3 @@
-"""PR 14: the Lovelace cards of the integration.
-
-The cards are one bundle (shared with the sidebar panel). What the integration
-owes them: loading the bundle in every frontend session without manual resource
-setup, and two read commands (`arbeitszeit/summary`, `arbeitszeit/detection`)
-whose numbers equal the sensors. Reviews and edits use the panel's paths.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -33,12 +25,7 @@ def module_urls(hass: HomeAssistant) -> set[str]:
 
 
 async def with_frontend(hass: HomeAssistant) -> None:
-    """The frontend integration itself needs the `hass_frontend` package, which the
-    tests do not install; what it provides to integrations is this manager."""
     hass.data[frontend.DATA_EXTRA_MODULE_URL] = frontend.UrlManager(lambda *_: None, [])
-
-
-# -- resource registration ----------------------------------------------------
 
 
 async def test_the_bundle_is_loaded_in_every_frontend_session(hass, freezer):
@@ -63,9 +50,6 @@ def ours(hass: HomeAssistant) -> list[str]:
 
 
 async def test_the_resource_stays_after_unload_and_is_not_added_twice(hass, freezer):
-    """Registered once with the integration (not per entry), so a disabled or
-    unloaded entry still lets the cards show their own message instead of HA's
-    "Custom element doesn't exist"."""
     await with_frontend(hass)
     entry = await setup(hass, freezer, NOW)
 
@@ -109,9 +93,6 @@ async def test_setup_works_when_the_frontend_is_not_loaded(hass, freezer):
     assert entry.state.value == "loaded"
 
 
-# -- summary ------------------------------------------------------------------
-
-
 async def test_the_summary_equals_the_sensors(hass, hass_ws_client, freezer):
     entry = await scripted_week(hass, freezer)
     await call(hass, "start", start_time="2026-12-11 14:30:00")
@@ -137,7 +118,6 @@ async def test_the_summary_equals_the_sensors(hass, hass_ws_client, freezer):
         state(hass, entry, "balance_incl_today").state
     )
     assert result["status"] == state(hass, entry, "status").state == "arbeitet"
-    # Mon 7.5, Tue 3.5, Thu 8 and the running session since 14:30 (1.5 h at 16:00)
     assert result["week"]["worked_h"] == pytest.approx(7.5 + 3.5 + 8 + 1.5)
 
 
@@ -169,9 +149,6 @@ async def test_the_summary_without_a_loaded_entry_says_so(
     assert msg["error"]["code"] == "not_loaded"
 
 
-# -- detection ----------------------------------------------------------------
-
-
 async def test_the_detection_equals_the_diagnostic_sensor(
     hass, hass_ws_client, freezer
 ):
@@ -201,9 +178,6 @@ async def test_without_detection_the_command_says_so(hass, hass_ws_client, freez
     assert msg["error"]["code"] == "not_available"
 
 
-# -- a review answered on a card clears the phone question (PR 11) --------------
-
-
 @pytest.mark.parametrize(
     ("decision", "times", "review"),
     [
@@ -219,8 +193,6 @@ async def test_without_detection_the_command_says_so(hass, hass_ws_client, freez
 async def test_a_review_answered_on_a_card_clears_the_question_on_the_phone(
     hass, hass_ws_client, hass_storage, freezer, decision, times, review
 ):
-    """The reviews card calls `review_shadow` over the websocket like a user
-    without admin rights; the notifier must clear the question."""
     from pytest_homeassistant_custom_component.common import async_mock_service
 
     from ._detect import exactly, shadow_sessions, simulate_day

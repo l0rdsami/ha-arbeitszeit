@@ -1,8 +1,3 @@
-"""PR 4 review follow-ups, fixed in PR 5 (planner decisions 2026-12-02).
-
-Dec 2026: Mo 7, Di 8, Mi 9, Sa 12, So 13. Jan 2027: Fr 8, Sa 9, So 10, Mo 11.
-"""
-
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -20,12 +15,7 @@ def stored(hass_storage: dict, name: str) -> list[dict]:
     return hass_storage[KEY]["data"][name]
 
 
-# -- 1. balance start survives a reinstall --
-
-
 async def test_reinstall_with_takeover_keeps_the_balance(hass, hass_storage, freezer):
-    # set up on Monday, worked 8:00 (target 7:00): Mon +1:00; by Wednesday morning
-    # Tuesday has -7:00 on top, so Saldo = 1 - 7 = -6:00
     entry = await setup(hass, freezer, "2026-12-07 16:30")
     await call(
         hass,
@@ -82,9 +72,6 @@ async def test_an_existing_balance_start_is_not_overwritten_on_setup(
     }
 
 
-# -- 2. nothing in the future --
-
-
 async def test_stop_after_now_is_refused_and_the_session_keeps_running(
     hass, hass_storage, freezer
 ):
@@ -131,9 +118,6 @@ async def test_in_future_has_a_german_text(hass, hass_storage, freezer):
     assert "Zukunft" in texts[f"component.{DOMAIN}.exceptions.in_future.message"]
 
 
-# -- 3. a failed save leaves nothing behind --
-
-
 async def test_failed_save_rolls_back_an_added_session(hass, hass_storage, freezer):
     entry = await setup(hass, freezer, "2026-12-07 16:30")
     session = {
@@ -152,7 +136,6 @@ async def test_failed_save_rolls_back_an_added_session(hass, hass_storage, freez
     assert err.value.translation_key == "save_failed"
     assert hours(hass, entry, "today") == pytest.approx(0.0)
     assert stored(hass_storage, "sessions") == []
-    # the same call works once saving does: no ghost session blocks it
     await call(hass, "add_session", **session)
     assert hours(hass, entry, "today") == pytest.approx(7.0)
 
@@ -176,9 +159,6 @@ async def test_failed_save_rolls_back_a_delete(hass, hass_storage, freezer):
 
     assert hours(hass, entry, "today") == pytest.approx(7.0)
     assert len(stored(hass_storage, "sessions")) == 1
-
-
-# -- 4. credit day for calls over more than two calendar days --
 
 
 async def _einsatz(hass, start: str, end: str) -> str:
@@ -225,9 +205,6 @@ async def test_credit_day_is_still_accepted_for_a_call_over_two_calendar_days(
     assert stored(hass_storage, "sessions")[0]["credit_next_day"] is True
 
 
-# -- 5. Bürotag ignores weekends and holidays --
-
-
 async def test_buerotag_range_over_a_weekend_books_every_day(
     hass, hass_storage, freezer
 ):
@@ -271,9 +248,6 @@ async def test_buerotag_on_a_holiday_is_booked(hass, hass_storage, freezer):
     assert result == {"created": 1, "skipped": [], "holidays": []}
 
 
-# -- 6. hours without a leading digit --
-
-
 async def test_adjustment_accepts_a_negative_fraction_without_a_leading_digit(
     hass, hass_storage, freezer
 ):
@@ -282,9 +256,6 @@ async def test_adjustment_accepts_a_negative_fraction_without_a_leading_digit(
     await call(hass, "adjust_balance", hours="-,5", reason="synthetic")
 
     assert hours(hass, entry, "balance") == pytest.approx(-0.5)
-
-
-# -- 8. clearing the employer credit with a checkbox --
 
 
 async def _call_with_credit(hass, freezer) -> tuple[object, str]:
@@ -314,12 +285,10 @@ async def _call_with_credit(hass, freezer) -> tuple[object, str]:
 
 async def test_clear_employer_credit_restores_the_rule(hass, hass_storage, freezer):
     entry, session_id = await _call_with_credit(hass, freezer)
-    # 6:30 worked + employer credit 1:00 -> 7:30 credited (S-L14)
     assert hours(hass, entry, "today") == pytest.approx(7.5)
 
     await call(hass, "edit_einsatz", session_id=session_id, clear_employer_credit=True)
 
-    # back to the cap: 6:30 + min(2:00, 7:00 - 6:30) = 7:00
     assert hours(hass, entry, "today") == pytest.approx(7.0)
     assert stored(hass_storage, "sessions")[1]["employer_credit_minutes"] is None
 

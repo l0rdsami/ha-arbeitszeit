@@ -1,10 +1,3 @@
-"""Next release version from the last tag and the merged PR title.
-
-Usage: next_version.py --last-tag v0.1.0 --title "feat: something"
-Prints the new tag (e.g. v0.2.0); prints nothing if the title does not release;
-exits 1 if the title is not a Conventional Commit.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -19,7 +12,6 @@ _TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 
 
 def next_version(last_tag: str | None, title: str) -> str | None:
-    """New tag for `title`, or None if it does not release. Raises ValueError."""
     match = _TITLE.match(title)
     if not match:
         msg = f"Title is not a Conventional Commit: {title!r}"
