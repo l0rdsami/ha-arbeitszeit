@@ -52,8 +52,8 @@ def check_times(start: datetime, end: datetime | None) -> None:
         raise ValidationError("end_before_start")
 
 
-def check_not_future(moment: datetime, now: datetime) -> None:
-    if moment > now:
+def check_not_future(moment: datetime | None, now: datetime) -> None:
+    if moment is not None and moment > now:
         raise ValidationError("in_future")
 
 

@@ -86,26 +86,18 @@ ADOPT_DROPS = (
 )
 
 
-def _picked(options: Any, keys: tuple[str, ...]) -> dict[str, str]:
+def picked(options: Any, keys: tuple[str, ...]) -> dict[str, str]:
     return {key: options[key] for key in keys if options.get(key)}
 
 
-def configured_sources(options: Any) -> dict[str, str]:
-    return _picked(options, DETECTION_SOURCES)
-
-
-def einsatz_sensors(options: Any) -> dict[str, str]:
-    return _picked(options, EINSATZ_OPTIONS)
-
-
 def engine_wanted(options: Any) -> bool:
-    return bool(configured_sources(options) or einsatz_sensors(options))
+    return bool(picked(options, DETECTION_SOURCES) or picked(options, EINSATZ_OPTIONS))
 
 
 def detection_signature(options: Any) -> tuple[Any, ...]:
     return (
-        tuple(sorted(configured_sources(options).items())),
-        tuple(sorted(einsatz_sensors(options).items())),
+        tuple(sorted(picked(options, DETECTION_SOURCES).items())),
+        tuple(sorted(picked(options, EINSATZ_OPTIONS).items())),
         options.get("person") or None,
         options.get("office_zone") or None,
         options.get(OPT_AWAY_DELAY, DEFAULT_AWAY_DELAY),
@@ -192,8 +184,8 @@ class Engine:
         self.runtime = runtime
         self.hass: HomeAssistant = runtime.hass
         options = runtime.entry.options
-        self.sources = configured_sources(options)
-        self.einsatz = einsatz_sensors(options)
+        self.sources = picked(options, DETECTION_SOURCES)
+        self.einsatz = picked(options, EINSATZ_OPTIONS)
         self.person: str | None = options.get("person") or None
         self.office_zone: str | None = options.get("office_zone") or None
         self._person_unknown_since: datetime | None = None
@@ -244,7 +236,7 @@ class Engine:
             self.snapshot,
             now,
             self.tracker_cfg,
-            self._new_id,
+            lambda: uuid.uuid4().hex,
             einsatz_alarm=self._einsatz("einsatz_alarm"),
         )
         self._started = True
@@ -442,12 +434,10 @@ class Engine:
 
         spawn_send(self.hass, entry, send(), "notice")
 
-    @staticmethod
-    def _new_id() -> str:
-        return uuid.uuid4().hex
-
     def _run(self, event: tracker.Event, at: datetime) -> tuple[tracker.Effect, ...]:
-        result = tracker.step(self.snapshot, event, self.tracker_cfg, self._new_id)
+        result = tracker.step(
+            self.snapshot, event, self.tracker_cfg, lambda: uuid.uuid4().hex
+        )
         self._apply(result, at)
         return result.effects
 

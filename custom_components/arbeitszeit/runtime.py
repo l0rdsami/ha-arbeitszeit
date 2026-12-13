@@ -545,12 +545,6 @@ class Runtime:
         await self._commit(sessions=[*self.data.sessions, session])
         return session.id
 
-    def _not_future(self, *moments: datetime | None) -> None:
-        now = dt_util.now()
-        for moment in moments:
-            if moment is not None:
-                check.check_not_future(moment, now)
-
     @_translated
     async def edit_session(
         self,
@@ -565,7 +559,7 @@ class Runtime:
         begin = self._aware(start) or current.start
         finish = self._aware(end) or current.end
         check.check_times(begin, finish)
-        self._not_future(begin, finish)
+        check.check_not_future(finish or begin, dt_util.now())
         check.check_no_overlap(
             self.data.sessions, current.kind, begin, finish, current.id
         )
@@ -661,7 +655,7 @@ class Runtime:
                     absences=others,
                     mail_imports=self._mail_record(uid, decision.sequence, ()),
                 )
-                await self._mail_dismiss(uid)
+                await self._mail_service("dismiss", uid)
                 result = "removed" if known is not None else "ignored"
                 return {"result": result, "created": 0, "removed": removed}
         uid = decision.uid
@@ -680,7 +674,7 @@ class Runtime:
         await self._book(
             others, created, mail_imports=self._mail_record(uid, decision.sequence, ids)
         )
-        await self._mail_dismiss(uid)
+        await self._mail_service("dismiss", uid)
         if not created:
             key = "mail_no_days_removed" if removed else "mail_no_days"
             await self._mail_notice(key, uid)
@@ -706,9 +700,6 @@ class Runtime:
             title=texts.get("mail_title", "Arbeitszeit"),
             message=fill(texts.get(key, key), placeholders),
         )
-
-    async def _mail_dismiss(self, uid: str) -> None:
-        await self._mail_service("dismiss", uid)
 
     @_translated
     async def adjust_balance(

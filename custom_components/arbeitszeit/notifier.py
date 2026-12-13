@@ -119,12 +119,6 @@ def spawn_send(
     entry.async_create_background_task(hass, coro, f"arbeitszeit send {name}")
 
 
-def spawn_clear(
-    hass: HomeAssistant, entry: ArbeitszeitConfigEntry, coro: Coroutine[Any, Any, Any]
-) -> None:
-    entry.async_create_task(hass, coro, "arbeitszeit send clear question")
-
-
 def _button(action: str, title: str, **extra: str) -> dict[str, str]:
     return {"action": action, "title": title, **extra}
 
@@ -151,7 +145,7 @@ class Notifier:
         self._remember_live()
         self._unsubs = [
             self.hass.bus.async_listen(TAP_EVENT, self._on_tap),
-            async_dispatcher_connect(self.hass, SIGNAL_UPDATED, self._on_update),
+            async_dispatcher_connect(self.hass, SIGNAL_UPDATED, self._clear_settled),
             *(
                 self.hass.bus.async_listen(f"arbeitszeit_{name}", self._on_live)
                 for name in (*LIVE_EVENTS, *EINSATZ_EVENTS)
@@ -183,16 +177,14 @@ class Notifier:
 
     def _clear_tag(self, tag: str) -> None:
         if self.active:
-            spawn_clear(
-                self.hass, self.entry, self._send("clear_notification", {"tag": tag})
+            self.entry.async_create_task(
+                self.hass,
+                self._send("clear_notification", {"tag": tag}),
+                "arbeitszeit send clear question",
             )
 
     def _refused(self, reason: str) -> None:
         self._push("refusal", f"Nicht übernommen: {reason}")
-
-    @callback
-    def _on_update(self) -> None:
-        self._clear_settled()
 
     @callback
     def _on_tap(self, event: Event) -> None:
@@ -356,6 +348,7 @@ class Notifier:
             and self._engine.snapshot.state is TrackerState.ASKING
         )
 
+    @callback
     def _clear_settled(self) -> None:
         wanted = self._wanted_session()
         if self._session_up and not wanted:
