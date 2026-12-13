@@ -83,6 +83,16 @@ def _german(method):
     return wrapper
 
 
+def _now_or_next(events: list[CalendarEvent], now: datetime) -> CalendarEvent | None:
+    current = [e for e in events if e.start <= now < e.end]
+    upcoming = [e for e in events if e.start > now]
+    return (current or upcoming or [None])[0]
+
+
+def _within(events, start: datetime, end: datetime) -> list[CalendarEvent]:
+    return [e for e in events if e.start < end and e.end > start]
+
+
 def _moment(value: Any) -> datetime:
     if isinstance(value, datetime):
         return value
@@ -148,12 +158,7 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
     @property
     def event(self) -> CalendarEvent | None:
         now = dt_util.now()
-        events = self._events(self._titles, (now, now + ONE_MINUTE))
-        current = [e for e in events if e.start <= now < e.end]
-        if current:
-            return current[0]
-        upcoming = [e for e in events if e.start > now]
-        return upcoming[0] if upcoming else None
+        return _now_or_next(self._events(self._titles, (now, now + ONE_MINUTE)), now)
 
     @callback
     def _refresh(self) -> None:
@@ -170,12 +175,8 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
     async def async_get_events(
         self, hass: HomeAssistant, start_date: datetime, end_date: datetime
     ) -> list[CalendarEvent]:
-        titles = await self._load_titles()
-        return [
-            e
-            for e in self._events(titles, (start_date, end_date))
-            if e.start < end_date and e.end > start_date
-        ]
+        events = self._events(await self._load_titles(), (start_date, end_date))
+        return _within(events, start_date, end_date)
 
     @_german
     async def async_create_event(self, **kwargs: Any) -> None:
@@ -202,8 +203,7 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         start = _moment(event["dtstart"]) if "dtstart" in event else None
         end = _moment(event["dtend"]) if "dtend" in event else None
         if current is not None:
-            titles = await self._load_titles()
-            shown = title_of(current, titles)
+            shown = title_of(current, await self._load_titles())
             if event.get("summary", shown) != shown:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="calendar_title_fixed"
@@ -257,13 +257,9 @@ class ShadowCalendar(DetectionEntity, CalendarEntity):
     @property
     def event(self) -> CalendarEvent | None:
         now = dt_util.now()
-        texts = self._cached or {}
-        if not texts:
-            return None
-        events = self._events(texts, now)
-        current = [e for e in events if e.start <= now < e.end]
-        upcoming = [e for e in events if e.start > now]
-        return (current or upcoming or [None])[0]
+        return (
+            _now_or_next(self._events(self._cached, now), now) if self._cached else None
+        )
 
     _cached: dict[str, str] | None = None
 
@@ -274,9 +270,5 @@ class ShadowCalendar(DetectionEntity, CalendarEntity):
     async def async_get_events(
         self, hass: HomeAssistant, start_date: datetime, end_date: datetime
     ) -> list[CalendarEvent]:
-        texts = await self._texts()
-        return [
-            e
-            for e in self._events(texts, dt_util.now())
-            if e.start < end_date and e.end > start_date
-        ]
+        events = self._events(await self._texts(), dt_util.now())
+        return _within(events, start_date, end_date)
