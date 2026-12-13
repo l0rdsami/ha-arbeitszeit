@@ -253,34 +253,34 @@ var g = class extends HTMLElement {
 };
 g.elementStyles = [], g.shadowRootOptions = { mode: "open" }, g[p("elementProperties")] = /* @__PURE__ */ new Map(), g[p("finalized")] = /* @__PURE__ */ new Map(), ae?.({ ReactiveElement: g }), (f.reactiveElementVersions ??= []).push("2.1.2");
 // node_modules/lit-html/lit-html.js
-var _ = globalThis, se = (e) => e, v = _.trustedTypes, ce = v ? v.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, le = "$lit$", y = `lit$${Math.random().toFixed(9).slice(2)}$`, ue = "?" + y, de = `<${ue}>`, b = document, x = () => b.createComment(""), S = (e) => e === null || typeof e != "object" && typeof e != "function", C = Array.isArray, fe = (e) => C(e) || typeof e?.[Symbol.iterator] == "function", w = "[ 	\n\f\r]", T = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, E = /-->/g, D = />/g, O = RegExp(`>|${w}(?:([^\\s"'>=/]+)(${w}*=${w}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), k = /'/g, A = /"/g, j = /^(?:script|style|textarea|title)$/i, M = ((e) => (t, ...n) => ({
+var _ = globalThis, se = (e) => e, v = _.trustedTypes, ce = v ? v.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, le = "$lit$", y = `lit$${Math.random().toFixed(9).slice(2)}$`, ue = "?" + y, de = `<${ue}>`, b = document, x = () => b.createComment(""), S = (e) => e === null || typeof e != "object" && typeof e != "function", C = Array.isArray, fe = (e) => C(e) || typeof e?.[Symbol.iterator] == "function", w = "[ 	\n\f\r]", T = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, pe = /-->/g, E = />/g, D = RegExp(`>|${w}(?:([^\\s"'>=/]+)(${w}*=${w}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), O = /'/g, k = /"/g, A = /^(?:script|style|textarea|title)$/i, j = ((e) => (t, ...n) => ({
 	_$litType$: e,
 	strings: t,
 	values: n
-}))(1), N = Symbol.for("lit-noChange"), P = Symbol.for("lit-nothing"), pe = /* @__PURE__ */ new WeakMap(), F = b.createTreeWalker(b, 129);
-function me(e, t) {
+}))(1), M = Symbol.for("lit-noChange"), N = Symbol.for("lit-nothing"), me = /* @__PURE__ */ new WeakMap(), P = b.createTreeWalker(b, 129);
+function he(e, t) {
 	if (!C(e) || !e.hasOwnProperty("raw")) throw Error("invalid template strings array");
 	return ce === void 0 ? t : ce.createHTML(t);
 }
-var he = (e, t) => {
+var ge = (e, t) => {
 	let n = e.length - 1, r = [], i, a = t === 2 ? "<svg>" : t === 3 ? "<math>" : "", o = T;
 	for (let t = 0; t < n; t++) {
 		let n = e[t], s, c, l = -1, u = 0;
-		for (; u < n.length && (o.lastIndex = u, c = o.exec(n), c !== null);) u = o.lastIndex, o === T ? c[1] === "!--" ? o = E : c[1] === void 0 ? c[2] === void 0 ? c[3] !== void 0 && (o = O) : (j.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = O) : o = D : o === O ? c[0] === ">" ? (o = i ?? T, l = -1) : c[1] === void 0 ? l = -2 : (l = o.lastIndex - c[2].length, s = c[1], o = c[3] === void 0 ? O : c[3] === "\"" ? A : k) : o === A || o === k ? o = O : o === E || o === D ? o = T : (o = O, i = void 0);
-		let d = o === O && e[t + 1].startsWith("/>") ? " " : "";
+		for (; u < n.length && (o.lastIndex = u, c = o.exec(n), c !== null);) u = o.lastIndex, o === T ? c[1] === "!--" ? o = pe : c[1] === void 0 ? c[2] === void 0 ? c[3] !== void 0 && (o = D) : (A.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = D) : o = E : o === D ? c[0] === ">" ? (o = i ?? T, l = -1) : c[1] === void 0 ? l = -2 : (l = o.lastIndex - c[2].length, s = c[1], o = c[3] === void 0 ? D : c[3] === "\"" ? k : O) : o === k || o === O ? o = D : o === pe || o === E ? o = T : (o = D, i = void 0);
+		let d = o === D && e[t + 1].startsWith("/>") ? " " : "";
 		a += o === T ? n + de : l >= 0 ? (r.push(s), n.slice(0, l) + le + n.slice(l) + y + d) : n + y + (l === -2 ? t : d);
 	}
-	return [me(e, a + (e[n] || "<?>") + (t === 2 ? "</svg>" : t === 3 ? "</math>" : "")), r];
-}, I = class e {
+	return [he(e, a + (e[n] || "<?>") + (t === 2 ? "</svg>" : t === 3 ? "</math>" : "")), r];
+}, F = class e {
 	constructor({ strings: t, _$litType$: n }, r) {
 		let i;
 		this.parts = [];
-		let a = 0, o = 0, s = t.length - 1, c = this.parts, [l, u] = he(t, n);
-		if (this.el = e.createElement(l, r), F.currentNode = this.el.content, n === 2 || n === 3) {
+		let a = 0, o = 0, s = t.length - 1, c = this.parts, [l, u] = ge(t, n);
+		if (this.el = e.createElement(l, r), P.currentNode = this.el.content, n === 2 || n === 3) {
 			let e = this.el.content.firstChild;
 			e.replaceWith(...e.childNodes);
 		}
-		for (; (i = F.nextNode()) !== null && c.length < s;) {
+		for (; (i = P.nextNode()) !== null && c.length < s;) {
 			if (i.nodeType === 1) {
 				if (i.hasAttributes()) for (let e of i.getAttributeNames()) if (e.endsWith(le)) {
 					let t = u[o++], n = i.getAttribute(e).split(y), r = /([.?@])?(.*)/.exec(t);
@@ -289,17 +289,17 @@ var he = (e, t) => {
 						index: a,
 						name: r[2],
 						strings: n,
-						ctor: r[1] === "." ? _e : r[1] === "?" ? ve : r[1] === "@" ? ye : z
+						ctor: r[1] === "." ? ve : r[1] === "?" ? ye : r[1] === "@" ? be : R
 					}), i.removeAttribute(e);
 				} else e.startsWith(y) && (c.push({
 					type: 6,
 					index: a
 				}), i.removeAttribute(e));
-				if (j.test(i.tagName)) {
+				if (A.test(i.tagName)) {
 					let e = i.textContent.split(y), t = e.length - 1;
 					if (t > 0) {
 						i.textContent = v ? v.emptyScript : "";
-						for (let n = 0; n < t; n++) i.append(e[n], x()), F.nextNode(), c.push({
+						for (let n = 0; n < t; n++) i.append(e[n], x()), P.nextNode(), c.push({
 							type: 2,
 							index: ++a
 						});
@@ -327,12 +327,12 @@ var he = (e, t) => {
 		return n.innerHTML = e, n;
 	}
 };
-function L(e, t, n = e, r) {
-	if (t === N) return t;
+function I(e, t, n = e, r) {
+	if (t === M) return t;
 	let i = r === void 0 ? n._$Cl : n._$Co?.[r], a = S(t) ? void 0 : t._$litDirective$;
-	return i?.constructor !== a && (i?._$AO?.(!1), a === void 0 ? i = void 0 : (i = new a(e), i._$AT(e, n, r)), r === void 0 ? n._$Cl = i : (n._$Co ??= [])[r] = i), i !== void 0 && (t = L(e, i._$AS(e, t.values), i, r)), t;
+	return i?.constructor !== a && (i?._$AO?.(!1), a === void 0 ? i = void 0 : (i = new a(e), i._$AT(e, n, r)), r === void 0 ? n._$Cl = i : (n._$Co ??= [])[r] = i), i !== void 0 && (t = I(e, i._$AS(e, t.values), i, r)), t;
 }
-var ge = class {
+var _e = class {
 	constructor(e, t) {
 		this._$AV = [], this._$AN = void 0, this._$AD = e, this._$AM = t;
 	}
@@ -344,27 +344,27 @@ var ge = class {
 	}
 	u(e) {
 		let { el: { content: t }, parts: n } = this._$AD, r = (e?.creationScope ?? b).importNode(t, !0);
-		F.currentNode = r;
-		let i = F.nextNode(), a = 0, o = 0, s = n[0];
+		P.currentNode = r;
+		let i = P.nextNode(), a = 0, o = 0, s = n[0];
 		for (; s !== void 0;) {
 			if (a === s.index) {
 				let t;
-				s.type === 2 ? t = new R(i, i.nextSibling, this, e) : s.type === 1 ? t = new s.ctor(i, s.name, s.strings, this, e) : s.type === 6 && (t = new be(i, this, e)), this._$AV.push(t), s = n[++o];
+				s.type === 2 ? t = new L(i, i.nextSibling, this, e) : s.type === 1 ? t = new s.ctor(i, s.name, s.strings, this, e) : s.type === 6 && (t = new xe(i, this, e)), this._$AV.push(t), s = n[++o];
 			}
-			a !== s?.index && (i = F.nextNode(), a++);
+			a !== s?.index && (i = P.nextNode(), a++);
 		}
-		return F.currentNode = b, r;
+		return P.currentNode = b, r;
 	}
 	p(e) {
 		let t = 0;
 		for (let n of this._$AV) n !== void 0 && (n.strings === void 0 ? n._$AI(e[t]) : (n._$AI(e, n, t), t += n.strings.length - 2)), t++;
 	}
-}, R = class e {
+}, L = class e {
 	get _$AU() {
 		return this._$AM?._$AU ?? this._$Cv;
 	}
 	constructor(e, t, n, r) {
-		this.type = 2, this._$AH = P, this._$AN = void 0, this._$AA = e, this._$AB = t, this._$AM = n, this.options = r, this._$Cv = r?.isConnected ?? !0;
+		this.type = 2, this._$AH = N, this._$AN = void 0, this._$AA = e, this._$AB = t, this._$AM = n, this.options = r, this._$Cv = r?.isConnected ?? !0;
 	}
 	get parentNode() {
 		let e = this._$AA.parentNode, t = this._$AM;
@@ -377,7 +377,7 @@ var ge = class {
 		return this._$AB;
 	}
 	_$AI(e, t = this) {
-		e = L(this, e, t), S(e) ? e === P || e == null || e === "" ? (this._$AH !== P && this._$AR(), this._$AH = P) : e !== this._$AH && e !== N && this._(e) : e._$litType$ === void 0 ? e.nodeType === void 0 ? fe(e) ? this.k(e) : this._(e) : this.T(e) : this.$(e);
+		e = I(this, e, t), S(e) ? e === N || e == null || e === "" ? (this._$AH !== N && this._$AR(), this._$AH = N) : e !== this._$AH && e !== M && this._(e) : e._$litType$ === void 0 ? e.nodeType === void 0 ? fe(e) ? this.k(e) : this._(e) : this.T(e) : this.$(e);
 	}
 	O(e) {
 		return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -386,19 +386,19 @@ var ge = class {
 		this._$AH !== e && (this._$AR(), this._$AH = this.O(e));
 	}
 	_(e) {
-		this._$AH !== P && S(this._$AH) ? this._$AA.nextSibling.data = e : this.T(b.createTextNode(e)), this._$AH = e;
+		this._$AH !== N && S(this._$AH) ? this._$AA.nextSibling.data = e : this.T(b.createTextNode(e)), this._$AH = e;
 	}
 	$(e) {
-		let { values: t, _$litType$: n } = e, r = typeof n == "number" ? this._$AC(e) : (n.el === void 0 && (n.el = I.createElement(me(n.h, n.h[0]), this.options)), n);
+		let { values: t, _$litType$: n } = e, r = typeof n == "number" ? this._$AC(e) : (n.el === void 0 && (n.el = F.createElement(he(n.h, n.h[0]), this.options)), n);
 		if (this._$AH?._$AD === r) this._$AH.p(t);
 		else {
-			let e = new ge(r, this), n = e.u(this.options);
+			let e = new _e(r, this), n = e.u(this.options);
 			e.p(t), this.T(n), this._$AH = e;
 		}
 	}
 	_$AC(e) {
-		let t = pe.get(e.strings);
-		return t === void 0 && pe.set(e.strings, t = new I(e)), t;
+		let t = me.get(e.strings);
+		return t === void 0 && me.set(e.strings, t = new F(e)), t;
 	}
 	k(t) {
 		C(this._$AH) || (this._$AH = [], this._$AR());
@@ -415,7 +415,7 @@ var ge = class {
 	setConnected(e) {
 		this._$AM === void 0 && (this._$Cv = e, this._$AP?.(e));
 	}
-}, z = class {
+}, R = class {
 	get tagName() {
 		return this.element.tagName;
 	}
@@ -423,47 +423,47 @@ var ge = class {
 		return this._$AM._$AU;
 	}
 	constructor(e, t, n, r, i) {
-		this.type = 1, this._$AH = P, this._$AN = void 0, this.element = e, this.name = t, this._$AM = r, this.options = i, n.length > 2 || n[0] !== "" || n[1] !== "" ? (this._$AH = Array(n.length - 1).fill(/* @__PURE__ */ new String()), this.strings = n) : this._$AH = P;
+		this.type = 1, this._$AH = N, this._$AN = void 0, this.element = e, this.name = t, this._$AM = r, this.options = i, n.length > 2 || n[0] !== "" || n[1] !== "" ? (this._$AH = Array(n.length - 1).fill(/* @__PURE__ */ new String()), this.strings = n) : this._$AH = N;
 	}
 	_$AI(e, t = this, n, r) {
 		let i = this.strings, a = !1;
-		if (i === void 0) e = L(this, e, t, 0), a = !S(e) || e !== this._$AH && e !== N, a && (this._$AH = e);
+		if (i === void 0) e = I(this, e, t, 0), a = !S(e) || e !== this._$AH && e !== M, a && (this._$AH = e);
 		else {
 			let r = e, o, s;
-			for (e = i[0], o = 0; o < i.length - 1; o++) s = L(this, r[n + o], t, o), s === N && (s = this._$AH[o]), a ||= !S(s) || s !== this._$AH[o], s === P ? e = P : e !== P && (e += (s ?? "") + i[o + 1]), this._$AH[o] = s;
+			for (e = i[0], o = 0; o < i.length - 1; o++) s = I(this, r[n + o], t, o), s === M && (s = this._$AH[o]), a ||= !S(s) || s !== this._$AH[o], s === N ? e = N : e !== N && (e += (s ?? "") + i[o + 1]), this._$AH[o] = s;
 		}
 		a && !r && this.j(e);
 	}
 	j(e) {
-		e === P ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
+		e === N ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
 	}
-}, _e = class extends z {
+}, ve = class extends R {
 	constructor() {
 		super(...arguments), this.type = 3;
 	}
 	j(e) {
-		this.element[this.name] = e === P ? void 0 : e;
+		this.element[this.name] = e === N ? void 0 : e;
 	}
-}, ve = class extends z {
+}, ye = class extends R {
 	constructor() {
 		super(...arguments), this.type = 4;
 	}
 	j(e) {
-		this.element.toggleAttribute(this.name, !!e && e !== P);
+		this.element.toggleAttribute(this.name, !!e && e !== N);
 	}
-}, ye = class extends z {
+}, be = class extends R {
 	constructor(e, t, n, r, i) {
 		super(e, t, n, r, i), this.type = 5;
 	}
 	_$AI(e, t = this) {
-		if ((e = L(this, e, t, 0) ?? P) === N) return;
-		let n = this._$AH, r = e === P && n !== P || e.capture !== n.capture || e.once !== n.once || e.passive !== n.passive, i = e !== P && (n === P || r);
+		if ((e = I(this, e, t, 0) ?? N) === M) return;
+		let n = this._$AH, r = e === N && n !== N || e.capture !== n.capture || e.once !== n.once || e.passive !== n.passive, i = e !== N && (n === N || r);
 		r && this.element.removeEventListener(this.name, this, n), i && this.element.addEventListener(this.name, this, e), this._$AH = e;
 	}
 	handleEvent(e) {
 		typeof this._$AH == "function" ? this._$AH.call(this.options?.host ?? this.element, e) : this._$AH.handleEvent(e);
 	}
-}, be = class {
+}, xe = class {
 	constructor(e, t, n) {
 		this.element = e, this.type = 6, this._$AN = void 0, this._$AM = t, this.options = n;
 	}
@@ -471,18 +471,18 @@ var ge = class {
 		return this._$AM._$AU;
 	}
 	_$AI(e) {
-		L(this, e);
+		I(this, e);
 	}
 };
-(0, _.litHtmlPolyfillSupport)?.(I, R), (_.litHtmlVersions ??= []).push("3.3.3");
-var xe = (e, t, n) => {
+(0, _.litHtmlPolyfillSupport)?.(F, L), (_.litHtmlVersions ??= []).push("3.3.3");
+var Se = (e, t, n) => {
 	let r = n?.renderBefore ?? t, i = r._$litPart$;
 	if (i === void 0) {
 		let e = n?.renderBefore ?? null;
-		r._$litPart$ = i = new R(t.insertBefore(x(), e), e, void 0, n ?? {});
+		r._$litPart$ = i = new L(t.insertBefore(x(), e), e, void 0, n ?? {});
 	}
 	return i._$AI(e), i;
-}, B = globalThis, V = class extends g {
+}, z = globalThis, B = class extends g {
 	constructor() {
 		super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
 	}
@@ -492,7 +492,7 @@ var xe = (e, t, n) => {
 	}
 	update(e) {
 		let t = this.render();
-		this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = xe(t, this.renderRoot, this.renderOptions);
+		this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = Se(t, this.renderRoot, this.renderOptions);
 	}
 	connectedCallback() {
 		super.connectedCallback(), this._$Do?.setConnected(!0);
@@ -501,46 +501,87 @@ var xe = (e, t, n) => {
 		super.disconnectedCallback(), this._$Do?.setConnected(!1);
 	}
 	render() {
-		return N;
+		return M;
 	}
 };
-V._$litElement$ = !0, V.finalized = !0, B.litElementHydrateSupport?.({ LitElement: V }), (0, B.litElementPolyfillSupport)?.({ LitElement: V }), (B.litElementVersions ??= []).push("4.2.2");
+B._$litElement$ = !0, B.finalized = !0, z.litElementHydrateSupport?.({ LitElement: B }), (0, z.litElementPolyfillSupport)?.({ LitElement: B }), (z.litElementVersions ??= []).push("4.2.2");
 // src/logic/edit.ts
-var Se = /^([01]?\d|2[0-3]):[0-5]\d$/;
-function H(e) {
-	return Se.test(e);
+var Ce = /^([01]?\d|2[0-3]):[0-5]\d$/;
+function V(e) {
+	return Ce.test(e);
 }
-function U(e) {
+function H(e) {
 	return e.length === 4 ? `0${e}` : e;
 }
-function Ce(e, t) {
-	let n = { session_id: e.id }, r = U(t.start), i = U(t.end);
+function we(e, t) {
+	let n = { session_id: e.id }, r = H(t.start), i = H(t.end);
 	return r !== e.start_time && (n.start = `${e.date} ${r}:00`), i !== "" && i !== e.end_time && (n.end = `${e.end_date ?? e.date} ${i}:00`), t.note !== e.note && (n.note = t.note), Object.keys(n).length > 1 ? n : null;
 }
-var we = "arbeitszeit", Te = "Validation error: ";
-function Ee(e, t) {
+var Te = "arbeitszeit", Ee = "Validation error: ";
+function De(e, t) {
 	if (typeof e == "string" && e) return e;
 	if (e instanceof Error && e.message) return e.message;
 	if (typeof e == "object" && e) {
 		let n = e;
-		if (t && n.translation_domain === we && typeof n.translation_key == "string") {
-			let e = t(`component.${we}.exceptions.${n.translation_key}.message`, n.translation_placeholders ?? {});
+		if (t && n.translation_domain === Te && typeof n.translation_key == "string") {
+			let e = t(`component.${Te}.exceptions.${n.translation_key}.message`, n.translation_placeholders ?? {});
 			if (e) return e;
 		}
-		if (typeof n.message == "string" && n.message) return n.message.startsWith(Te) ? n.message.slice(18) : n.message;
+		if (typeof n.message == "string" && n.message) return n.message.startsWith(Ee) ? n.message.slice(18) : n.message;
 	}
 	return "Unbekannter Fehler";
 }
+// src/logic/format.ts
+var Oe = [
+	"Mo",
+	"Di",
+	"Mi",
+	"Do",
+	"Fr",
+	"Sa",
+	"So"
+], ke = (e) => String(e).padStart(2, "0");
+function U(e) {
+	return Math.round(e * 60);
+}
+function W(e) {
+	let t = Math.abs(U(e)), n = `${Math.floor(t / 60)}:${ke(t % 60)}`;
+	return U(e) < 0 ? `−${n}` : n;
+}
+function G(e) {
+	let t = U(e);
+	return t === 0 ? "±0:00" : `${t > 0 ? "+" : ""}${W(e)}`;
+}
+function K(e) {
+	return Oe[e] ?? "";
+}
+function q(e) {
+	let [, t, n] = e.split("-");
+	return `${n}.${t}.`;
+}
+function Ae(e) {
+	let [t, n, r] = e.split("-").map(Number), i = new Date(Date.UTC(t, n - 1, r)), a = i.getUTCDay() || 7;
+	i.setUTCDate(i.getUTCDate() + 4 - a);
+	let o = Date.UTC(i.getUTCFullYear(), 0, 1);
+	return Math.ceil(((i.getTime() - o) / 864e5 + 1) / 7);
+}
+function je(e, t) {
+	return `KW ${Ae(e)} · ${q(e)}–${q(t)}${t.slice(0, 4)}`;
+}
+function J(e) {
+	let [t, n, r] = e.split("-").map(Number);
+	return (new Date(Date.UTC(t, n - 1, r)).getUTCDay() + 6) % 7;
+}
 // src/logic/week.ts
-function De(e, t) {
+function Me(e, t) {
 	let [n, r, i] = e.split("-").map(Number);
 	return new Date(Date.UTC(n, r - 1, i + 7 * t)).toISOString().slice(0, 10);
 }
-function Oe(e, t) {
-	return t >= e && t < De(e, 1);
+function Ne(e, t) {
+	return t >= e && t < Me(e, 1);
 }
 // src/cards/base.ts
-var ke = 6e4, W = o`
+var Pe = 6e4, Y = o`
   :host {
     display: block;
     container-type: inline-size;
@@ -627,7 +668,7 @@ var ke = 6e4, W = o`
       flex: 1;
     }
   }
-`, G = class extends V {
+`, X = class extends B {
 	static properties = {
 		hass: { attribute: !1 },
 		_config: { state: !0 },
@@ -657,7 +698,7 @@ var ke = 6e4, W = o`
 	connectedCallback() {
 		super.connectedCallback(), this._timer = setInterval(() => {
 			this.busy() || this._load();
-		}, ke), this._subscribe();
+		}, Pe), this._subscribe();
 	}
 	disconnectedCallback() {
 		super.disconnectedCallback(), clearInterval(this._timer), this._unsubscribe?.(), this._unsubscribe = void 0;
@@ -688,12 +729,12 @@ var ke = 6e4, W = o`
 			try {
 				this._data = await this.hass.callWS(this.message()), this._error = void 0;
 			} catch (e) {
-				this._error = Ee(e);
+				this._error = De(e);
 			}
 		}
 	}
 	_errorText(e) {
-		return Ee(e, (e, t) => this.hass.localize(e, t));
+		return De(e, (e, t) => this.hass.localize(e, t));
 	}
 	async _act(e) {
 		this._actionError = void 0;
@@ -712,27 +753,42 @@ var ke = 6e4, W = o`
 		return typeof n == "boolean" ? n : t;
 	}
 	_renderError(e) {
-		return e ? M`<div class="error" data-error role="alert">${e}</div>` : P;
+		return e ? j`<div class="error" data-error role="alert">${e}</div>` : N;
 	}
 	render() {
 		let e = this._config?.title ?? this.defaultTitle, t;
-		return t = this._error ? M`<div class="unavailable" data-unavailable>
+		return t = this._error ? j`<div class="unavailable" data-unavailable>
         ${this._error}
-      </div>` : this.hass ? this._data ? M`${this._renderError(this._actionError)}${this.body(this._data)}` : M`<p class="meta">Lädt …</p>` : M`<div class="unavailable" data-unavailable>
+      </div>` : this.hass ? this._data ? j`${this._renderError(this._actionError)}${this.body(this._data)}` : j`<p class="meta">Lädt …</p>` : j`<div class="unavailable" data-unavailable>
         Warte auf Home Assistant …
-      </div>`, M`<div class="card">
-      ${e ? M`<h2 class="title">${e}</h2>` : P}${t}
+      </div>`, j`<div class="card">
+      ${e ? j`<h2 class="title">${e}</h2>` : N}${t}
     </div>`;
 	}
-	static styles = W;
-}, K = class extends G {
+	static styles = Y;
+}, Fe = {
+	work: "Arbeit",
+	einsatz: "Einsatz"
+}, Ie = "Bitte die Uhrzeit als HH:MM eingeben.", Z = (e, t, n, r = "") => j`<button class=${r} data-action=${e} @click=${n}>
+    ${t}
+  </button>`, Q = (e, t, n, r, i = "time", a = "") => j`<label class=${a}
+    >${t}
+    <input
+      type=${i}
+      data-field=${e}
+      .value=${n}
+      @input=${(e) => r(e.target.value)}
+  /></label>`, $ = class extends X {
 	static properties = {
-		...G.properties,
+		...X.properties,
 		_editing: { state: !0 },
 		_editError: { state: !0 },
-		_confirmDelete: { state: !0 }
+		_confirmDelete: { state: !0 },
+		_correcting: { state: !0 },
+		_correctError: { state: !0 }
 	};
 	_weekStart;
+	correctionLabel = "Speichern";
 	message() {
 		return {
 			type: "arbeitszeit/week",
@@ -743,7 +799,7 @@ var ke = 6e4, W = o`
 		return !!this._editing;
 	}
 	async _go(e) {
-		this._data && (this._weekStart = e === "today" ? void 0 : De(this._data.week_start, e), this._editing = void 0, this._confirmDelete = void 0, await this._load());
+		this._data && (this._weekStart = e === "today" ? void 0 : Me(this._data.week_start, e), this._editing = void 0, this._confirmDelete = void 0, await this._load());
 	}
 	_startEdit(e) {
 		this._editing = {
@@ -759,29 +815,25 @@ var ke = 6e4, W = o`
 			[e]: t
 		};
 	}
+	async _attempt(e, t, n) {
+		t(void 0);
+		try {
+			await e();
+		} catch (e) {
+			t(this._errorText(e));
+			return;
+		}
+		n(), await this._load();
+	}
 	async _save(e) {
 		let t = this._editing;
 		if (!t) return;
-		if (!H(t.start) || t.end !== "" && !H(t.end)) {
-			this._editError = "Bitte die Uhrzeit als HH:MM eingeben.";
-			return;
-		}
-		if (t.end === "" && !e.running) {
-			this._editError = "Bitte ein Ende eingeben.";
-			return;
-		}
-		let n = Ce(e, t);
-		if (!n) this._editError = "Nichts geändert.";
-		else {
-			this._editError = void 0;
-			try {
-				await this._service("edit_session", n);
-			} catch (e) {
-				this._editError = this._errorText(e);
-				return;
-			}
-			this._editing = void 0, await this._load();
-		}
+		let n = (e) => this._editError = e;
+		if (!V(t.start) || t.end !== "" && !V(t.end)) return n(Ie);
+		if (t.end === "" && !e.running) return n("Bitte ein Ende eingeben.");
+		let r = we(e, t);
+		if (!r) return n("Nichts geändert.");
+		await this._attempt(() => this._service("edit_session", r), n, () => this._editing = void 0);
 	}
 	async _delete(e) {
 		this._confirmDelete = void 0, await this._act(() => this._service("delete_session", { session_id: e.id }));
@@ -799,48 +851,123 @@ var ke = 6e4, W = o`
 			deduct: t
 		}));
 	}
-}, Ae = [
-	"Mo",
-	"Di",
-	"Mi",
-	"Do",
-	"Fr",
-	"Sa",
-	"So"
-], je = (e) => String(e).padStart(2, "0");
-function q(e) {
-	return Math.round(e * 60);
-}
-function J(e) {
-	let t = Math.abs(q(e)), n = `${Math.floor(t / 60)}:${je(t % 60)}`;
-	return q(e) < 0 ? `−${n}` : n;
-}
-function Y(e) {
-	let t = q(e);
-	return t === 0 ? "±0:00" : `${t > 0 ? "+" : ""}${J(e)}`;
-}
-function X(e) {
-	return Ae[e] ?? "";
-}
-function Z(e) {
-	let [, t, n] = e.split("-");
-	return `${n}.${t}.`;
-}
-function Me(e) {
-	let [t, n, r] = e.split("-").map(Number), i = new Date(Date.UTC(t, n - 1, r)), a = i.getUTCDay() || 7;
-	i.setUTCDate(i.getUTCDate() + 4 - a);
-	let o = Date.UTC(i.getUTCFullYear(), 0, 1);
-	return Math.ceil(((i.getTime() - o) / 864e5 + 1) / 7);
-}
-function Q(e, t) {
-	return `KW ${Me(e)} · ${Z(e)}–${Z(t)}${t.slice(0, 4)}`;
-}
-function $(e) {
-	let [t, n, r] = e.split("-").map(Number);
-	return (new Date(Date.UTC(t, n - 1, r)).getUTCDay() + 6) % 7;
-}
-// src/panel.ts
-var Ne = {
+	_setCorrection(e, t) {
+		this._correcting &&= {
+			...this._correcting,
+			[e]: t
+		};
+	}
+	async _saveCorrection(e) {
+		let t = this._correcting;
+		if (!t) return;
+		let n = (e) => this._correctError = e;
+		if (!V(t.start) || !V(t.end)) return n(Ie);
+		await this._attempt(() => this._service("review_shadow", {
+			session_id: e.id,
+			decision: "correct",
+			start: `${e.date} ${H(t.start)}:00`,
+			end: `${e.end_date} ${H(t.end)}:00`
+		}), n, () => this._correcting = void 0);
+	}
+	_weekNav(e) {
+		return j`<nav class="weeknav">
+      <button
+        data-action="prev-week"
+        aria-label="Vorige Woche"
+        @click=${() => this._go(-1)}
+      >
+        ‹
+      </button>
+      <span class="label">${je(e.week_start, e.week_end)}</span>
+      <button
+        data-action="next-week"
+        aria-label="Nächste Woche"
+        @click=${() => this._go(1)}
+      >
+        ›
+      </button>
+      ${Ne(e.week_start, e.today) ? N : Z("this-week", "Heute", () => this._go("today"))}
+    </nav>`;
+	}
+	_session(e, t) {
+		let n = this._editing?.id === e.id ? this._editing : void 0;
+		if (n) {
+			let t = (e) => (t) => this._setField(e, t);
+			return j`<li class="session editing" data-session=${e.id}>
+        <div class="fields">
+          ${Q("start", "Beginn", n.start, t("start"))}
+          ${Q("end", "Ende", n.end, t("end"))}
+          ${Q("note", "Notiz", n.note, t("note"), "text", "note")}
+        </div>
+        ${this._renderError(this._editError)}
+        <div class="buttons">
+          ${Z("save", "Speichern", () => this._save(e), "primary")}
+          ${Z("cancel", "Abbrechen", () => {
+				this._editing = void 0, this._editError = void 0;
+			})}
+        </div>
+      </li>`;
+		}
+		return j`<li class="session" data-session=${e.id}>
+      <span class="times">${e.start_time}–${e.end_time ?? "läuft"}</span>
+      <span class="kind ${e.kind}">${Fe[e.kind]}</span>
+      ${e.note ? j`<span class="meta">${e.note}</span>` : N}
+      ${t ? e.breaks.map((e) => j`<span class="meta"
+                  >Pause
+                  ${e.start_time}–${e.end_time}${e.status === "deducted" ? " (abgezogen)" : ""}</span
+                >`) : N}
+      <span class="buttons">
+        ${this._confirmDelete === e.id ? j`${Z("confirm-delete", "Wirklich löschen", () => this._delete(e), "danger")}
+              ${Z("cancel-delete", "Nein", () => this._confirmDelete = void 0)}` : j`${Z("edit", "Bearbeiten", () => this._startEdit(e))}
+              ${Z("delete", "Löschen", () => {
+			this._confirmDelete = e.id, this._editing = void 0;
+		})}`}
+      </span>
+    </li>`;
+	}
+	_correction(e, t) {
+		let n = (e) => (t) => this._setCorrection(e, t);
+		return j`<div class="fields">
+        ${Q("start", "Beginn", t.start, n("start"))}
+        ${Q("end", "Ende", t.end, n("end"))}
+      </div>
+      ${this._renderError(this._correctError)}
+      <span class="buttons">
+        ${Z("save-correction", this.correctionLabel, () => this._saveCorrection(e), "primary")}
+        ${Z("cancel-correction", "Abbrechen", () => {
+			this._correcting = void 0, this._correctError = void 0;
+		})}
+      </span>`;
+	}
+	_questions(e, t = () => N) {
+		return j`${e.open_reviews.map((e) => j`<div class="question" data-review=${e.id}>
+          <span>${e.text}</span>
+          ${this._correcting?.id === e.id ? this._correction(e, this._correcting) : j`<span class="buttons">
+                  ${Z("confirm", "Stimmt", () => this._review(e, "confirm"), "primary")}
+                  ${Z("reject", "Stimmt nicht", () => this._review(e, "reject"))}
+                  ${Z("correct", "Korrigieren", () => {
+			this._correcting = {
+				id: e.id,
+				start: e.start_time,
+				end: e.end_time,
+				note: ""
+			}, this._correctError = void 0, this._editing = void 0;
+		})}
+                  ${t(e)}
+                </span>`}
+        </div>`)}
+    ${e.pending_breaks.map((e) => j`<div class="question" data-break=${e.id}>
+          <span
+            >Pause ${q(e.date)} ${e.start_time}–${e.end_time}
+            abziehen?</span
+          >
+          <span class="buttons">
+            ${Z("deduct", "Ja, abziehen", () => this._answerBreak(e, !0), "primary")}
+            ${Z("keep", "Nein, war Arbeit", () => this._answerBreak(e, !1))}
+          </span>
+        </div>`)}`;
+	}
+}, Le = {
 	sitzung_nachtragen: "Sitzung nachtragen",
 	sitzung_korrigieren: "Sitzung korrigieren",
 	abwesenheit_eintragen: "Urlaub / Krank",
@@ -848,66 +975,27 @@ var Ne = {
 	saldo_korrektur: "Saldo-Korrektur",
 	einsatz_bearbeiten: "Einsatz bearbeiten",
 	erkennung_korrigieren: "Erkennung korrigieren"
-}, Pe = {
-	work: "Arbeit",
-	einsatz: "Einsatz"
-}, Fe = {
+}, Re = {
 	urlaub: "Urlaub",
 	krank: "Krank",
 	gleittag: "Gleittag",
 	sonstiges: "Sonstiges",
 	buerotag: "Bürotag"
-}, Ie = class extends K {
+}, ze = class extends $ {
 	static properties = {
-		...K.properties,
+		...$.properties,
 		narrow: {
 			type: Boolean,
 			reflect: !0
-		},
-		_correcting: { state: !0 },
-		_correctError: { state: !0 }
+		}
 	};
 	defaultTitle = "Arbeitszeit";
+	correctionLabel = "Korrektur speichern";
 	constructor() {
 		super(), this.narrow = !1, this._config = { type: "panel" };
 	}
 	body() {
 		throw Error("the panel renders itself");
-	}
-	_setCorrection(e, t) {
-		this._correcting &&= {
-			...this._correcting,
-			[e]: t
-		};
-	}
-	_startCorrection(e) {
-		this._correcting = {
-			id: e.id,
-			start: e.start_time,
-			end: e.end_time,
-			note: ""
-		}, this._correctError = void 0, this._editing = void 0;
-	}
-	async _saveCorrection(e) {
-		let t = this._correcting;
-		if (t) {
-			if (!H(t.start) || !H(t.end)) this._correctError = "Bitte die Uhrzeit als HH:MM eingeben.";
-			else {
-				this._correctError = void 0;
-				try {
-					await this._service("review_shadow", {
-						session_id: e.id,
-						decision: "correct",
-						start: `${e.date} ${U(t.start)}:00`,
-						end: `${e.end_date} ${U(t.end)}:00`
-					});
-				} catch (e) {
-					this._correctError = this._errorText(e);
-					return;
-				}
-				this._correcting = void 0, await this._load();
-			}
-		}
 	}
 	_openForm(e) {
 		this.dispatchEvent(new CustomEvent("hass-more-info", {
@@ -916,232 +1004,57 @@ var Ne = {
 			composed: !0
 		}));
 	}
-	_renderSession(e) {
-		let t = this._editing?.id === e.id ? this._editing : void 0;
-		if (t) return M`<li class="session editing" data-session=${e.id}>
-        <div class="fields">
-          <label
-            >Beginn
-            <input
-              type="time"
-              data-field="start"
-              .value=${t.start}
-              @input=${(e) => this._setField("start", e.target.value)}
-          /></label>
-          <label
-            >Ende
-            <input
-              type="time"
-              data-field="end"
-              .value=${t.end}
-              @input=${(e) => this._setField("end", e.target.value)}
-          /></label>
-          <label class="note"
-            >Notiz
-            <input
-              type="text"
-              data-field="note"
-              .value=${t.note}
-              @input=${(e) => this._setField("note", e.target.value)}
-          /></label>
-        </div>
-        ${this._renderError(this._editError)}
-        <div class="buttons">
-          <button
-            data-action="save"
-            class="primary"
-            @click=${() => this._save(e)}
-          >
-            Speichern
-          </button>
-          <button
-            data-action="cancel"
-            @click=${() => {
-			this._editing = void 0, this._editError = void 0;
-		}}
-          >
-            Abbrechen
-          </button>
-        </div>
-      </li>`;
-		let n = this._confirmDelete === e.id;
-		return M`<li class="session" data-session=${e.id}>
-      <span class="times">
-        ${e.start_time}–${e.end_time ?? "läuft"}
-      </span>
-      <span class="kind ${e.kind}">${Pe[e.kind]}</span>
-      ${e.note ? M`<span class="note-text">${e.note}</span>` : P}
-      ${e.breaks.map((e) => M`<span class="break"
-            >Pause ${e.start_time}–${e.end_time}
-            ${e.status === "deducted" ? "(abgezogen)" : ""}</span
-          >`)}
-      <span class="buttons">
-        ${n ? M`<button
-                  data-action="confirm-delete"
-                  class="danger"
-                  @click=${() => this._delete(e)}
-                >
-                  Wirklich löschen
-                </button>
-                <button
-                  data-action="cancel-delete"
-                  @click=${() => this._confirmDelete = void 0}
-                >
-                  Nein
-                </button>` : M`<button
-                  data-action="edit"
-                  @click=${() => this._startEdit(e)}
-                >
-                  Bearbeiten
-                </button>
-                <button
-                  data-action="delete"
-                  @click=${() => {
-			this._confirmDelete = e.id, this._editing = void 0;
-		}}
-                >
-                  Löschen
-                </button>`}
-      </span>
-    </li>`;
-	}
 	_renderDay(e, t) {
-		let n = $(e.date), r = e.worked_h + e.einsatz_credit_h, i = e.target_h > 0 ? Math.min(r / e.target_h, 1) : +(r > 0);
-		return M`<section
+		let n = J(e.date), r = e.worked_h + e.einsatz_credit_h, i = e.target_h > 0 ? Math.min(r / e.target_h, 1) : +(r > 0);
+		return j`<section
       class="day ${e.date === t ? "today" : ""}"
       data-day=${e.date}
     >
       <header>
-        <strong>${X(n)} ${Z(e.date)}</strong>
-        ${e.absence ? M`<span class="badge"
-                >${Fe[e.absence] ?? e.absence}</span
-              >` : P}
+        <strong>${K(n)} ${q(e.date)}</strong>
+        ${e.absence ? j`<span class="badge"
+                >${Re[e.absence] ?? e.absence}</span
+              >` : N}
         <span class="figures">
-          Ist ${J(r)} · Soll ${J(e.target_h)}
-          ${e.target_h > 0 || r > 0 ? M`· ${Y(r - e.target_h)}` : P}
+          Ist ${W(r)} · Soll ${W(e.target_h)}
+          ${e.target_h > 0 || r > 0 ? j`· ${G(r - e.target_h)}` : N}
         </span>
       </header>
       <div class="bar">
         <div style="width:${Math.round(i * 100)}%"></div>
       </div>
-      ${e.einsatz_credit_h > 0 ? M`<div class="meta">
-              Einsatz angerechnet ${J(e.einsatz_credit_h)}
-            </div>` : P}
-      ${e.booked_h === null ? P : M`<div class="meta">
-              Gebucht ${J(e.booked_h)}
-              ${e.diff_h === null ? P : M`(${Y(e.diff_h)})`}
+      ${e.einsatz_credit_h > 0 ? j`<div class="meta">
+              Einsatz angerechnet ${W(e.einsatz_credit_h)}
+            </div>` : N}
+      ${e.booked_h === null ? N : j`<div class="meta">
+              Gebucht ${W(e.booked_h)}
+              ${e.diff_h === null ? N : j`(${G(e.diff_h)})`}
             </div>`}
-      ${e.sessions.length ? M`<ul>
-              ${e.sessions.map((e) => this._renderSession(e))}
-            </ul>` : P}
+      ${e.sessions.length ? j`<ul>
+              ${e.sessions.map((e) => this._session(e, !0))}
+            </ul>` : N}
     </section>`;
 	}
-	_renderReview(e, t) {
-		let n = this._correcting?.id === e.id ? this._correcting : void 0, r = t.forms.erkennung_korrigieren;
-		return M`<div class="question" data-review=${e.id}>
-      <span>${e.text}</span>
-      ${n ? M`<div class="fields">
-                <label
-                  >Beginn
-                  <input
-                    type="time"
-                    data-field="start"
-                    .value=${n.start}
-                    @input=${(e) => this._setCorrection("start", e.target.value)}
-                /></label>
-                <label
-                  >Ende
-                  <input
-                    type="time"
-                    data-field="end"
-                    .value=${n.end}
-                    @input=${(e) => this._setCorrection("end", e.target.value)}
-                /></label>
-              </div>
-              ${this._renderError(this._correctError)}
-              <span class="buttons">
-                <button
-                  class="primary"
-                  data-action="save-correction"
-                  @click=${() => this._saveCorrection(e)}
-                >
-                  Korrektur speichern
-                </button>
-                <button
-                  data-action="cancel-correction"
-                  @click=${() => {
-			this._correcting = void 0, this._correctError = void 0;
-		}}
-                >
-                  Abbrechen
-                </button>
-              </span>` : M`<span class="buttons">
-              <button
-                class="primary"
-                data-action="confirm"
-                @click=${() => this._review(e, "confirm")}
-              >
-                Stimmt
-              </button>
-              <button
-                data-action="reject"
-                @click=${() => this._review(e, "reject")}
-              >
-                Stimmt nicht
-              </button>
-              <button
-                data-action="correct"
-                @click=${() => this._startCorrection(e)}
-              >
-                Korrigieren
-              </button>
-              ${r ? M`<button
-                      data-action="correct-form"
-                      @click=${() => this._openForm(r)}
-                    >
-                      Formular
-                    </button>` : P}
-            </span>`}
-    </div>`;
-	}
 	_renderQuestions(e) {
-		return !e.open_reviews.length && !e.pending_breaks.length ? P : M`<section class="questions">
+		if (!e.open_reviews.length && !e.pending_breaks.length) return N;
+		let t = e.forms.erkennung_korrigieren;
+		return j`<section class="questions">
       <h2>Offene Fragen</h2>
-      ${e.open_reviews.map((t) => this._renderReview(t, e))}
-      ${e.pending_breaks.map((e) => M`<div class="question" data-break=${e.id}>
-            <span>
-              Pause ${Z(e.date)} ${e.start_time}–${e.end_time} abziehen?
-            </span>
-            <span class="buttons">
-              <button
-                class="primary"
-                data-action="deduct"
-                @click=${() => this._answerBreak(e, !0)}
-              >
-                Ja, abziehen
-              </button>
-              <button
-                data-action="keep"
-                @click=${() => this._answerBreak(e, !1)}
-              >
-                Nein, war Arbeit
-              </button>
-            </span>
-          </div>`)}
+      ${this._questions(e, () => t ? Z("correct-form", "Formular", () => this._openForm(t)) : N)}
     </section>`;
 	}
 	_renderForms(e) {
-		let t = Object.keys(Ne).filter((t) => e.forms[t] && t !== "erkennung_korrigieren");
-		return M`<section class="forms">
+		let t = Object.keys(Le).filter((t) => e.forms[t] && t !== "erkennung_korrigieren");
+		return j`<section class="forms">
       <h2>Formulare</h2>
-      ${t.length ? M`<div class="buttons">
-              ${t.map((t) => M`<button
+      ${t.length ? j`<div class="buttons">
+              ${t.map((t) => j`<button
                     data-form=${t}
                     @click=${() => this._openForm(e.forms[t])}
                   >
-                    ${Ne[t]}
+                    ${Le[t]}
                   </button>`)}
-            </div>` : M`<p class="meta">
+            </div>` : j`<p class="meta">
               Noch keine Formular-Skripte angelegt (Blueprints „Arbeitszeit:
               …“).
             </p>`}
@@ -1149,7 +1062,7 @@ var Ne = {
 	}
 	render() {
 		let e = this._data;
-		return M`
+		return j`
       <div class="topbar">
         <ha-menu-button
           .hass=${this.hass}
@@ -1160,48 +1073,24 @@ var Ne = {
       <main>
         ${this._renderError(this._error)}
         ${this._renderError(this._actionError)}
-        ${e ? M`
-                <nav class="weeknav">
-                  <button
-                    data-action="prev-week"
-                    @click=${() => this._go(-1)}
-                    aria-label="Vorige Woche"
-                  >
-                    ‹
-                  </button>
-                  <span class="label"
-                    >${Q(e.week_start, e.week_end)}</span
-                  >
-                  <button
-                    data-action="next-week"
-                    @click=${() => this._go(1)}
-                    aria-label="Nächste Woche"
-                  >
-                    ›
-                  </button>
-                  ${Oe(e.week_start, e.today) ? P : M`<button
-                          data-action="this-week"
-                          @click=${() => this._go("today")}
-                        >
-                          Heute
-                        </button>`}
-                </nav>
+        ${e ? j`
+                ${this._weekNav(e)}
                 <div class="totals">
                   <div>
                     <small>Ist</small
-                    >${J(e.totals.worked_h + e.totals.credit_h)}
+                    >${W(e.totals.worked_h + e.totals.credit_h)}
                   </div>
                   <div>
-                    <small>Soll</small>${J(e.totals.target_h)}
+                    <small>Soll</small>${W(e.totals.target_h)}
                   </div>
                   <div>
-                    <small>Differenz</small>${Y(e.totals.delta_h)}
+                    <small>Differenz</small>${G(e.totals.delta_h)}
                   </div>
                 </div>
                 ${this._renderQuestions(e)}
                 ${e.days.map((t) => this._renderDay(t, e.today))}
                 ${this._renderForms(e)}
-              ` : this._error ? P : M`<p class="meta">Lädt …</p>`}
+              ` : this._error ? N : j`<p class="meta">Lädt …</p>`}
       </main>
     `;
 	}
@@ -1331,11 +1220,6 @@ var Ne = {
     .kind.einsatz {
       color: var(--warning-color, #ff9800);
     }
-    .break,
-    .note-text {
-      color: var(--secondary-text-color);
-      font-size: 13px;
-    }
     .buttons {
       display: flex;
       flex-wrap: wrap;
@@ -1412,50 +1296,50 @@ var Ne = {
       width: 100%;
     }
   `;
-}, Le = {
+}, Be = {
 	arbeit: "Arbeit",
 	pc_aktiv: "PC aktiv",
 	unbekannt: "Unbekannt",
 	keine_arbeit: "Keine Arbeit"
-}, Re = {
+}, Ve = {
 	at_desk: "Am Schreibtisch",
 	laptop_online: "Laptop online",
 	laptop_in_use: "Laptop in Benutzung",
 	pc_active: "PC aktiv",
 	start_ok: "Start erlaubt"
 };
-function ze(e) {
+function He(e) {
 	return e === !0 ? "Ja" : e === !1 ? "Nein" : "Unbekannt";
 }
-var Be = class extends G {
+var Ue = class extends X {
 	defaultTitle = "Erkennung";
 	message() {
 		return { type: "arbeitszeit/detection" };
 	}
 	body(e) {
-		return M`
+		return j`
       <div class="verdict" data-verdict>
-        ${Le[e.verdict] ?? e.verdict}
+        ${Be[e.verdict] ?? e.verdict}
         <span class="meta"
           >${e.mode === "shadow" ? "Schattenmodus" : "Live"}</span
         >
       </div>
-      ${e.reasons.length ? M`<ul class="reasons">
-              ${e.reasons.map((e) => M`<li>${e}</li>`)}
-            </ul>` : P}
-      ${this._flag("show_signals") ? M`<div class="signals">
-                ${Object.entries(Re).map(([t, n]) => M`<div data-signal=${t}>
+      ${e.reasons.length ? j`<ul class="reasons">
+              ${e.reasons.map((e) => j`<li>${e}</li>`)}
+            </ul>` : N}
+      ${this._flag("show_signals") ? j`<div class="signals">
+                ${Object.entries(Ve).map(([t, n]) => j`<div data-signal=${t}>
                       <span class="meta">${n}</span>
-                      <strong>${ze(e.signals[t])}</strong>
+                      <strong>${He(e.signals[t])}</strong>
                     </div>`)}
               </div>
-              ${e.power_w === null ? P : M`<p class="meta">
+              ${e.power_w === null ? N : j`<p class="meta">
                       Leistung ${e.power_w}
-                      W${e.baseline_w === null ? P : M` (Grundlast ${e.baseline_w} W)`}
-                    </p>`}` : P}
+                      W${e.baseline_w === null ? N : j` (Grundlast ${e.baseline_w} W)`}
+                    </p>`}` : N}
     `;
 	}
-	static styles = [W, o`
+	static styles = [Y, o`
       .verdict {
         display: flex;
         flex-wrap: wrap;
@@ -1479,7 +1363,7 @@ var Be = class extends G {
         flex-direction: column;
       }
     `];
-}, Ve = class extends V {
+}, We = class extends B {
 	static properties = {
 		hass: { attribute: !1 },
 		_config: { state: !0 }
@@ -1507,7 +1391,7 @@ var Be = class extends G {
 	}
 	render() {
 		let e = this._config;
-		return e ? M`<div class="editor">
+		return e ? j`<div class="editor">
       <label class="row"
         >Titel
         <input
@@ -1518,7 +1402,7 @@ var Be = class extends G {
       /></label>
       ${this.switches.map((t) => {
 			let n = e[t.name], r = typeof n == "boolean" ? n : t.fallback;
-			return M`<label class="row check"
+			return j`<label class="row check"
           ><input
             type="checkbox"
             data-field=${t.name}
@@ -1528,7 +1412,7 @@ var Be = class extends G {
           ${t.label}</label
         >`;
 		})}
-    </div>` : M``;
+    </div>` : j``;
 	}
 	static styles = o`
     .editor {
@@ -1557,24 +1441,19 @@ var Be = class extends G {
     }
   `;
 };
-function He(e) {
-	return class extends Ve {
+function Ge(e) {
+	return class extends We {
 		switches = e;
 	};
 }
 // src/cards/reviews.ts
-var Ue = class extends K {
-	static properties = {
-		...K.properties,
-		_correcting: { state: !0 },
-		_correctError: { state: !0 }
-	};
+var Ke = class extends $ {
 	defaultTitle = "Offene Fragen";
 	_hidden() {
 		return !!this._data && !this._error && !this._data.open_reviews.length && !this._data.pending_breaks.length && this._flag("hide_when_empty", !1);
 	}
 	render() {
-		return this._hidden() ? P : super.render();
+		return this._hidden() ? N : super.render();
 	}
 	updated() {
 		this.toggleAttribute("hidden", this._hidden());
@@ -1582,122 +1461,10 @@ var Ue = class extends K {
 	busy() {
 		return !!this._correcting;
 	}
-	_startCorrection(e) {
-		this._correcting = {
-			id: e.id,
-			startDate: e.date,
-			endDate: e.end_date,
-			start: e.start_time,
-			end: e.end_time
-		}, this._correctError = void 0;
-	}
-	_setCorrection(e, t) {
-		this._correcting &&= {
-			...this._correcting,
-			[e]: t
-		};
-	}
-	async _saveCorrection() {
-		let e = this._correcting;
-		if (!e) return;
-		if (!H(e.start) || !H(e.end)) {
-			this._correctError = "Bitte die Uhrzeit als HH:MM eingeben.";
-			return;
-		}
-		let t = (e) => e.length === 4 ? `0${e}` : e;
-		this._correctError = void 0;
-		try {
-			await this._service("review_shadow", {
-				session_id: e.id,
-				decision: "correct",
-				start: `${e.startDate} ${t(e.start)}:00`,
-				end: `${e.endDate} ${t(e.end)}:00`
-			});
-		} catch (e) {
-			this._correctError = this._errorText(e);
-			return;
-		}
-		this._correcting = void 0, await this._load();
-	}
-	_renderCorrection(e) {
-		let t = (e, t, n) => M`<label
-        >${t}
-        <input
-          type="time"
-          data-field=${e}
-          .value=${n}
-          @input=${(t) => this._setCorrection(e, t.target.value)}
-      /></label>`;
-		return M`<div class="fields">
-        ${t("start", "Beginn", e.start)} ${t("end", "Ende", e.end)}
-      </div>
-      ${this._renderError(this._correctError)}
-      <span class="buttons">
-        <button
-          class="primary"
-          data-action="save-correction"
-          @click=${() => this._saveCorrection()}
-        >
-          Speichern
-        </button>
-        <button
-          data-action="cancel-correction"
-          @click=${() => this._correcting = void 0}
-        >
-          Abbrechen
-        </button>
-      </span>`;
-	}
 	body(e) {
-		return !e.open_reviews.length && !e.pending_breaks.length ? M`<p class="meta">Keine offenen Fragen.</p>` : M`
-      ${e.open_reviews.map((e) => M`<div class="question" data-review=${e.id}>
-            <span>${e.text}</span>
-            ${this._correcting?.id === e.id ? this._renderCorrection(this._correcting) : M`<span class="buttons">
-                    <button
-                      class="primary"
-                      data-action="confirm"
-                      @click=${() => this._review(e, "confirm")}
-                    >
-                      Stimmt
-                    </button>
-                    <button
-                      data-action="reject"
-                      @click=${() => this._review(e, "reject")}
-                    >
-                      Stimmt nicht
-                    </button>
-                    <button
-                      data-action="correct"
-                      @click=${() => this._startCorrection(e)}
-                    >
-                      Korrigieren
-                    </button>
-                  </span>`}
-          </div>`)}
-      ${e.pending_breaks.map((e) => M`<div class="question" data-break=${e.id}>
-            <span
-              >Pause ${Z(e.date)} ${e.start_time}–${e.end_time}
-              abziehen?</span
-            >
-            <span class="buttons">
-              <button
-                class="primary"
-                data-action="deduct"
-                @click=${() => this._answerBreak(e, !0)}
-              >
-                Ja, abziehen
-              </button>
-              <button
-                data-action="keep"
-                @click=${() => this._answerBreak(e, !1)}
-              >
-                Nein, war Arbeit
-              </button>
-            </span>
-          </div>`)}
-    `;
+		return !e.open_reviews.length && !e.pending_breaks.length ? j`<p class="meta">Keine offenen Fragen.</p>` : this._questions(e);
 	}
-	static styles = [W, o`
+	static styles = [Y, o`
       .fields {
         display: flex;
         flex-wrap: wrap;
@@ -1717,125 +1484,24 @@ var Ue = class extends K {
         padding: 6px 0;
       }
     `];
-}, We = {
-	work: "Arbeit",
-	einsatz: "Einsatz"
-}, Ge = class extends K {
+}, qe = class extends $ {
 	defaultTitle = "Sitzungen";
-	_input(e, t, n, r) {
-		return M`<label
-      >${t}
-      <input
-        type=${r}
-        data-field=${e}
-        .value=${n}
-        @input=${(t) => this._setField(e, t.target.value)}
-    /></label>`;
-	}
-	_renderSession(e) {
-		let t = this._editing?.id === e.id ? this._editing : void 0;
-		if (t) return M`<li class="session editing" data-session=${e.id}>
-        <div class="fields">
-          ${this._input("start", "Beginn", t.start, "time")}
-          ${this._input("end", "Ende", t.end, "time")}
-          ${this._input("note", "Notiz", t.note, "text")}
-        </div>
-        ${this._renderError(this._editError)}
-        <div class="buttons">
-          <button
-            class="primary"
-            data-action="save"
-            @click=${() => this._save(e)}
-          >
-            Speichern
-          </button>
-          <button
-            data-action="cancel"
-            @click=${() => {
-			this._editing = void 0, this._editError = void 0;
-		}}
-          >
-            Abbrechen
-          </button>
-        </div>
-      </li>`;
-		let n = this._confirmDelete === e.id;
-		return M`<li class="session" data-session=${e.id}>
-      <span class="times">${e.start_time}–${e.end_time ?? "läuft"}</span>
-      <span class="kind ${e.kind}">${We[e.kind]}</span>
-      ${e.note ? M`<span class="meta">${e.note}</span>` : P}
-      ${this._flag("show_breaks") ? e.breaks.map((e) => M`<span class="meta"
-                  >Pause
-                  ${e.start_time}–${e.end_time}${e.status === "deducted" ? " (abgezogen)" : ""}</span
-                >`) : P}
-      <span class="buttons">
-        ${n ? M`<button
-                  class="danger"
-                  data-action="confirm-delete"
-                  @click=${() => this._delete(e)}
-                >
-                  Wirklich löschen
-                </button>
-                <button
-                  data-action="cancel-delete"
-                  @click=${() => this._confirmDelete = void 0}
-                >
-                  Nein
-                </button>` : M`<button
-                  data-action="edit"
-                  @click=${() => this._startEdit(e)}
-                >
-                  Bearbeiten
-                </button>
-                <button
-                  data-action="delete"
-                  @click=${() => {
-			this._confirmDelete = e.id, this._editing = void 0;
-		}}
-                >
-                  Löschen
-                </button>`}
-      </span>
-    </li>`;
-	}
 	body(e) {
 		let t = e.days.filter((e) => e.sessions.length);
-		return M`
-      <nav class="weeknav">
-        <button
-          data-action="prev-week"
-          aria-label="Vorige Woche"
-          @click=${() => this._go(-1)}
-        >
-          ‹
-        </button>
-        <span class="label">${Q(e.week_start, e.week_end)}</span>
-        <button
-          data-action="next-week"
-          aria-label="Nächste Woche"
-          @click=${() => this._go(1)}
-        >
-          ›
-        </button>
-        ${Oe(e.week_start, e.today) ? P : M`<button
-                data-action="this-week"
-                @click=${() => this._go("today")}
-              >
-                Heute
-              </button>`}
-      </nav>
-      ${t.length ? t.map((e) => M`<section data-day=${e.date}>
+		return j`
+      ${this._weekNav(e)}
+      ${t.length ? t.map((e) => j`<section data-day=${e.date}>
                   <strong
-                    >${X($(e.date))}
-                    ${Z(e.date)}</strong
+                    >${K(J(e.date))}
+                    ${q(e.date)}</strong
                   >
                   <ul>
-                    ${e.sessions.map((e) => this._renderSession(e))}
+                    ${e.sessions.map((e) => this._session(e, this._flag("show_breaks")))}
                   </ul>
-                </section>`) : M`<p class="meta">Keine Sitzungen in dieser Woche.</p>`}
+                </section>`) : j`<p class="meta">Keine Sitzungen in dieser Woche.</p>`}
     `;
 	}
-	static styles = [W, o`
+	static styles = [Y, o`
       .weeknav {
         display: flex;
         align-items: center;
@@ -1883,43 +1549,43 @@ var Ue = class extends K {
         color: var(--secondary-text-color);
       }
     `];
-}, Ke = {
+}, Je = {
 	inaktiv: "Inaktiv",
 	arbeitet: "Arbeitet",
 	weg: "Weg",
 	nachfrage: "Nachfrage",
 	einsatz: "Einsatz"
-}, qe = class extends G {
+}, Ye = class extends X {
 	defaultTitle = "Arbeitszeit";
 	message() {
 		return { type: "arbeitszeit/summary" };
 	}
 	_period(e, t, n) {
-		return M`<div class="tile" data-tile=${e}>
+		return j`<div class="tile" data-tile=${e}>
       <small>${t}</small>
-      <strong>${J(n.worked_h + n.credit_h)}</strong>
+      <strong>${W(n.worked_h + n.credit_h)}</strong>
       <span class="meta"
-        >Soll ${J(n.target_h)} · ${Y(n.delta_h)}</span
+        >Soll ${W(n.target_h)} · ${G(n.delta_h)}</span
       >
     </div>`;
 	}
 	body(e) {
-		return M`
-      <div class="status" data-status>${Ke[e.status]}</div>
+		return j`
+      <div class="status" data-status>${Je[e.status]}</div>
       <div class="tiles">
-        ${this._flag("show_today") ? this._period("today", "Heute", e.today) : P}
-        ${this._flag("show_week") ? this._period("week", "Woche", e.week) : P}
-        ${this._flag("show_balance") ? M`<div class="tile" data-tile="balance">
+        ${this._flag("show_today") ? this._period("today", "Heute", e.today) : N}
+        ${this._flag("show_week") ? this._period("week", "Woche", e.week) : N}
+        ${this._flag("show_balance") ? j`<div class="tile" data-tile="balance">
                 <small>Saldo</small>
-                <strong>${Y(e.balance_h)}</strong>
+                <strong>${G(e.balance_h)}</strong>
                 <span class="meta"
-                  >inkl. heute ${Y(e.balance_incl_today_h)}</span
+                  >inkl. heute ${G(e.balance_incl_today_h)}</span
                 >
-              </div>` : P}
+              </div>` : N}
       </div>
     `;
 	}
-	static styles = [W, o`
+	static styles = [Y, o`
       .status {
         font-size: 13px;
         color: var(--secondary-text-color);
@@ -1948,21 +1614,21 @@ var Ue = class extends K {
         }
       }
     `];
-}, Je = class extends G {
+}, Xe = class extends X {
 	defaultTitle = "Woche";
 	message() {
 		return { type: "arbeitszeit/week" };
 	}
 	_bar(e, t) {
 		let n = (e) => `${Math.round(e / t * 100)}%`, r = this._flag("show_einsatz");
-		return M`<div class="bar">
+		return j`<div class="bar">
       <div class="target" data-target style="bottom:${n(e.target_h)}"></div>
       <div class="stack">
-        ${r && e.einsatz_credit_h > 0 ? M`<div
+        ${r && e.einsatz_credit_h > 0 ? j`<div
                 class="einsatz"
                 data-einsatz
                 style="height:${n(e.einsatz_credit_h)}"
-              ></div>` : P}
+              ></div>` : N}
         <div
           class="worked"
           data-worked
@@ -1973,34 +1639,34 @@ var Ue = class extends K {
 	}
 	body(e) {
 		let t = this._flag("show_einsatz"), n = (e) => e.worked_h + (t ? e.einsatz_credit_h : 0), r = Math.max(1, ...e.days.map((e) => Math.max(e.target_h, n(e))));
-		return M`
+		return j`
       <div class="head">
-        <span>${Q(e.week_start, e.week_end)}</span>
+        <span>${je(e.week_start, e.week_end)}</span>
         <span class="meta"
           >Ist
-          ${J(e.days.reduce((e, t) => e + n(t), 0))} ·
-          Soll ${J(e.totals.target_h)}</span
+          ${W(e.days.reduce((e, t) => e + n(t), 0))} ·
+          Soll ${W(e.totals.target_h)}</span
         >
       </div>
       <div class="days">
-        ${e.days.map((i) => M`<div
+        ${e.days.map((i) => j`<div
               class="day ${i.date === e.today ? "today" : ""}"
               data-day=${i.date}
             >
               ${this._bar(i, r)}
-              <strong>${J(n(i))}</strong>
-              ${t && i.einsatz_credit_h > 0 ? M`<small class="einsatz-text"
-                      >+${J(i.einsatz_credit_h)} Einsatz</small
-                    >` : P}
+              <strong>${W(n(i))}</strong>
+              ${t && i.einsatz_credit_h > 0 ? j`<small class="einsatz-text"
+                      >+${W(i.einsatz_credit_h)} Einsatz</small
+                    >` : N}
               <small
-                >${X($(i.date))}
-                ${Z(i.date)}</small
+                >${K(J(i.date))}
+                ${q(i.date)}</small
               >
             </div>`)}
       </div>
     `;
 	}
-	static styles = [W, o`
+	static styles = [Y, o`
       .head {
         display: flex;
         flex-wrap: wrap;
@@ -2065,10 +1731,10 @@ var Ue = class extends K {
         }
       }
     `];
-}, Ye = [
+}, Ze = [
 	{
 		tag: "arbeitszeit-summary",
-		card: qe,
+		card: Ye,
 		name: "Arbeitszeit: Übersicht",
 		description: "Heute, Woche und Saldo auf einen Blick.",
 		switches: [
@@ -2091,7 +1757,7 @@ var Ue = class extends K {
 	},
 	{
 		tag: "arbeitszeit-week",
-		card: Je,
+		card: Xe,
 		name: "Arbeitszeit: Woche",
 		description: "Balken je Tag mit Soll-Linie und Einsatz-Anrechnung.",
 		switches: [{
@@ -2102,7 +1768,7 @@ var Ue = class extends K {
 	},
 	{
 		tag: "arbeitszeit-sessions",
-		card: Ge,
+		card: qe,
 		name: "Arbeitszeit: Sitzungen",
 		description: "Sitzungen der Woche, bearbeiten und löschen.",
 		switches: [{
@@ -2113,7 +1779,7 @@ var Ue = class extends K {
 	},
 	{
 		tag: "arbeitszeit-reviews",
-		card: Ue,
+		card: Ke,
 		name: "Arbeitszeit: Offene Fragen",
 		description: "Erkannte Sitzungen und Pausenfragen beantworten.",
 		switches: [{
@@ -2124,7 +1790,7 @@ var Ue = class extends K {
 	},
 	{
 		tag: "arbeitszeit-detection",
-		card: Be,
+		card: Ue,
 		name: "Arbeitszeit: Erkennung",
 		description: "Urteil, Gründe und Signale der Erkennung (aktualisiert sich alle 60 s).",
 		switches: [{
@@ -2133,17 +1799,17 @@ var Ue = class extends K {
 			fallback: !0
 		}]
 	}
-], Xe = window.customCards ??= [];
-for (let e of Ye) {
+], Qe = window.customCards ??= [];
+for (let e of Ze) {
 	let t = `${e.tag}-editor`;
-	customElements.get(t) || customElements.define(t, He(e.switches)), customElements.get(e.tag) || (customElements.define(e.tag, class extends e.card {
+	customElements.get(t) || customElements.define(t, Ge(e.switches)), customElements.get(e.tag) || (customElements.define(e.tag, class extends e.card {
 		static getConfigElement() {
 			return document.createElement(t);
 		}
 		static getStubConfig() {
 			return { type: `custom:${e.tag}` };
 		}
-	}), Xe.push({
+	}), Qe.push({
 		type: e.tag,
 		name: e.name,
 		description: e.description,
@@ -2151,4 +1817,4 @@ for (let e of Ye) {
 	}));
 }
 // src/main.ts
-customElements.get("arbeitszeit-panel") || customElements.define("arbeitszeit-panel", Ie);
+customElements.get("arbeitszeit-panel") || customElements.define("arbeitszeit-panel", ze);

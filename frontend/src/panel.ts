@@ -1,16 +1,13 @@
 import { css, html, nothing } from "lit";
-import { ArbeitszeitWeekCard, type Editing } from "./cards/week-card";
-import { padTime, validTime } from "./logic/edit";
+import { ArbeitszeitWeekCard, button } from "./cards/week-card";
 import {
   formatDay,
   formatDelta,
   formatHours,
-  weekLabel,
   weekdayIndex,
   weekdayShort,
 } from "./logic/format";
-import { isCurrentWeek } from "./logic/week";
-import type { DayView, OpenReview, SessionView, WeekData } from "./types";
+import type { DayView, WeekData } from "./types";
 const FORM_LABELS: Record<string, string> = {
   sitzung_nachtragen: "Sitzung nachtragen",
   sitzung_korrigieren: "Sitzung korrigieren",
@@ -20,7 +17,6 @@ const FORM_LABELS: Record<string, string> = {
   einsatz_bearbeiten: "Einsatz bearbeiten",
   erkennung_korrigieren: "Erkennung korrigieren",
 };
-const KIND = { work: "Arbeit", einsatz: "Einsatz" } as const;
 const ABSENCE: Record<string, string> = {
   urlaub: "Urlaub",
   krank: "Krank",
@@ -32,13 +28,10 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
   static properties = {
     ...ArbeitszeitWeekCard.properties,
     narrow: { type: Boolean, reflect: true },
-    _correcting: { state: true },
-    _correctError: { state: true },
   };
   declare narrow: boolean;
-  declare private _correcting?: Editing;
-  declare private _correctError?: string;
   protected readonly defaultTitle = "Arbeitszeit";
+  protected correctionLabel = "Korrektur speichern";
   constructor() {
     super();
     this.narrow = false;
@@ -46,42 +39,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
   }
   protected body(): never {
     throw new Error("the panel renders itself");
-  }
-  private _setCorrection(field: "start" | "end", value: string) {
-    if (this._correcting)
-      this._correcting = { ...this._correcting, [field]: value };
-  }
-  private _startCorrection(review: OpenReview) {
-    this._correcting = {
-      id: review.id,
-      start: review.start_time,
-      end: review.end_time,
-      note: "",
-    };
-    this._correctError = undefined;
-    this._editing = undefined;
-  }
-  private async _saveCorrection(review: OpenReview) {
-    const fix = this._correcting;
-    if (!fix) return;
-    if (!validTime(fix.start) || !validTime(fix.end)) {
-      this._correctError = "Bitte die Uhrzeit als HH:MM eingeben.";
-      return;
-    }
-    this._correctError = undefined;
-    try {
-      await this._service("review_shadow", {
-        session_id: review.id,
-        decision: "correct",
-        start: `${review.date} ${padTime(fix.start)}:00`,
-        end: `${review.end_date} ${padTime(fix.end)}:00`,
-      });
-    } catch (err) {
-      this._correctError = this._errorText(err);
-      return;
-    }
-    this._correcting = undefined;
-    await this._load();
   }
   private _openForm(entityId: string) {
     this.dispatchEvent(
@@ -91,107 +48,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
         composed: true,
       }),
     );
-  }
-  private _renderSession(session: SessionView) {
-    const editing =
-      this._editing?.id === session.id ? this._editing : undefined;
-    if (editing) {
-      return html`<li class="session editing" data-session=${session.id}>
-        <div class="fields">
-          <label
-            >Beginn
-            <input
-              type="time"
-              data-field="start"
-              .value=${editing.start}
-              @input=${(e: Event) => this._setField("start", (e.target as HTMLInputElement).value)}
-          /></label>
-          <label
-            >Ende
-            <input
-              type="time"
-              data-field="end"
-              .value=${editing.end}
-              @input=${(e: Event) => this._setField("end", (e.target as HTMLInputElement).value)}
-          /></label>
-          <label class="note"
-            >Notiz
-            <input
-              type="text"
-              data-field="note"
-              .value=${editing.note}
-              @input=${(e: Event) => this._setField("note", (e.target as HTMLInputElement).value)}
-          /></label>
-        </div>
-        ${this._renderError(this._editError)}
-        <div class="buttons">
-          <button
-            data-action="save"
-            class="primary"
-            @click=${() => this._save(session)}
-          >
-            Speichern
-          </button>
-          <button
-            data-action="cancel"
-            @click=${() => {
-              this._editing = undefined;
-              this._editError = undefined;
-            }}
-          >
-            Abbrechen
-          </button>
-        </div>
-      </li>`;
-    }
-    const asking = this._confirmDelete === session.id;
-    return html`<li class="session" data-session=${session.id}>
-      <span class="times">
-        ${session.start_time}–${session.end_time ?? "läuft"}
-      </span>
-      <span class="kind ${session.kind}">${KIND[session.kind]}</span>
-      ${session.note ? html`<span class="note-text">${session.note}</span>` : nothing}
-      ${session.breaks.map(
-        (b) =>
-          html`<span class="break"
-            >Pause ${b.start_time}–${b.end_time}
-            ${b.status === "deducted" ? "(abgezogen)" : ""}</span
-          >`,
-      )}
-      <span class="buttons">
-        ${
-          asking
-            ? html`<button
-                  data-action="confirm-delete"
-                  class="danger"
-                  @click=${() => this._delete(session)}
-                >
-                  Wirklich löschen
-                </button>
-                <button
-                  data-action="cancel-delete"
-                  @click=${() => (this._confirmDelete = undefined)}
-                >
-                  Nein
-                </button>`
-            : html`<button
-                  data-action="edit"
-                  @click=${() => this._startEdit(session)}
-                >
-                  Bearbeiten
-                </button>
-                <button
-                  data-action="delete"
-                  @click=${() => {
-                    this._confirmDelete = session.id;
-                    this._editing = undefined;
-                  }}
-                >
-                  Löschen
-                </button>`
-        }
-      </span>
-    </li>`;
   }
   private _renderDay(day: DayView, today: string) {
     const index = weekdayIndex(day.date);
@@ -245,119 +101,22 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
       ${
         day.sessions.length
           ? html`<ul>
-              ${day.sessions.map((s) => this._renderSession(s))}
+              ${day.sessions.map((s) => this._session(s, true))}
             </ul>`
           : nothing
       }
     </section>`;
   }
-  private _renderReview(review: OpenReview, week: WeekData) {
-    const fix =
-      this._correcting?.id === review.id ? this._correcting : undefined;
-    const script = week.forms.erkennung_korrigieren;
-    return html`<div class="question" data-review=${review.id}>
-      <span>${review.text}</span>
-      ${
-        fix
-          ? html`<div class="fields">
-                <label
-                  >Beginn
-                  <input
-                    type="time"
-                    data-field="start"
-                    .value=${fix.start}
-                    @input=${(e: Event) => this._setCorrection("start", (e.target as HTMLInputElement).value)}
-                /></label>
-                <label
-                  >Ende
-                  <input
-                    type="time"
-                    data-field="end"
-                    .value=${fix.end}
-                    @input=${(e: Event) => this._setCorrection("end", (e.target as HTMLInputElement).value)}
-                /></label>
-              </div>
-              ${this._renderError(this._correctError)}
-              <span class="buttons">
-                <button
-                  class="primary"
-                  data-action="save-correction"
-                  @click=${() => this._saveCorrection(review)}
-                >
-                  Korrektur speichern
-                </button>
-                <button
-                  data-action="cancel-correction"
-                  @click=${() => {
-                    this._correcting = undefined;
-                    this._correctError = undefined;
-                  }}
-                >
-                  Abbrechen
-                </button>
-              </span>`
-          : html`<span class="buttons">
-              <button
-                class="primary"
-                data-action="confirm"
-                @click=${() => this._review(review, "confirm")}
-              >
-                Stimmt
-              </button>
-              <button
-                data-action="reject"
-                @click=${() => this._review(review, "reject")}
-              >
-                Stimmt nicht
-              </button>
-              <button
-                data-action="correct"
-                @click=${() => this._startCorrection(review)}
-              >
-                Korrigieren
-              </button>
-              ${
-                script
-                  ? html`<button
-                      data-action="correct-form"
-                      @click=${() => this._openForm(script)}
-                    >
-                      Formular
-                    </button>`
-                  : nothing
-              }
-            </span>`
-      }
-    </div>`;
-  }
   private _renderQuestions(week: WeekData) {
     if (!week.open_reviews.length && !week.pending_breaks.length)
       return nothing;
+    const script = week.forms.erkennung_korrigieren;
     return html`<section class="questions">
       <h2>Offene Fragen</h2>
-      ${week.open_reviews.map((r) => this._renderReview(r, week))}
-      ${week.pending_breaks.map(
-        (b) =>
-          html`<div class="question" data-break=${b.id}>
-            <span>
-              Pause ${formatDay(b.date)} ${b.start_time}–${b.end_time} abziehen?
-            </span>
-            <span class="buttons">
-              <button
-                class="primary"
-                data-action="deduct"
-                @click=${() => this._answerBreak(b, true)}
-              >
-                Ja, abziehen
-              </button>
-              <button
-                data-action="keep"
-                @click=${() => this._answerBreak(b, false)}
-              >
-                Nein, war Arbeit
-              </button>
-            </span>
-          </div>`,
+      ${this._questions(week, () =>
+        script
+          ? button("correct-form", "Formular", () => this._openForm(script))
+          : nothing,
       )}
     </section>`;
   }
@@ -403,35 +162,7 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
         ${
           week
             ? html`
-                <nav class="weeknav">
-                  <button
-                    data-action="prev-week"
-                    @click=${() => this._go(-1)}
-                    aria-label="Vorige Woche"
-                  >
-                    ‹
-                  </button>
-                  <span class="label"
-                    >${weekLabel(week.week_start, week.week_end)}</span
-                  >
-                  <button
-                    data-action="next-week"
-                    @click=${() => this._go(1)}
-                    aria-label="Nächste Woche"
-                  >
-                    ›
-                  </button>
-                  ${
-                    isCurrentWeek(week.week_start, week.today)
-                      ? nothing
-                      : html`<button
-                          data-action="this-week"
-                          @click=${() => this._go("today")}
-                        >
-                          Heute
-                        </button>`
-                  }
-                </nav>
+                ${this._weekNav(week)}
                 <div class="totals">
                   <div>
                     <small>Ist</small
@@ -580,11 +311,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
     }
     .kind.einsatz {
       color: var(--warning-color, #ff9800);
-    }
-    .break,
-    .note-text {
-      color: var(--secondary-text-color);
-      font-size: 13px;
     }
     .buttons {
       display: flex;
