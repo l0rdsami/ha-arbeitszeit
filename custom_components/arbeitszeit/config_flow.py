@@ -45,7 +45,7 @@ from .core.validation import ValidationError, parse_hours
 from .texts import translations
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
+    from collections.abc import Awaitable, Mapping
 
     from .runtime import Runtime
 
@@ -202,13 +202,10 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         return self.config_entry.runtime_data
 
     @property
-    def _current(self) -> dict[str, Any]:
-        return dict(self.config_entry.options)
+    def _current(self) -> Mapping[str, Any]:
+        return self.config_entry.options
 
-    def _done(self, **changes: Any) -> ConfigFlowResult:
-        return self.async_create_entry(data={**self._current, **changes})
-
-    def _replace(self, dropped, **changes: Any) -> ConfigFlowResult:
+    def _done(self, dropped=(), /, **changes: Any) -> ConfigFlowResult:
         kept = {k: v for k, v in self._current.items() if k not in dropped}
         return self.async_create_entry(data={**kept, **changes})
 
@@ -308,7 +305,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
     async def async_step_detection_settings(self, user_input=None) -> ConfigFlowResult:
         if user_input is not None:
             pins = {k: float(user_input[k]) for k in PIN_OPTIONS if k in user_input}
-            return self._replace(PIN_OPTIONS, **pins)
+            return self._done(PIN_OPTIONS, **pins)
         watts = _number(1, 2000, 0.1, "W")
         fields = {_suggested(k, self._current.get(k)): watts for k in PIN_OPTIONS}
         return self._form("detection_settings", fields)
@@ -348,7 +345,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
     async def async_step_sensors(self, user_input=None) -> ConfigFlowResult:
         if user_input is None:
             return self._form("sensors", _sensor_fields(self._current))
-        return self._replace(SENSORS, **_chosen_sensors(user_input))
+        return self._done(SENSORS, **_chosen_sensors(user_input))
 
     async def async_step_notifications(self, user_input=None) -> ConfigFlowResult:
         options = self._current
@@ -361,7 +358,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             }
             if chosen.get(OPT_NOTIFY_PERSONS) == person:
                 chosen.pop(OPT_NOTIFY_PERSONS, None)
-            return self._replace(NOTIFY_OPTIONS, **chosen)
+            return self._done(NOTIFY_OPTIONS, **chosen)
         found = self.hass.states.get(DEFAULT_NOTIFY_SCRIPT) is not None
         script = options.get(
             OPT_NOTIFY_SCRIPT, DEFAULT_NOTIFY_SCRIPT if found else None
