@@ -14,14 +14,11 @@ from ._detect import (
     ENTITY,
     OPTIONS,
     at,
-    exactly,
     run_to,
     setup_detection,
-    shadow_sessions,
     simulate_day,
 )
 from ._helpers import (
-    call,
     entity_id,
     local,
     setup,
@@ -131,48 +128,8 @@ async def test_the_diagnostics_download_is_complete_and_redacted(
         assert entity not in text
     assert data["tracker"]["state"] == "working"
     assert data["calibration"]["base_w"] == 41.0
-    assert data["shadow"]["sessions"] == 1
     assert data["detection"]["signals"]["start_ok"] is True
     assert data["detection_log"]
-
-
-async def test_the_shadow_calendar_shows_the_detected_sessions(
-    hass, hass_storage, freezer
-):
-    entry = await simulate_day(hass, freezer)
-    eid = entity_id(entry, hass, "calendar", "shadow_calendar")
-    assert eid is not None
-
-    found = await _events(hass, eid, "2026-12-07 00:00", "2026-12-08 00:00")
-
-    assert [(e["start"], e["end"]) for e in found] == [
-        (local("2026-12-07 08:02"), local("2026-12-07 12:00")),
-        (local("2026-12-07 14:00"), local("2026-12-07 16:00")),
-    ]
-    assert {e["summary"] for e in found} == {"Detected"}
-    assert {e["description"] for e in found} == {"Pending review"}
-    assert hass.states.get(eid).attributes["supported_features"] == 0
-
-
-async def test_the_shadow_calendar_shows_the_review_result(hass, hass_storage, freezer):
-    entry = await simulate_day(hass, freezer)
-    eid = entity_id(entry, hass, "calendar", "shadow_calendar")
-    first, second = (s["id"] for s in exactly(shadow_sessions(hass_storage), 2))
-    await call(hass, "review_shadow", session_id=first, decision="confirm")
-    await call(hass, "review_shadow", session_id=second, decision="reject")
-
-    found = await _events(hass, eid, "2026-12-07 00:00", "2026-12-08 00:00")
-
-    assert [e["description"] for e in found] == ["Confirmed", "Rejected"]
-
-
-async def test_the_work_calendar_does_not_show_shadow_sessions(
-    hass, hass_storage, freezer
-):
-    entry = await simulate_day(hass, freezer)
-    eid = entity_id(entry, hass, "calendar", "calendar")
-
-    assert await _events(hass, eid, "2026-12-07 00:00", "2026-12-08 00:00") == []
 
 
 async def _events(hass, eid, first, last):
@@ -196,13 +153,6 @@ async def _events(hass, eid, first, last):
         }
         for e in result[eid]["events"]
     ]
-
-
-async def test_shadow_mode_is_the_default(hass, hass_storage, freezer):
-    entry = await setup_detection(hass, freezer)
-
-    assert entity_id(entry, hass, "calendar", "shadow_calendar") is not None
-    assert entry.options.get("detection_mode", "shadow") == "shadow"
 
 
 async def test_the_diagnostics_reasons_do_not_name_the_monitor_serials(

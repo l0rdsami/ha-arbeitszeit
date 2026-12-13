@@ -11,7 +11,6 @@ const SUMMARY: SummaryData = {
 };
 const DETECTION: DetectionData = {
   verdict: "arbeit",
-  mode: "shadow",
   reasons: ["Laptop in Benutzung", "Anwesend am Schreibtisch"],
   signals: {
     at_desk: true,
@@ -80,18 +79,6 @@ const WEEK: WeekData = {
     day(5),
     day(6),
   ],
-  open_reviews: [
-    {
-      id: "r1",
-      start: "2026-12-07T07:02:00+00:00",
-      end: "2026-12-07T11:00:00+00:00",
-      text: "Erkannt 08:02-12:00",
-      date: "2026-12-07",
-      start_time: "08:02",
-      end_date: "2026-12-07",
-      end_time: "12:00",
-    },
-  ],
   pending_breaks: [
     {
       id: "b1",
@@ -101,16 +88,13 @@ const WEEK: WeekData = {
       end_time: "10:30",
     },
   ],
-  detection_mode: "shadow",
   forms: {
-    erkennung_korrigieren: "script.fix",
     sitzung_nachtragen: "script.x",
   },
 };
 const EMPTY_WEEK: WeekData = {
   ...WEEK,
   days: [0, 1, 2, 3, 4, 5, 6].map((i) => day(i)),
-  open_reviews: [],
   pending_breaks: [],
 };
 type FakeHass = Hass & {
@@ -204,11 +188,10 @@ const CARDS = [
   "arbeitszeit-summary",
   "arbeitszeit-week",
   "arbeitszeit-sessions",
-  "arbeitszeit-reviews",
   "arbeitszeit-detection",
 ];
 describe("registration", () => {
-  it("lists all five cards in the card picker", () => {
+  it("lists all four cards in the card picker", () => {
     const registered = (
       window as unknown as {
         customCards?: {
@@ -488,77 +471,6 @@ describe("arbeitszeit-sessions", () => {
     expect(hass.callWS.mock.calls.length).toBeGreaterThan(before);
   });
 });
-describe("arbeitszeit-reviews", () => {
-  it("lists open shadow reviews and break questions", async () => {
-    const el = await mount("arbeitszeit-reviews", fakeHass());
-    expect(t(q(el, "[data-review=r1]"))).toContain("Erkannt 08:02-12:00");
-    expect(t(q(el, "[data-break=b1]"))).toContain("10:00–10:30");
-  });
-  it.each([
-    ["confirm", "confirm"],
-    ["reject", "reject"],
-  ])("%s calls review_shadow like the panel", async (action, decision) => {
-    const hass = fakeHass();
-    const el = await mount("arbeitszeit-reviews", hass);
-    click(el, `[data-review=r1] [data-action=${action}]`);
-    await settle(el);
-    expect(hass.callService).toHaveBeenCalledWith(
-      "arbeitszeit",
-      "review_shadow",
-      {
-        session_id: "r1",
-        decision,
-      },
-    );
-  });
-  it.each([
-    ["deduct", true],
-    ["keep", false],
-  ])(
-    "answers a break question (%s) through answer_break",
-    async (action, deduct) => {
-      const hass = fakeHass();
-      const el = await mount("arbeitszeit-reviews", hass);
-      click(el, `[data-break=b1] [data-action=${action}]`);
-      await settle(el);
-      expect(hass.callWS).toHaveBeenCalledWith({
-        type: "arbeitszeit/answer_break",
-        break_id: "b1",
-        deduct,
-      });
-    },
-  );
-  it("shows a refused answer inline", async () => {
-    const hass = fakeHass(
-      {},
-      {
-        "arbeitszeit/answer_break": {
-          message: "Diese Frage ist nicht mehr offen.",
-        },
-      },
-    );
-    const el = await mount("arbeitszeit-reviews", hass);
-    click(el, "[data-break=b1] [data-action=keep]");
-    await settle(el);
-    expect(t(q(el, "[data-error]"))).toContain("nicht mehr offen");
-  });
-  it("says that nothing is open", async () => {
-    const el = await mount(
-      "arbeitszeit-reviews",
-      fakeHass({ "arbeitszeit/week": EMPTY_WEEK }),
-    );
-    expect(text(el)).toContain("Keine offenen Fragen");
-  });
-  it("can hide itself when nothing is open", async () => {
-    const el = await mount(
-      "arbeitszeit-reviews",
-      fakeHass({ "arbeitszeit/week": EMPTY_WEEK }),
-      { hide_when_empty: true },
-    );
-    expect(text(el)).not.toContain("Keine offenen Fragen");
-    expect(el.hasAttribute("hidden") || el.style.display === "none").toBe(true);
-  });
-});
 describe("arbeitszeit-detection", () => {
   it("shows the verdict, the reasons and the signals", async () => {
     const hass = fakeHass();
@@ -585,7 +497,6 @@ describe("the editors", () => {
     ["arbeitszeit-summary", "show_balance", "checkbox", "", false],
     ["arbeitszeit-week", "show_einsatz", "checkbox", "", false],
     ["arbeitszeit-sessions", "show_breaks", "checkbox", "", false],
-    ["arbeitszeit-reviews", "hide_when_empty", "checkbox", "", true],
     ["arbeitszeit-detection", "show_signals", "checkbox", "", false],
   ];
   it.each(CARDS)("%s: the title is editable", async (tag) => {
@@ -670,14 +581,6 @@ describe("service errors in German", () => {
     expect(t(q(el, "[data-error]"))).toContain("Ende liegt vor Beginn");
     expect(t(q(el, "[data-error]"))).not.toContain("Validation error");
   });
-  it("shows the translated text of a refused review answer", async () => {
-    const { hass } = germanHass();
-    hass.callService.mockRejectedValueOnce(failure);
-    const el = await mount("arbeitszeit-reviews", hass);
-    click(el, "[data-review=r1] [data-action=confirm]");
-    await settle(el);
-    expect(t(q(el, "[data-error]"))).toContain("Ende liegt vor Beginn");
-  });
   it("falls back to the message when there is no translation", async () => {
     const { hass } = germanHass();
     hass.callService.mockRejectedValueOnce({
@@ -685,110 +588,19 @@ describe("service errors in German", () => {
       translation_key: "unknown_key",
       message: "Etwas ging schief",
     });
-    const el = await mount("arbeitszeit-reviews", hass);
-    click(el, "[data-review=r1] [data-action=reject]");
+    const el = await mount("arbeitszeit-sessions", hass);
+    click(el, "[data-session=s1] [data-action=edit]");
+    await settle(el);
+    type(el, "end", "07:00");
+    click(el, "[data-action=save]");
     await settle(el);
     expect(t(q(el, "[data-error]"))).toContain("Etwas ging schief");
-  });
-});
-describe("Korrigieren inline in the reviews card", () => {
-  function berlin() {
-    const hass = fakeHass();
-    Object.assign(hass, { config: { time_zone: "Europe/Berlin" } });
-    return hass;
-  }
-  it("shows time fields prefilled with the detected local times", async () => {
-    const el = await mount("arbeitszeit-reviews", berlin());
-    click(el, "[data-review=r1] [data-action=correct]");
-    await settle(el);
-    expect((q(el, "[data-field=start]") as HTMLInputElement).value).toBe(
-      "08:02",
-    );
-    expect((q(el, "[data-field=end]") as HTMLInputElement).value).toBe("12:00");
-  });
-  it("calls review_shadow with decision correct and the exact new times", async () => {
-    const hass = berlin();
-    const el = await mount("arbeitszeit-reviews", hass);
-    click(el, "[data-review=r1] [data-action=correct]");
-    await settle(el);
-    type(el, "end", "11:30");
-    click(el, "[data-action=save-correction]");
-    await settle(el);
-    expect(hass.callService).toHaveBeenCalledWith(
-      "arbeitszeit",
-      "review_shadow",
-      {
-        session_id: "r1",
-        decision: "correct",
-        start: "2026-12-07 08:02:00",
-        end: "2026-12-07 11:30:00",
-      },
-    );
-  });
-  it("rejects a malformed time without calling the service", async () => {
-    const hass = berlin();
-    const el = await mount("arbeitszeit-reviews", hass);
-    click(el, "[data-review=r1] [data-action=correct]");
-    await settle(el);
-    type(el, "start", "8h");
-    click(el, "[data-action=save-correction]");
-    await settle(el);
-    expect(hass.callService).not.toHaveBeenCalled();
-    expect(q(el, "[data-error]")).not.toBeNull();
-  });
-  it("keeps the end on the next day for a session across midnight", async () => {
-    const hass = berlin();
-    const overnight = {
-      ...WEEK,
-      open_reviews: [
-        {
-          id: "r2",
-          start: "2026-12-07T21:00:00+00:00",
-          end: "2026-12-07T23:30:00+00:00",
-          text: "Erkannt 22:00-00:30",
-          date: "2026-12-07",
-          start_time: "22:00",
-          end_date: "2026-12-08",
-          end_time: "00:30",
-        },
-      ],
-      pending_breaks: [],
-    };
-    Object.assign(hass, {
-      callWS: vi.fn(async () => structuredClone(overnight)),
-    });
-    const el = await mount("arbeitszeit-reviews", hass);
-    click(el, "[data-review=r2] [data-action=correct]");
-    await settle(el);
-    type(el, "end", "01:00");
-    click(el, "[data-action=save-correction]");
-    await settle(el);
-    expect(hass.callService).toHaveBeenCalledWith(
-      "arbeitszeit",
-      "review_shadow",
-      {
-        session_id: "r2",
-        decision: "correct",
-        start: "2026-12-07 22:00:00",
-        end: "2026-12-08 01:00:00",
-      },
-    );
-  });
-  it("can be cancelled", async () => {
-    const hass = berlin();
-    const el = await mount("arbeitszeit-reviews", hass);
-    click(el, "[data-review=r1] [data-action=correct]");
-    await settle(el);
-    click(el, "[data-action=cancel-correction]");
-    await settle(el);
-    expect(q(el, "[data-field=start]")).toBeNull();
-    expect(hass.callService).not.toHaveBeenCalled();
   });
 });
 describe("live refresh", () => {
   it.each([
     ["arbeitszeit-summary", "arbeitszeit/summary"],
-    ["arbeitszeit-reviews", "arbeitszeit/week"],
+    ["arbeitszeit-sessions", "arbeitszeit/week"],
   ])("%s reloads when the integration reports a change", async (tag, type) => {
     const hass = fakeHass();
     const el = await mount(tag, hass);
@@ -823,10 +635,10 @@ describe("live refresh", () => {
     expect(q(el, "[data-tile=today]")).not.toBeNull();
     expect(q(el, "[data-unavailable]")).toBeNull();
   });
-  it("does not reload under an open correction form", async () => {
+  it("does not reload under an open edit form", async () => {
     const hass = fakeHass();
-    const el = await mount("arbeitszeit-reviews", hass);
-    click(el, "[data-review=r1] [data-action=correct]");
+    const el = await mount("arbeitszeit-sessions", hass);
+    click(el, "[data-session=s1] [data-action=edit]");
     await settle(el);
     type(el, "end", "11:30");
     hass.callWS.mockClear();

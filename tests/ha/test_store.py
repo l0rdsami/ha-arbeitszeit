@@ -21,7 +21,6 @@ from custom_components.arbeitszeit.core.model import (
     Booking,
     BreakStatus,
     DetectionLogEntry,
-    DetectionMode,
     EinsatzPhase,
     Session,
     SessionKind,
@@ -99,11 +98,33 @@ async def test_existing_file_is_loaded_into_the_model(
     assert snap.timers == {"away": datetime(2026, 12, 1, 9, 10, tzinfo=UTC)}
     assert snap.reminder_sent_week == "2026-W49"
 
-    assert data.detection_log[0].mode is DetectionMode.SHADOW
+    assert data.detection_log[0].verdict == "start_ok"
     assert data.detection_log[0].signals["power_w"] == 168.5
     assert set(data.holidays) == {2026, 2027}
     assert data.holidays[2027]["Neujahrstag"]["datum"] == "2027-01-01"
     assert data.holidays_fetched_at == datetime(2026, 11, 30, 3, 0, tzinfo=UTC)
+
+
+async def test_a_store_of_the_shadow_mode_loads_and_drops_it_on_save(
+    hass: HomeAssistant, hass_storage: dict, freezer
+) -> None:
+    old = populated()
+    old["shadow_sessions"] = [
+        {"id": "x1", "start": "2026-12-01T07:00:00+00:00", "review": "pending"}
+    ]
+    old["missed_detections"] = 3
+    old["detection_log"][0]["mode"] = "shadow"
+    hass_storage[KEY] = file_of(old)
+    entry = await _setup(hass)
+
+    assert [s.id for s in entry.runtime_data.data.sessions] == ["s1", "s2"]
+    entry.runtime_data.store.schedule_save()
+    await entry.runtime_data.store.async_flush()
+
+    saved = hass_storage[KEY]["data"]
+    assert "shadow_sessions" not in saved
+    assert "missed_detections" not in saved
+    assert "mode" not in saved["detection_log"][0]
 
 
 async def test_saving_writes_back_exactly_the_same_file_content(

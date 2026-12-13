@@ -37,14 +37,12 @@ from .const import (
     DOMAIN,
     OPT_AUTO_STOP,
     OPT_AWAY_DELAY,
-    OPT_FORM,
-    OPT_MODE,
     OPT_NOTIFY,
     OPT_NOTIFY_PERSONS,
     OPT_NOTIFY_SCRIPT,
 )
 from .core.detection import RelearnPart
-from .core.model import BalanceBase, DetectionMode, Schedule
+from .core.model import BalanceBase, Schedule
 from .core.schedule import drop_version, holiday_default, put_version, week_start
 from .core.validation import ValidationError, parse_hours
 from .store import (
@@ -79,7 +77,8 @@ SENSORS = {
     "office_zone": "zone",
 }
 PIN_OPTIONS = ("base_w", "sleep_delta_w")
-NOTIFY_OPTIONS = (OPT_NOTIFY_SCRIPT, OPT_NOTIFY_PERSONS, OPT_NOTIFY, OPT_FORM)
+LEGACY_OPTIONS = ("detection_mode", "correction_form")
+NOTIFY_OPTIONS = (OPT_NOTIFY_SCRIPT, OPT_NOTIFY_PERSONS, OPT_NOTIFY)
 MAIN_MENU = [
     "schedule",
     "sensors",
@@ -251,7 +250,8 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
 
     @property
     def _current(self) -> dict[str, Any]:
-        return dict(self.config_entry.options)
+        options = self.config_entry.options
+        return {k: v for k, v in options.items() if k not in LEGACY_OPTIONS}
 
     def _done(self, **changes: Any) -> ConfigFlowResult:
         return self.async_create_entry(data={**self._current, **changes})
@@ -356,16 +356,9 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
     async def async_step_detection_settings(self, user_input=None) -> ConfigFlowResult:
         if user_input is not None:
             pins = {k: float(user_input[k]) for k in PIN_OPTIONS if k in user_input}
-            return self._replace(
-                PIN_OPTIONS, **{OPT_MODE: user_input[OPT_MODE]}, **pins
-            )
+            return self._replace(PIN_OPTIONS, **pins)
         watts = _number(1, 2000, 0.1, "W")
-        fields = {
-            vol.Required(OPT_MODE, default=DetectionMode.SHADOW.value): _select(
-                [m.value for m in DetectionMode], "detection_mode"
-            ),
-            **{_suggested(k, self._current.get(k)): watts for k in PIN_OPTIONS},
-        }
+        fields = {_suggested(k, self._current.get(k)): watts for k in PIN_OPTIONS}
         return self._form("detection_settings", fields)
 
     async def async_step_relearn(self, user_input=None) -> ConfigFlowResult:
@@ -428,7 +421,6 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             vol.Required(OPT_NOTIFY, default=options.get(OPT_NOTIFY, True)): (
                 BooleanSelector()
             ),
-            _suggested(OPT_FORM, options.get(OPT_FORM)): _entity("script"),
         }
         return self._form("notifications", fields)
 

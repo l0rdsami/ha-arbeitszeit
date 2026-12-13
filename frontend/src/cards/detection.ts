@@ -26,9 +26,6 @@ export class ArbeitszeitDetectionCard extends ArbeitszeitCard<DetectionData> {
     return html`
       <div class="verdict" data-verdict>
         ${VERDICT[data.verdict] ?? data.verdict}
-        <span class="meta"
-          >${data.mode === "shadow" ? "Schattenmodus" : "Live"}</span
-        >
       </div>
       ${
         data.reasons.length

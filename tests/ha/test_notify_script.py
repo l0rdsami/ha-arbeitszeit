@@ -13,15 +13,16 @@ from pytest_homeassistant_custom_component.common import (
 )
 from voluptuous import UNDEFINED
 
+from custom_components.arbeitszeit.engine import PERSON_UNKNOWN_REASON
 from custom_components.arbeitszeit.notifier import async_send
 
 from ._detect import (
     ENTITY,
     at,
     exactly,
+    real_sessions,
     run_to,
     setup_detection,
-    shadow_sessions,
     simulate_day,
 )
 from ._helpers import local, state
@@ -71,63 +72,29 @@ async def let_the_script_run(hass) -> None:
 
 
 @pytest.mark.timeout(30)
-async def test_two_clears_in_one_update_both_reach_a_single_mode_script(
-    hass, hass_storage, freezer
-):
-    seen = await real_script(hass)
-    await simulate_day(hass, freezer, options=ON)
-    first, second = exactly(shadow_sessions(hass_storage), 2)
-    seen.clear()
-    hass.states.async_set(GATE, "closed")
-
-    await asyncio.gather(
-        *(
-            hass.services.async_call(
-                "arbeitszeit",
-                "review_shadow",
-                {"session_id": s["id"], "decision": "confirm"},
-                blocking=True,
-            )
-            for s in (first, second)
-        )
-    )
-    await let_the_script_run(hass)
-    hass.states.async_set(GATE, "open")
-    await settle(hass)
-
-    tags = sorted(
-        e.data["tag"] for e in seen if e.data["message"] == "clear_notification"
-    )
-    assert tags == sorted(f"arbeitszeit_review_{s['id']}" for s in (first, second))
-
-
-@pytest.mark.timeout(30)
-async def test_a_question_and_a_notice_in_the_same_tick_are_both_delivered(
+async def test_sends_in_the_same_tick_all_reach_a_single_mode_script(
     hass, hass_storage, freezer
 ):
     seen = await real_script(hass)
     entry = await setup_detection(hass, freezer, options=ON)
     hass.states.async_set(GATE, "closed")
 
-    hass.bus.async_fire(
-        "arbeitszeit_shadow_review",
-        {"session_id": "s1", "text": "Erkannt: Mo 08:02–12:00. Stimmt das?"},
-    )
-    entry.async_create_background_task(
-        hass,
-        async_send(
-            hass, entry, "Arbeitszeit: Erkennung", "Grundlast geändert: 41 → 61 W"
-        ),
-        "test notice",
-    )
+    for message, tag in (
+        ("clear_notification", "a"),
+        ("clear_notification", "b"),
+        ("Grundlast geändert: 41 → 61 W", ""),
+    ):
+        hass.async_create_task(
+            async_send(hass, entry, "Arbeitszeit", message, {"tag": tag})
+        )
     await let_the_script_run(hass)
     hass.states.async_set(GATE, "open")
     await settle(hass)
 
-    messages = sorted(e.data["message"] for e in seen)
-    assert messages == [
-        "Erkannt: Mo 08:02–12:00. Stimmt das?",
-        "Grundlast geändert: 41 → 61 W",
+    assert sorted((e.data["message"], e.data["tag"]) for e in seen) == [
+        ("Grundlast geändert: 41 → 61 W", ""),
+        ("clear_notification", "a"),
+        ("clear_notification", "b"),
     ]
 
 
@@ -135,11 +102,12 @@ async def test_the_script_gets_the_persons_and_the_texts_as_its_variables(
     hass, hass_storage, freezer
 ):
     seen = await real_script(hass)
-    await simulate_day(hass, freezer, until="13:10", options=ON)
+    await simulate_day(hass, freezer, until="09:00", options=ON)
 
     (question,) = exactly(seen, 1)
     assert question.data["title"] == "Arbeitszeit"
     assert ENTITY["person"] in question.data["persons"]
+    assert question.data["tag"] == "arbeitszeit_session"
 
 
 async def test_the_default_script_is_only_a_suggestion_so_the_field_can_be_cleared(
@@ -186,7 +154,7 @@ async def test_other_persons_are_stored_and_the_default_follows_the_person(
     assert "notify_persons" not in entry.options
 
 
-UNKNOWN = "Person unbekannt – Grundlast lernt nicht"
+UNKNOWN = PERSON_UNKNOWN_REASON
 
 
 async def test_a_person_unknown_for_a_long_time_shows_in_the_reasons(
@@ -245,18 +213,15 @@ async def test_no_configured_person_means_no_such_reason(hass, hass_storage, fre
 async def test_a_clock_that_jumps_over_the_auto_stop_records_the_deadline_times(
     hass, hass_storage, freezer
 ):
-    reviews = async_capture_events(hass, "arbeitszeit_shadow_review")
     await setup_detection(hass, freezer)
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await at(hass, freezer, "12:00", presence="off")
 
     await run_to(hass, freezer, "15:00", step=3 * 3600)
 
-    (done,) = exactly(shadow_sessions(hass_storage), 1)
+    (done,) = exactly(real_sessions(hass_storage), 1)
     assert datetime.fromisoformat(done["start"]) == local("2026-12-07 08:02")
     assert datetime.fromisoformat(done["end"]) == local("2026-12-07 12:00")
-    (review,) = exactly(reviews, 1)
-    assert datetime.fromisoformat(review.data["end"]) == local("2026-12-07 12:00")
 
 
 async def test_a_timer_that_fires_a_moment_early_still_asks_at_its_deadline(
@@ -315,16 +280,12 @@ async def test_a_clear_that_is_still_running_is_awaited_by_the_unload(
     hass, hass_storage, freezer
 ):
     seen = await real_script(hass)
-    entry = await simulate_day(hass, freezer, until="13:10", options=ON)
-    (done,) = exactly(shadow_sessions(hass_storage), 1)
+    entry = await setup_detection(hass, freezer, options=ON)
+    await hass.services.async_call("arbeitszeit", "start", {}, blocking=True)
+    await run_to(hass, freezer, "08:30")
     seen.clear()
     hass.states.async_set(GATE, "closed")
-    await hass.services.async_call(
-        "arbeitszeit",
-        "review_shadow",
-        {"session_id": done["id"], "decision": "confirm"},
-        blocking=True,
-    )
+    await hass.services.async_call("arbeitszeit", "stop", {}, blocking=True)
     await let_the_script_run(hass)
 
     unloading = hass.async_create_task(hass.config_entries.async_unload(entry.entry_id))
@@ -333,4 +294,5 @@ async def test_a_clear_that_is_still_running_is_awaited_by_the_unload(
     hass.states.async_set(GATE, "open")
     assert await unloading
 
-    assert [e.data["message"] for e in seen] == ["clear_notification"]
+    assert seen
+    assert {e.data["message"] for e in seen} == {"clear_notification"}

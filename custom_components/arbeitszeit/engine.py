@@ -25,7 +25,6 @@ from .const import (
     LEARNER_SAVE_MINUTES,
     OPT_AUTO_STOP,
     OPT_AWAY_DELAY,
-    OPT_MODE,
     SIGNAL_DETECTION,
 )
 from .core import tracker
@@ -48,15 +47,12 @@ from .core.model import (
     AbsenceKind,
     AbsenceSource,
     DetectionLogEntry,
-    DetectionMode,
     Session,
     SessionKind,
     SessionSource,
-    ShadowSession,
     TrackerSnapshot,
     TrackerState,
 )
-from .core.shadow import review_text
 from .notifier import async_send, notify_script, spawn_send
 from .store import LearnerStore
 
@@ -78,14 +74,9 @@ DETECTION_SOURCES = (
     "amp_music",
 )
 EINSATZ_OPTIONS = ("einsatz_alarm", "einsatz_end")
-EINSATZ_EVENTS = (
-    tracker.EventName.EINSATZ_STARTED,
-    tracker.EventName.EINSATZ_ENDED,
-    tracker.EventName.EINSATZ_CHECK,
-)
 UNKNOWN = ("unknown", "unavailable")
 PERSON_UNKNOWN_AFTER = timedelta(minutes=10)
-PERSON_UNKNOWN_REASON = "Person unbekannt – Grundlast lernt nicht"  # noqa: RUF001
+PERSON_UNKNOWN_REASON = "Person unbekannt \N{EN DASH} Grundlast lernt nicht"
 PINS = {"base_w": "base_pinned", "sleep_delta_w": "sleep_delta_pinned"}
 KVM_KEY = "kvm"
 ADOPT_DROPS = (
@@ -111,17 +102,12 @@ def engine_wanted(options: Any) -> bool:
     return bool(configured_sources(options) or einsatz_sensors(options))
 
 
-def detection_mode(options: Any) -> DetectionMode:
-    return DetectionMode(options.get(OPT_MODE, DetectionMode.SHADOW))
-
-
 def detection_signature(options: Any) -> tuple[Any, ...]:
     return (
         tuple(sorted(configured_sources(options).items())),
         tuple(sorted(einsatz_sensors(options).items())),
         options.get("person") or None,
         options.get("office_zone") or None,
-        detection_mode(options),
         options.get(OPT_AWAY_DELAY, DEFAULT_AWAY_DELAY),
         options.get(OPT_AUTO_STOP, DEFAULT_AUTO_STOP),
         options.get("base_w"),
@@ -212,7 +198,6 @@ class Engine:
         self.office_zone: str | None = options.get("office_zone") or None
         self._person_unknown_since: datetime | None = None
         self.extra_reasons: tuple[str, ...] = ()
-        self.mode = detection_mode(options)
         self.signature = detection_signature(options)
         self.det_cfg = DetectionConfig(tz=runtime.tz)
         self.tracker_cfg = tracker.TrackerConfig(
@@ -233,29 +218,15 @@ class Engine:
         self._due: Callable[[], None] | None = None
         self._unsubs: list[Callable[[], None]] = []
         self._started = False
-        self._real_ids: set[str] = set()
-        self._real_breaks: set[str] = set()
 
     @property
     def data(self):
         return self.runtime.data
 
     @property
-    def live(self) -> bool:
-        return self.mode is DetectionMode.LIVE
-
-    @property
-    def shadow(self) -> bool:
-        return self.mode is DetectionMode.SHADOW
-
-    @property
     def tracks_real_session(self) -> bool:
         sid = self.snapshot.open_session_id
         return sid is not None and any(s.id == sid for s in self.data.sessions)
-
-    @property
-    def reports_state(self) -> bool:
-        return self.live or self.tracks_real_session
 
     async def async_start(self) -> None:
         options = self.runtime.entry.options
@@ -268,8 +239,7 @@ class Engine:
                 )
         now = dt_util.utcnow()
         self.snapshot = self.data.snapshot or TrackerSnapshot()
-        if self.live:
-            self._reconcile()
+        self._reconcile()
         result = tracker.restore(
             self.snapshot,
             now,
@@ -476,15 +446,10 @@ class Engine:
     def _new_id() -> str:
         return uuid.uuid4().hex
 
-    def _run(self, event: tracker.Event, at: datetime) -> list[tracker.Effect]:
-        pending, effects = [event], []
-        while pending:
-            result = tracker.step(
-                self.snapshot, pending.pop(0), self.tracker_cfg, self._new_id
-            )
-            effects += result.effects
-            pending += self._apply(result, at)
-        return effects
+    def _run(self, event: tracker.Event, at: datetime) -> tuple[tracker.Effect, ...]:
+        result = tracker.step(self.snapshot, event, self.tracker_cfg, self._new_id)
+        self._apply(result, at)
+        return result.effects
 
     def manual_start(self, start: datetime) -> str | None:
         at = dt_util.utcnow()
@@ -497,12 +462,14 @@ class Engine:
         effects = self._run(tracker.ManualStop(at, end), at)
         return any(isinstance(e, tracker.CloseSession) for e in effects)
 
-    def _action(self, kind: tracker.ActionKind, **extra: Any) -> list[tracker.Effect]:
+    def _action(
+        self, kind: tracker.ActionKind, **extra: Any
+    ) -> tuple[tracker.Effect, ...]:
         at = dt_util.utcnow()
         return self._run(tracker.UserAction(kind, at, **extra), at)
 
     @staticmethod
-    def _logged(effects: list[tracker.Effect], kind: str) -> bool:
+    def _logged(effects, kind: str) -> bool:
         return any(isinstance(e, tracker.Log) and e.kind == kind for e in effects)
 
     def confirm_einsatz(self, alarm_at: datetime) -> str:
@@ -531,7 +498,7 @@ class Engine:
         self._action(kind, break_id=break_id)
         return True
 
-    MARKED = ("sessions", "shadow_sessions", "detection_log", "absences")
+    MARKED = ("sessions", "detection_log", "absences")
 
     def checkpoint(self) -> tuple[Any, ...]:
         return (self.snapshot, *(getattr(self.data, n) for n in self.MARKED))
@@ -544,26 +511,20 @@ class Engine:
             self._set_timer(name, deadline)
 
     def _reconcile(self) -> None:
-        data, snap = self.data, self.snapshot
-        manual = self.runtime.open_work()
-        if snap.open_session_id is not None:
-            running = next(
-                (
-                    s
-                    for s in data.shadow_sessions
-                    if s.session.id == snap.open_session_id and s.session.end is None
-                ),
-                None,
-            )
-            if running is None:
-                return
-            data.shadow_sessions = [s for s in data.shadow_sessions if s != running]
-            if manual is None:
-                data.sessions = [*data.sessions, running.session]
-            else:
-                self._adopt(manual)
-        elif manual is not None and snap.state is TrackerState.IDLE:
+        snap = self.snapshot
+        sid, manual = snap.open_session_id, self.runtime.open_work()
+        if sid is not None and self.tracks_real_session:
+            return
+        if manual is not None and (sid is not None or snap.state is TrackerState.IDLE):
             self._adopt(manual)
+        elif sid is not None and snap.open_session_start is not None:
+            found = Session(
+                sid,
+                SessionKind.WORK,
+                snap.open_session_start,
+                source=SessionSource.DETECTED,
+            )
+            self.data.sessions = [*self.data.sessions, found]
         else:
             return
         self.runtime.store.schedule_save()
@@ -602,13 +563,9 @@ class Engine:
         if cancel := self._timers.pop(name, None):
             cancel()
 
-    def _apply(self, result: tracker.StepResult, at: datetime) -> list[tracker.Event]:
+    def _apply(self, result: tracker.StepResult, at: datetime) -> None:
         data = self.data
-        follow_up: list[tracker.Event] = []
         changed = False
-        if self.shadow:
-            self._real_ids = {s.id for s in data.sessions}
-            self._real_breaks = {b.id for s in data.sessions for b in s.breaks}
         for effect in result.effects:
             match effect:
                 case tracker.OpenSession():
@@ -639,7 +596,7 @@ class Engine:
                 case tracker.CancelTimer():
                     self._cancel_timer(effect.name)
                 case tracker.Emit():
-                    follow_up += self._emit(effect, at)
+                    self._emit(effect)
                 case tracker.Log():
                     self._log(at, effect.kind, _plain(effect.data))
         previous = self.snapshot
@@ -650,7 +607,6 @@ class Engine:
             self.runtime.store.schedule_save()
         if changed or result.snapshot != previous:
             self.runtime.refresh()
-        return follow_up
 
     def _mark_buerotag(self, day: date) -> bool:
         data = self.data
@@ -679,8 +635,7 @@ class Engine:
 
     def _find(self, session_id: str) -> Session | None:
         data = self.data
-        every = [s.session for s in data.shadow_sessions] + data.sessions
-        return next((s for s in every if s.id == session_id), None)
+        return next((s for s in data.sessions if s.id == session_id), None)
 
     def _open(self, effect: tracker.OpenSession) -> None:
         data = self.data
@@ -691,20 +646,10 @@ class Engine:
             source=effect.source,
             confirmed=effect.confirmed,
         )
-        if self.shadow and effect.kind is SessionKind.WORK:
-            data.shadow_sessions = [*data.shadow_sessions, ShadowSession(session)]
-        else:
-            data.sessions = [*data.sessions, session]
+        data.sessions = [*data.sessions, session]
 
     def _update(self, session_id: str, change: Callable[[Session], Session]) -> bool:
         data = self.data
-        for i, shadow in enumerate(data.shadow_sessions):
-            if shadow.session.id == session_id:
-                data.shadow_sessions = [*data.shadow_sessions]
-                data.shadow_sessions[i] = replace(
-                    shadow, session=change(shadow.session)
-                )
-                return True
         for i, session in enumerate(data.sessions):
             if session.id == session_id:
                 data.sessions = [*data.sessions]
@@ -715,41 +660,13 @@ class Engine:
     def _close(self, effect: tracker.CloseSession) -> None:
         if effect.end <= self._find(effect.session_id).start:
             self._discard(effect.session_id)
-            return
-        self._update(effect.session_id, lambda s: replace(s, end=effect.end))
-        if not self.shadow:
-            return
-        data = self.data
-        for i, shadow in enumerate(data.shadow_sessions):
-            if shadow.session.id != effect.session_id:
-                continue
-            closed = replace(shadow, cause=effect.reason.value)
-            data.shadow_sessions = [*data.shadow_sessions]
-            data.shadow_sessions[i] = closed
-            session = closed.session
-            self.hass.bus.async_fire(
-                "arbeitszeit_shadow_review",
-                _plain(
-                    {
-                        "session_id": session.id,
-                        "start": session.start,
-                        "end": session.end,
-                        "breaks": [
-                            {"start": b.start, "end": b.end} for b in session.breaks
-                        ],
-                        "text": review_text(closed, self.runtime.tz),
-                    }
-                ),
-            )
+        else:
+            self._update(effect.session_id, lambda s: replace(s, end=effect.end))
 
     def _discard(self, session_id: str) -> bool:
-        data = self.data
-        before = len(data.shadow_sessions) + len(data.sessions)
-        data.shadow_sessions = [
-            s for s in data.shadow_sessions if s.session.id != session_id
-        ]
-        data.sessions = [s for s in data.sessions if s.id != session_id]
-        return len(data.shadow_sessions) + len(data.sessions) != before
+        before = len(self.data.sessions)
+        self.data.sessions = [s for s in self.data.sessions if s.id != session_id]
+        return len(self.data.sessions) != before
 
     def _set_break_status(self, effect: tracker.SetBreakStatus) -> bool:
         owner = next(
@@ -771,23 +688,10 @@ class Engine:
             ),
         )
 
-    def _emit(self, effect: tracker.Emit, at: datetime) -> list[tracker.Event]:
-        payload = effect.payload
-        real = (
-            payload.get("session_id") or self.snapshot.open_session_id
-        ) in self._real_ids or payload.get("break_id") in self._real_breaks
-        if not self.shadow or effect.event in EINSATZ_EVENTS or real:
-            self.hass.bus.async_fire(
-                f"arbeitszeit_{effect.event.value}", _plain(payload)
-            )
-            return []
-        if effect.event is tracker.EventName.BREAK_QUESTION:
-            return [
-                tracker.UserAction(
-                    tracker.ActionKind.BREAK_KEEP, at, break_id=str(payload["break_id"])
-                )
-            ]
-        return []
+    def _emit(self, effect: tracker.Emit) -> None:
+        self.hass.bus.async_fire(
+            f"arbeitszeit_{effect.event.value}", _plain(effect.payload)
+        )
 
     def _log(self, at: datetime, verdict: str, signals: dict[str, Any]) -> None:
         data = self.data
@@ -798,7 +702,6 @@ class Engine:
                 k: v if v is None or isinstance(v, bool | int | float | str) else str(v)
                 for k, v in signals.items()
             },
-            self.mode,
         )
         data.detection_log = [*data.detection_log, entry][-DETECTION_LOG_MAX:]
         self.runtime.store.schedule_save()

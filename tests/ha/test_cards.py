@@ -164,7 +164,6 @@ async def test_the_detection_equals_the_diagnostic_sensor(
     assert result["signals"] == sensor.attributes["signale"]
     assert result["power_w"] == sensor.attributes["leistung_w"]
     assert result["baseline_w"] == sensor.attributes["grundlast_w"]
-    assert result["mode"] == sensor.attributes["modus"] == "shadow"
     assert result["reasons"], "a scripted state has reasons"
 
 
@@ -176,56 +175,3 @@ async def test_without_detection_the_command_says_so(hass, hass_ws_client, freez
 
     assert msg["success"] is False
     assert msg["error"]["code"] == "not_available"
-
-
-@pytest.mark.parametrize(
-    ("decision", "times", "review"),
-    [
-        ("confirm", {}, "confirmed"),
-        ("reject", {}, "rejected"),
-        (
-            "correct",
-            {"start": "2026-12-07 08:05:00", "end": "2026-12-07 12:10:00"},
-            "corrected",
-        ),
-    ],
-)
-async def test_a_review_answered_on_a_card_clears_the_question_on_the_phone(
-    hass, hass_ws_client, hass_storage, freezer, decision, times, review
-):
-    from pytest_homeassistant_custom_component.common import async_mock_service
-
-    from ._detect import exactly, shadow_sessions, simulate_day
-
-    phone = async_mock_service(hass, "script", "test_notify_people")
-    await simulate_day(
-        hass,
-        freezer,
-        until="13:10",
-        options={"notify_script": "script.test_notify_people"},
-    )
-    (session,) = exactly(shadow_sessions(hass_storage), 1)
-    client = await non_admin_client(hass, hass_ws_client)
-
-    await client.send_json_auto_id(
-        {
-            "type": "call_service",
-            "domain": "arbeitszeit",
-            "service": "review_shadow",
-            "service_data": {
-                "session_id": session["id"],
-                "decision": decision,
-                **times,
-            },
-        }
-    )
-    msg = await client.receive_json()
-    await hass.async_block_till_done()
-
-    assert msg["success"], msg
-    assert shadow_sessions(hass_storage)[0]["review"] == review
-    (gone,) = exactly(
-        [c for c in phone if c.data.get("message") == "clear_notification"],
-        1,
-    )
-    assert gone.data["data"]["tag"] == f"arbeitszeit_review_{session['id']}"

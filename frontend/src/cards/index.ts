@@ -1,7 +1,6 @@
 import type { LitElement } from "lit";
 import { ArbeitszeitDetectionCard } from "./detection";
 import { editorFor, type Switch } from "./editor";
-import { ArbeitszeitReviewsCard } from "./reviews";
 import { ArbeitszeitSessionsCard } from "./sessions";
 import { ArbeitszeitSummaryCard } from "./summary";
 import { ArbeitszeitWeekCard } from "./week";
@@ -44,19 +43,6 @@ const DEFINITIONS: Definition[] = [
     description: "Sitzungen der Woche, bearbeiten und löschen.",
     switches: [
       { name: "show_breaks", label: "Pausen anzeigen", fallback: true },
-    ],
-  },
-  {
-    tag: "arbeitszeit-reviews",
-    card: ArbeitszeitReviewsCard,
-    name: "Arbeitszeit: Offene Fragen",
-    description: "Erkannte Sitzungen und Pausenfragen beantworten.",
-    switches: [
-      {
-        name: "hide_when_empty",
-        label: "Ausblenden, wenn nichts offen ist",
-        fallback: false,
-      },
     ],
   },
   {

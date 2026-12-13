@@ -27,7 +27,6 @@ FORM_BLUEPRINTS = frozenset(
         "saldo_korrektur",
         "gebuchte_stunden",
         "einsatz_bearbeiten",
-        "erkennung_korrigieren",
     }
 )
 
@@ -136,7 +135,6 @@ def ws_detection(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
     ev = engine.last
     return {
         "verdict": engine.verdict or "unbekannt",
-        "mode": engine.mode.value,
         "reasons": list(ev.reasons) if ev else [],
         "signals": signal_values(ev.signals) if ev else {},
         "power_w": ev.adjusted_w if ev else None,

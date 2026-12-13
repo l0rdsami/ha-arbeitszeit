@@ -150,10 +150,6 @@ async def simulate_day(
     return entry
 
 
-def shadow_sessions(hass_storage: dict) -> list[dict]:
-    return hass_storage[KEY]["data"].get("shadow_sessions", [])
-
-
 def real_sessions(hass_storage: dict) -> list[dict]:
     return hass_storage[KEY]["data"]["sessions"]
 

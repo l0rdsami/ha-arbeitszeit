@@ -41,18 +41,6 @@ const WEEK: WeekData = {
       sessions: [],
     })),
   ],
-  open_reviews: [
-    {
-      id: "r1",
-      start: "2026-12-07T07:02:00+00:00",
-      end: "2026-12-07T11:00:00+00:00",
-      text: "Erkannt 08:02-12:00",
-      date: "2026-12-07",
-      start_time: "08:02",
-      end_date: "2026-12-07",
-      end_time: "12:00",
-    },
-  ],
   pending_breaks: [
     {
       id: "b1",
@@ -62,7 +50,6 @@ const WEEK: WeekData = {
       end_time: "10:30",
     },
   ],
-  detection_mode: "shadow",
   forms: { sitzung_nachtragen: "script.late" },
 };
 const GERMAN: Record<string, string> = {
@@ -235,33 +222,6 @@ describe("the panel", () => {
       },
     );
   });
-  it("answers an open review with review_shadow", async () => {
-    const hass = fakeHass();
-    const el = await mount(hass);
-    expect(text(el)).toContain("Erkannt 08:02-12:00");
-    click(el, "[data-review=r1] [data-action=confirm]");
-    await settle(el);
-    click(el, "[data-review=r1] [data-action=reject]");
-    await settle(el);
-    expect(hass.callService).toHaveBeenNthCalledWith(
-      1,
-      "arbeitszeit",
-      "review_shadow",
-      {
-        session_id: "r1",
-        decision: "confirm",
-      },
-    );
-    expect(hass.callService).toHaveBeenNthCalledWith(
-      2,
-      "arbeitszeit",
-      "review_shadow",
-      {
-        session_id: "r1",
-        decision: "reject",
-      },
-    );
-  });
   it("answers a break question over the websocket", async () => {
     const hass = fakeHass();
     const el = await mount(hass);
@@ -299,7 +259,7 @@ describe("the panel", () => {
     expect(el.hasAttribute("narrow")).toBe(true);
   });
 });
-describe("review fixes", () => {
+describe("edits and refresh", () => {
   it("edits the end of a session that ran past midnight on its own day", async () => {
     const night = structuredClone(WEEK);
     night.days[1].sessions = [
@@ -333,70 +293,6 @@ describe("review fixes", () => {
         end: "2026-12-09 00:50:00",
       },
     );
-  });
-  it("corrects a review inline with exact times", async () => {
-    const hass = fakeHass();
-    const el = await mount(hass);
-    click(el, "[data-review=r1] [data-action=correct]");
-    await settle(el);
-    expect(field(el, "start").value).toBe("08:02");
-    expect(field(el, "end").value).toBe("12:00");
-    const start = field(el, "start");
-    start.value = "08:05";
-    start.dispatchEvent(new Event("input"));
-    const end = field(el, "end");
-    end.value = "12:10";
-    end.dispatchEvent(new Event("input"));
-    click(el, "[data-review=r1] [data-action=save-correction]");
-    await settle(el);
-    expect(hass.callService).toHaveBeenCalledWith(
-      "arbeitszeit",
-      "review_shadow",
-      {
-        session_id: "r1",
-        decision: "correct",
-        start: "2026-12-07 08:05:00",
-        end: "2026-12-07 12:10:00",
-      },
-    );
-  });
-  it("shows a refused correction inline and keeps the fields", async () => {
-    const hass = fakeHass();
-    hass.callService.mockRejectedValueOnce(validationError);
-    const el = await mount(hass);
-    click(el, "[data-review=r1] [data-action=correct]");
-    await settle(el);
-    click(el, "[data-review=r1] [data-action=save-correction]");
-    await settle(el);
-    expect(errorText(el)).toContain("überschneidet sich");
-    field(el, "start");
-  });
-  it("refuses an unreadable correction time without calling the service", async () => {
-    const hass = fakeHass();
-    const el = await mount(hass);
-    click(el, "[data-review=r1] [data-action=correct]");
-    await settle(el);
-    const end = field(el, "end");
-    end.value = "";
-    end.dispatchEvent(new Event("input"));
-    click(el, "[data-review=r1] [data-action=save-correction]");
-    await settle(el);
-    expect(hass.callService).not.toHaveBeenCalled();
-    errorText(el);
-  });
-  it("keeps the form script only as a fallback next to the inline correction", async () => {
-    const withScript = structuredClone(WEEK);
-    withScript.forms.erkennung_korrigieren = "script.fix";
-    const hass = fakeHass(withScript);
-    const el = await mount(hass);
-    const opened = vi.fn();
-    el.addEventListener("hass-more-info", (e) =>
-      opened((e as CustomEvent).detail),
-    );
-    click(el, "[data-review=r1] [data-action=correct]");
-    expect(opened).not.toHaveBeenCalled();
-    click(el, "[data-review=r1] [data-action=correct-form]");
-    expect(opened).toHaveBeenCalledWith({ entityId: "script.fix" });
   });
   it("reloads when the integration says the data changed", async () => {
     const hass = fakeHass();

@@ -120,11 +120,6 @@ class EinsatzPhase(StrEnum):
     ACTIVE = "active"
 
 
-class DetectionMode(StrEnum):
-    SHADOW = "shadow"
-    LIVE = "live"
-
-
 @dataclass(frozen=True)
 class EinsatzSnapshot:
     alarm_at: datetime | None = None
@@ -170,30 +165,11 @@ class TrackerSnapshot:
     last_person_home: bool | None = None
 
 
-class ReviewStatus(StrEnum):
-    PENDING = "pending"
-    CONFIRMED = "confirmed"
-    CORRECTED = "corrected"
-    REJECTED = "rejected"
-
-
-@dataclass(frozen=True)
-class ShadowSession:
-    session: Session
-    review: ReviewStatus = ReviewStatus.PENDING
-    cause: str = ""
-    reviewed_at: datetime | None = None
-    result_id: str | None = None
-    start_deviation_s: int | None = None
-    end_deviation_s: int | None = None
-
-
 @dataclass(frozen=True)
 class DetectionLogEntry:
     at: datetime
     verdict: str
     signals: dict[str, bool | int | float | str | None] = field(default_factory=dict)
-    mode: DetectionMode = DetectionMode.SHADOW
 
 
 @dataclass
@@ -208,6 +184,4 @@ class StoreData:
     detection_log: list[DetectionLogEntry] = field(default_factory=list)
     holidays: dict[int, dict[str, dict[str, str]]] = field(default_factory=dict)
     holidays_fetched_at: datetime | None = None
-    shadow_sessions: list[ShadowSession] = field(default_factory=list)
-    missed_detections: list[datetime] = field(default_factory=list)
     mail_imports: list[MailImport] = field(default_factory=list)

@@ -5,7 +5,7 @@ import hashlib
 import logging
 import uuid
 from collections import Counter
-from dataclasses import asdict, dataclass, replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -15,7 +15,6 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, HOLIDAY_REFRESH_DAYS, SIGNAL_UPDATED
 from .core import mail_import
-from .core import shadow as shadow_rules
 from .core import validation as check
 from .core.ledger import DayFigures, Ledger, PeriodFigures
 from .core.model import (
@@ -25,10 +24,7 @@ from .core.model import (
     Adjustment,
     BalanceBase,
     Booking,
-    DetectionLogEntry,
-    DetectionMode,
     MailImport,
-    ReviewStatus,
     Schedule,
     Session,
     SessionKind,
@@ -288,7 +284,7 @@ class Runtime:
             expected = fig.target or (fig.excluded and fig.worked)
             missing += bool(day <= today and expected and booked is None)
         engine = self.engine
-        reports = engine is not None and engine.reports_state
+        reports = engine is not None
         return Summary(
             now=now,
             today=ledger.day(today),
@@ -349,9 +345,7 @@ class Runtime:
                 "delta_h": _hours(total.delta),
             },
             "days": days,
-            "open_reviews": self.open_reviews(),
             "pending_breaks": self.pending_breaks(),
-            "detection_mode": self.engine.mode.value if self.engine else None,
         }
 
     def _session_view(self, s: Session) -> dict[str, Any]:
@@ -391,34 +385,6 @@ class Runtime:
             for b in s.breaks
             if b.id in waiting
         ]
-
-    def open_reviews(self) -> list[dict[str, Any]]:
-        return [
-            {
-                "id": s.session.id,
-                "start": s.session.start.astimezone(dt_util.UTC).isoformat(),
-                "end": s.session.end.astimezone(dt_util.UTC).isoformat(),
-                "text": shadow_rules.review_text(s, self.tz),
-                "date": self._day_of(s.session.start),
-                "start_time": self._clock(s.session.start),
-                "end_date": self._day_of(s.session.end),
-                "end_time": self._clock(s.session.end),
-            }
-            for s in self.data.shadow_sessions
-            if s.review is ReviewStatus.PENDING and s.session.end is not None
-        ]
-
-    async def shadow_report(self, **span: date) -> dict[str, Any]:
-        data = self.data
-        return asdict(
-            shadow_rules.report(
-                data.shadow_sessions,
-                data.missed_detections,
-                span["from"],
-                span["to"],
-                self.tz,
-            )
-        )
 
     def _session(self, session_id: str) -> Session:
         found = next((s for s in self.data.sessions if s.id == session_id), None)
@@ -500,7 +466,7 @@ class Runtime:
         begin = self._aware(start_time) or now
         check.check_not_future(begin, now)
         check.check_no_overlap(self.data.sessions, SessionKind.WORK, begin, None)
-        if self.engine is not None and self.engine.live:
+        if self.engine is not None:
             mark = self.engine.checkpoint()
             if (session_id := self.engine.manual_start(begin)) is None:
                 raise ValidationError("session_already_open")
@@ -576,26 +542,8 @@ class Runtime:
         check.check_not_future(finish, dt_util.now())
         check.check_no_overlap(self.data.sessions, kind, begin, finish)
         session = Session(uuid.uuid4().hex, kind, begin, finish, note=note)
-        changes: dict[str, Any] = {"sessions": [*self.data.sessions, session]}
-        if self._is_missed_detection(kind, begin, finish):
-            changes["missed_detections"] = [*self.data.missed_detections, begin]
-        await self._commit(**changes)
+        await self._commit(sessions=[*self.data.sessions, session])
         return session.id
-
-    def _is_missed_detection(
-        self, kind: SessionKind, start: datetime, end: datetime
-    ) -> bool:
-        if (
-            self.engine is None
-            or self.engine.mode is not DetectionMode.SHADOW
-            or kind is not SessionKind.WORK
-        ):
-            return False
-        now = dt_util.utcnow()
-        return not any(
-            s.session.start < end and (s.session.end or now) > start
-            for s in self.data.shadow_sessions
-        )
 
     def _not_future(self, *moments: datetime | None) -> None:
         now = dt_util.now()
@@ -630,49 +578,6 @@ class Runtime:
         )
         await self._commit(sessions=self._replaced(edited))
         return {"session": self.label_of(edited.id)}
-
-    @_translated
-    async def review_shadow(
-        self,
-        session_id: str,
-        decision: str,
-        start: datetime | None = None,
-        end: datetime | None = None,
-    ) -> dict[str, Any]:
-        shadows = list(self.data.shadow_sessions)
-        index = next(
-            (i for i, s in enumerate(shadows) if s.session.id == session_id), None
-        )
-        if index is None:
-            raise ValidationError("shadow_not_found")
-        shadow, now = shadows[index], dt_util.utcnow()
-        changes: dict[str, Any] = {}
-        real_id = None
-        if decision == "reject":
-            shadows[index] = shadow_rules.reject(shadow, now)
-            entry = DetectionLogEntry(
-                now,
-                "false_positive",
-                {"session_id": session_id, "cause": shadow.cause},
-                DetectionMode.SHADOW,
-            )
-            changes["detection_log"] = [*self.data.detection_log, entry]
-        else:
-            real_id = uuid.uuid4().hex
-            begin, finish = self._aware(start), self._aware(end)
-            self._not_future(begin, finish)
-            if decision == "confirm":
-                shadows[index], session = shadow_rules.confirm(shadow, real_id, now)
-            else:
-                shadows[index], session = shadow_rules.correct(
-                    shadow, real_id, now, begin, finish
-                )
-            check.check_no_overlap(
-                self.data.sessions, SessionKind.WORK, session.start, session.end
-            )
-            changes["sessions"] = [*self.data.sessions, session]
-        await self._commit(shadow_sessions=shadows, **changes)
-        return {"session_id": real_id}
 
     def _split(self, first: date, last: date, kind: AbsenceKind):
         return check.split_absence_days(

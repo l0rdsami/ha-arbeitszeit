@@ -1,106 +1,33 @@
 from __future__ import annotations
 
-from datetime import datetime
-
-from pytest_homeassistant_custom_component.common import (
-    async_capture_events,
-    async_mock_service,
-)
-
 from ._detect import (
-    LIVE_EVENTS,
     at,
     exactly,
     monitors,
+    real_sessions,
     run_to,
     setup_detection,
-    shadow_sessions,
     simulate_day,
     span,
     utc,
 )
-from ._helpers import call, local, state
+from ._helpers import state
 from ._store_data import KEY
 
 
-async def test_a_detected_day_is_stored_as_shadow_sessions_with_exact_times(
-    hass, hass_storage, freezer
-):
+async def test_a_detected_day_is_stored_with_exact_times(hass, hass_storage, freezer):
     await simulate_day(hass, freezer)
 
-    first, second = exactly(shadow_sessions(hass_storage), 2)
+    first, second = exactly(real_sessions(hass_storage), 2)
     assert span(first) == (utc("08:02"), utc("12:00"))
     assert span(second) == (utc("14:00"), utc("16:00"))
     assert first["source"] == "detected"
-    assert first["review"] == second["review"] == "pending"
     assert len(first["breaks"]) == 1
     assert (first["breaks"][0]["start"], first["breaks"][0]["end"]) == (
         utc("10:00"),
         utc("10:30"),
     )
     assert second["breaks"] == []
-
-
-async def test_shadow_mode_sends_no_live_notifications(hass, hass_storage, freezer):
-    notified = async_mock_service(hass, "persistent_notification", "create")
-    live = [async_capture_events(hass, f"arbeitszeit_{name}") for name in LIVE_EVENTS]
-
-    await simulate_day(hass, freezer)
-
-    assert notified == []
-    assert [events for events in live if events] == []
-
-
-async def test_a_review_event_follows_each_detected_session(
-    hass, hass_storage, freezer
-):
-    reviews = async_capture_events(hass, "arbeitszeit_shadow_review")
-
-    await simulate_day(hass, freezer, until="13:10")
-    assert len(reviews) == 1
-    assert reviews[0].time_fired == local("2026-12-07 13:05")
-    data = reviews[0].data
-    assert data["session_id"] == shadow_sessions(hass_storage)[0]["id"]
-    assert datetime.fromisoformat(data["start"]) == local("2026-12-07 08:02")
-    assert datetime.fromisoformat(data["end"]) == local("2026-12-07 12:00")
-    assert data["text"].startswith("Erkannt: Mo 08:02–12:00")
-    assert "10:00–10:30" in data["text"]
-    assert data["text"].endswith("Stimmt das?")
-
-    await at(hass, freezer, "14:00", presence="on")
-    await at(hass, freezer, "16:00", presence="off")
-    await run_to(hass, freezer, "17:10")
-    assert len(reviews) == 2
-    assert reviews[1].data["session_id"] == shadow_sessions(hass_storage)[1]["id"]
-    assert "Weg" not in reviews[1].data["text"]
-
-
-async def test_the_status_ignores_the_detection_in_shadow_mode(
-    hass, hass_storage, freezer
-):
-    entry = await setup_detection(hass, freezer)
-    await at(hass, freezer, "08:00", presence="on", power="160.0")
-    await run_to(hass, freezer, "08:05")
-    assert state(hass, entry, "status").state == "inaktiv"
-    assert state(hass, entry, "status").attributes["sitzung_beginn"] is None
-
-    await at(hass, freezer, "10:00", presence="off")
-    await run_to(hass, freezer, "10:06")
-    assert state(hass, entry, "status").state == "inaktiv"
-    assert state(hass, entry, "status").attributes["weg_seit"] is None
-    assert state(hass, entry, "detection").state != "unknown"
-
-
-async def test_a_manual_session_shows_as_working_whatever_the_detection_says(
-    hass, hass_storage, freezer
-):
-    entry = await setup_detection(hass, freezer)
-    await at(hass, freezer, "08:00", presence="on", power="160.0")
-    await call(hass, "start", start_time="2026-12-07T08:00:00")
-    await at(hass, freezer, "10:00", presence="off")
-    await run_to(hass, freezer, "10:06")
-
-    assert state(hass, entry, "status").state == "arbeitet"
 
 
 async def test_the_detection_log_keeps_changes_not_every_reading(
@@ -112,7 +39,6 @@ async def test_the_detection_log_keeps_changes_not_every_reading(
     verdicts = [e["verdict"] for e in log]
     assert "arbeit" in verdicts
     assert 4 <= len(log) <= 40
-    assert {e["mode"] for e in log} == {"shadow"}
     start = next(e for e in log if e["verdict"] == "arbeit")
     assert start["at"] == utc("08:02")
     assert start["signals"]["start_ok"] is True
@@ -125,7 +51,7 @@ async def test_the_power_window_is_re_evaluated_without_a_new_reading(
     await at(hass, freezer, "08:00", power="160.0")
     await run_to(hass, freezer, "08:06")
 
-    (running,) = exactly(shadow_sessions(hass_storage), 1)
+    (running,) = exactly(real_sessions(hass_storage), 1)
     assert running["start"] == utc("08:02")
     assert running["end"] is None
 
@@ -144,7 +70,7 @@ async def test_the_kvm_wait_is_re_evaluated_without_a_new_reading(
     await at(hass, freezer, "08:00", monitors=monitors('{"S1": "0x11"}', "laptop"))
     await run_to(hass, freezer, "08:05")
 
-    (running,) = exactly(shadow_sessions(hass_storage), 1)
+    (running,) = exactly(real_sessions(hass_storage), 1)
     assert running["start"] == utc("08:01")
 
 
@@ -157,7 +83,7 @@ async def test_kvm_is_read_from_the_json_state_of_the_monitors_sensor(
     await at(hass, freezer, "08:00", monitors='{"S1":"0x11","kvm":"laptop"}')
     await run_to(hass, freezer, "08:05")
 
-    (running,) = exactly(shadow_sessions(hass_storage), 1)
+    (running,) = exactly(real_sessions(hass_storage), 1)
     assert running["start"] == utc("08:01")
 
 
@@ -187,7 +113,7 @@ async def test_a_kvm_attribute_still_works_as_a_fallback(hass, hass_storage, fre
     await at(hass, freezer, "08:00", monitors=('{"S1":"0x11"}', {"kvm": "laptop"}))
     await run_to(hass, freezer, "08:05")
 
-    assert len(shadow_sessions(hass_storage)) == 1
+    assert len(real_sessions(hass_storage)) == 1
 
 
 async def test_the_amplifier_offsets_are_subtracted_from_the_power(
@@ -196,10 +122,10 @@ async def test_the_amplifier_offsets_are_subtracted_from_the_power(
     await setup_detection(hass, freezer)
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await run_to(hass, freezer, "08:05")
-    assert len(shadow_sessions(hass_storage)) == 1
+    assert len(real_sessions(hass_storage)) == 1
     await at(hass, freezer, "08:05", presence="off")
     await run_to(hass, freezer, "09:15")
 
     await at(hass, freezer, "09:15", amp="on", amp_music="playing", presence="on")
     await run_to(hass, freezer, "09:30")
-    assert len(shadow_sessions(hass_storage)) == 1
+    assert len(real_sessions(hass_storage)) == 1

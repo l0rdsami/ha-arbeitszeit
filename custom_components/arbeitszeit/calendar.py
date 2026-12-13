@@ -15,8 +15,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .core.model import DetectionMode, ReviewStatus, Session, SessionKind
-from .entity import ArbeitszeitEntity, DetectionEntity, remove_stale
+from .core.model import Session, SessionKind
+from .entity import ArbeitszeitEntity, remove_stale
 from .runtime import calendar_enabled
 from .texts import refusal, translations
 
@@ -50,11 +50,7 @@ async def async_setup_entry(
     entry: ArbeitszeitConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    engine = entry.runtime_data.engine
-    if engine is not None and engine.mode is DetectionMode.SHADOW:
-        async_add_entities([ShadowCalendar(entry.runtime_data)])
-    else:
-        remove_stale(hass, entry, "calendar", (SHADOW_KEY,))
+    remove_stale(hass, entry, "calendar", (SHADOW_KEY,))
     if calendar_enabled(entry):
         async_add_entities([SessionCalendar(entry.runtime_data)])
         return
@@ -224,51 +220,3 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         recurrence_range: str | None = None,
     ) -> None:
         await self.runtime.delete_session(uid)
-
-
-class ShadowCalendar(DetectionEntity, CalendarEntity):
-    _attr_supported_features = CalendarEntityFeature(0)
-
-    def __init__(self, runtime: Runtime) -> None:
-        super().__init__(runtime, SHADOW_KEY)
-
-    async def _texts(self) -> dict[str, str]:
-        texts = await translations(self.hass, "common")
-        wanted = {"detected": "Detected", **{s.value: s.value for s in ReviewStatus}}
-        return {
-            key: texts.get(f"shadow_{key}", default) for key, default in wanted.items()
-        }
-
-    def _events(self, texts: dict[str, str], now: datetime) -> list[CalendarEvent]:
-        events = [
-            CalendarEvent(
-                start=dt_util.as_local(shadow.session.start),
-                end=dt_util.as_local(
-                    shadow.session.end or max(now, shadow.session.start + ONE_MINUTE)
-                ),
-                summary=texts["detected"],
-                description=texts[shadow.review.value],
-                uid=shadow.session.id,
-            )
-            for shadow in self.runtime.data.shadow_sessions
-        ]
-        return sorted(events, key=lambda e: e.start)
-
-    @property
-    def event(self) -> CalendarEvent | None:
-        now = dt_util.now()
-        return (
-            _now_or_next(self._events(self._cached, now), now) if self._cached else None
-        )
-
-    _cached: dict[str, str] | None = None
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        self._cached = await self._texts()
-
-    async def async_get_events(
-        self, hass: HomeAssistant, start_date: datetime, end_date: datetime
-    ) -> list[CalendarEvent]:
-        events = self._events(await self._texts(), dt_util.now())
-        return _within(events, start_date, end_date)

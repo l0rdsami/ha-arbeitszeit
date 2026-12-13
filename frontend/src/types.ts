@@ -26,16 +26,6 @@ export interface DayView {
   absence: string | null;
   sessions: SessionView[];
 }
-export interface OpenReview {
-  id: string;
-  start: string;
-  end: string | null;
-  text: string;
-  date: string;
-  start_time: string;
-  end_date: string;
-  end_time: string;
-}
 export interface PendingBreak {
   id: string;
   session_id: string;
@@ -54,9 +44,7 @@ export interface WeekData {
     delta_h: number;
   };
   days: DayView[];
-  open_reviews: OpenReview[];
   pending_breaks: PendingBreak[];
-  detection_mode: "shadow" | "live" | null;
   forms: Record<string, string>;
 }
 export interface Hass {
@@ -94,7 +82,6 @@ export interface SummaryData {
 }
 export interface DetectionData {
   verdict: "arbeit" | "pc_aktiv" | "unbekannt" | "keine_arbeit";
-  mode: "shadow" | "live";
   reasons: string[];
   signals: Record<string, boolean | null>;
   power_w: number | null;

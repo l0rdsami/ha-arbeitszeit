@@ -11,7 +11,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import EntityCategory, UnitOfPower, UnitOfTime
 
-from .core.model import DetectionMode, TrackerState
+from .core.model import TrackerState
 from .engine import signal_values
 from .entity import ArbeitszeitEntity, DetectionEntity, remove_stale
 
@@ -162,10 +162,7 @@ async def async_setup_entry(
         CalibrationSensor(runtime, "base_load", lambda c: c.base_w),
         CalibrationSensor(runtime, "sleep_delta", lambda c: c.sleep_delta_w),
     ]
-    if engine.mode is DetectionMode.SHADOW:
-        entities.append(OpenReviewsSensor(runtime))
-    else:
-        remove_stale(hass, entry, "sensor", ("shadow_open_reviews",))
+    remove_stale(hass, entry, "sensor", ("shadow_open_reviews",))
     async_add_entities(entities)
 
 
@@ -210,7 +207,6 @@ class DetectionSensor(DetectionEntity, SensorEntity):
             "signale": signal_values(ev.signals),
             "leistung_w": ev.adjusted_w,
             "grundlast_w": ev.baseline_w,
-            "modus": engine.mode.value,
         }
 
 
@@ -227,16 +223,3 @@ class CalibrationSensor(DetectionEntity, SensorEntity):
     @property
     def native_value(self):
         return self._value(self.runtime.engine.calib)
-
-
-class OpenReviewsSensor(DetectionEntity, SensorEntity):
-    def __init__(self, runtime) -> None:
-        super().__init__(runtime, "shadow_open_reviews")
-
-    @property
-    def native_value(self):
-        return len(self.runtime.open_reviews())
-
-    @property
-    def extra_state_attributes(self):
-        return {"sitzungen": self.runtime.open_reviews()}

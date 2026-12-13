@@ -1,5 +1,5 @@
 import { css, html, nothing } from "lit";
-import { ArbeitszeitWeekCard, button } from "./cards/week-card";
+import { ArbeitszeitWeekCard } from "./cards/week-card";
 import {
   formatDay,
   formatDelta,
@@ -15,7 +15,6 @@ const FORM_LABELS: Record<string, string> = {
   gebuchte_stunden: "Gebuchte Stunden",
   saldo_korrektur: "Saldo-Korrektur",
   einsatz_bearbeiten: "Einsatz bearbeiten",
-  erkennung_korrigieren: "Erkennung korrigieren",
 };
 const ABSENCE: Record<string, string> = {
   urlaub: "Urlaub",
@@ -31,7 +30,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
   };
   declare narrow: boolean;
   protected readonly defaultTitle = "Arbeitszeit";
-  protected correctionLabel = "Korrektur speichern";
   constructor() {
     super();
     this.narrow = false;
@@ -108,22 +106,14 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
     </section>`;
   }
   private _renderQuestions(week: WeekData) {
-    if (!week.open_reviews.length && !week.pending_breaks.length)
-      return nothing;
-    const script = week.forms.erkennung_korrigieren;
+    if (!week.pending_breaks.length) return nothing;
     return html`<section class="questions">
       <h2>Offene Fragen</h2>
-      ${this._questions(week, () =>
-        script
-          ? button("correct-form", "Formular", () => this._openForm(script))
-          : nothing,
-      )}
+      ${this._breakQuestions(week)}
     </section>`;
   }
   private _renderForms(week: WeekData) {
-    const forms = Object.keys(FORM_LABELS).filter(
-      (name) => week.forms[name] && name !== "erkennung_korrigieren",
-    );
+    const forms = Object.keys(FORM_LABELS).filter((name) => week.forms[name]);
     return html`<section class="forms">
       <h2>Formulare</h2>
       ${

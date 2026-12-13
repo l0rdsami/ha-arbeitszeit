@@ -58,13 +58,6 @@ SERVICES: dict[str, dict] = {
     },
     "set_booking": {**DATE, Req("hours"): cv.string, **NOTE},
     "delete_booking": DATE,
-    "review_shadow": {
-        Req("session_id"): cv.string,
-        Req("decision"): vol.In(["confirm", "correct", "reject"]),
-        Opt("start"): cv.datetime,
-        Opt("end"): cv.datetime,
-    },
-    "shadow_report": {Req("from"): cv.date, Req("to"): cv.date},
     "confirm_einsatz": {Req("alarm_time"): cv.datetime},
     "edit_einsatz": {
         **SESSION_ID,

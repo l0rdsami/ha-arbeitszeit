@@ -7,14 +7,13 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 
 from .const import (
     DOMAIN,
-    OPT_FORM,
     OPT_NOTIFY,
     OPT_NOTIFY_PERSONS,
     OPT_NOTIFY_SCRIPT,
@@ -22,7 +21,6 @@ from .const import (
 )
 from .core.model import TrackerState
 from .core.tracker import ActionKind
-from .texts import refusal
 
 if TYPE_CHECKING:
     from . import ArbeitszeitConfigEntry
@@ -30,12 +28,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-REVIEW_EVENT = "arbeitszeit_shadow_review"
 TAP_EVENT = "mobile_app_notification_action"
-PREFIX = "ARBEITSZEIT_REVIEW_"
-ANSWERS = {"OK": "confirm", "NO": "reject"}
-TESTER = "/developer-tools/action"
-GENERIC = "Die Prüfung wurde abgelehnt."
 
 LIVE_PREFIX = "ARBEITSZEIT_"
 SESSION_TAG = "arbeitszeit_session"
@@ -56,10 +49,6 @@ LIVE_EVENTS = ("started", "left_desk", "resumed", "break_question")
 EINSATZ_TAG = "arbeitszeit_einsatz"
 EINSATZ_EVENTS = ("einsatz_started", "einsatz_ended", "einsatz_check")
 NOT_OPEN = "Die Frage ist nicht mehr offen."
-
-
-def _tag(session_id: str) -> str:
-    return f"arbeitszeit_review_{session_id}"
 
 
 def notify_script(entry: ArbeitszeitConfigEntry) -> str | None:
@@ -145,7 +134,6 @@ class Notifier:
         self, hass: HomeAssistant, entry: ArbeitszeitConfigEntry, runtime: Runtime
     ) -> None:
         self.hass, self.entry, self.runtime = hass, entry, runtime
-        self._known: set[str] = set()
         self._session_up = self._session_sent = self._einsatz_up = False
         self._question_up = False
         self._question_shows: str | None = None
@@ -160,10 +148,8 @@ class Notifier:
         return self.runtime.engine
 
     def start(self) -> None:
-        self._known = self._open_ids()
         self._remember_live()
         self._unsubs = [
-            self.hass.bus.async_listen(REVIEW_EVENT, self._on_review),
             self.hass.bus.async_listen(TAP_EVENT, self._on_tap),
             async_dispatcher_connect(self.hass, SIGNAL_UPDATED, self._on_update),
             *(
@@ -176,9 +162,6 @@ class Notifier:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
-
-    def _open_ids(self) -> set[str]:
-        return {r["id"] for r in self.runtime.open_reviews()}
 
     async def _send(self, message: str, data: dict[str, Any]) -> None:
         await async_send(self.hass, self.entry, "Arbeitszeit", message, data)
@@ -208,61 +191,14 @@ class Notifier:
         self._push("refusal", f"Nicht übernommen: {reason}")
 
     @callback
-    def _on_review(self, event: Event) -> None:
-        if not self.active:
-            return
-        sid = event.data["session_id"]
-        self._known.add(sid)
-        form = self.entry.options.get(OPT_FORM)
-        self._push(
-            "arbeitszeit ask",
-            event.data["text"],
-            _tag(sid),
-            [
-                _button(f"{PREFIX}OK_{sid}", "Stimmt"),
-                _button(f"{PREFIX}NO_{sid}", "Stimmt nicht"),
-                _button(
-                    f"{PREFIX}FIX_{sid}",
-                    "Korrigieren",
-                    uri=f"entityId:{form}" if form else TESTER,
-                ),
-            ],
-        )
-
-    @callback
     def _on_update(self) -> None:
         self._clear_settled()
-        now = self._open_ids()
-        gone, self._known = self._known - now, now
-        for sid in sorted(gone):
-            self._clear_tag(_tag(sid))
 
     @callback
     def _on_tap(self, event: Event) -> None:
         action = str(event.data.get("action", ""))
-        if not self.active:
-            return
-        if not action.startswith(PREFIX):
-            if action.startswith(LIVE_PREFIX):
-                self._on_live_tap(action.removeprefix(LIVE_PREFIX))
-            return
-        kind, _, sid = action.removeprefix(PREFIX).partition("_")
-        if kind in ANSWERS:
-            self.entry.async_create_task(
-                self.hass, self._answer(sid, ANSWERS[kind]), "arbeitszeit answer"
-            )
-
-    async def _answer(self, session_id: str, decision: str) -> None:
-        if session_id not in self._open_ids():
-            self._clear_tag(_tag(session_id))
-            return
-        try:
-            await self.runtime.review_shadow(session_id, decision)
-        except HomeAssistantError as err:
-            reason = None
-            if isinstance(err, ServiceValidationError):
-                reason = await refusal(self.hass, err)
-            self._refused(reason or GENERIC)
+        if self.active and action.startswith(LIVE_PREFIX):
+            self._on_live_tap(action.removeprefix(LIVE_PREFIX))
 
     @staticmethod
     def _local(moment: datetime) -> str:
@@ -460,12 +396,7 @@ class Notifier:
 
     async def _live_answer(self, kind: ActionKind, break_id: str | None) -> None:
         engine = self._engine
-        stale = (
-            engine.shadow
-            and kind is not ActionKind.EINSATZ_ENDED
-            and not (engine.tracks_real_session or engine.snapshot.pending_breaks)
-        )
-        if stale or not engine.user_action(kind, break_id):
+        if not engine.user_action(kind, break_id):
             self._refused(NOT_OPEN)
             return
         try:

@@ -13,7 +13,7 @@ from homeassistant.util import dt as dt_util
 
 from .core import learner_codec
 from .core.detection import Calibration, LearnerState
-from .core.model import Session, ShadowSession, StoreData
+from .core.model import Session, StoreData
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -46,9 +46,6 @@ class StoreMigrationError(Exception):
 
 
 def _enc(value: Any) -> Any:
-    if isinstance(value, ShadowSession):
-        review = {k: v for k, v in vars(value).items() if k != "session"}
-        return {**_enc(value.session), **_enc(review)}
     if is_dataclass(value):
         return {f.name: _enc(getattr(value, f.name)) for f in fields(value)}
     if isinstance(value, datetime):
@@ -83,11 +80,6 @@ def _dec(tp: Any, value: Any) -> Any:
         return tuple(items) if origin is tuple else items
     if origin is dict:
         return {_dec(args[0], k): _dec(args[1], v) for k, v in value.items()}
-    if tp is ShadowSession:
-        rest = {k: v for k, v in value.items() if k in _hints(tp)}
-        return ShadowSession(
-            **{**_dec_fields(tp, rest), "session": _dec(Session, value)}
-        )
     if isinstance(tp, type) and is_dataclass(tp):
         if tp is Session and "end" not in value:
             raise KeyError("end")

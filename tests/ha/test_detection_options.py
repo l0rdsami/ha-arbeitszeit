@@ -54,30 +54,12 @@ def stored_learner(hass_storage) -> tuple[Calibration, LearnerState]:
     return learner_codec.decode(hass_storage[LEARNER_KEY]["data"])
 
 
-async def test_the_mode_defaults_to_shadow_and_live_can_be_chosen(
-    hass, hass_storage, freezer
-):
-    entry = await setup_detection(hass, freezer, NOW)
-
-    result = await open_step(hass, entry, "detection", "detection_settings")
-
-    assert result["type"] is FlowResultType.FORM
-    schema = {str(k): k for k in result["data_schema"].schema}
-    assert schema["detection_mode"].default() == "shadow"
-    result = await submit(hass, result, {"detection_mode": "live"})
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options["detection_mode"] == "live"
-    result = await open_step(hass, entry, "detection", "detection_settings")
-    result = await submit(hass, result, {"detection_mode": "shadow"})
-    assert entry.options["detection_mode"] == "shadow"
-
-
 async def test_a_pinned_base_load_is_used_and_not_learned(hass, hass_storage, freezer):
     entry = await setup_detection(hass, freezer, NOW)
     assert float(state(hass, entry, "base_load").state) == 41.0
 
     result = await open_step(hass, entry, "detection", "detection_settings")
-    await submit(hass, result, {"detection_mode": "shadow", "base_w": 55})
+    await submit(hass, result, {"base_w": 55})
     await hass.async_block_till_done()
 
     assert entry.options["base_w"] == 55
@@ -88,7 +70,7 @@ async def test_a_pinned_sleep_delta_is_used(hass, hass_storage, freezer):
     entry = await setup_detection(hass, freezer, NOW)
 
     result = await open_step(hass, entry, "detection", "detection_settings")
-    await submit(hass, result, {"detection_mode": "shadow", "sleep_delta_w": 100})
+    await submit(hass, result, {"sleep_delta_w": 100})
     await hass.async_block_till_done()
 
     assert float(state(hass, entry, "sleep_delta").state) == 100.0
@@ -103,7 +85,7 @@ async def test_clearing_a_pin_lets_the_learner_decide_again(
     result = await open_step(hass, entry, "detection", "detection_settings")
     shown = {str(k): k.description for k in result["data_schema"].schema}
     assert shown["base_w"]["suggested_value"] == 55
-    await submit(hass, result, {"detection_mode": "shadow"})
+    await submit(hass, result, {})
     await hass.async_block_till_done()
 
     assert "base_w" not in entry.options
@@ -115,7 +97,7 @@ async def test_a_pin_must_be_a_sensible_wattage(hass, hass_storage, freezer):
     result = await open_step(hass, entry, "detection", "detection_settings")
 
     with pytest.raises(InvalidData):
-        await submit(hass, result, {"detection_mode": "shadow", "base_w": -5})
+        await submit(hass, result, {"base_w": -5})
 
 
 async def test_a_longer_away_delay_postpones_the_question(hass, hass_storage, freezer):
@@ -132,7 +114,7 @@ async def test_a_longer_away_delay_postpones_the_question(hass, hass_storage, fr
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await at(hass, freezer, "12:00", presence="off")
     await run_to(hass, freezer, "12:10")
-    assert state(hass, entry, "status").state == "inaktiv"
+    assert state(hass, entry, "status").state == "weg"
     engine = entry.runtime_data.engine
     assert engine.snapshot.state.value == "away"
     await run_to(hass, freezer, "12:25")

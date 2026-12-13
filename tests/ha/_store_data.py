@@ -81,7 +81,6 @@ POPULATED: dict = {
             "at": "2026-12-01T07:10:00+00:00",
             "verdict": "start_ok",
             "signals": {"at_desk": True, "power_w": 168.5, "reason": "ok"},
-            "mode": "shadow",
         }
     ],
     "holidays": {

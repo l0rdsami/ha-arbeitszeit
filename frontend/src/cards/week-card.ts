@@ -1,8 +1,8 @@
-import { html, nothing, type TemplateResult } from "lit";
-import { buildEditSession, padTime, validTime, type Edit } from "../logic/edit";
+import { html, nothing } from "lit";
+import { buildEditSession, validTime, type Edit } from "../logic/edit";
 import { formatDay, weekLabel } from "../logic/format";
 import { isCurrentWeek, shiftWeek } from "../logic/week";
-import type { OpenReview, PendingBreak, SessionView, WeekData } from "../types";
+import type { PendingBreak, SessionView, WeekData } from "../types";
 import { ArbeitszeitCard } from "./base";
 export interface Editing extends Edit {
   id: string;
@@ -40,16 +40,11 @@ export abstract class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
     _editing: { state: true },
     _editError: { state: true },
     _confirmDelete: { state: true },
-    _correcting: { state: true },
-    _correctError: { state: true },
   };
   declare protected _editing?: Editing;
   declare protected _editError?: string;
   declare protected _confirmDelete?: string;
-  declare protected _correcting?: Editing;
-  declare protected _correctError?: string;
   protected _weekStart?: string;
-  protected correctionLabel = "Speichern";
   protected message() {
     return {
       type: "arbeitszeit/week",
@@ -117,11 +112,6 @@ export abstract class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
       this._service("delete_session", { session_id: session.id }),
     );
   }
-  protected _review(review: OpenReview, decision: "confirm" | "reject") {
-    return this._act(() =>
-      this._service("review_shadow", { session_id: review.id, decision }),
-    );
-  }
   protected _answerBreak(brk: PendingBreak, deduct: boolean) {
     return this._act(() =>
       this.hass!.callWS({
@@ -129,27 +119,6 @@ export abstract class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
         break_id: brk.id,
         deduct,
       }),
-    );
-  }
-  private _setCorrection(name: "start" | "end", value: string) {
-    if (this._correcting)
-      this._correcting = { ...this._correcting, [name]: value };
-  }
-  private async _saveCorrection(review: OpenReview) {
-    const fix = this._correcting;
-    if (!fix) return;
-    const fail = (text?: string) => (this._correctError = text);
-    if (!validTime(fix.start) || !validTime(fix.end)) return fail(BAD_TIME);
-    await this._attempt(
-      () =>
-        this._service("review_shadow", {
-          session_id: review.id,
-          decision: "correct",
-          start: `${review.date} ${padTime(fix.start)}:00`,
-          end: `${review.end_date} ${padTime(fix.end)}:00`,
-        }),
-      fail,
-      () => (this._correcting = undefined),
     );
   }
   protected _weekNav(week: WeekData) {
@@ -230,58 +199,8 @@ export abstract class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
       </span>
     </li>`;
   }
-  private _correction(review: OpenReview, fix: Editing) {
-    const set = (name: "start" | "end") => (v: string) =>
-      this._setCorrection(name, v);
-    return html`<div class="fields">
-        ${field("start", "Beginn", fix.start, set("start"))}
-        ${field("end", "Ende", fix.end, set("end"))}
-      </div>
-      ${this._renderError(this._correctError)}
-      <span class="buttons">
-        ${button(
-          "save-correction",
-          this.correctionLabel,
-          () => this._saveCorrection(review),
-          "primary",
-        )}
-        ${button("cancel-correction", "Abbrechen", () => {
-          this._correcting = undefined;
-          this._correctError = undefined;
-        })}
-      </span>`;
-  }
-  protected _questions(
-    week: WeekData,
-    extra: (review: OpenReview) => TemplateResult | typeof nothing = () =>
-      nothing,
-  ) {
-    return html`${week.open_reviews.map(
-      (r) =>
-        html`<div class="question" data-review=${r.id}>
-          <span>${r.text}</span>
-          ${
-            this._correcting?.id === r.id
-              ? this._correction(r, this._correcting)
-              : html`<span class="buttons">
-                  ${button("confirm", "Stimmt", () => this._review(r, "confirm"), "primary")}
-                  ${button("reject", "Stimmt nicht", () => this._review(r, "reject"))}
-                  ${button("correct", "Korrigieren", () => {
-                    this._correcting = {
-                      id: r.id,
-                      start: r.start_time,
-                      end: r.end_time,
-                      note: "",
-                    };
-                    this._correctError = undefined;
-                    this._editing = undefined;
-                  })}
-                  ${extra(r)}
-                </span>`
-          }
-        </div>`,
-    )}
-    ${week.pending_breaks.map(
+  protected _breakQuestions(week: WeekData) {
+    return week.pending_breaks.map(
       (b) =>
         html`<div class="question" data-break=${b.id}>
           <span
@@ -293,6 +212,6 @@ export abstract class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
             ${button("keep", "Nein, war Arbeit", () => this._answerBreak(b, false))}
           </span>
         </div>`,
-    )}`;
+    );
   }
 }

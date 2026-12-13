@@ -11,13 +11,11 @@ DETECTION_TICK_SECONDS = 60
 LEARNER_SAVE_MINUTES = 30
 DETECTION_LOG_MAX = 5000
 
-OPT_MODE = "detection_mode"
 OPT_AWAY_DELAY = "away_delay"
 OPT_AUTO_STOP = "auto_stop"
 OPT_NOTIFY_SCRIPT = "notify_script"
 OPT_NOTIFY_PERSONS = "notify_persons"
 OPT_NOTIFY = "notifications"
-OPT_FORM = "correction_form"
 DEFAULT_AWAY_DELAY = 5
 DEFAULT_AUTO_STOP = 60
 

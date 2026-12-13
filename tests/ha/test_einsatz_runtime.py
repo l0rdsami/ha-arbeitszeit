@@ -19,7 +19,6 @@ from ._detect import (
     real_sessions,
     run_to,
     setup_detection,
-    shadow_sessions,
     span,
     utc,
 )
@@ -32,8 +31,7 @@ EINSATZ = {
     "einsatz_alarm": ENTITY["einsatz_alarm"],
     "einsatz_end": ENTITY["einsatz_end"],
 }
-LIVE = {**ON, **EINSATZ, "detection_mode": "live"}
-SHADOW = {**ON, **EINSATZ}
+LIVE = {**ON, **EINSATZ}
 TAG = "arbeitszeit_einsatz"
 EVENTS = ("einsatz_started", "einsatz_ended", "einsatz_check")
 
@@ -127,26 +125,6 @@ async def test_the_tap_beendet_jetzt_closes_the_call_at_the_tap(
     assert ended, "no message that the call has ended"
 
 
-async def test_the_tap_beendet_jetzt_works_in_shadow_mode_too(
-    hass, hass_storage, freezer
-):
-    phone = phone_of(hass)
-    entry = await working(hass, freezer, options=SHADOW)
-    await leave_for_call(hass, freezer, "10:00", "10:04")
-    await restart(hass, entry, freezer, "10:30", einsatz_alarm="off")
-    assert [c for c in sent(phone) if "läuft noch" in v(c)["message"]]
-
-    await run_to(hass, freezer, "10:40")
-    hass.bus.async_fire(
-        "mobile_app_notification_action", {"action": "ARBEITSZEIT_EINSATZ_ENDED"}
-    )
-    await hass.async_block_till_done()
-
-    einsatz = exactly(real_sessions(hass_storage), 1)[0]
-    assert span(einsatz) == (utc("10:00"), utc("10:40"))
-    assert [c for c in phone if v(c)["message"].startswith("Nicht übernommen")] == []
-
-
 async def test_started_and_ended_are_sent_through_the_notify_script_only(
     hass, hass_storage, freezer
 ):
@@ -174,25 +152,6 @@ async def test_an_unconfirmed_call_sends_no_notification(hass, hass_storage, fre
     await run_to(hass, freezer, "11:10")
 
     assert sent(phone) == []
-
-
-async def test_in_shadow_mode_the_call_is_real_and_closes_the_detected_session(
-    hass, hass_storage, freezer
-):
-    phone = phone_of(hass)
-    started = async_capture_events(hass, "arbeitszeit_einsatz_started")
-    await working(hass, freezer, options=SHADOW)
-    await leave_for_call(hass, freezer, "10:00", "10:04")
-    await at(hass, freezer, "11:30", einsatz_alarm="off")
-    await run_to(hass, freezer, "11:40")
-
-    einsatz = exactly(real_sessions(hass_storage), 1)[0]
-    assert einsatz["kind"] == "einsatz"
-    assert span(einsatz) == (utc("10:00"), utc("11:30"))
-    (detected,) = exactly(shadow_sessions(hass_storage), 1)
-    assert detected["end"] == utc("10:00")
-    assert len(started) == 1
-    assert len(sent(phone)) == 2
 
 
 async def test_the_einsatz_sensors_alone_are_enough(hass, hass_storage, freezer):
