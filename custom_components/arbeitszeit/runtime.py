@@ -39,6 +39,8 @@ from .notifier import async_send, spawn_send
 from .texts import fill, translations
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
@@ -167,14 +169,26 @@ class Runtime:
         self.refresh()
 
     async def _persist(self, mark: tuple[Any, ...]) -> None:
+        engine = self.engine
         try:
             await self.store.async_save()
         except Exception as err:
-            if self.engine is not None:
-                self.engine.rollback(mark)
+            engine.rollback(mark)
             self.refresh()
             raise _save_failed() from err
-        self.refresh()
+        engine.release(True)
+
+    async def run_action(
+        self, act: Callable[[Engine], Any], accepted: Callable[[Any], bool] = bool
+    ) -> Any:
+        engine = self.engine
+        mark = engine.checkpoint()
+        result = act(engine)
+        if accepted(result):
+            await self._persist(mark)
+        else:
+            engine.release(False)
+        return result
 
     def _receipt(self, receipt: bool, message: str) -> None:
         if receipt:
@@ -447,10 +461,8 @@ class Runtime:
         )
 
     async def _through_tracker(self, act) -> None:
-        mark = self.engine.checkpoint()
-        if not act(self.engine):
+        if not await self.run_action(act):
             raise ValidationError("no_open_session")
-        await self._persist(mark)
 
     @_translated
     async def start(self, start_time: datetime | None = None) -> dict[str, Any]:
@@ -461,10 +473,11 @@ class Runtime:
         check.check_not_future(begin, now)
         check.check_no_overlap(self.data.sessions, SessionKind.WORK, begin, None)
         if self.engine is not None:
-            mark = self.engine.checkpoint()
-            if (session_id := self.engine.manual_start(begin)) is None:
+            session_id = await self.run_action(
+                lambda e: e.manual_start(begin), lambda r: r is not None
+            )
+            if session_id is None:
                 raise ValidationError("session_already_open")
-            await self._persist(mark)
             return {"session_id": session_id}
         session = Session(uuid.uuid4().hex, SessionKind.WORK, begin)
         await self._commit(sessions=[*self.data.sessions, session])
@@ -563,7 +576,12 @@ class Runtime:
             note=current.note if note is None else note,
             source=SessionSource.EDITED,
         )
-        await self._commit(sessions=self._replaced(edited))
+        if self._tracker_runs(current):
+            mark = self.engine.checkpoint()
+            self.engine.edit_open(edited)
+            await self._persist(mark)
+        else:
+            await self._commit(sessions=self._replaced(edited))
         label = self.label_of(edited.id)
         self._receipt(receipt, f"Geändert: {label}")
         return {"session": label}
@@ -744,12 +762,12 @@ class Runtime:
     async def confirm_einsatz(self, alarm_time: datetime) -> dict[str, Any]:
         if self.engine is None:
             raise ValidationError("einsatz_no_match")
-        mark = self.engine.checkpoint()
-        outcome = self.engine.confirm_einsatz(self._aware(alarm_time))
+        alarm = self._aware(alarm_time)
+        outcome = await self.run_action(
+            lambda e: e.confirm_einsatz(alarm), lambda r: r == "confirmed"
+        )
         if outcome == "no_match":
             raise ValidationError("einsatz_no_match")
-        if outcome == "confirmed":
-            await self._persist(mark)
         return {}
 
     @_translated

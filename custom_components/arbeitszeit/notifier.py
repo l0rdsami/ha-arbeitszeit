@@ -377,11 +377,12 @@ class Notifier:
             )
 
     async def _live_answer(self, kind: ActionKind, break_id: str | None) -> None:
-        engine = self._engine
-        if not engine.user_action(kind, break_id):
-            self._refused(NOT_OPEN)
-            return
         try:
-            await self.runtime.store.async_save()
+            accepted = await self.runtime.run_action(
+                lambda e: e.user_action(kind, break_id)
+            )
         except HomeAssistantError:
             _LOGGER.warning("Could not save the answer to the question")
+            return
+        if not accepted:
+            self._refused(NOT_OPEN)
