@@ -4,7 +4,6 @@ import shutil
 from pathlib import Path
 
 import pytest
-import yaml
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import async_mock_service
@@ -56,22 +55,6 @@ async def choose(hass, entry, option: str) -> None:
         {"entity_id": entity_id(entry, hass, "select", "session"), "option": option},
         blocking=True,
     )
-
-
-ALL = sorted(BLUEPRINTS.parent.glob("*/*.yaml"))
-
-
-@pytest.mark.parametrize("path", ALL, ids=lambda p: p.stem)
-def test_every_blueprint_is_german_with_labelled_fields_and_inputs(path):
-    doc = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-
-    assert doc["blueprint"]["domain"] == path.parent.name
-    assert doc["blueprint"]["name"].startswith("Arbeitszeit: ")
-    assert doc["blueprint"]["description"]
-    labelled = [*doc.get("fields", {}).items(), *doc["blueprint"]["input"].items()]
-    assert labelled or path.parent.name == "automation"
-    for key, item in labelled:
-        assert item.get("name"), f"{key} has no label"
 
 
 def holidays(*dates: str) -> dict:

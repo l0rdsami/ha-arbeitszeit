@@ -327,3 +327,26 @@ async def test_unusable_files_fail_the_setup_and_stay_untouched(
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert entry.error_reason_translation_key == reason
     assert hass_storage[KEY] == content
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(file_of([1, 2]), id="list"),
+        pytest.param(file_of("text"), id="string"),
+        pytest.param(file_of(42), id="number"),
+    ],
+)
+async def test_data_that_is_not_an_object_is_unreadable_in_setup(
+    hass: HomeAssistant, hass_storage: dict, content: dict
+) -> None:
+    hass_storage[KEY] = deepcopy(content)
+    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
+    entry.add_to_hass(hass)
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert entry.error_reason_translation_key == "unreadable_data"
+    assert hass_storage[KEY] == content

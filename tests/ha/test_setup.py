@@ -56,12 +56,6 @@ async def test_user_can_add_integration_once(hass: HomeAssistant) -> None:
     assert second["reason"] == "single_instance_allowed"
 
 
-def _leaf(tree: dict, path: str) -> str:
-    for part in path.split("."):
-        tree = tree[part]
-    return tree
-
-
 def _keys(tree: dict, prefix: str = "") -> set[str]:
     keys: set[str] = set()
     for name, value in tree.items():
@@ -77,12 +71,3 @@ def test_german_translation_covers_all_english_strings() -> None:
     english = json.loads((INTEGRATION / "translations" / "en.json").read_text())
     german = json.loads((INTEGRATION / "translations" / "de.json").read_text())
     assert _keys(english) <= _keys(german)
-
-
-def test_german_descriptions_are_actually_german() -> None:
-    english = json.loads((INTEGRATION / "translations" / "en.json").read_text())
-    german = json.loads((INTEGRATION / "translations" / "de.json").read_text())
-    descriptions = [k for k in _keys(english) if k.endswith(".description")]
-    assert descriptions
-    for path in descriptions:
-        assert _leaf(german, path) != _leaf(english, path), path

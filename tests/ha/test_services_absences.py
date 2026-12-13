@@ -141,3 +141,28 @@ async def test_office_day_over_a_session_needs_no_force_and_is_left_out(
     assert hours(hass, entry, "week") == pytest.approx(0.0)
     assert hours(hass, entry, "month") == pytest.approx(0.0)
     assert hours(hass, entry, "balance_incl_today") == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize(
+    ("first", "last", "dates"),
+    [
+        (
+            "2026-12-11",
+            "2026-12-14",
+            ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"],
+        ),
+        ("2027-01-06", "2027-01-06", ["2027-01-06"]),
+    ],
+)
+async def test_a_buerotag_is_booked_on_weekends_and_holidays(
+    hass, hass_storage, freezer, first, last, dates
+):
+    hass_storage[KEY] = file_of(HOLIDAY_CACHE)
+    await setup(hass, freezer, "2026-12-14 10:00")
+
+    result = await call(
+        hass, "add_absence", start_date=first, end_date=last, kind="buerotag"
+    )
+
+    assert result == {"created": len(dates), "skipped": [], "holidays": []}
+    assert [a["date"] for a in absences(hass_storage)] == dates

@@ -358,3 +358,68 @@ async def test_holiday_switches_change_the_targets(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert targets(hass, entry) == [7.0, 7.0, 7.0, 0.0, 7.0, 0.0, 0.0]
+
+
+@pytest.mark.parametrize(
+    ("start", "incl_today"),
+    [("2026-12-08", 0.0), ("2026-12-07", -7.0)],
+)
+async def test_balance_incl_today_counts_today_only_from_the_start_day_on(
+    hass, hass_storage, freezer, start, incl_today
+):
+    entry = await setup(hass, freezer, "2026-12-07 08:00")
+
+    result = await open_step(hass, entry, "balance", "balance_start")
+    await submit(hass, result, {"start_date": start, "start_balance": "0:00"})
+
+    assert hours(hass, entry, "balance") == pytest.approx(0.0)
+    assert hours(hass, entry, "balance_incl_today") == pytest.approx(incl_today)
+
+
+@pytest.mark.parametrize(
+    ("note", "shown"),
+    [
+        (
+            "Gilt nur in Gemeinden mit überwiegend katholischer Bevölkerung "
+            "(Art. 1 Abs. 1 Nr. 2 Feiertagsgesetz). Näheres beim Landratsamt.",
+            "Gilt nur in Gemeinden mit überwiegend katholischer Bevölkerung "
+            "(Art. 1 Abs. 1 Nr. 2 Feiertagsgesetz)",
+        ),
+        (
+            "Nach Art. Zwei des Gesetzes nur in Augsburg. Mehr dazu im Netz.",
+            "Nach Art. Zwei des Gesetzes nur in Augsburg",
+        ),
+        (
+            "Gilt nur in Schulen, z. B. in Augsburg. Mehr dazu im Netz.",
+            "Gilt nur in Schulen, z. B. in Augsburg",
+        ),
+        ("Nur in Augsburg", "Nur in Augsburg"),
+    ],
+)
+async def test_a_holiday_note_is_not_cut_after_an_abbreviation(
+    hass, hass_storage, holiday_api, freezer, note, shown
+):
+    payload = {"Testtag": {"datum": "2026-12-08", "hinweis": note}}
+    serve_holidays(holiday_api, {2026: payload, 2027: PAYLOAD_2027})
+    entry = await setup(hass, freezer, "2026-12-07 08:00")
+
+    result = await open_step(hass, entry, "holidays")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["description_placeholders"]["notes"] == f"Testtag: {shown}"
+
+
+async def test_the_known_regional_days_get_fixed_german_labels(
+    hass, hass_storage, holiday_api, freezer
+):
+    serve_holidays(holiday_api, {2026: PAYLOAD_2026, 2027: PAYLOAD_2027})
+    entry = await setup(hass, freezer, "2026-12-07 08:00", language="de")
+
+    result = await open_step(hass, entry, "holidays")
+
+    assert result["description_placeholders"]["notes"] == (
+        "Mariä Himmelfahrt: Gilt nur in Gemeinden mit überwiegend katholischer "
+        "Bevölkerung\n"
+        "Augsburger Friedensfest: Gilt nur in der Stadt Augsburg\n"
+        "Buß- und Bettag: Kein gesetzlicher Feiertag, nur schulfrei"
+    )

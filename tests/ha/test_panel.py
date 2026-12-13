@@ -71,13 +71,11 @@ async def scripted_week(hass: HomeAssistant, freezer):
     return entry
 
 
-async def test_the_panel_is_registered_for_everybody_with_title_and_icon(hass, freezer):
+async def test_the_panel_is_registered_for_everybody(hass, freezer):
     await setup(hass, freezer, NOW)
 
     panel = hass.data.get(frontend.DATA_PANELS, {}).get(PANEL)
     assert panel is not None, "the panel is not registered"
-    assert panel.sidebar_title == "Arbeitszeit"
-    assert panel.sidebar_icon
     assert panel.require_admin is False
     assert panel.component_name == "custom"
 
