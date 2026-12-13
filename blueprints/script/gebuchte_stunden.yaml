@@ -24,7 +24,6 @@ fields:
       text:
   notiz:
     name: Notiz
-    required: false
     selector:
       text:
 sequence:

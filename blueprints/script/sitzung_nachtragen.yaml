@@ -42,7 +42,6 @@ fields:
             value: einsatz
   notiz:
     name: Notiz
-    required: false
     selector:
       text:
 sequence:

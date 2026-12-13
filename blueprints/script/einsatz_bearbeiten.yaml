@@ -14,7 +14,6 @@ mode: single
 fields:
   anrechnung:
     name: Anrechnung
-    required: false
     default: unveraendert
     selector:
       select:
@@ -28,12 +27,10 @@ fields:
   arbeitgeber_stunden:
     name: Angerechnet laut Arbeitgeber (Stunden)
     description: Z. B. 0:45 oder 1,5. Ersetzt die Berechnung für diesen Einsatz.
-    required: false
     selector:
       text:
   arbeitgeber_entfernen:
     name: Anrechnung des Arbeitgebers entfernen
-    required: false
     default: false
     selector:
       boolean:
@@ -42,7 +39,6 @@ fields:
     description: >-
       Nur bei Einsätzen über 22:00 Uhr nötig. Solange kein Tag gewählt ist, wird
       nichts angerechnet.
-    required: false
     default: unveraendert
     selector:
       select:

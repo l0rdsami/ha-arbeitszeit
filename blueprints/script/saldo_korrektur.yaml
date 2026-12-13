@@ -24,7 +24,6 @@ fields:
   datum:
     name: Datum
     description: Leer lassen für heute.
-    required: false
     selector:
       date:
 sequence:
