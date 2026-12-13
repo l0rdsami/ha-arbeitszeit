@@ -18,7 +18,8 @@ SKIP = {
     "custom_components/arbeitszeit/frontend/arbeitszeit.js",
 }
 PINNED = re.compile(r"@(?:[0-9a-f]{40}|sha256:[0-9a-f]{64})\s+#\s*\S+\s*$")
-CSS_IN_TS = re.compile(r"css`(.*?)`", re.S)
+TEMPLATE_IN_TS = re.compile(r"(?:css|html)`(.*?)`", re.S)
+JINJA = re.compile(r"\{#.*?#\}", re.S)
 
 Finding = tuple[int, str]
 
@@ -30,17 +31,12 @@ def python(text: str) -> Iterator[Finding]:
         ):
             yield tok.start[0], tok.string
     for node in ast.walk(ast.parse(text)):
-        if isinstance(
-            node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
+        if (
+            isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
         ):
-            body = node.body
-            if (
-                body
-                and isinstance(body[0], ast.Expr)
-                and isinstance(body[0].value, ast.Constant)
-                and isinstance(body[0].value.value, str)
-            ):
-                yield body[0].lineno, "docstring"
+            yield node.lineno, "string statement"
 
 
 def _hash_start(line: str) -> int | None:
@@ -49,7 +45,7 @@ def _hash_start(line: str) -> int | None:
         if quote:
             if ch == quote:
                 quote = None
-        elif ch in "'\"":
+        elif ch in "'\"" and (i == 0 or not line[i - 1].isalnum()):
             quote = ch
         elif ch == "#" and (i == 0 or line[i - 1].isspace()):
             return i
@@ -57,7 +53,10 @@ def _hash_start(line: str) -> int | None:
 
 
 def hashes(text: str) -> Iterator[Finding]:
-    for number, line in enumerate(text.splitlines(), 1):
+    for match in JINJA.finditer(text):
+        yield text.count("\n", 0, match.start()) + 1, match.group(0)[:60]
+    masked = JINJA.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    for number, line in enumerate(masked.splitlines(), 1):
         start = _hash_start(line)
         if start is None or (number == 1 and line.startswith("#!")):
             continue
@@ -72,7 +71,7 @@ def blocks(text: str, offset: int = 0) -> Iterator[Finding]:
 
 
 def typescript(text: str) -> Iterator[Finding]:
-    for match in CSS_IN_TS.finditer(text):
+    for match in TEMPLATE_IN_TS.finditer(text):
         yield from blocks(match.group(1), text.count("\n", 0, match.start(1)))
 
 

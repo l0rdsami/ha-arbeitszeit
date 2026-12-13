@@ -19,6 +19,11 @@ const rule = {
           context.report({ loc: comment.loc, messageId: "noComment" });
         }
       },
+      TemplateElement(node) {
+        if (node.value.raw.includes("<!--")) {
+          context.report({ node, messageId: "noComment" });
+        }
+      },
     };
   },
 };

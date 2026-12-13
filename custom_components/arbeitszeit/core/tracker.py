@@ -275,9 +275,16 @@ class _Run:
         self, snap: TrackerSnapshot, cfg: TrackerConfig, new_id: Callable[[], str]
     ) -> None:
         self.cfg, self.new_id = cfg, new_id
-        vars(self).update(vars(snap))
-        for name in ("away_since", "asked_at", "open_session_start"):
-            setattr(self, name, _utc(getattr(snap, name)))
+        self.state = snap.state
+        self.open_session_id = snap.open_session_id
+        self.away_since = _utc(snap.away_since)
+        self.away_cause = snap.away_cause
+        self.asked_at = _utc(snap.asked_at)
+        self.rearm_required = snap.rearm_required
+        self.reminder_sent_week = snap.reminder_sent_week
+        self.hold_away = snap.hold_away
+        self.open_session_start = _utc(snap.open_session_start)
+        self.last_person_home = snap.last_person_home
         self.einsatz = replace(snap.einsatz, alarm_at=_utc(snap.einsatz.alarm_at))
         self.timers = {n: d.astimezone(UTC) for n, d in snap.timers.items()}
         self.timer_origins = {
