@@ -10,12 +10,9 @@ import { isCurrentWeek } from "../logic/week";
 import type { SessionView, WeekData } from "../types";
 import { cardStyles } from "./base";
 import { ArbeitszeitWeekCard } from "./week-card";
-
 const KIND = { work: "Arbeit", einsatz: "Einsatz" } as const;
-
 export class ArbeitszeitSessionsCard extends ArbeitszeitWeekCard {
   protected readonly defaultTitle = "Sitzungen";
-
   private _input(name: keyof Edit, label: string, value: string, type: string) {
     return html`<label
       >${label}
@@ -23,11 +20,9 @@ export class ArbeitszeitSessionsCard extends ArbeitszeitWeekCard {
         type=${type}
         data-field=${name}
         .value=${value}
-        @input=${(e: Event) =>
-          this._setField(name, (e.target as HTMLInputElement).value)}
+        @input=${(e: Event) => this._setField(name, (e.target as HTMLInputElement).value)}
     /></label>`;
   }
-
   private _renderSession(s: SessionView) {
     const editing = this._editing?.id === s.id ? this._editing : undefined;
     if (editing) {
@@ -69,9 +64,7 @@ export class ArbeitszeitSessionsCard extends ArbeitszeitWeekCard {
               (b) =>
                 html`<span class="meta"
                   >Pause
-                  ${b.start_time}–${b.end_time}${
-                    b.status === "deducted" ? " (abgezogen)" : ""
-                  }</span
+                  ${b.start_time}–${b.end_time}${b.status === "deducted" ? " (abgezogen)" : ""}</span
                 >`,
             )
           : nothing
@@ -111,7 +104,6 @@ export class ArbeitszeitSessionsCard extends ArbeitszeitWeekCard {
       </span>
     </li>`;
   }
-
   protected body(week: WeekData) {
     const days = week.days.filter((d) => d.sessions.length);
     return html`
@@ -160,7 +152,6 @@ export class ArbeitszeitSessionsCard extends ArbeitszeitWeekCard {
       }
     `;
   }
-
   static styles = [
     cardStyles,
     css`

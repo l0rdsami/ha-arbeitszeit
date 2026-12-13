@@ -11,7 +11,6 @@ import {
 } from "./logic/format";
 import { isCurrentWeek } from "./logic/week";
 import type { DayView, OpenReview, SessionView, WeekData } from "./types";
-
 const FORM_LABELS: Record<string, string> = {
   sitzung_nachtragen: "Sitzung nachtragen",
   sitzung_korrigieren: "Sitzung korrigieren",
@@ -29,7 +28,6 @@ const ABSENCE: Record<string, string> = {
   sonstiges: "Sonstiges",
   buerotag: "Bürotag",
 };
-
 export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
   static properties = {
     ...ArbeitszeitWeekCard.properties,
@@ -37,28 +35,22 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
     _correcting: { state: true },
     _correctError: { state: true },
   };
-
-  // `declare`: reactive properties must not be class fields (Lit's accessors)
   declare narrow: boolean;
   declare private _correcting?: Editing;
   declare private _correctError?: string;
   protected readonly defaultTitle = "Arbeitszeit";
-
   constructor() {
     super();
     this.narrow = false;
-    this._config = { type: "panel" }; // the base class loads once it has a config
+    this._config = { type: "panel" };
   }
-
   protected body(): never {
     throw new Error("the panel renders itself");
   }
-
   private _setCorrection(field: "start" | "end", value: string) {
     if (this._correcting)
       this._correcting = { ...this._correcting, [field]: value };
   }
-
   private _startCorrection(review: OpenReview) {
     this._correcting = {
       id: review.id,
@@ -69,7 +61,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
     this._correctError = undefined;
     this._editing = undefined;
   }
-
   private async _saveCorrection(review: OpenReview) {
     const fix = this._correcting;
     if (!fix) return;
@@ -92,7 +83,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
     this._correcting = undefined;
     await this._load();
   }
-
   private _openForm(entityId: string) {
     this.dispatchEvent(
       new CustomEvent("hass-more-info", {
@@ -102,7 +92,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
       }),
     );
   }
-
   private _renderSession(session: SessionView) {
     const editing =
       this._editing?.id === session.id ? this._editing : undefined;
@@ -115,8 +104,7 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
               type="time"
               data-field="start"
               .value=${editing.start}
-              @input=${(e: Event) =>
-                this._setField("start", (e.target as HTMLInputElement).value)}
+              @input=${(e: Event) => this._setField("start", (e.target as HTMLInputElement).value)}
           /></label>
           <label
             >Ende
@@ -124,8 +112,7 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
               type="time"
               data-field="end"
               .value=${editing.end}
-              @input=${(e: Event) =>
-                this._setField("end", (e.target as HTMLInputElement).value)}
+              @input=${(e: Event) => this._setField("end", (e.target as HTMLInputElement).value)}
           /></label>
           <label class="note"
             >Notiz
@@ -133,8 +120,7 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
               type="text"
               data-field="note"
               .value=${editing.note}
-              @input=${(e: Event) =>
-                this._setField("note", (e.target as HTMLInputElement).value)}
+              @input=${(e: Event) => this._setField("note", (e.target as HTMLInputElement).value)}
           /></label>
         </div>
         ${this._renderError(this._editError)}
@@ -207,7 +193,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
       </span>
     </li>`;
   }
-
   private _renderDay(day: DayView, today: string) {
     const index = weekdayIndex(day.date);
     const credited = day.worked_h + day.einsatz_credit_h;
@@ -266,7 +251,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
       }
     </section>`;
   }
-
   private _renderReview(review: OpenReview, week: WeekData) {
     const fix =
       this._correcting?.id === review.id ? this._correcting : undefined;
@@ -282,11 +266,7 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
                     type="time"
                     data-field="start"
                     .value=${fix.start}
-                    @input=${(e: Event) =>
-                      this._setCorrection(
-                        "start",
-                        (e.target as HTMLInputElement).value,
-                      )}
+                    @input=${(e: Event) => this._setCorrection("start", (e.target as HTMLInputElement).value)}
                 /></label>
                 <label
                   >Ende
@@ -294,11 +274,7 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
                     type="time"
                     data-field="end"
                     .value=${fix.end}
-                    @input=${(e: Event) =>
-                      this._setCorrection(
-                        "end",
-                        (e.target as HTMLInputElement).value,
-                      )}
+                    @input=${(e: Event) => this._setCorrection("end", (e.target as HTMLInputElement).value)}
                 /></label>
               </div>
               ${this._renderError(this._correctError)}
@@ -354,7 +330,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
       }
     </div>`;
   }
-
   private _renderQuestions(week: WeekData) {
     if (!week.open_reviews.length && !week.pending_breaks.length)
       return nothing;
@@ -386,7 +361,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
       )}
     </section>`;
   }
-
   private _renderForms(week: WeekData) {
     const forms = Object.keys(FORM_LABELS).filter(
       (name) => week.forms[name] && name !== "erkennung_korrigieren",
@@ -413,7 +387,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
       }
     </section>`;
   }
-
   render() {
     const week = this._data;
     return html`
@@ -482,7 +455,6 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
       </main>
     `;
   }
-
   static styles = css`
     :host {
       display: block;

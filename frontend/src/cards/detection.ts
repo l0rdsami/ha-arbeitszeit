@@ -1,7 +1,6 @@
 import { css, html, nothing } from "lit";
 import type { DetectionData } from "../types";
 import { ArbeitszeitCard, cardStyles } from "./base";
-
 const VERDICT: Record<DetectionData["verdict"], string> = {
   arbeit: "Arbeit",
   pc_aktiv: "PC aktiv",
@@ -15,17 +14,14 @@ const SIGNALS: Record<string, string> = {
   pc_active: "PC aktiv",
   start_ok: "Start erlaubt",
 };
-
 function yesNo(value: boolean | null | undefined) {
   return value === true ? "Ja" : value === false ? "Nein" : "Unbekannt";
 }
-
 export class ArbeitszeitDetectionCard extends ArbeitszeitCard<DetectionData> {
   protected readonly defaultTitle = "Erkennung";
   protected message() {
     return { type: "arbeitszeit/detection" };
   }
-
   protected body(data: DetectionData) {
     return html`
       <div class="verdict" data-verdict>
@@ -68,7 +64,6 @@ export class ArbeitszeitDetectionCard extends ArbeitszeitCard<DetectionData> {
       }
     `;
   }
-
   static styles = [
     cardStyles,
     css`

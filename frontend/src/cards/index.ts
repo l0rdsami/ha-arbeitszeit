@@ -5,7 +5,6 @@ import { ArbeitszeitReviewsCard } from "./reviews";
 import { ArbeitszeitSessionsCard } from "./sessions";
 import { ArbeitszeitSummaryCard } from "./summary";
 import { ArbeitszeitWeekCard } from "./week";
-
 interface Definition {
   tag: string;
   card: typeof LitElement;
@@ -13,7 +12,6 @@ interface Definition {
   description: string;
   switches: Switch[];
 }
-
 const DEFINITIONS: Definition[] = [
   {
     tag: "arbeitszeit-summary",
@@ -72,7 +70,6 @@ const DEFINITIONS: Definition[] = [
     ],
   },
 ];
-
 interface CustomCardEntry {
   type: string;
   name: string;
@@ -80,9 +77,10 @@ interface CustomCardEntry {
   preview: boolean;
 }
 const registry = ((
-  window as unknown as { customCards?: CustomCardEntry[] }
+  window as unknown as {
+    customCards?: CustomCardEntry[];
+  }
 ).customCards ??= []);
-
 for (const def of DEFINITIONS) {
   const editorTag = `${def.tag}-editor`;
   if (!customElements.get(editorTag))

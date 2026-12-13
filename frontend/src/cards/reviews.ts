@@ -4,7 +4,6 @@ import { formatDay } from "../logic/format";
 import type { OpenReview, WeekData } from "../types";
 import { cardStyles } from "./base";
 import { ArbeitszeitWeekCard } from "./week-card";
-
 interface Correcting {
   id: string;
   startDate: string;
@@ -12,17 +11,14 @@ interface Correcting {
   start: string;
   end: string;
 }
-
 export class ArbeitszeitReviewsCard extends ArbeitszeitWeekCard {
   static properties = {
     ...ArbeitszeitWeekCard.properties,
     _correcting: { state: true },
     _correctError: { state: true },
   };
-
   declare private _correcting?: Correcting;
   declare private _correctError?: string;
-
   protected readonly defaultTitle = "Offene Fragen";
   private _hidden() {
     const empty =
@@ -32,21 +28,16 @@ export class ArbeitszeitReviewsCard extends ArbeitszeitWeekCard {
       !this._data.pending_breaks.length;
     return empty && this._flag("hide_when_empty", false);
   }
-
   render() {
     return this._hidden() ? nothing : super.render();
   }
-
   updated() {
     this.toggleAttribute("hidden", this._hidden());
   }
-
   protected busy() {
     return !!this._correcting;
   }
-
   private _startCorrection(r: OpenReview) {
-    // the integration sends the detected local dates and times
     this._correcting = {
       id: r.id,
       startDate: r.date,
@@ -56,12 +47,10 @@ export class ArbeitszeitReviewsCard extends ArbeitszeitWeekCard {
     };
     this._correctError = undefined;
   }
-
   private _setCorrection(field: "start" | "end", value: string) {
     if (this._correcting)
       this._correcting = { ...this._correcting, [field]: value };
   }
-
   private async _saveCorrection() {
     const c = this._correcting;
     if (!c) return;
@@ -85,7 +74,6 @@ export class ArbeitszeitReviewsCard extends ArbeitszeitWeekCard {
     this._correcting = undefined;
     await this._load();
   }
-
   private _renderCorrection(c: Correcting) {
     const input = (name: "start" | "end", label: string, value: string) =>
       html`<label
@@ -94,8 +82,7 @@ export class ArbeitszeitReviewsCard extends ArbeitszeitWeekCard {
           type="time"
           data-field=${name}
           .value=${value}
-          @input=${(e: Event) =>
-            this._setCorrection(name, (e.target as HTMLInputElement).value)}
+          @input=${(e: Event) => this._setCorrection(name, (e.target as HTMLInputElement).value)}
       /></label>`;
     return html`<div class="fields">
         ${input("start", "Beginn", c.start)} ${input("end", "Ende", c.end)}
@@ -117,7 +104,6 @@ export class ArbeitszeitReviewsCard extends ArbeitszeitWeekCard {
         </button>
       </span>`;
   }
-
   protected body(week: WeekData) {
     if (!week.open_reviews.length && !week.pending_breaks.length)
       return html`<p class="meta">Keine offenen Fragen.</p>`;
@@ -179,7 +165,6 @@ export class ArbeitszeitReviewsCard extends ArbeitszeitWeekCard {
       )}
     `;
   }
-
   static styles = [
     cardStyles,
     css`
