@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import pytest
 from homeassistant.exceptions import ServiceValidationError
 from pytest_homeassistant_custom_component.common import (

@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import pytest
 
 from ._helpers import call, hours, move_to, setup, state

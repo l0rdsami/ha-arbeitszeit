@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from ._detect import at, exactly, put, run_to, setup_detection, utc
 from ._store_data import stored
 

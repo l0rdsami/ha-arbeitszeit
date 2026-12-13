@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from custom_components.arbeitszeit.core.model import AbsenceKind
 
 from ._detect import DAY, at, run_to, setup_detection

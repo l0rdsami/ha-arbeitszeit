@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import pytest
 from homeassistant.components import frontend
 from homeassistant.config_entries import ConfigEntryState

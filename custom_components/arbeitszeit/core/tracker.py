@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from dataclasses import dataclass, fields, replace
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
