@@ -189,23 +189,21 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   protected _errorText(err: unknown): string {
     return errorMessage(err, (key, values) => this.hass!.localize(key, values));
   }
-  protected async _act(call: () => Promise<unknown>): Promise<boolean> {
+  protected async _act(call: () => Promise<unknown>) {
     this._actionError = undefined;
     try {
       await call();
     } catch (err) {
       this._actionError = this._errorText(err);
-      return false;
+      return;
     }
     await this._load();
-    return true;
   }
   protected _service(service: string, data: Record<string, unknown>) {
     return this.hass!.callService("arbeitszeit", service, data);
   }
-  protected _flag(name: string, fallback = true): boolean {
-    const value = this._config?.[name];
-    return typeof value === "boolean" ? value : fallback;
+  protected _flag(name: string): boolean {
+    return this._config?.[name] !== false;
   }
   protected _renderError(message?: string) {
     return message

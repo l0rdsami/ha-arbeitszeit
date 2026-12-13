@@ -691,16 +691,16 @@ var Oe = 6e4, U = o`
 		try {
 			await e();
 		} catch (e) {
-			return this._actionError = this._errorText(e), !1;
+			this._actionError = this._errorText(e);
+			return;
 		}
-		return await this._load(), !0;
+		await this._load();
 	}
 	_service(e, t) {
 		return this.hass.callService("arbeitszeit", e, t);
 	}
-	_flag(e, t = !0) {
-		let n = this._config?.[e];
-		return typeof n == "boolean" ? n : t;
+	_flag(e) {
+		return this._config?.[e] !== !1;
 	}
 	_renderError(e) {
 		return e ? j`<div class="error" data-error role="alert">${e}</div>` : N;
@@ -856,16 +856,6 @@ var Fe = o`
 			[e]: t
 		};
 	}
-	async _attempt(e, t, n) {
-		t(void 0);
-		try {
-			await e();
-		} catch (e) {
-			t(this._errorText(e));
-			return;
-		}
-		n(), await this._load();
-	}
 	async _save(e) {
 		let t = this._editing;
 		if (!t) return;
@@ -874,7 +864,13 @@ var Fe = o`
 		if (t.end === "" && !e.running) return n("Bitte ein Ende eingeben.");
 		let r = we(e, t);
 		if (!r) return n("Nichts geändert.");
-		await this._attempt(() => this._service("edit_session", r), n, () => this._editing = void 0);
+		n(void 0);
+		try {
+			await this._service("edit_session", r);
+		} catch (e) {
+			return n(this._errorText(e));
+		}
+		this._editing = void 0, await this._load();
 	}
 	async _delete(e) {
 		this._confirmDelete = void 0, await this._act(() => this._service("delete_session", { session_id: e.id }));
@@ -1263,11 +1259,8 @@ var We = class extends W {
       }
     `];
 }, Ge = class extends V {
-	static properties = {
-		hass: { attribute: !1 },
-		_config: { state: !0 }
-	};
-	switches = [];
+	static properties = { _config: { state: !0 } };
+	switches = {};
 	setConfig(e) {
 		this._config = { ...e };
 	}
@@ -1299,18 +1292,15 @@ var We = class extends W {
           .value=${typeof e.title == "string" ? e.title : ""}
           @input=${(e) => this._title(e.target.value)}
       /></label>
-      ${this.switches.map((t) => {
-			let n = e[t.name], r = typeof n == "boolean" ? n : t.fallback;
-			return j`<label class="row check"
-          ><input
-            type="checkbox"
-            data-field=${t.name}
-            .checked=${r}
-            @change=${(e) => this._switch(t.name, e.target.checked)}
-          />
-          ${t.label}</label
-        >`;
-		})}
+      ${Object.entries(this.switches).map(([t, n]) => j`<label class="row check"
+            ><input
+              type="checkbox"
+              data-field=${t}
+              .checked=${e[t] !== !1}
+              @change=${(e) => this._switch(t, e.target.checked)}
+            />
+            ${n}</label
+          >`)}
     </div>` : j``;
 	}
 	static styles = o`
@@ -1552,56 +1542,32 @@ var qe = class extends $ {
 		card: Ye,
 		name: "Arbeitszeit: Übersicht",
 		description: "Heute, Woche und Saldo auf einen Blick.",
-		switches: [
-			{
-				name: "show_today",
-				label: "Heute anzeigen",
-				fallback: !0
-			},
-			{
-				name: "show_week",
-				label: "Woche anzeigen",
-				fallback: !0
-			},
-			{
-				name: "show_balance",
-				label: "Saldo anzeigen",
-				fallback: !0
-			}
-		]
+		switches: {
+			show_today: "Heute anzeigen",
+			show_week: "Woche anzeigen",
+			show_balance: "Saldo anzeigen"
+		}
 	},
 	{
 		tag: "arbeitszeit-week",
 		card: Xe,
 		name: "Arbeitszeit: Woche",
 		description: "Balken je Tag mit Soll-Linie und Einsatz-Anrechnung.",
-		switches: [{
-			name: "show_einsatz",
-			label: "Einsatz-Anrechnung anzeigen",
-			fallback: !0
-		}]
+		switches: { show_einsatz: "Einsatz-Anrechnung anzeigen" }
 	},
 	{
 		tag: "arbeitszeit-sessions",
 		card: qe,
 		name: "Arbeitszeit: Sitzungen",
 		description: "Sitzungen der Woche, bearbeiten und löschen.",
-		switches: [{
-			name: "show_breaks",
-			label: "Pausen anzeigen",
-			fallback: !0
-		}]
+		switches: { show_breaks: "Pausen anzeigen" }
 	},
 	{
 		tag: "arbeitszeit-detection",
 		card: We,
 		name: "Arbeitszeit: Erkennung",
 		description: "Urteil, Gründe und Signale der Erkennung (aktualisiert sich alle 60 s).",
-		switches: [{
-			name: "show_signals",
-			label: "Signale anzeigen",
-			fallback: !0
-		}]
+		switches: { show_signals: "Signale anzeigen" }
 	}
 ], Qe = window.customCards ??= [];
 for (let e of Ze) {

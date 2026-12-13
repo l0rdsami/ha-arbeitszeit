@@ -37,12 +37,7 @@ export interface WeekData {
   week_start: string;
   week_end: string;
   today: string;
-  totals: {
-    worked_h: number;
-    credit_h: number;
-    target_h: number;
-    delta_h: number;
-  };
+  totals: Figures;
   days: DayView[];
   pending_breaks: PendingBreak[];
   forms: Record<string, string>;

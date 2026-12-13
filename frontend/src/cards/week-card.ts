@@ -123,21 +123,6 @@ export abstract class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
   protected _setField(name: keyof Edit, value: string) {
     if (this._editing) this._editing = { ...this._editing, [name]: value };
   }
-  private async _attempt(
-    call: () => Promise<unknown>,
-    fail: (text?: string) => void,
-    done: () => void,
-  ) {
-    fail(undefined);
-    try {
-      await call();
-    } catch (err) {
-      fail(this._errorText(err));
-      return;
-    }
-    done();
-    await this._load();
-  }
   protected async _save(session: SessionView) {
     const edit = this._editing;
     if (!edit) return;
@@ -148,11 +133,14 @@ export abstract class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
       return fail("Bitte ein Ende eingeben.");
     const data = buildEditSession(session, edit);
     if (!data) return fail("Nichts geändert.");
-    await this._attempt(
-      () => this._service("edit_session", data),
-      fail,
-      () => (this._editing = undefined),
-    );
+    fail(undefined);
+    try {
+      await this._service("edit_session", data);
+    } catch (err) {
+      return fail(this._errorText(err));
+    }
+    this._editing = undefined;
+    await this._load();
   }
   protected async _delete(session: SessionView) {
     this._confirmDelete = undefined;

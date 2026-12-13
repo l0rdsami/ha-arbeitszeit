@@ -1,6 +1,6 @@
 import type { LitElement } from "lit";
 import { ArbeitszeitDetectionCard } from "./detection";
-import { editorFor, type Switch } from "./editor";
+import { editorFor } from "./editor";
 import { ArbeitszeitSessionsCard } from "./sessions";
 import { ArbeitszeitSummaryCard } from "./summary";
 import { ArbeitszeitWeekCard } from "./week";
@@ -9,7 +9,7 @@ interface Definition {
   card: typeof LitElement;
   name: string;
   description: string;
-  switches: Switch[];
+  switches: Record<string, string>;
 }
 const DEFINITIONS: Definition[] = [
   {
@@ -17,33 +17,29 @@ const DEFINITIONS: Definition[] = [
     card: ArbeitszeitSummaryCard,
     name: "Arbeitszeit: Übersicht",
     description: "Heute, Woche und Saldo auf einen Blick.",
-    switches: [
-      { name: "show_today", label: "Heute anzeigen", fallback: true },
-      { name: "show_week", label: "Woche anzeigen", fallback: true },
-      { name: "show_balance", label: "Saldo anzeigen", fallback: true },
-    ],
+    switches: {
+      show_today: "Heute anzeigen",
+      show_week: "Woche anzeigen",
+      show_balance: "Saldo anzeigen",
+    },
   },
   {
     tag: "arbeitszeit-week",
     card: ArbeitszeitWeekCard,
     name: "Arbeitszeit: Woche",
     description: "Balken je Tag mit Soll-Linie und Einsatz-Anrechnung.",
-    switches: [
-      {
-        name: "show_einsatz",
-        label: "Einsatz-Anrechnung anzeigen",
-        fallback: true,
-      },
-    ],
+    switches: {
+      show_einsatz: "Einsatz-Anrechnung anzeigen",
+    },
   },
   {
     tag: "arbeitszeit-sessions",
     card: ArbeitszeitSessionsCard,
     name: "Arbeitszeit: Sitzungen",
     description: "Sitzungen der Woche, bearbeiten und löschen.",
-    switches: [
-      { name: "show_breaks", label: "Pausen anzeigen", fallback: true },
-    ],
+    switches: {
+      show_breaks: "Pausen anzeigen",
+    },
   },
   {
     tag: "arbeitszeit-detection",
@@ -51,9 +47,9 @@ const DEFINITIONS: Definition[] = [
     name: "Arbeitszeit: Erkennung",
     description:
       "Urteil, Gründe und Signale der Erkennung (aktualisiert sich alle 60 s).",
-    switches: [
-      { name: "show_signals", label: "Signale anzeigen", fallback: true },
-    ],
+    switches: {
+      show_signals: "Signale anzeigen",
+    },
   },
 ];
 interface CustomCardEntry {
