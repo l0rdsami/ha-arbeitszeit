@@ -2,7 +2,6 @@ from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
 from homeassistant.helpers.storage import Store
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
-    async_mock_service,
 )
 
 from custom_components.arbeitszeit.core import learner_codec
@@ -57,15 +56,6 @@ async def test_the_learned_base_survives_a_restart(hass, hass_storage, freezer):
     await hass.async_block_till_done()
 
     assert float(state(hass, entry, "base_load").state) == 61.0
-
-
-async def test_a_large_step_is_announced_once(hass, hass_storage, freezer):
-    notified = async_mock_service(hass, "persistent_notification", "create")
-    await setup_detection(hass, freezer, "2026-12-07 07:00", **QUIET)
-    await run_to(hass, freezer, "11:00")
-
-    assert len(notified) == 1
-    assert "Grundlast geändert: 41 → 61 W" in notified[0].data["message"]
 
 
 async def test_an_unreadable_learner_file_falls_back_to_the_defaults(

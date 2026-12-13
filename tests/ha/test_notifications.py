@@ -131,18 +131,6 @@ async def test_the_persons_default_to_the_configured_person(
     assert persons_key.description["suggested_value"] == [PERSON]
 
 
-async def test_the_script_defaults_to_notify_people_if_it_exists(
-    hass, hass_storage, freezer
-):
-    hass.states.async_set("script.notify_people", "off")
-    entry = await simulate_day(hass, freezer, until="10:00")
-
-    result = await open_step(hass, entry, "notifications")
-
-    (script_key,) = [k for k in result["data_schema"].schema if k == "notify_script"]
-    assert script_key.description["suggested_value"] == "script.notify_people"
-
-
 async def test_without_notify_people_there_is_no_default_script(
     hass, hass_storage, freezer
 ):

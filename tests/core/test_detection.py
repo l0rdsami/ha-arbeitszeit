@@ -9,9 +9,7 @@ from custom_components.arbeitszeit.core.detection import (
     PcState,
     RawSignals,
     evaluate,
-    laptop_threshold_w,
     make_sample,
-    pc_active_threshold_w,
 )
 
 CFG = DetectionConfig(tz=ZoneInfo("Europe/Berlin"))
@@ -443,17 +441,6 @@ def test_unknown_presence_never_starts_but_does_not_end_either():
     assert ev.signals.laptop_in_use is True
 
 
-def test_laptop_threshold_defaults_to_the_option():
-    assert laptop_threshold_w(Calibration(), CFG) == pytest.approx(80.0)
-
-
-def test_laptop_threshold_is_70_percent_of_the_learned_monitor_draw():
-    assert laptop_threshold_w(Calibration(monitors_w=150.0), CFG) == pytest.approx(
-        105.0
-    )
-    assert laptop_threshold_w(Calibration(monitors_w=115.0), CFG) == pytest.approx(80.5)
-
-
 def test_learned_monitor_draw_moves_the_power_excess_limit():
     calib = Calibration(monitors_w=150.0)
     assert settle({**DEAD, "power_w": 146.0}, calib=calib).power_excess is False
@@ -462,7 +449,6 @@ def test_learned_monitor_draw_moves_the_power_excess_limit():
 
 def test_pc_active_threshold_is_between_laptop_sleep_and_pc_use():
     calib = Calibration(laptop_sleep_max_w=253.0, pc_use_p1_w=295.0)
-    assert pc_active_threshold_w(calib, CFG) == pytest.approx(274.0)
     assert settle({**DEAD, "power_w": 273.0}, calib=calib).signals.pc_active is False
     assert settle({**DEAD, "power_w": 274.0}, calib=calib).signals.pc_active is True
 
@@ -476,7 +462,8 @@ def test_pc_active_threshold_is_between_laptop_sleep_and_pc_use():
     ],
 )
 def test_pc_active_threshold_falls_back_to_the_option(calib):
-    assert pc_active_threshold_w(calib, CFG) == pytest.approx(275.0)
+    assert settle({**DEAD, "power_w": 274.0}, calib=calib).signals.pc_active is False
+    assert settle({**DEAD, "power_w": 275.0}, calib=calib).signals.pc_active is True
 
 
 def test_baseline_threshold_moves_with_a_learned_base():

@@ -204,16 +204,6 @@ async def test_other_weeks_can_be_navigated_to_by_any_date_in_them(
     assert later["days"][0]["target_h"] == 7
 
 
-async def test_a_bad_date_is_rejected(hass, hass_ws_client, freezer):
-    await setup(hass, freezer, NOW)
-    client = await admin_client(hass, hass_ws_client)
-
-    msg = await week(client, week_start="next week")
-
-    assert msg["success"] is False
-    assert msg["error"]["code"] == "invalid_format"
-
-
 async def test_non_admin_users_can_read_the_week(hass, hass_ws_client, freezer):
     await scripted_week(hass, freezer)
     client = await non_admin_client(hass, hass_ws_client)

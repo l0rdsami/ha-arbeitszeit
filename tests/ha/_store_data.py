@@ -3,7 +3,7 @@ from copy import deepcopy
 KEY = "arbeitszeit.data"
 
 
-def stored(hass_storage: dict, name: str = "sessions") -> list[dict]:
+def stored(hass_storage: dict, name: str = "sessions"):
     return hass_storage[KEY]["data"][name]
 
 

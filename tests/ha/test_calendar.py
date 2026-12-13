@@ -8,14 +8,11 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import async_mock_service
 
 from ._helpers import DOMAIN, call, entity_id, hours, local, move_to, setup, state
-from ._store_data import KEY, stored
+from ._store_data import KEY
+from ._store_data import stored as sessions
 from .test_options_flow import open_step, submit
 
 NOW = "2026-12-07 16:00"
-
-
-def sessions(hass_storage: dict) -> list[dict]:
-    return stored(hass_storage)
 
 
 def calendar_id(hass: HomeAssistant, entry) -> str:

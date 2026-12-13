@@ -4,25 +4,15 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 
+from custom_components.arbeitszeit.config_flow import HOLIDAY_LABELS
+from custom_components.arbeitszeit.texts import translations
+
 from ._helpers import call, hours, move_to, serve_holidays, setup, targets
 from ._store_data import stored
+from ._week import FOUR_DAY_MINUTES, FOUR_DAYS, week
 from .test_holidays import DEFAULT_WEEK, PAYLOAD_2026, PAYLOAD_2027
 
 NOW = "2026-12-09 10:00"
-DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-
-
-def hm(h: int, m: int = 0) -> dict:
-    return {"hours": h, "minutes": m, "seconds": 0}
-
-
-def week(*hours_per_day: tuple[int, int]) -> dict:
-    padded = [*hours_per_day, *[(0, 0)] * (7 - len(hours_per_day))]
-    return {day: hm(*value) for day, value in zip(DAYS, padded, strict=True)}
-
-
-FOUR_DAYS = week((8, 45), (8, 45), (8, 45), (8, 45), (0, 0))
-FOUR_DAY_MINUTES = [525, 525, 525, 525, 0, 0, 0]
 
 
 async def open_step(hass: HomeAssistant, entry, *path: str) -> dict:
@@ -380,9 +370,7 @@ async def test_the_known_regional_days_get_fixed_german_labels(
 
     result = await open_step(hass, entry, "holidays")
 
-    assert result["description_placeholders"]["notes"] == (
-        "Mariä Himmelfahrt: Gilt nur in Gemeinden mit überwiegend katholischer "
-        "Bevölkerung\n"
-        "Augsburger Friedensfest: Gilt nur in der Stadt Augsburg\n"
-        "Buß- und Bettag: Kein gesetzlicher Feiertag, nur schulfrei"
-    )
+    texts = await translations(hass, "common")
+    assert set(result["description_placeholders"]["notes"].split("\n")) == {
+        f"{name}: {texts[key]}" for name, key in HOLIDAY_LABELS.items()
+    }

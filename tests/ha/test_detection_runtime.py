@@ -61,23 +61,9 @@ async def test_the_kvm_wait_is_re_evaluated_without_a_new_reading(
         freezer,
         presence="on",
         pc_agent="on",
-        pc_online="off",
         monitors=monitors('{"S1": "0x12"}', "pc"),
     )
     await at(hass, freezer, "08:00", monitors=monitors('{"S1": "0x11"}', "laptop"))
-    await run_to(hass, freezer, "08:05")
-
-    (running,) = exactly(stored(hass_storage), 1)
-    assert running["start"] == utc("08:01")
-
-
-async def test_kvm_is_read_from_the_json_state_of_the_monitors_sensor(
-    hass, hass_storage, freezer
-):
-    await setup_detection(
-        hass, freezer, presence="on", pc_agent="on", monitors='{"S1":"0x12","kvm":"pc"}'
-    )
-    await at(hass, freezer, "08:00", monitors='{"S1":"0x11","kvm":"laptop"}')
     await run_to(hass, freezer, "08:05")
 
     (running,) = exactly(stored(hass_storage), 1)

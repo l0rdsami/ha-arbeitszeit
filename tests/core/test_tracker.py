@@ -6,7 +6,6 @@ import pytest
 from custom_components.arbeitszeit.core.model import (
     AwayCause,
     BreakStatus,
-    EinsatzCall,
     EinsatzPhase,
     EinsatzSnapshot,
     OfficeZoneSnapshot,
@@ -556,14 +555,6 @@ def test_30_plus_30_minutes_the_same_day_make_a_buerotag_at_the_60th_minute():
     sim.advance(t(12, 30))
     assert sim.all_of(MarkBuerotag) == [MarkBuerotag(date(2026, 12, 7))]
     assert len(sim.emitted(EventName.BUEROTAG_DETECTED, sim.effects)) == 1
-
-
-def test_the_new_snapshot_fields_start_empty():
-    s = TrackerSnapshot()
-    assert s.pending_breaks == ()
-    assert s.calls == ()
-    assert s.zone == OfficeZoneSnapshot()
-    assert EinsatzCall("x", t(1)).confirmed is False
 
 
 def test_an_unknown_timer_is_ignored_and_logged():

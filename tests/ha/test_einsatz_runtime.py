@@ -61,7 +61,7 @@ async def test_a_call_that_starts_when_leaving_home_closes_the_work_session(
     hass, hass_storage, freezer
 ):
     seen = {n: async_capture_events(hass, f"arbeitszeit_{n}") for n in EVENTS}
-    await working(hass, freezer)
+    entry = await working(hass, freezer)
 
     await leave_for_call(hass, freezer, "10:00", "10:04")
     await run_to(hass, freezer, "10:30")
@@ -74,11 +74,7 @@ async def test_a_call_that_starts_when_leaving_home_closes_the_work_session(
     assert einsatz["confirmed"] is True
     assert len(seen["einsatz_started"]) == 1
     assert seen["einsatz_ended"] == [] and seen["einsatz_check"] == []
-    assert state(hass, entry_of(hass), "status").state == "einsatz"
-
-
-def entry_of(hass):
-    return hass.config_entries.async_entries("arbeitszeit")[0]
+    assert state(hass, entry, "status").state == "einsatz"
 
 
 @pytest.mark.parametrize(
