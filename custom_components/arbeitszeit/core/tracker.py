@@ -72,6 +72,8 @@ class ActionKind(StrEnum):
     BREAK_KEEP = "break_keep"
     EINSATZ_ENDED = "einsatz_ended"
     CONFIRM_EINSATZ = "confirm_einsatz"
+    MANUAL_START = "manual_start"
+    MANUAL_STOP = "manual_stop"
 
 
 @dataclass(frozen=True)
@@ -114,22 +116,10 @@ class UserAction:
     kind: ActionKind
     at: datetime
     break_id: str | None = None
-    alarm_at: datetime | None = None
+    moment: datetime | None = None
 
 
-@dataclass(frozen=True)
-class ManualStart:
-    at: datetime
-    start: datetime
-
-
-@dataclass(frozen=True)
-class ManualStop:
-    at: datetime
-    end: datetime
-
-
-Event = Signals | TimerFired | UserAction | ManualStart | ManualStop
+Event = Signals | TimerFired | UserAction
 
 
 @dataclass(frozen=True)
@@ -232,13 +222,10 @@ def step(
         run.on_timer_fired(event.name, event.at)
     else:
         run.fire_due(event.at, skip=READING_TIMERS)
-        handlers = {
-            Signals: run.on_signals,
-            UserAction: run.on_action,
-            ManualStart: run.on_manual_start,
-            ManualStop: run.on_manual_stop,
-        }
-        handlers[type(event)](event)
+        if isinstance(event, Signals):
+            run.on_signals(event)
+        else:
+            run.on_action(event)
     return run.result()
 
 
@@ -569,17 +556,16 @@ class _Run:
             self._back_to_work()
             self.hold_away = cause
             self.emit(EventName.RESUMED)
-        elif kind is ActionKind.STOP and self.has_session:
-            self._close_work(act.at, CloseReason.MANUAL, rearm=True)
-        elif kind in (ActionKind.DISCARD, ActionKind.DELETE) and self.has_session:
-            sid = self._end_work()
-            self._drop_breaks(sid)
-            if kind is ActionKind.DISCARD:
-                self.effects.append(DiscardSession(sid, "false_positive"))
-                self.log("false_positive", session_id=sid)
-            else:
-                self.effects.append(DiscardSession(sid, "deleted"))
-            self.emit(EventName.DISCARDED, session_id=sid)
+        elif kind is ActionKind.MANUAL_START and self.state is TrackerState.IDLE:
+            assert act.moment is not None
+            self._open_work(act.moment, SessionSource.MANUAL)
+        elif kind in (ActionKind.STOP, ActionKind.MANUAL_STOP) and self.has_session:
+            self._close_work(act.moment or act.at, CloseReason.MANUAL, rearm=True)
+        elif kind is ActionKind.DISCARD and self.has_session:
+            self.log("false_positive", session_id=self._discard_work("false_positive"))
+            self.rearm_required = True
+        elif kind is ActionKind.DELETE and self.has_session:
+            self._discard_work("deleted")
             self.rearm_required = True
         elif kind in (ActionKind.BREAK_DEDUCT, ActionKind.BREAK_KEEP):
             self._answer_break(act)
@@ -590,11 +576,15 @@ class _Run:
         else:
             self.ignored(kind)
 
-    def _drop_breaks(self, session_id: str) -> None:
+    def _discard_work(self, reason: str) -> str:
+        sid = self._end_work()
         for break_id, owner in list(self.break_sessions.items()):
-            if owner == session_id:
+            if owner == sid:
                 del self.break_sessions[break_id]
                 self.pending_breaks.remove(break_id)
+        self.effects.append(DiscardSession(sid, reason))
+        self.emit(EventName.DISCARDED, session_id=sid)
+        return sid
 
     def _answer_break(self, act: UserAction) -> None:
         if act.break_id not in self.pending_breaks:
@@ -610,18 +600,6 @@ class _Run:
         )
         self.effects.append(SetBreakStatus(act.break_id, status))
         self.emit(EventName.BREAK_ANSWERED, break_id=act.break_id, status=status.value)
-
-    def on_manual_start(self, ev: ManualStart) -> None:
-        if self.state is not TrackerState.IDLE:
-            self.log("ignored_action", action="manual_start", state=self.state.value)
-            return
-        self._open_work(ev.start, SessionSource.MANUAL)
-
-    def on_manual_stop(self, ev: ManualStop) -> None:
-        if not self.has_session:
-            self.log("ignored_action", action="manual_stop", state=self.state.value)
-            return
-        self._close_work(ev.end, CloseReason.MANUAL, rearm=True)
 
     def _open_call(self) -> EinsatzCall | None:
         return next((c for c in reversed(self.calls) if c.ended_at is None), None)
@@ -683,10 +661,7 @@ class _Run:
             end = min(alarm_at, self.away_since or alarm_at)
             start = self.open_session_start
             if start is not None and end <= start:
-                sid = self._end_work()
-                self._drop_breaks(sid)
-                self.effects.append(DiscardSession(sid, "zero_length"))
-                self.emit(EventName.DISCARDED, session_id=sid)
+                self._discard_work("zero_length")
             else:
                 self._close_work(end, CloseReason.EINSATZ)
         self.emit(
@@ -707,7 +682,7 @@ class _Run:
         self.emit(EventName.EINSATZ_ENDED, session_id=call.session_id, end=at)
 
     def _confirm_late(self, act: UserAction) -> None:
-        wanted = act.alarm_at
+        wanted = act.moment
         gaps = (
             []
             if wanted is None

@@ -442,14 +442,12 @@ class Engine:
         return result.effects
 
     def manual_start(self, start: datetime) -> str | None:
-        at = dt_util.utcnow()
-        effects = self._run(tracker.ManualStart(at, start), at)
+        effects = self._action(tracker.ActionKind.MANUAL_START, moment=start)
         opened = (e for e in effects if isinstance(e, tracker.OpenSession))
         return next((e.session_id for e in opened), None)
 
     def manual_stop(self, end: datetime) -> bool:
-        at = dt_util.utcnow()
-        effects = self._run(tracker.ManualStop(at, end), at)
+        effects = self._action(tracker.ActionKind.MANUAL_STOP, moment=end)
         return any(isinstance(e, tracker.CloseSession) for e in effects)
 
     def _action(
@@ -463,7 +461,7 @@ class Engine:
         return any(isinstance(e, tracker.Log) and e.kind == kind for e in effects)
 
     def confirm_einsatz(self, alarm_at: datetime) -> str:
-        effects = self._action(tracker.ActionKind.CONFIRM_EINSATZ, alarm_at=alarm_at)
+        effects = self._action(tracker.ActionKind.CONFIRM_EINSATZ, moment=alarm_at)
         if any(isinstance(e, tracker.ConfirmEinsatz) for e in effects):
             return "confirmed"
         return "no_match" if self._logged(effects, "einsatz_no_match") else "noop"

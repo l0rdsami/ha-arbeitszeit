@@ -477,7 +477,7 @@ def test_late_confirmation_three_hours_later_confirms_and_touches_no_work():
     sim.advance(t(14, 10))
     sim.sig(t(14, 50), einsatz_alarm=False)
     work_before = sim.session(0)
-    sim.act(ActionKind.CONFIRM_EINSATZ, t(17, 50), alarm_at=t(14, 1))
+    sim.act(ActionKind.CONFIRM_EINSATZ, t(17, 50), moment=t(14, 1))
     assert [type(e) for e in sim.last] == [ConfirmEinsatz]
     call = next(s for s in sim.sessions.values() if s.kind is SessionKind.EINSATZ)
     assert call.confirmed is True
@@ -498,7 +498,7 @@ def test_unconfirmed_for_24_hours_after_the_end_discards_the_call():
 
 def test_a_confirmed_call_is_not_discarded_when_its_day_is_over():
     sim = call_while_away_from_home()
-    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 0), alarm_at=t(14, 0))
+    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 0), moment=t(14, 0))
     sim.advance(t(14, 50, day=8))
     assert len(sim.sessions) == 1
     assert sim.session().confirmed is True
@@ -509,7 +509,7 @@ def test_a_still_running_unconfirmed_call_can_be_confirmed_late():
     sim = Sim(person_home=False)
     sim.sig(t(14, 0), einsatz_alarm=True)
     sim.advance(t(14, 10))
-    sim.act(ActionKind.CONFIRM_EINSATZ, t(14, 20), alarm_at=t(14, 0))
+    sim.act(ActionKind.CONFIRM_EINSATZ, t(14, 20), moment=t(14, 0))
     assert sim.session().confirmed is True
     assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
 
@@ -1264,12 +1264,12 @@ def test_a_call_is_confirmed_by_leaving_home_within_ten_minutes_of_the_alarm(
 def test_a_confirmation_matches_a_call_up_to_two_minutes_off(alarm_at, matches):
     sim = call_while_away_from_home()
 
-    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 0), alarm_at=alarm_at)
+    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 0), moment=alarm_at)
 
     assert sim.session().confirmed is matches
     assert len(sim.of(ConfirmEinsatz)) == int(matches)
     assert len(sim.logged("einsatz_no_match")) == int(not matches)
-    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 1), alarm_at=alarm_at)
+    sim.act(ActionKind.CONFIRM_EINSATZ, t(18, 1), moment=alarm_at)
     assert sim.of(ConfirmEinsatz) == []
 
 

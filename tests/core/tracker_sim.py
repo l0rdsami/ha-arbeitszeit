@@ -18,8 +18,6 @@ from custom_components.arbeitszeit.core.tracker import (
     CloseSession,
     ConfirmEinsatz,
     DiscardSession,
-    ManualStart,
-    ManualStop,
     OpenSession,
     SetBreakStatus,
     SetTimer,
@@ -123,10 +121,10 @@ class Sim:
         return self.send(UserAction(kind=kind, at=at, **kw))
 
     def manual_start(self, at, start):
-        return self.send(ManualStart(at=at, start=start))
+        return self.send(UserAction(ActionKind.MANUAL_START, at, moment=start))
 
     def manual_stop(self, at, end):
-        return self.send(ManualStop(at=at, end=end))
+        return self.send(UserAction(ActionKind.MANUAL_STOP, at, moment=end))
 
     def restore(self, at, einsatz_alarm=False):
         return self._apply(
