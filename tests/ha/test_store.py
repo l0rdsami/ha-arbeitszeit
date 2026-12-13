@@ -349,34 +349,3 @@ async def test_older_minor_version_is_taken_over_and_relabelled(
     assert len(entry.runtime_data.data.sessions) == 2
     assert hass_storage[KEY]["minor_version"] == 2
     assert same_facts(hass_storage[KEY]["data"], populated())
-
-
-async def test_migration_steps_run_in_order_and_the_result_is_saved(
-    hass: HomeAssistant, hass_storage: dict, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def to_v2(data: dict) -> dict:
-        return {**data, "bookings": [{"date": "2026-12-01", "minutes": 60, "note": ""}]}
-
-    monkeypatch.setattr(store_module, "STORAGE_VERSION", 2)
-    monkeypatch.setitem(store_module.MIGRATIONS, 1, to_v2)
-    hass_storage[KEY] = file_of({"sessions": []}, version=1)
-    entry = await _setup(hass)
-
-    assert entry.state is ConfigEntryState.LOADED
-    assert entry.runtime_data.data.bookings[0].minutes == 60
-    assert hass_storage[KEY]["version"] == 2
-
-
-async def test_missing_migration_step_fails_with_a_clear_message(
-    hass: HomeAssistant,
-    hass_storage: dict,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    monkeypatch.setattr(store_module, "STORAGE_VERSION", 2)
-    hass_storage[KEY] = file_of(populated(), version=1)
-    entry = await _setup(hass)
-
-    assert entry.state is ConfigEntryState.SETUP_ERROR
-    assert "no migration from version 1" in caplog.text
-    assert hass_storage[KEY] == file_of(populated(), version=1)

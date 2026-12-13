@@ -26,23 +26,11 @@ STORAGE_MINOR_VERSION = 1
 SAVE_DELAY = 1
 DETECTION_LOG_DAYS = 30
 
-MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {}
-
 
 class StoreError(Exception):
-    pass
-
-
-class StoreNewerError(StoreError):
-    pass
-
-
-class StoreUnreadableError(StoreError):
-    pass
-
-
-class StoreMigrationError(Exception):
-    pass
+    def __init__(self, reason: str, detail: object = "") -> None:
+        super().__init__(f"{reason}: {detail}")
+        self.reason = reason
 
 
 def _enc(value: Any) -> Any:
@@ -117,20 +105,9 @@ class _Store(Store[dict[str, Any]]):
     async def _async_migrate_func(
         self, old_major_version: int, old_minor_version: int, old_data: dict
     ) -> dict:
-        if (
-            old_major_version == STORAGE_VERSION
-            and old_minor_version > STORAGE_MINOR_VERSION
-        ):
-            raise StoreNewerError(
-                f"data is from minor version {old_minor_version}, "
-                f"this version understands {STORAGE_MINOR_VERSION}"
-            )
-        data = old_data
-        for version in range(old_major_version, STORAGE_VERSION):
-            if version not in MIGRATIONS:
-                raise StoreMigrationError(f"no migration from version {version}")
-            data = MIGRATIONS[version](data)
-        return data
+        if old_minor_version > STORAGE_MINOR_VERSION:
+            raise StoreError("newer_data", f"minor version {old_minor_version}")
+        return old_data
 
 
 def _store(hass: HomeAssistant, key: str = STORAGE_KEY) -> _Store:
@@ -147,16 +124,16 @@ async def _load_raw(store: _Store) -> dict[str, Any] | None:
     try:
         return await store.async_load()
     except UnsupportedStorageVersionError as err:
-        raise StoreNewerError(str(err)) from err
+        raise StoreError("newer_data", err) from err
 
 
 def _parse(raw: Any) -> StoreData:
     if not isinstance(raw, dict):
-        raise StoreUnreadableError(f"data is a {type(raw).__name__}, not an object")
+        raise StoreError("unreadable_data", f"a {type(raw).__name__}, not an object")
     try:
         return data_from_dict(raw)
     except (KeyError, ValueError, TypeError) as err:
-        raise StoreUnreadableError(f"{type(err).__name__}: {err}") from err
+        raise StoreError("unreadable_data", repr(err)) from err
 
 
 class ArbeitszeitStore:
@@ -187,19 +164,9 @@ class ArbeitszeitStore:
             await self.async_save()
 
 
-async def async_has_data(hass: HomeAssistant) -> bool:
+async def async_stored(hass: HomeAssistant) -> StoreData | None:
     raw = await _load_raw(_store(hass))
-    if raw is None:
-        return False
-    data = _parse(raw)
-    return bool(
-        data.sessions
-        or data.absences
-        or data.adjustments
-        or data.bookings
-        or data.schedules
-        or data.balance_base
-    )
+    return None if raw is None else _parse(raw)
 
 
 async def async_archive(hass: HomeAssistant) -> str:
@@ -215,11 +182,6 @@ async def async_archive(hass: HomeAssistant) -> str:
     await _store(hass, key).async_save(raw)
     await source.async_remove()
     return key
-
-
-async def async_has_schedules(hass: HomeAssistant) -> bool:
-    raw = await _load_raw(_store(hass))
-    return raw is not None and bool(_parse(raw).schedules)
 
 
 LEARNER_KEY = "arbeitszeit.learner"

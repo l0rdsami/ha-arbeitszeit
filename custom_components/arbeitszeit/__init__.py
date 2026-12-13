@@ -24,7 +24,7 @@ from .panel import (
 )
 from .runtime import Runtime, calendar_enabled
 from .services import async_register_services
-from .store import ArbeitszeitStore, StoreNewerError, StoreUnreadableError
+from .store import ArbeitszeitStore, StoreError
 from .websocket import async_register_commands
 
 _LOGGER = logging.getLogger(__name__)
@@ -47,13 +47,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     store = ArbeitszeitStore(hass)
     try:
         await store.async_load()
-    except StoreNewerError as err:
+    except StoreError as err:
         raise ConfigEntryError(
-            translation_domain=DOMAIN, translation_key="newer_data"
-        ) from err
-    except StoreUnreadableError as err:
-        raise ConfigEntryError(
-            translation_domain=DOMAIN, translation_key="unreadable_data"
+            translation_domain=DOMAIN, translation_key=err.reason
         ) from err
     runtime = Runtime(hass, entry, store)
     entry.runtime_data = runtime

@@ -45,13 +45,7 @@ from .core.detection import RelearnPart
 from .core.model import BalanceBase, Schedule
 from .core.schedule import drop_version, holiday_default, put_version, week_start
 from .core.validation import ValidationError, parse_hours
-from .store import (
-    StoreNewerError,
-    StoreUnreadableError,
-    async_archive,
-    async_has_data,
-    async_has_schedules,
-)
+from .store import StoreError, async_archive, async_stored
 from .texts import translations
 
 if TYPE_CHECKING:
@@ -185,6 +179,7 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._fresh = False
         self._schedule: tuple[int, ...] | None = None
+        self._stored = None
 
     @staticmethod
     @callback
@@ -193,12 +188,11 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
         try:
-            has_data = await async_has_data(self.hass)
-        except StoreNewerError:
-            return self.async_abort(reason="newer_data")
-        except StoreUnreadableError:
-            return self.async_abort(reason="unreadable_data")
-        if has_data:
+            stored = self._stored = await async_stored(self.hass)
+        except StoreError as err:
+            return self.async_abort(reason=err.reason)
+        facts = ("sessions", "absences", "adjustments", "bookings", "schedules")
+        if stored and (stored.balance_base or any(getattr(stored, f) for f in facts)):
             return await self.async_step_reinstall()
         return await self.async_step_schedule()
 
@@ -206,7 +200,7 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_menu(step_id="reinstall", menu_options=["keep", "fresh"])
 
     async def async_step_keep(self, user_input=None) -> ConfigFlowResult:
-        if await async_has_schedules(self.hass):
+        if self._stored.schedules:
             return await self.async_step_sensors()
         return await self.async_step_schedule()
 
