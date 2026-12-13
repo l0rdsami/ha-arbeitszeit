@@ -208,7 +208,7 @@ describe("registration", () => {
     }
   });
   it.each(CARDS)(
-    "%s is defined with a visual editor and a stub config",
+    "%s is defined with a visual editor, a stub config and a size",
     async (tag) => {
       const ctor = customElements.get(tag) as unknown as {
         getConfigElement(): Promise<HTMLElement> | HTMLElement;
@@ -218,83 +218,50 @@ describe("registration", () => {
       expect(ctor.getStubConfig()).toEqual({ type: `custom:${tag}` });
       const editor = await ctor.getConfigElement();
       expect(editor.tagName.toLowerCase()).toBe(`${tag}-editor`);
+      const el = (await mount(tag, fakeHass())) as unknown as {
+        getCardSize(): number;
+      };
+      expect(el.getCardSize()).toBeGreaterThan(0);
     },
   );
-  it.each(CARDS)("%s reports a card size", async (tag) => {
-    const el = await mount(tag, fakeHass());
-    expect(
-      (
-        el as unknown as {
-          getCardSize(): number;
-        }
-      ).getCardSize(),
-    ).toBeGreaterThan(0);
-  });
 });
 describe.each(CARDS)("%s (shared behaviour)", (tag) => {
-  it("shows a clear message while the integration is not loaded", async () => {
-    const hass = fakeHass(
-      {},
-      {
-        "arbeitszeit/week": {
-          code: "not_loaded",
-          message: "Arbeitszeit ist nicht geladen.",
-        },
-        "arbeitszeit/summary": {
-          code: "not_loaded",
-          message: "Arbeitszeit ist nicht geladen.",
-        },
-        "arbeitszeit/detection": {
-          code: "not_available",
-          message: "Erkennung ist nicht eingerichtet.",
-        },
-      },
-    );
-    const el = await mount(tag, hass);
-    const shown = q(el, "[data-unavailable]");
-    expect(shown, "no unavailable message").not.toBeNull();
-    expect(shown!.textContent).toMatch(/nicht (geladen|eingerichtet)/);
-  });
   it("does not crash before hass arrives", async () => {
     const el = await mount(tag, undefined);
     expect(q(el, "[data-unavailable]")).not.toBeNull();
   });
-  it("goes back to the data when the integration comes back", async () => {
-    const notLoaded = {
-      code: "not_loaded",
-      message: "Arbeitszeit ist nicht geladen.",
-    };
+  it("says it is not loaded and goes back to the data when it comes back", async () => {
     const failing: Record<string, unknown> = {
-      "arbeitszeit/week": notLoaded,
-      "arbeitszeit/summary": notLoaded,
-      "arbeitszeit/detection": notLoaded,
+      "arbeitszeit/week": {
+        code: "not_loaded",
+        message: "Arbeitszeit ist nicht geladen.",
+      },
+      "arbeitszeit/summary": {
+        code: "not_loaded",
+        message: "Arbeitszeit ist nicht geladen.",
+      },
+      "arbeitszeit/detection": {
+        code: "not_available",
+        message: "Erkennung ist nicht eingerichtet.",
+      },
     };
     const hass = fakeHass({}, failing);
     const el = await mount(tag, hass);
-    expect(q(el, "[data-unavailable]")).not.toBeNull();
+    expect(t(q(el, "[data-unavailable]"))).toMatch(
+      /nicht (geladen|eingerichtet)/,
+    );
     for (const key of Object.keys(failing)) delete failing[key];
     hass.changed();
     await settle(el);
     expect(q(el, "[data-unavailable]")).toBeNull();
-    expect(text(el)).not.toContain("nicht geladen");
-    expect(el.shadowRoot!.querySelector("[data-error]")).toBeNull();
+    expect(q(el, "[data-error]")).toBeNull();
     expect(text(el).length).toBeGreaterThan(20);
   });
   it("uses a container query so it fits a phone-width column", () => {
     const ctor = customElements.get(tag) as unknown as {
-      styles:
-        | {
-            cssText: string;
-          }
-        | {
-            cssText: string;
-          }[];
+      styles: { cssText: string } | { cssText: string }[];
     };
-    const css = (
-      [] as {
-        cssText: string;
-      }[]
-    )
+    const css = ([] as { cssText: string }[])
       .concat(ctor.styles)
       .map((s) => s.cssText)
       .join("");
@@ -407,6 +374,11 @@ describe("arbeitszeit-sessions", () => {
     const el = await mount("arbeitszeit-sessions", hass);
     click(el, "[data-session=s1] [data-action=edit]");
     await settle(el);
+    type(el, "start", "8h");
+    click(el, "[data-action=save]");
+    await settle(el);
+    expect(hass.callService).not.toHaveBeenCalled();
+    expect(q(el, "[data-error]")).not.toBeNull();
     type(el, "start", "08:15");
     click(el, "[data-action=save]");
     await settle(el);
@@ -419,34 +391,10 @@ describe("arbeitszeit-sessions", () => {
       },
     );
   });
-  it("shows the validation error of the service inline and keeps editing", async () => {
-    const hass = fakeHass();
-    hass.callService.mockRejectedValueOnce({
-      message: "Ende liegt vor Beginn",
-    });
-    const el = await mount("arbeitszeit-sessions", hass);
-    click(el, "[data-session=s1] [data-action=edit]");
-    await settle(el);
-    type(el, "end", "07:00");
-    click(el, "[data-action=save]");
-    await settle(el);
-    expect(t(q(el, "[data-error]"))).toContain("Ende liegt vor Beginn");
-    expect(q(el, "[data-action=save]")).not.toBeNull();
-  });
-  it("rejects a malformed time without calling the service", async () => {
+  it("deletes only after a confirmation and reloads the week", async () => {
     const hass = fakeHass();
     const el = await mount("arbeitszeit-sessions", hass);
-    click(el, "[data-session=s1] [data-action=edit]");
-    await settle(el);
-    type(el, "start", "8h");
-    click(el, "[data-action=save]");
-    await settle(el);
-    expect(hass.callService).not.toHaveBeenCalled();
-    expect(q(el, "[data-error]")).not.toBeNull();
-  });
-  it("deletes only after a confirmation, through arbeitszeit.delete_session", async () => {
-    const hass = fakeHass();
-    const el = await mount("arbeitszeit-sessions", hass);
+    const before = hass.callWS.mock.calls.length;
     click(el, "[data-session=s2] [data-action=delete]");
     await settle(el);
     expect(hass.callService).not.toHaveBeenCalled();
@@ -459,15 +407,6 @@ describe("arbeitszeit-sessions", () => {
         session_id: "s2",
       },
     );
-  });
-  it("reloads the week after a change", async () => {
-    const hass = fakeHass();
-    const el = await mount("arbeitszeit-sessions", hass);
-    const before = hass.callWS.mock.calls.length;
-    click(el, "[data-session=s2] [data-action=delete]");
-    await settle(el);
-    click(el, "[data-action=confirm-delete]");
-    await settle(el);
     expect(hass.callWS.mock.calls.length).toBeGreaterThan(before);
   });
 });
@@ -493,13 +432,19 @@ describe("arbeitszeit-detection", () => {
   });
 });
 describe("the editors", () => {
-  const EDITORS: [string, string, "checkbox" | "text", string, unknown][] = [
-    ["arbeitszeit-summary", "show_balance", "checkbox", "", false],
-    ["arbeitszeit-week", "show_einsatz", "checkbox", "", false],
-    ["arbeitszeit-sessions", "show_breaks", "checkbox", "", false],
-    ["arbeitszeit-detection", "show_signals", "checkbox", "", false],
+  const EDITORS: [string, string, "checkbox" | "text", unknown][] = [
+    ...CARDS.map((tag): [string, string, "text", unknown] => [
+      tag,
+      "title",
+      "text",
+      "Neu",
+    ]),
+    ["arbeitszeit-summary", "show_balance", "checkbox", false],
+    ["arbeitszeit-week", "show_einsatz", "checkbox", false],
+    ["arbeitszeit-sessions", "show_breaks", "checkbox", false],
+    ["arbeitszeit-detection", "show_signals", "checkbox", false],
   ];
-  it.each(CARDS)("%s: the title is editable", async (tag) => {
+  it.each(EDITORS)("%s: %s is editable", async (tag, name, kind, value) => {
     const ctor = customElements.get(tag) as unknown as {
       getConfigElement(): Promise<CardEl> | CardEl;
     };
@@ -511,33 +456,15 @@ describe("the editors", () => {
     editor.addEventListener("config-changed", (e) =>
       seen((e as CustomEvent).detail.config),
     );
-    type(editor, "title", "Neu");
-    expect(seen).toHaveBeenCalledWith({ type: `custom:${tag}`, title: "Neu" });
-  });
-  it.each(EDITORS)(
-    "%s: %s is a switch",
-    async (tag, name, _kind, _v, expected) => {
-      const ctor = customElements.get(tag) as unknown as {
-        getConfigElement(): Promise<CardEl> | CardEl;
-      };
-      const editor = await ctor.getConfigElement();
-      editor.setConfig({ type: `custom:${tag}` });
-      document.body.appendChild(editor);
-      await settle(editor);
-      const seen = vi.fn();
-      editor.addEventListener("config-changed", (e) =>
-        seen((e as CustomEvent).detail.config),
-      );
+    if (kind === "text") type(editor, name, value as string);
+    else {
       const box = q(editor, `[data-field=${name}]`) as HTMLInputElement | null;
       expect(box, `no switch ${name}`).not.toBeNull();
-      box!.checked = expected as boolean;
+      box!.checked = value as boolean;
       box!.dispatchEvent(new Event("change"));
-      expect(seen).toHaveBeenCalledWith({
-        type: `custom:${tag}`,
-        [name]: expected,
-      });
-    },
-  );
+    }
+    expect(seen).toHaveBeenCalledWith({ type: `custom:${tag}`, [name]: value });
+  });
 });
 describe("service errors in German", () => {
   const KEY = "component.arbeitszeit.exceptions.end_before_start.message";
@@ -561,41 +488,36 @@ describe("service errors in German", () => {
     });
     return { hass, localize, loadBackendTranslation };
   }
-  it("loads the integration's exception texts", async () => {
-    const { hass, loadBackendTranslation } = germanHass();
-    await mount("arbeitszeit-sessions", hass);
-    expect(loadBackendTranslation).toHaveBeenCalledWith(
-      "exceptions",
-      "arbeitszeit",
-    );
-  });
-  it("shows the translated text of a refused edit, not the English one", async () => {
-    const { hass } = germanHass();
-    hass.callService.mockRejectedValueOnce(failure);
-    const el = await mount("arbeitszeit-sessions", hass);
-    click(el, "[data-session=s1] [data-action=edit]");
-    await settle(el);
-    type(el, "end", "07:00");
-    click(el, "[data-action=save]");
-    await settle(el);
-    expect(t(q(el, "[data-error]"))).toContain("Ende liegt vor Beginn");
-    expect(t(q(el, "[data-error]"))).not.toContain("Validation error");
-  });
-  it("falls back to the message when there is no translation", async () => {
-    const { hass } = germanHass();
-    hass.callService.mockRejectedValueOnce({
-      ...failure,
-      translation_key: "unknown_key",
-      message: "Etwas ging schief",
-    });
-    const el = await mount("arbeitszeit-sessions", hass);
-    click(el, "[data-session=s1] [data-action=edit]");
-    await settle(el);
-    type(el, "end", "07:00");
-    click(el, "[data-action=save]");
-    await settle(el);
-    expect(t(q(el, "[data-error]"))).toContain("Etwas ging schief");
-  });
+  it.each([
+    [{}, "Ende liegt vor Beginn"],
+    [
+      { translation_key: "unknown_key", message: "Etwas ging schief" },
+      "Etwas ging schief",
+    ],
+    [
+      { translation_key: undefined, message: "Ende liegt vor Beginn" },
+      "Ende liegt vor Beginn",
+    ],
+  ])(
+    "shows the translated text of a refused edit, else its message",
+    async (over, shown) => {
+      const { hass, loadBackendTranslation } = germanHass();
+      hass.callService.mockRejectedValueOnce({ ...failure, ...over });
+      const el = await mount("arbeitszeit-sessions", hass);
+      expect(loadBackendTranslation).toHaveBeenCalledWith(
+        "exceptions",
+        "arbeitszeit",
+      );
+      click(el, "[data-session=s1] [data-action=edit]");
+      await settle(el);
+      type(el, "end", "07:00");
+      click(el, "[data-action=save]");
+      await settle(el);
+      expect(t(q(el, "[data-error]"))).toContain(shown);
+      expect(t(q(el, "[data-error]"))).not.toContain("Validation error");
+      expect(q(el, "[data-action=save]")).not.toBeNull();
+    },
+  );
 });
 describe("live refresh", () => {
   it.each([
@@ -612,18 +534,12 @@ describe("live refresh", () => {
     await settle(el);
     expect(hass.callWS).toHaveBeenCalledWith(expect.objectContaining({ type }));
   });
-  it("stops listening when the card goes away", async () => {
+  it("stops listening when the card goes away and subscribes again when it returns", async () => {
     const hass = fakeHass();
     const el = await mount("arbeitszeit-week", hass);
     el.remove();
     await settle(el);
     expect(hass.unsubscribe).toHaveBeenCalledTimes(1);
-  });
-  it("subscribes again when a card is moved and attached anew", async () => {
-    const hass = fakeHass();
-    const el = await mount("arbeitszeit-week", hass);
-    el.remove();
-    await settle(el);
     document.body.appendChild(el);
     await settle(el);
     expect(hass.subscribeMessage).toHaveBeenCalledTimes(2);

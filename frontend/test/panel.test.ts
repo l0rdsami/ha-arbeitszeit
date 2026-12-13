@@ -156,17 +156,28 @@ describe("the panel", () => {
       week_start: "2026-11-30",
     });
   });
-  it("edits a session through arbeitszeit.edit_session with exact times", async () => {
+  it("edits a session with exact times, refusing bad input first", async () => {
     const hass = fakeHass();
+    hass.callService.mockRejectedValueOnce(validationError);
     const el = await mount(hass);
     click(el, "[data-session=s1] [data-action=edit]");
     await settle(el);
     const start = field(el, "start");
-    start.value = "08:15";
-    start.dispatchEvent(new Event("input"));
-    click(el, "[data-action=save]");
-    await settle(el);
-    expect(hass.callService).toHaveBeenCalledWith(
+    const save = async (value: string) => {
+      start.value = value;
+      start.dispatchEvent(new Event("input"));
+      click(el, "[data-action=save]");
+      await settle(el);
+    };
+    await save("viertel nach");
+    expect(hass.callService).not.toHaveBeenCalled();
+    errorText(el);
+    await save("07:00");
+    expect(errorText(el)).toBe(
+      "Die Sitzung überschneidet sich mit einer anderen Sitzung",
+    );
+    await save("08:15");
+    expect(hass.callService).toHaveBeenLastCalledWith(
       "arbeitszeit",
       "edit_session",
       {
@@ -174,37 +185,6 @@ describe("the panel", () => {
         start: "2026-12-07 08:15:00",
       },
     );
-  });
-  it("shows the integration's validation error inline and keeps the form open", async () => {
-    const hass = fakeHass();
-    hass.callService.mockRejectedValueOnce(validationError);
-    const el = await mount(hass);
-    click(el, "[data-session=s1] [data-action=edit]");
-    await settle(el);
-    click(el, "[data-action=save]");
-    await settle(el);
-    const start = field(el, "start");
-    start.value = "07:00";
-    start.dispatchEvent(new Event("input"));
-    click(el, "[data-action=save]");
-    await settle(el);
-    expect(errorText(el)).toBe(
-      "Die Sitzung überschneidet sich mit einer anderen Sitzung",
-    );
-    field(el, "start");
-  });
-  it("refuses an unreadable time without calling the service", async () => {
-    const hass = fakeHass();
-    const el = await mount(hass);
-    click(el, "[data-session=s1] [data-action=edit]");
-    await settle(el);
-    const start = field(el, "start");
-    start.value = "viertel nach";
-    start.dispatchEvent(new Event("input"));
-    click(el, "[data-action=save]");
-    await settle(el);
-    expect(hass.callService).not.toHaveBeenCalled();
-    errorText(el);
   });
   it("deletes a session after confirmation", async () => {
     const hass = fakeHass();
