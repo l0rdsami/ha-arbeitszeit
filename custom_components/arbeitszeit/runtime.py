@@ -56,18 +56,7 @@ def hours(value: timedelta | None) -> float | None:
 
 
 @dataclass(frozen=True)
-class WeekDay:
-    day: date
-    worked: timedelta
-    credit: timedelta
-    target: timedelta
-    booked: timedelta | None
-    diff: timedelta | None
-
-
-@dataclass(frozen=True)
 class Summary:
-    now: datetime
     today: DayFigures
     week: PeriodFigures
     month: PeriodFigures
@@ -76,7 +65,7 @@ class Summary:
     booked_diff_week: timedelta
     booked_diff_total: timedelta
     days_without_booking: int
-    week_days: list[WeekDay]
+    week_days: list[DayFigures]
     open_session: Session | None
     needs_credit_day: list[Session]
     needs_manual: list[Session]
@@ -260,37 +249,27 @@ class Runtime:
         )
 
     def _summarise(self) -> Summary:
-        now = dt_util.now()
-        ledger = self._ledger(now)
+        ledger = self._ledger(dt_util.now())
         today = ledger.today
-        bookings = {b.date: timedelta(minutes=b.minutes) for b in self.data.bookings}
-        week_days, missing = [], 0
-        for offset in range(7):
-            day = today + timedelta(days=offset - today.weekday())
-            fig = ledger.day(day)
-            booked = bookings.get(day)
-            week_days.append(
-                WeekDay(
-                    day,
-                    fig.worked,
-                    fig.credit,
-                    fig.target,
-                    booked,
-                    ledger.booked_diff(day),
-                )
-            )
-            expected = fig.target or (fig.excluded and fig.worked)
-            missing += bool(day <= today and expected and booked is None)
+        week_days = ledger.week_days(today)
+        missing = sum(
+            f.day <= today
+            and bool(f.target or (f.excluded and f.worked))
+            and f.booked is None
+            for f in week_days
+        )
+        balance, balance_incl_today = ledger.balances()
         engine = self.engine
         reports = engine is not None
         return Summary(
-            now=now,
             today=ledger.day(today),
-            week=ledger.week(today),
+            week=ledger.period(week_days),
             month=ledger.month(today),
-            balance=ledger.balance(),
-            balance_incl_today=ledger.balance_incl_today(),
-            booked_diff_week=ledger.booked_diff_week(today),
+            balance=balance,
+            balance_incl_today=balance_incl_today,
+            booked_diff_week=sum(
+                (f.diff for f in week_days if f.diff is not None), timedelta()
+            ),
             booked_diff_total=ledger.booked_diff_total(),
             days_without_booking=missing,
             week_days=week_days,
@@ -308,30 +287,27 @@ class Runtime:
     def week_view(self, any_day: date) -> dict[str, Any]:
         monday = week_start(any_day)
         ledger = self._ledger(dt_util.now())
-        bookings = {b.date: timedelta(minutes=b.minutes) for b in self.data.bookings}
         absences = {a.date: a.kind.value for a in self.data.absences}
         sessions = sorted(self.data.sessions, key=lambda s: s.start)
-        days = []
-        for offset in range(7):
-            day = monday + timedelta(days=offset)
-            fig = ledger.day(day)
-            days.append(
-                {
-                    "date": day.isoformat(),
-                    "target_h": hours(fig.target),
-                    "worked_h": hours(fig.worked),
-                    "einsatz_credit_h": hours(fig.credit),
-                    "booked_h": hours(bookings.get(day)),
-                    "diff_h": hours(ledger.booked_diff(day)),
-                    "absence": absences.get(day),
-                    "sessions": [
-                        self._session_view(s)
-                        for s in sessions
-                        if self._local(s.start).date() == day
-                    ],
-                }
-            )
-        total = ledger.week(monday)
+        figures = ledger.week_days(monday)
+        days = [
+            {
+                "date": fig.day.isoformat(),
+                "target_h": hours(fig.target),
+                "worked_h": hours(fig.worked),
+                "einsatz_credit_h": hours(fig.credit),
+                "booked_h": hours(fig.booked),
+                "diff_h": hours(fig.diff),
+                "absence": absences.get(fig.day),
+                "sessions": [
+                    self._session_view(s)
+                    for s in sessions
+                    if self._local(s.start).date() == fig.day
+                ],
+            }
+            for fig in figures
+        ]
+        total = ledger.period(figures)
         return {
             "week_start": monday.isoformat(),
             "week_end": (monday + timedelta(days=6)).isoformat(),

@@ -182,7 +182,6 @@ class Engine:
         self.office_zone: str | None = options.get("office_zone") or None
         self._person_unknown_since: datetime | None = None
         self.extra_reasons: tuple[str, ...] = ()
-        self.signature = detection_signature(options)
         self.det_cfg = DetectionConfig(tz=runtime.tz)
         self.tracker_cfg = tracker.TrackerConfig(
             tz=runtime.tz,

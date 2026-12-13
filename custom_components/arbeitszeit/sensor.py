@@ -67,7 +67,7 @@ class ArbeitszeitSensorDescription(SensorEntityDescription):
     attributes: Callable[[Summary], dict[str, Any]] | None = None
 
 
-def _hours_description(key, value, attributes=None, **kw):
+def _hours_description(key, value, attributes=None):
     return ArbeitszeitSensorDescription(
         key=key,
         translation_key=key,
@@ -76,7 +76,6 @@ def _hours_description(key, value, attributes=None, **kw):
         suggested_display_precision=2,
         value=value,
         attributes=attributes,
-        **kw,
     )
 
 
