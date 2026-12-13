@@ -657,6 +657,8 @@ async def test_a_failed_save_of_a_live_service_changes_nothing(
         assert status(hass, entry) == "arbeitet"
     if service == "stop":
         await call(hass, "stop")
+        await hass.async_block_till_done()
+        assert len(stops) == 1
         (session,) = exactly(stored(hass_storage), 1)
         assert span(session) == (utc("08:02"), utc("08:30"))
         assert status(hass, entry) == "inaktiv"
@@ -710,6 +712,23 @@ async def test_a_session_closed_in_the_record_but_open_in_the_tracker_is_settled
     await call(hass, "start")
     assert status(hass, entry) == "arbeitet"
     assert len(stored(hass_storage)) == 2
+
+
+async def test_settled_work_is_not_restarted_while_the_desk_signals_stay_on(
+    hass, hass_storage, freezer
+):
+    entry = await working(hass, freezer)
+    data = entry.runtime_data.data
+    data.sessions = [
+        replace(s, end=dt_util.parse_datetime(utc("08:03"))) for s in data.sessions
+    ]
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await run_to(hass, freezer, "09:00")
+
+    assert status(hass, entry) == "inaktiv"
+    assert len(stored(hass_storage)) == 1
 
 
 async def test_editing_the_start_of_detected_work_moves_the_tracker_start(
