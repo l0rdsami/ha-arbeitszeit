@@ -632,7 +632,7 @@
       },
       "notifications": {
         "title": "Notifications",
-        "description": "All notifications go through your notify script (default: script.notify_people), so you change devices in one place. It receives the variables persons, title, message and data. Without a script nothing is pushed to the phone and detection notices appear as a Home Assistant notification.",
+        "description": "All notifications go through your notify script (default: script.notify_people), so you change devices in one place. It receives the variables persons, title, message and data. Without a script, or with notifications switched off, nothing is sent.",
         "data": {
           "notify_script": "Notification script",
           "notify_persons": "Persons",

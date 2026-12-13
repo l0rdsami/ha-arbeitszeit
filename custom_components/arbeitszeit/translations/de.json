@@ -632,7 +632,7 @@
       },
       "notifications": {
         "title": "Benachrichtigungen",
-        "description": "Alle Benachrichtigungen laufen über dein Benachrichtigungs-Skript (Standard: script.notify_people); so änderst du Geräte an einer Stelle. Es bekommt die Variablen persons, title, message und data. Ohne Skript schickt Arbeitszeit nichts aufs Handy, und Hinweise zur Erkennung erscheinen als Benachrichtigung in Home Assistant.",
+        "description": "Alle Benachrichtigungen laufen über dein Benachrichtigungs-Skript (Standard: script.notify_people); so änderst du Geräte an einer Stelle. Es bekommt die Variablen persons, title, message und data. Ohne Skript oder mit ausgeschalteten Benachrichtigungen wird nichts gesendet.",
         "data": {
           "notify_script": "Benachrichtigungs-Skript",
           "notify_persons": "Personen",
