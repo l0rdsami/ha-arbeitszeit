@@ -5,7 +5,7 @@ import hashlib
 import logging
 import uuid
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -14,8 +14,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, HOLIDAY_REFRESH_DAYS, SIGNAL_UPDATED
-from .core import mail_import, validation
+from .core import mail_import
 from .core import shadow as shadow_rules
+from .core import validation as check
 from .core.ledger import DayFigures, Ledger, PeriodFigures
 from .core.model import (
     Absence,
@@ -42,26 +43,22 @@ from .holidays import async_fetch_year
 from .texts import fill, translations
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
-    from zoneinfo import ZoneInfo
-
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
-    from .core.model import StoreData
     from .store import ArbeitszeitStore
 
 _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_SCHEDULE = Schedule(date(2000, 1, 1), (420, 420, 420, 420, 420, 0, 0))
-ZERO = timedelta(0)
 PICKER_DAYS = 14
 WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
+NOTHING = {"created": 0, "removed": 0}
 
 
-def _hours(value: timedelta) -> float:
-    return round(value.total_seconds() / 3600, 4)
+def _hours(value: timedelta | None) -> float | None:
+    return None if value is None else round(value.total_seconds() / 3600, 4)
 
 
 @dataclass(frozen=True)
@@ -94,12 +91,9 @@ class Summary:
     away_since: datetime | None = None
 
 
-def _translated[R](
-    func: Callable[..., Awaitable[R]],
-) -> Callable[..., Awaitable[R]]:
-
+def _translated(func):
     @functools.wraps(func)
-    async def wrapper(*args: Any, **kwargs: Any) -> R:
+    async def wrapper(*args: Any, **kwargs: Any):
         try:
             return await func(*args, **kwargs)
         except ValidationError as err:
@@ -118,14 +112,16 @@ def calendar_enabled(entry: ConfigEntry) -> bool:
     return entry.options.get("calendar_view", True)
 
 
+def _save_failed() -> HomeAssistantError:
+    return HomeAssistantError(translation_domain=DOMAIN, translation_key="save_failed")
+
+
 class Runtime:
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, store: ArbeitszeitStore
     ) -> None:
-        self.hass = hass
-        self.entry = entry
-        self.store = store
-        self.calendar_view: bool = calendar_enabled(entry)
+        self.hass, self.entry, self.store = hass, entry, store
+        self.calendar_view = calendar_enabled(entry)
         self.selected_session_id: str | None = None
         self.engine: Engine | None = None
         self.detection_signature = detection_signature(entry.options)
@@ -134,21 +130,34 @@ class Runtime:
             self.engine = Engine(self)
 
     @property
-    def data(self) -> StoreData:
+    def data(self):
         return self.store.data
 
-    async def async_save(self) -> None:
-        await self.store.async_save()
-
-    def schedule_save(self) -> None:
-        self.store.schedule_save()
-
-    async def async_flush(self) -> None:
-        await self.store.async_flush()
+    @property
+    def tz(self):
+        return dt_util.get_default_time_zone()
 
     @property
-    def tz(self) -> ZoneInfo:
-        return dt_util.get_default_time_zone()
+    def today(self) -> date:
+        return dt_util.now().date()
+
+    @property
+    def _schedules(self) -> list[Schedule]:
+        return self.data.schedules or [DEFAULT_SCHEDULE]
+
+    def _local(self, moment: datetime) -> datetime:
+        return moment.astimezone(self.tz)
+
+    def _clock(self, moment: datetime) -> str:
+        return self._local(moment).strftime("%H:%M")
+
+    def _day_of(self, moment: datetime) -> str:
+        return self._local(moment).date().isoformat()
+
+    def _aware(self, value: datetime | None) -> datetime | None:
+        if value is None or value.tzinfo:
+            return value
+        return value.replace(tzinfo=self.tz)
 
     def refresh(self) -> None:
         self.summary = self._summarise()
@@ -156,23 +165,31 @@ class Runtime:
 
     async def _commit(self, **changes: Any) -> None:
         before = {name: getattr(self.data, name) for name in changes}
-        for name, value in changes.items():
-            setattr(self.data, name, value)
+        vars(self.data).update(changes)
         try:
             await self.store.async_save()
         except Exception as err:
-            for name, value in before.items():
-                setattr(self.data, name, value)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="save_failed"
-            ) from err
+            vars(self.data).update(before)
+            raise _save_failed() from err
         self.refresh()
+
+    async def _persist(self, mark: tuple[Any, ...]) -> None:
+        try:
+            await self.store.async_save()
+        except Exception as err:
+            if self.engine is not None:
+                self.engine.rollback(mark)
+            self.refresh()
+            raise _save_failed() from err
+        self.refresh()
+
+    def _created(self) -> date:
+        return self._local(self.entry.created_at).date()
 
     async def async_initialise(self) -> None:
         changes: dict[str, Any] = {}
         if self.data.balance_base is None:
-            created = self.entry.created_at.astimezone(self.tz).date()
-            changes["balance_base"] = BalanceBase(created, 0)
+            changes["balance_base"] = BalanceBase(self._created())
         if not self.data.schedules:
             chosen = self.entry.data.get("schedule")
             minutes = tuple(chosen) if chosen else DEFAULT_SCHEDULE.minutes
@@ -180,19 +197,13 @@ class Runtime:
         if changes:
             await self._commit(**changes)
 
-    @property
-    def today(self) -> date:
-        return dt_util.now().date()
-
     def editable_schedules(self) -> list[Schedule]:
         monday = week_start(self.today)
         return [s for s in self.data.schedules if s.valid_from >= monday]
 
     def current_minutes(self) -> tuple[int, ...]:
         valid = [s for s in self.data.schedules if s.valid_from <= self.today]
-        return (
-            max(valid, key=lambda s: s.valid_from) if valid else DEFAULT_SCHEDULE
-        ).minutes
+        return max(valid or [DEFAULT_SCHEDULE], key=lambda s: s.valid_from).minutes
 
     async def set_schedules(self, schedules: list[Schedule]) -> None:
         await self._commit(schedules=schedules)
@@ -205,17 +216,18 @@ class Runtime:
         counted = sum(a.minutes for a in self.data.adjustments if a.date == today)
         await self._commit(balance_base=BalanceBase(today, -counted))
 
+    def _holidays(self) -> frozenset[date]:
+        switches = self.entry.options.get("holidays")
+        return resolve_holidays(None, self.data.holidays, switches)
+
     def _ledger(self, now: datetime) -> Ledger:
         data = self.data
-        base = data.balance_base or BalanceBase(
-            self.entry.created_at.astimezone(self.tz).date()
-        )
         return Ledger(
             sessions=data.sessions,
-            schedules=data.schedules or [DEFAULT_SCHEDULE],
+            schedules=self._schedules,
             tz=self.tz,
             now=now,
-            base=base,
+            base=data.balance_base or BalanceBase(self._created()),
             holidays=self._holidays(),
             absences=data.absences,
             adjustments=data.adjustments,
@@ -223,24 +235,17 @@ class Runtime:
             crediting=self.entry.options.get("crediting", True),
         )
 
-    def _holidays(self) -> frozenset[date]:
-        switches = self.entry.options.get("holidays")
-        return resolve_holidays(None, self.data.holidays, switches)
-
     async def async_refresh_holidays(self) -> None:
-        now = dt_util.utcnow()
-        this_year = dt_util.now().year
-        years = [this_year, this_year + 1]
-        fetched_at = self.data.holidays_fetched_at
-        stale = fetched_at is None or now - fetched_at >= timedelta(
-            days=HOLIDAY_REFRESH_DAYS
-        )
-        if not stale and all(year in self.data.holidays for year in years):
+        now, year = dt_util.utcnow(), dt_util.now().year
+        years = [year, year + 1]
+        fetched = self.data.holidays_fetched_at
+        recent = fetched and now - fetched < timedelta(days=HOLIDAY_REFRESH_DAYS)
+        if recent and all(y in self.data.holidays for y in years):
             return
         fresh = {}
-        for year in years:
-            if (payload := await async_fetch_year(self.hass, year)) is not None:
-                fresh[year] = payload
+        for y in years:
+            if (payload := await async_fetch_year(self.hass, y)) is not None:
+                fresh[y] = payload
         if not fresh:
             return
         try:
@@ -250,128 +255,43 @@ class Runtime:
         except HomeAssistantError:
             _LOGGER.warning("Could not save the fetched holidays")
 
-    def _aware(self, value: datetime) -> datetime:
-        return value if value.tzinfo else value.replace(tzinfo=self.tz)
-
     def today_worked(self) -> timedelta:
         now = dt_util.now()
         return self._ledger(now).day(now.date()).worked
 
     def open_work(self) -> Session | None:
         return next(
-            (
-                s
-                for s in self.data.sessions
-                if s.kind is SessionKind.WORK and s.end is None
-            ),
+            (s for s in self.data.sessions if s.kind is SessionKind.WORK and not s.end),
             None,
         )
-
-    def _session(self, session_id: str) -> Session:
-        for session in self.data.sessions:
-            if session.id == session_id:
-                return session
-        raise ValidationError("session_not_found")
-
-    def _label(self, session: Session) -> str:
-        start = session.start.astimezone(self.tz)
-        end = (
-            session.end.astimezone(self.tz).strftime("%H:%M")
-            if session.end
-            else "läuft"
-        )
-        return (
-            f"{WEEKDAYS[start.weekday()]} {start:%d.%m. %H:%M}\N{EN DASH}{end}"
-            f" ({KIND_LABELS[session.kind]})"
-        )
-
-    def _recent(self) -> list[Session]:
-        first = self.today - timedelta(days=PICKER_DAYS - 1)
-        recent = [
-            s for s in self.data.sessions if s.start.astimezone(self.tz).date() >= first
-        ]
-        return sorted(recent, key=lambda s: s.start, reverse=True)
-
-    def _labels(self, sessions: list[Session]) -> dict[str, str]:
-        labels = {s.id: self._label(s) for s in sessions}
-        counts = Counter(labels.values())
-        for s in sessions:
-            if counts[labels[s.id]] > 1:
-                zone = s.start.astimezone(self.tz).tzname()
-                labels[s.id] = f"{labels[s.id][:-1]}, {zone})"
-        counts = Counter(labels.values())
-        seen: Counter[str] = Counter()
-        for s in sessions:
-            if counts[labels[s.id]] > 1:
-                seen[labels[s.id]] += 1
-                labels[s.id] = f"{labels[s.id]} ({seen[labels[s.id]]})"
-        return labels
-
-    def session_choices(self) -> dict[str, str]:
-        recent = self._recent()
-        labels = self._labels(recent)
-        return {labels[s.id]: s.id for s in recent}
-
-    def label_of(self, session_id: str) -> str:
-        for label, sid in self.session_choices().items():
-            if sid == session_id:
-                return label
-        return self._label(self._session(session_id))
-
-    def selected_label(self) -> str | None:
-        return next(
-            (
-                label
-                for label, sid in self.session_choices().items()
-                if sid == self.selected_session_id
-            ),
-            None,
-        )
-
-    def select_session(self, label: str) -> None:
-        self.selected_session_id = self.session_choices()[label]
-        self.refresh()
-
-    def _target_session(self, session_id: str | None) -> str:
-        if session_id:
-            return session_id
-        if self.selected_label() is None:
-            raise ValidationError("no_session_selected")
-        assert self.selected_session_id is not None
-        return self.selected_session_id
-
-    def _replaced(self, new: Session) -> list[Session]:
-        return [new if s.id == new.id else s for s in self.data.sessions]
 
     def _summarise(self) -> Summary:
         now = dt_util.now()
         ledger = self._ledger(now)
         today = ledger.today
-        monday = today - timedelta(days=today.weekday())
-        bookings = {b.date: b.minutes for b in self.data.bookings}
-        week_days: list[WeekDay] = []
-        missing = 0
+        bookings = {b.date: timedelta(minutes=b.minutes) for b in self.data.bookings}
+        week_days, missing = [], 0
         for offset in range(7):
-            day = monday + timedelta(days=offset)
+            day = today + timedelta(days=offset - today.weekday())
             fig = ledger.day(day)
-            booked = timedelta(minutes=bookings[day]) if day in bookings else None
+            booked = bookings.get(day)
             week_days.append(
                 WeekDay(
-                    day=day,
-                    worked=fig.worked,
-                    credit=fig.credit,
-                    target=fig.target,
-                    booked=booked,
-                    diff=ledger.booked_diff(day),
+                    day,
+                    fig.worked,
+                    fig.credit,
+                    fig.target,
+                    booked,
+                    ledger.booked_diff(day),
                 )
             )
-            expects_booking = fig.target > ZERO or (fig.excluded and fig.worked > ZERO)
-            if day <= today and expects_booking and booked is None:
-                missing += 1
-        today_fig = ledger.day(today)
+            expected = fig.target or (fig.excluded and fig.worked)
+            missing += bool(day <= today and expected and booked is None)
+        engine = self.engine
+        reports = engine is not None and engine.reports_state
         return Summary(
             now=now,
-            today=today_fig,
+            today=ledger.day(today),
             week=ledger.week(today),
             month=ledger.month(today),
             balance=ledger.balance(),
@@ -387,41 +307,34 @@ class Runtime:
                 s.kind is SessionKind.EINSATZ and s.end is None and s.confirmed
                 for s in self.data.sessions
             ),
-            tracker_state=self.engine.snapshot.state
-            if self.engine and self.engine.reports_state
-            else TrackerState.IDLE,
-            away_since=self.engine.snapshot.away_since
-            if self.engine and self.engine.reports_state
-            else None,
+            tracker_state=engine.snapshot.state if reports else TrackerState.IDLE,
+            away_since=engine.snapshot.away_since if reports else None,
         )
 
     def week_view(self, any_day: date) -> dict[str, Any]:
         monday = week_start(any_day)
         ledger = self._ledger(dt_util.now())
-        bookings = {b.date: b.minutes for b in self.data.bookings}
+        bookings = {b.date: timedelta(minutes=b.minutes) for b in self.data.bookings}
         absences = {a.date: a.kind.value for a in self.data.absences}
-        by_day: dict[date, list[Session]] = {}
-        for session in sorted(self.data.sessions, key=lambda s: s.start):
-            by_day.setdefault(session.start.astimezone(self.tz).date(), []).append(
-                session
-            )
+        sessions = sorted(self.data.sessions, key=lambda s: s.start)
         days = []
         for offset in range(7):
             day = monday + timedelta(days=offset)
             fig = ledger.day(day)
-            diff = ledger.booked_diff(day)
             days.append(
                 {
                     "date": day.isoformat(),
                     "target_h": _hours(fig.target),
                     "worked_h": _hours(fig.worked),
                     "einsatz_credit_h": _hours(fig.credit),
-                    "booked_h": _hours(timedelta(minutes=bookings[day]))
-                    if day in bookings
-                    else None,
-                    "diff_h": None if diff is None else _hours(diff),
+                    "booked_h": _hours(bookings.get(day)),
+                    "diff_h": _hours(ledger.booked_diff(day)),
                     "absence": absences.get(day),
-                    "sessions": [self._session_view(s) for s in by_day.get(day, [])],
+                    "sessions": [
+                        self._session_view(s)
+                        for s in sessions
+                        if self._local(s.start).date() == day
+                    ],
                 }
             )
         total = ledger.week(monday)
@@ -441,151 +354,214 @@ class Runtime:
             "detection_mode": self.engine.mode.value if self.engine else None,
         }
 
-    def _session_view(self, session: Session) -> dict[str, Any]:
-        def clock(moment: datetime) -> str:
-            return moment.astimezone(self.tz).strftime("%H:%M")
-
+    def _session_view(self, s: Session) -> dict[str, Any]:
         return {
-            "id": session.id,
-            "kind": session.kind.value,
-            "date": session.start.astimezone(self.tz).date().isoformat(),
-            "start_time": clock(session.start),
-            "end_date": session.end.astimezone(self.tz).date().isoformat()
-            if session.end
-            else None,
-            "end_time": clock(session.end) if session.end else None,
-            "note": session.note,
-            "source": session.source.value,
-            "confirmed": session.confirmed,
-            "running": session.end is None,
+            "id": s.id,
+            "kind": s.kind.value,
+            "date": self._day_of(s.start),
+            "start_time": self._clock(s.start),
+            "end_date": self._day_of(s.end) if s.end else None,
+            "end_time": self._clock(s.end) if s.end else None,
+            "note": s.note,
+            "source": s.source.value,
+            "confirmed": s.confirmed,
+            "running": s.end is None,
             "breaks": [
                 {
                     "id": b.id,
-                    "start_time": clock(b.start),
-                    "end_time": clock(b.end),
+                    "start_time": self._clock(b.start),
+                    "end_time": self._clock(b.end),
                     "status": b.status.value,
                 }
-                for b in session.breaks
+                for b in s.breaks
             ],
         }
 
     def pending_breaks(self) -> list[dict[str, Any]]:
-        if self.engine is None:
-            return []
-        waiting = set(self.engine.snapshot.pending_breaks)
+        waiting = set(self.engine.snapshot.pending_breaks) if self.engine else set()
         return [
             {
                 "id": b.id,
                 "session_id": s.id,
-                "date": b.start.astimezone(self.tz).date().isoformat(),
-                "start_time": b.start.astimezone(self.tz).strftime("%H:%M"),
-                "end_time": b.end.astimezone(self.tz).strftime("%H:%M"),
+                "date": self._day_of(b.start),
+                "start_time": self._clock(b.start),
+                "end_time": self._clock(b.end),
             }
             for s in sorted(self.data.sessions, key=lambda s: s.start)
             for b in s.breaks
             if b.id in waiting
         ]
 
-    @_translated
-    async def start(self, start: datetime | None = None) -> str:
-        if self.open_work() is not None:
-            raise ValidationError("session_already_open")
-        now = dt_util.now()
-        begin = self._aware(start) if start else now
-        validation.check_not_future(begin, now)
-        validation.check_no_overlap(self.data.sessions, SessionKind.WORK, begin, None)
-        session = Session(
-            id=uuid.uuid4().hex,
-            kind=SessionKind.WORK,
-            start=begin,
-            source=SessionSource.MANUAL,
-        )
-        if self.engine is not None and self.engine.live:
-            mark = self.engine.checkpoint()
-            session_id = self.engine.manual_start(begin)
-            if session_id is None:
-                raise ValidationError("session_already_open")
-            await self._persist(mark)
-            return session_id
-        await self._commit(sessions=[*self.data.sessions, session])
-        return session.id
+    def open_reviews(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": s.session.id,
+                "start": s.session.start.astimezone(dt_util.UTC).isoformat(),
+                "end": s.session.end.astimezone(dt_util.UTC).isoformat(),
+                "text": shadow_rules.review_text(s, self.tz),
+                "date": self._day_of(s.session.start),
+                "start_time": self._clock(s.session.start),
+                "end_date": self._day_of(s.session.end),
+                "end_time": self._clock(s.session.end),
+            }
+            for s in self.data.shadow_sessions
+            if s.review is ReviewStatus.PENDING and s.session.end is not None
+        ]
 
-    @_translated
-    async def stop(self, end: datetime | None = None) -> None:
-        current = self.open_work()
-        if current is None:
-            raise ValidationError("no_open_session")
-        now = dt_util.now()
-        finish = self._aware(end) if end else now
-        validation.check_not_future(finish, now)
-        validation.check_times(current.start, finish)
-        validation.check_no_overlap(
-            self.data.sessions, SessionKind.WORK, current.start, finish, current.id
+    async def shadow_report(self, **span: date) -> dict[str, Any]:
+        data = self.data
+        return asdict(
+            shadow_rules.report(
+                data.shadow_sessions,
+                data.missed_detections,
+                span["from"],
+                span["to"],
+                self.tz,
+            )
         )
-        if self._tracker_runs(current):
-            engine = self.engine
-            assert engine is not None
-            mark = engine.checkpoint()
-            if not engine.manual_stop(finish):
-                raise ValidationError("no_open_session")
-            await self._persist(mark)
-            return
-        await self._commit(sessions=self._replaced(replace(current, end=finish)))
 
-    @_translated
-    async def discard_current(self) -> None:
-        current = self.open_work()
-        if current is None:
-            raise ValidationError("no_open_session")
-        if self._tracker_runs(current):
-            await self._discard_by_tracker()
-            return
-        await self._commit(
-            sessions=[s for s in self.data.sessions if s.id != current.id]
+    def _session(self, session_id: str) -> Session:
+        found = next((s for s in self.data.sessions if s.id == session_id), None)
+        if found is None:
+            raise ValidationError("session_not_found")
+        return found
+
+    def _label(self, s: Session) -> str:
+        start = self._local(s.start)
+        end = self._clock(s.end) if s.end else "läuft"
+        return (
+            f"{WEEKDAYS[start.weekday()]} {start:%d.%m. %H:%M}\N{EN DASH}{end}"
+            f" ({KIND_LABELS[s.kind]})"
         )
+
+    def session_choices(self) -> dict[str, str]:
+        first = self.today - timedelta(days=PICKER_DAYS - 1)
+        recent = sorted(
+            (s for s in self.data.sessions if self._local(s.start).date() >= first),
+            key=lambda s: s.start,
+            reverse=True,
+        )
+        labels = {s.id: self._label(s) for s in recent}
+        counts = Counter(labels.values())
+        for s in recent:
+            if counts[labels[s.id]] > 1:
+                labels[s.id] = f"{labels[s.id][:-1]}, {self._local(s.start).tzname()})"
+        counts, seen = Counter(labels.values()), Counter[str]()
+        for s in recent:
+            if counts[label := labels[s.id]] > 1:
+                seen[label] += 1
+                labels[s.id] = f"{label} ({seen[label]})"
+        return {labels[s.id]: s.id for s in recent}
+
+    def _labels_by_id(self) -> dict[str, str]:
+        return {sid: label for label, sid in self.session_choices().items()}
+
+    def label_of(self, session_id: str) -> str:
+        return self._labels_by_id().get(session_id) or self._label(
+            self._session(session_id)
+        )
+
+    def selected_label(self) -> str | None:
+        return self._labels_by_id().get(self.selected_session_id)
+
+    def select_session(self, label: str) -> None:
+        self.selected_session_id = self.session_choices()[label]
+        self.refresh()
+
+    def _target(self, session_id: str | None) -> Session:
+        if not session_id:
+            if self.selected_label() is None:
+                raise ValidationError("no_session_selected")
+            session_id = self.selected_session_id
+        return self._session(session_id)
+
+    def _replaced(self, new: Session) -> list[Session]:
+        return [new if s.id == new.id else s for s in self.data.sessions]
 
     def _tracker_runs(self, session: Session) -> bool:
+        engine = self.engine
         return (
-            self.engine is not None
-            and self.engine.snapshot.open_session_id == session.id
-            and self.engine.tracks_real_session
+            engine is not None
+            and engine.snapshot.open_session_id == session.id
+            and engine.tracks_real_session
         )
 
-    async def _discard_by_tracker(self) -> None:
-        assert self.engine is not None
+    async def _through_tracker(self, act) -> None:
         mark = self.engine.checkpoint()
-        if not self.engine.user_action(ActionKind.DISCARD):
+        if not act(self.engine):
             raise ValidationError("no_open_session")
         await self._persist(mark)
 
-    async def _persist(self, mark: tuple[Any, ...]) -> None:
-        try:
-            await self.store.async_save()
-        except Exception as err:
-            if self.engine is not None:
-                self.engine.rollback(mark)
-            self.refresh()
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="save_failed"
-            ) from err
-        self.refresh()
+    @_translated
+    async def start(self, start_time: datetime | None = None) -> dict[str, Any]:
+        if self.open_work() is not None:
+            raise ValidationError("session_already_open")
+        now = dt_util.now()
+        begin = self._aware(start_time) or now
+        check.check_not_future(begin, now)
+        check.check_no_overlap(self.data.sessions, SessionKind.WORK, begin, None)
+        if self.engine is not None and self.engine.live:
+            mark = self.engine.checkpoint()
+            if (session_id := self.engine.manual_start(begin)) is None:
+                raise ValidationError("session_already_open")
+            await self._persist(mark)
+            return {"session_id": session_id}
+        session = Session(uuid.uuid4().hex, SessionKind.WORK, begin)
+        await self._commit(sessions=[*self.data.sessions, session])
+        return {"session_id": session.id}
+
+    @_translated
+    async def stop(self, end_time: datetime | None = None) -> dict[str, Any]:
+        current = self.open_work()
+        if current is None:
+            raise ValidationError("no_open_session")
+        now = dt_util.now()
+        finish = self._aware(end_time) or now
+        check.check_not_future(finish, now)
+        check.check_times(current.start, finish)
+        check.check_no_overlap(
+            self.data.sessions, SessionKind.WORK, current.start, finish, current.id
+        )
+        if self._tracker_runs(current):
+            await self._through_tracker(lambda e: e.manual_stop(finish))
+        else:
+            await self._commit(sessions=self._replaced(replace(current, end=finish)))
+        return {}
+
+    async def _drop(self, current: Session) -> None:
+        if self._tracker_runs(current):
+            await self._through_tracker(lambda e: e.user_action(ActionKind.DISCARD))
+        else:
+            sessions = [s for s in self.data.sessions if s.id != current.id]
+            await self._commit(sessions=sessions)
+
+    @_translated
+    async def discard_current(self) -> dict[str, Any]:
+        if (current := self.open_work()) is None:
+            raise ValidationError("no_open_session")
+        await self._drop(current)
+        return {}
+
+    @_translated
+    async def delete_session(self, session_id: str | None = None) -> dict[str, Any]:
+        current = self._target(session_id)
+        label = self.label_of(current.id)
+        await self._drop(current)
+        return {"session": label}
 
     @_translated
     async def add_session(
         self,
-        day: date,
+        date: date,
         start: time,
         end: time,
-        kind: SessionKind,
-        note: str,
-        end_day: date | None = None,
-    ) -> str:
-        return await self._insert(
-            datetime.combine(day, start, tzinfo=self.tz),
-            datetime.combine(end_day or day, end, tzinfo=self.tz),
-            kind,
-            note,
-        )
+        kind: SessionKind = SessionKind.WORK,
+        note: str = "",
+        end_date: date | None = None,
+    ) -> dict[str, Any]:
+        begin = datetime.combine(date, start, tzinfo=self.tz)
+        finish = datetime.combine(end_date or date, end, tzinfo=self.tz)
+        return {"session_id": await self._insert(begin, finish, kind, note)}
 
     @_translated
     async def add_span(
@@ -596,65 +572,15 @@ class Runtime:
     async def _insert(
         self, begin: datetime, finish: datetime, kind: SessionKind, note: str
     ) -> str:
-        validation.check_times(begin, finish)
-        validation.check_not_future(finish, dt_util.now())
-        validation.check_no_overlap(self.data.sessions, kind, begin, finish)
-        session = Session(
-            id=uuid.uuid4().hex,
-            kind=kind,
-            start=begin,
-            end=finish,
-            source=SessionSource.MANUAL,
-            note=note,
-        )
+        check.check_times(begin, finish)
+        check.check_not_future(finish, dt_util.now())
+        check.check_no_overlap(self.data.sessions, kind, begin, finish)
+        session = Session(uuid.uuid4().hex, kind, begin, finish, note=note)
         changes: dict[str, Any] = {"sessions": [*self.data.sessions, session]}
         if self._is_missed_detection(kind, begin, finish):
             changes["missed_detections"] = [*self.data.missed_detections, begin]
         await self._commit(**changes)
         return session.id
-
-    @_translated
-    async def edit_session(
-        self,
-        session_id: str | None,
-        start: datetime | None,
-        end: datetime | None,
-        note: str | None,
-    ) -> str:
-        current = self._session(self._target_session(session_id))
-        if start is None and end is None and note is None:
-            raise ValidationError("nothing_to_change")
-        begin = self._aware(start) if start else current.start
-        finish = self._aware(end) if end else current.end
-        validation.check_times(begin, finish)
-        now = dt_util.now()
-        validation.check_not_future(begin, now)
-        if finish is not None:
-            validation.check_not_future(finish, now)
-        validation.check_no_overlap(
-            self.data.sessions, current.kind, begin, finish, current.id
-        )
-        edited = replace(
-            current,
-            start=begin,
-            end=finish,
-            note=current.note if note is None else note,
-            source=SessionSource.EDITED,
-        )
-        await self._commit(sessions=self._replaced(edited))
-        return self.label_of(edited.id)
-
-    @_translated
-    async def delete_session(self, session_id: str | None) -> str:
-        current = self._session(self._target_session(session_id))
-        label = self.label_of(current.id)
-        if self._tracker_runs(current):
-            await self._discard_by_tracker()
-            return label
-        await self._commit(
-            sessions=[s for s in self.data.sessions if s.id != current.id]
-        )
-        return label
 
     def _is_missed_detection(
         self, kind: SessionKind, start: datetime, end: datetime
@@ -667,207 +593,192 @@ class Runtime:
             return False
         now = dt_util.utcnow()
         return not any(
-            shadow.session.start < end and (shadow.session.end or now) > start
-            for shadow in self.data.shadow_sessions
+            s.session.start < end and (s.session.end or now) > start
+            for s in self.data.shadow_sessions
         )
 
-    def _shadow(self, session_id: str) -> int:
-        for index, shadow in enumerate(self.data.shadow_sessions):
-            if shadow.session.id == session_id:
-                return index
-        raise ValidationError("shadow_not_found")
+    def _not_future(self, *moments: datetime | None) -> None:
+        now = dt_util.now()
+        for moment in moments:
+            if moment is not None:
+                check.check_not_future(moment, now)
+
+    @_translated
+    async def edit_session(
+        self,
+        session_id: str | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        current = self._target(session_id)
+        if start is None and end is None and note is None:
+            raise ValidationError("nothing_to_change")
+        begin = self._aware(start) or current.start
+        finish = self._aware(end) or current.end
+        check.check_times(begin, finish)
+        self._not_future(begin, finish)
+        check.check_no_overlap(
+            self.data.sessions, current.kind, begin, finish, current.id
+        )
+        edited = replace(
+            current,
+            start=begin,
+            end=finish,
+            note=current.note if note is None else note,
+            source=SessionSource.EDITED,
+        )
+        await self._commit(sessions=self._replaced(edited))
+        return {"session": self.label_of(edited.id)}
 
     @_translated
     async def review_shadow(
         self,
         session_id: str,
         decision: str,
-        start: datetime | None,
-        end: datetime | None,
+        start: datetime | None = None,
+        end: datetime | None = None,
     ) -> dict[str, Any]:
-        index = self._shadow(session_id)
-        shadow = self.data.shadow_sessions[index]
-        now = dt_util.utcnow()
+        shadows = list(self.data.shadow_sessions)
+        index = next(
+            (i for i, s in enumerate(shadows) if s.session.id == session_id), None
+        )
+        if index is None:
+            raise ValidationError("shadow_not_found")
+        shadow, now = shadows[index], dt_util.utcnow()
         changes: dict[str, Any] = {}
-        real_id: str | None = None
+        real_id = None
         if decision == "reject":
-            reviewed = shadow_rules.reject(shadow, now)
-            changes["detection_log"] = [
-                *self.data.detection_log,
-                DetectionLogEntry(
-                    at=now,
-                    verdict="false_positive",
-                    signals={"session_id": session_id, "cause": shadow.cause},
-                    mode=DetectionMode.SHADOW,
-                ),
-            ]
+            shadows[index] = shadow_rules.reject(shadow, now)
+            entry = DetectionLogEntry(
+                now,
+                "false_positive",
+                {"session_id": session_id, "cause": shadow.cause},
+                DetectionMode.SHADOW,
+            )
+            changes["detection_log"] = [*self.data.detection_log, entry]
         else:
             real_id = uuid.uuid4().hex
-            now_local = dt_util.now()
-            for moment in (start, end):
-                if moment is not None:
-                    validation.check_not_future(self._aware(moment), now_local)
+            begin, finish = self._aware(start), self._aware(end)
+            self._not_future(begin, finish)
             if decision == "confirm":
-                reviewed, session = shadow_rules.confirm(shadow, real_id, now)
+                shadows[index], session = shadow_rules.confirm(shadow, real_id, now)
             else:
-                reviewed, session = shadow_rules.correct(
-                    shadow,
-                    real_id,
-                    now,
-                    self._aware(start) if start else None,
-                    self._aware(end) if end else None,
+                shadows[index], session = shadow_rules.correct(
+                    shadow, real_id, now, begin, finish
                 )
-            validation.check_no_overlap(
+            check.check_no_overlap(
                 self.data.sessions, SessionKind.WORK, session.start, session.end
             )
             changes["sessions"] = [*self.data.sessions, session]
-        updated = list(self.data.shadow_sessions)
-        updated[index] = reviewed
-        changes["shadow_sessions"] = updated
-        await self._commit(**changes)
+        await self._commit(shadow_sessions=shadows, **changes)
         return {"session_id": real_id}
 
-    def shadow_report(self, first: date, last: date) -> dict[str, Any]:
-        result = shadow_rules.report(
-            self.data.shadow_sessions, self.data.missed_detections, first, last, self.tz
+    def _split(self, first: date, last: date, kind: AbsenceKind):
+        return check.split_absence_days(
+            first, last, self._schedules, self._holidays(), kind
         )
-        return {
-            "confirmed": result.confirmed,
-            "corrected": result.corrected,
-            "rejected": result.rejected,
-            "pending": result.pending,
-            "missed": result.missed,
-            "average_start_deviation_min": result.average_start_deviation_min,
-            "average_end_deviation_min": result.average_end_deviation_min,
-            "false_positive_causes": result.false_positive_causes,
-        }
 
-    def open_reviews(self) -> list[dict[str, Any]]:
-        return [
-            {
-                "id": s.session.id,
-                "start": s.session.start.astimezone(dt_util.UTC).isoformat(),
-                "end": s.session.end.astimezone(dt_util.UTC).isoformat()
-                if s.session.end
-                else None,
-                "text": shadow_rules.review_text(s, self.tz),
-                "date": s.session.start.astimezone(self.tz).date().isoformat(),
-                "start_time": s.session.start.astimezone(self.tz).strftime("%H:%M"),
-                "end_date": s.session.end.astimezone(self.tz).date().isoformat(),
-                "end_time": s.session.end.astimezone(self.tz).strftime("%H:%M"),
-            }
-            for s in self.data.shadow_sessions
-            if s.review is ReviewStatus.PENDING and s.session.end is not None
-        ]
-
-    @_translated
-    async def add_absence(
-        self, first: date, last: date, kind: AbsenceKind, note: str, force: bool
-    ) -> dict[str, Any]:
-        holidays = self._holidays()
-        days, skipped = validation.split_absence_days(
-            first, last, self.data.schedules or [DEFAULT_SCHEDULE], holidays, kind
-        )
-        if not days:
-            raise ValidationError("no_days_to_book")
-        validation.check_absence(
+    def _check_absence(self, days, kind, absences, force: bool) -> None:
+        check.check_absence(
             days,
             kind,
             self.data.sessions,
-            self.data.absences,
+            absences,
             self.tz,
             dt_util.now(),
             force=force,
         )
-        kept = [a for a in self.data.absences if a.date not in days]
+
+    async def _book(self, keep: list[Absence], new: list[Absence], **more) -> None:
+        await self._commit(absences=sorted([*keep, *new], key=lambda a: a.date), **more)
+
+    @_translated
+    async def add_absence(
+        self,
+        start_date: date,
+        end_date: date,
+        kind: AbsenceKind,
+        note: str = "",
+        force: bool = False,
+    ) -> dict[str, Any]:
+        days, skipped = self._split(start_date, end_date, kind)
+        if not days:
+            raise ValidationError("no_days_to_book")
+        self._check_absence(days, kind, self.data.absences, force)
         created = [
             Absence(uuid.uuid4().hex, day, kind, AbsenceSource.MANUAL, note)
             for day in days
         ]
-        await self._commit(absences=sorted([*kept, *created], key=lambda a: a.date))
-        schedules = self.data.schedules or [DEFAULT_SCHEDULE]
+        await self._book([a for a in self.data.absences if a.date not in days], created)
+        holidays = self._holidays()
         return {
             "created": len(created),
             "skipped": [d.isoformat() for d in skipped],
             "holidays": [
                 d.isoformat()
                 for d in skipped
-                if d in holidays and scheduled_minutes(d, schedules) > 0
+                if d in holidays and scheduled_minutes(d, self._schedules) > 0
             ],
         }
 
-    async def import_absence_mail(self, payload: str) -> dict[str, Any]:
+    @_translated
+    async def delete_absence(self, date: date) -> dict[str, Any]:
+        if all(a.date != date for a in self.data.absences):
+            raise ValidationError("absence_not_found")
+        await self._commit(absences=[a for a in self.data.absences if a.date != date])
+        return {}
+
+    async def import_absence_mail(self, calendar: str) -> dict[str, Any]:
         try:
-            uid = mail_import.uid_of(payload)
+            uid = mail_import.uid_of(calendar)
             known = next((m for m in self.data.mail_imports if m.uid == uid), None)
-            decision = mail_import.evaluate(payload, known.sequence if known else None)
+            decision = mail_import.evaluate(calendar, known.sequence if known else None)
         except mail_import.MailError as err:
             _LOGGER.warning("Vacation mail not imported: %s", err.reason)
             await self._mail_notice("mail_invalid", "invalid")
-            return {"result": "invalid", "created": 0, "removed": 0}
+            return {"result": "invalid", **NOTHING}
+        own = set(known.absence_ids) if known else set()
+        others = [a for a in self.data.absences if a.id not in own]
+        removed = len(self.data.absences) - len(others)
         match decision:
             case mail_import.Ignore():
-                return {"result": "ignored", "created": 0, "removed": 0}
+                return {"result": "ignored", **NOTHING}
             case mail_import.Ask():
-                key = f"mail_ask_{decision.reason}"
                 await self._mail_notice(
-                    key, decision.uid, summary=decision.summary or "?"
+                    f"mail_ask_{decision.reason}",
+                    decision.uid,
+                    summary=decision.summary or "?",
                 )
-                return {"result": "asked", "created": 0, "removed": 0}
+                return {"result": "asked", **NOTHING}
             case mail_import.Remove():
-                gone = set(known.absence_ids) if known else set()
-                kept = [a for a in self.data.absences if a.id not in gone]
-                removed = len(self.data.absences) - len(kept)
                 await self._commit(
-                    absences=kept,
+                    absences=others,
                     mail_imports=self._mail_record(uid, decision.sequence, ()),
                 )
                 await self._mail_dismiss(uid)
                 result = "removed" if known is not None else "ignored"
                 return {"result": result, "created": 0, "removed": removed}
-        return await self._import_days(decision, known)
-
-    async def _import_days(
-        self, decision: mail_import.Import, known: MailImport | None
-    ) -> dict[str, Any]:
-        own = set(known.absence_ids) if known else set()
-        others = [a for a in self.data.absences if a.id not in own]
-        schedules = self.data.schedules or [DEFAULT_SCHEDULE]
-        days, _skipped = validation.split_absence_days(
-            decision.first, decision.last, schedules, self._holidays(), decision.kind
-        )
+        uid = decision.uid
+        days, _ = self._split(decision.first, decision.last, decision.kind)
         try:
-            validation.check_absence(
-                days,
-                decision.kind,
-                self.data.sessions,
-                others,
-                self.tz,
-                dt_util.now(),
-                force=False,
-            )
+            self._check_absence(days, decision.kind, others, False)
         except ValidationError as err:
-            await self._mail_notice(
-                "mail_conflict",
-                decision.uid,
-                days=str(err.placeholders.get("days", "")),
-            )
-            return {"result": "conflict", "created": 0, "removed": 0}
+            days_text = str(err.placeholders.get("days", ""))
+            await self._mail_notice("mail_conflict", uid, days=days_text)
+            return {"result": "conflict", **NOTHING}
         created = [
             Absence(uuid.uuid4().hex, day, decision.kind, AbsenceSource.MANUAL)
             for day in days
         ]
-        removed = len(self.data.absences) - len(others)
-        await self._commit(
-            absences=sorted([*others, *created], key=lambda a: a.date),
-            mail_imports=self._mail_record(
-                decision.uid, decision.sequence, tuple(a.id for a in created)
-            ),
+        ids = tuple(a.id for a in created)
+        await self._book(
+            others, created, mail_imports=self._mail_record(uid, decision.sequence, ids)
         )
-        await self._mail_dismiss(decision.uid)
+        await self._mail_dismiss(uid)
         if not created:
             key = "mail_no_days_removed" if removed else "mail_no_days"
-            await self._mail_notice(key, decision.uid)
+            await self._mail_notice(key, uid)
         return {"result": "imported", "created": len(created), "removed": removed}
 
     def _mail_record(
@@ -876,60 +787,51 @@ class Runtime:
         rest = [m for m in self.data.mail_imports if m.uid != uid]
         return [*rest, MailImport(uid, sequence, ids)]
 
-    @staticmethod
-    def _mail_notice_id(uid: str) -> str:
-        return "arbeitszeit_mail_" + hashlib.sha256(uid.encode()).hexdigest()[:12]
+    async def _mail_service(self, service: str, uid: str, **data: Any) -> None:
+        notice = "arbeitszeit_mail_" + hashlib.sha256(uid.encode()).hexdigest()[:12]
+        await self.hass.services.async_call(
+            "persistent_notification", service, {**data, "notification_id": notice}
+        )
 
     async def _mail_notice(self, key: str, uid: str, **placeholders: str) -> None:
         texts = await translations(self.hass, "common")
-        title = texts.get("mail_title", "Arbeitszeit")
-        message = fill(texts.get(key, key), placeholders)
-        await self.hass.services.async_call(
-            "persistent_notification",
+        await self._mail_service(
             "create",
-            {
-                "title": title,
-                "message": message,
-                "notification_id": self._mail_notice_id(uid),
-            },
+            uid,
+            title=texts.get("mail_title", "Arbeitszeit"),
+            message=fill(texts.get(key, key), placeholders),
         )
 
     async def _mail_dismiss(self, uid: str) -> None:
-        await self.hass.services.async_call(
-            "persistent_notification",
-            "dismiss",
-            {"notification_id": self._mail_notice_id(uid)},
-        )
+        await self._mail_service("dismiss", uid)
 
     @_translated
-    async def delete_absence(self, day: date) -> None:
-        if all(a.date != day for a in self.data.absences):
-            raise ValidationError("absence_not_found")
-        await self._commit(absences=[a for a in self.data.absences if a.date != day])
-
-    @_translated
-    async def adjust_balance(self, hours: str, reason: str, day: date | None) -> None:
-        minutes = validation.parse_hours(hours, allow_negative=True)
-        when = day or dt_util.now().date()
-        adjustment = Adjustment(uuid.uuid4().hex, when, minutes, reason)
+    async def adjust_balance(
+        self, hours: str, reason: str, date: date | None = None
+    ) -> dict[str, Any]:
+        minutes = check.parse_hours(hours, allow_negative=True)
+        adjustment = Adjustment(uuid.uuid4().hex, date or self.today, minutes, reason)
         await self._commit(adjustments=[*self.data.adjustments, adjustment])
+        return {}
 
     @_translated
-    async def set_booking(self, day: date, hours: str, note: str) -> None:
-        minutes = validation.parse_hours(hours)
-        kept = [b for b in self.data.bookings if b.date != day]
-        await self._commit(
-            bookings=sorted([*kept, Booking(day, minutes, note)], key=lambda b: b.date)
-        )
+    async def set_booking(
+        self, date: date, hours: str, note: str = ""
+    ) -> dict[str, Any]:
+        booking = Booking(date, check.parse_hours(hours), note)
+        kept = [b for b in self.data.bookings if b.date != date]
+        await self._commit(bookings=sorted([*kept, booking], key=lambda b: b.date))
+        return {}
 
     @_translated
-    async def delete_booking(self, day: date) -> None:
-        if all(b.date != day for b in self.data.bookings):
+    async def delete_booking(self, date: date) -> dict[str, Any]:
+        if all(b.date != date for b in self.data.bookings):
             raise ValidationError("booking_not_found")
-        await self._commit(bookings=[b for b in self.data.bookings if b.date != day])
+        await self._commit(bookings=[b for b in self.data.bookings if b.date != date])
+        return {}
 
     @_translated
-    async def confirm_einsatz(self, alarm_time: datetime) -> None:
+    async def confirm_einsatz(self, alarm_time: datetime) -> dict[str, Any]:
         if self.engine is None:
             raise ValidationError("einsatz_no_match")
         mark = self.engine.checkpoint()
@@ -938,44 +840,39 @@ class Runtime:
             raise ValidationError("einsatz_no_match")
         if outcome == "confirmed":
             await self._persist(mark)
+        return {}
 
     @_translated
     async def edit_einsatz(
         self,
-        session_id: str | None,
-        no_credit: bool | None,
-        employer_credit_hours: str | None,
-        credit_next_day: bool | None,
+        session_id: str | None = None,
+        no_credit: bool | None = None,
+        employer_credit_hours: str | None = None,
+        credit_next_day: bool | None = None,
         clear_employer_credit: bool = False,
-    ) -> str:
-        current = self._session(self._target_session(session_id))
+    ) -> dict[str, Any]:
+        current = self._target(session_id)
         if current.kind is not SessionKind.EINSATZ:
             raise ValidationError("not_einsatz")
         if clear_employer_credit and employer_credit_hours is not None:
             raise ValidationError("employer_credit_conflict")
-        if (
-            no_credit is None
-            and employer_credit_hours is None
-            and credit_next_day is None
-            and not clear_employer_credit
-        ):
-            raise ValidationError("nothing_to_change")
         changes: dict[str, Any] = {}
         if no_credit is not None:
             changes["no_credit"] = no_credit
         if clear_employer_credit:
             changes["employer_credit_minutes"] = None
         elif employer_credit_hours is not None:
+            text = employer_credit_hours.strip()
             changes["employer_credit_minutes"] = (
-                None
-                if not employer_credit_hours.strip()
-                else validation.parse_hours(employer_credit_hours)
+                check.parse_hours(text) if text else None
             )
+        if credit_next_day is None and not changes:
+            raise ValidationError("nothing_to_change")
         if credit_next_day is not None:
             ledger = self._ledger(dt_util.now())
-            validation.check_credit_day(
+            check.check_credit_day(
                 ledger.crosses_cutoff(current), too_long=ledger.needs_manual(current)
             )
             changes["credit_next_day"] = credit_next_day
         await self._commit(sessions=self._replaced(replace(current, **changes)))
-        return self.label_of(current.id)
+        return {"session": self.label_of(current.id)}

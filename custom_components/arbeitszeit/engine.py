@@ -303,7 +303,7 @@ class Engine:
         if self._due is not None:
             self._due()
             self._due = None
-        await self.runtime.async_save()
+        await self.runtime.store.async_save()
         await self._save_learner()
 
     def _persistable(self) -> Calibration:
@@ -612,10 +612,10 @@ class Engine:
                     data.sessions = [*data.sessions, running.session]
                 else:
                     self._adopt(manual)
-                self.runtime.schedule_save()
+                self.runtime.store.schedule_save()
         elif manual is not None and snap.state is TrackerState.IDLE:
             self._adopt(manual)
-            self.runtime.schedule_save()
+            self.runtime.store.schedule_save()
 
     def _adopt(self, session: Session) -> None:
         snap = self.snapshot
@@ -702,7 +702,7 @@ class Engine:
             self._saved_now()
             self.runtime.refresh()
         elif result.snapshot != previous:
-            self.runtime.schedule_save()
+            self.runtime.store.schedule_save()
             self.runtime.refresh()
         return follow_up
 
@@ -723,7 +723,7 @@ class Engine:
     def _saved_now(self) -> None:
         async def save() -> None:
             try:
-                await self.runtime.async_save()
+                await self.runtime.store.async_save()
             except Exception:
                 _LOGGER.exception("Could not save the detected sessions")
 
@@ -913,7 +913,7 @@ class Engine:
             mode=mode,
         )
         data.detection_log = [*data.detection_log, entry][-DETECTION_LOG_MAX:]
-        self.runtime.schedule_save()
+        self.runtime.store.schedule_save()
 
     @property
     def tracker_state(self) -> TrackerState:

@@ -523,6 +523,6 @@ class Notifier:
             )
             return
         try:
-            await self.runtime.async_save()
+            await self.runtime.store.async_save()
         except HomeAssistantError:
             _LOGGER.warning("Could not save the answer to the question")

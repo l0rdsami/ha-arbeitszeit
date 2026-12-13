@@ -29,7 +29,7 @@ async def test_failed_delayed_save_stays_pending_and_is_flushed_on_unload(
         end=datetime(2026, 12, 2, 9, 0, tzinfo=UTC),
     )
     entry.runtime_data.data.sessions.append(session)
-    entry.runtime_data.schedule_save()
+    entry.runtime_data.store.schedule_save()
     with pytest.raises(ValueError, match="timezone"):
         entry.runtime_data.store._serialise_pending()
     nothing_stored(hass_storage)

@@ -206,7 +206,7 @@ async def test_remove_and_re_add_offers_the_data_entered_before(
             end=datetime(2026, 12, 1, 9, 0, tzinfo=UTC),
         )
     )
-    await entry.runtime_data.async_save()
+    await entry.runtime_data.store.async_save()
     assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
 

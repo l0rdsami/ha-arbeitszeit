@@ -114,7 +114,7 @@ async def test_saving_writes_back_exactly_the_same_file_content(
     entry = await _setup(hass)
     hass_storage.pop(KEY)
 
-    await entry.runtime_data.async_save()
+    await entry.runtime_data.store.async_save()
 
     assert hass_storage[KEY]["version"] == 1
     assert same_facts(hass_storage[KEY]["data"], populated())
@@ -146,7 +146,7 @@ async def test_data_survives_unload_and_reload(
             note="reload me",
         )
     )
-    await entry.runtime_data.async_save()
+    await entry.runtime_data.store.async_save()
 
     await _reload(hass, entry)
 
@@ -188,7 +188,7 @@ async def test_local_times_are_stored_as_utc(
             end=None,
         ),
     ]
-    await entry.runtime_data.async_save()
+    await entry.runtime_data.store.async_save()
 
     winter, summer = hass_storage[KEY]["data"]["sessions"]
     assert winter["start"] == "2026-12-01T07:12:00+00:00"
@@ -205,7 +205,7 @@ async def test_naive_datetimes_are_refused(
         Session(id="naive", kind=SessionKind.WORK, start=datetime(2026, 12, 1, 8, 0))
     )
     with pytest.raises(ValueError, match="timezone"):
-        await entry.runtime_data.async_save()
+        await entry.runtime_data.store.async_save()
     nothing_stored(hass_storage)
 
 
@@ -218,7 +218,7 @@ async def test_delayed_save_writes_after_one_second(
         Booking(date=date(2026, 12, 2), minutes=435)
     )
 
-    entry.runtime_data.schedule_save()
+    entry.runtime_data.store.schedule_save()
     await hass.async_block_till_done()
     nothing_stored(hass_storage)
 
@@ -238,7 +238,7 @@ async def test_pending_delayed_save_is_flushed_on_unload(
     entry.runtime_data.data.adjustments.append(
         Adjustment(id="j9", date=date(2026, 12, 2), minutes=60)
     )
-    entry.runtime_data.schedule_save()
+    entry.runtime_data.store.schedule_save()
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
@@ -257,7 +257,7 @@ async def test_detection_log_keeps_only_the_last_30_days(
         DetectionLogEntry(at=datetime(2026, 11, 1, 11, 0, tzinfo=UTC), verdict="old"),
         DetectionLogEntry(at=datetime(2026, 11, 3, 12, 0, tzinfo=UTC), verdict="new"),
     ]
-    await entry.runtime_data.async_save()
+    await entry.runtime_data.store.async_save()
 
     log = hass_storage[KEY]["data"]["detection_log"]
     assert [e["verdict"] for e in log] == ["new"]
@@ -323,10 +323,10 @@ async def test_immediate_save_after_a_delayed_save_persists_the_last_state(
     entry = await _setup(hass)
     data = entry.runtime_data.data
     data.bookings.append(Booking(date=date(2026, 12, 1), minutes=420))
-    entry.runtime_data.schedule_save()
+    entry.runtime_data.store.schedule_save()
     data.bookings.append(Booking(date=date(2026, 12, 2), minutes=435))
 
-    await entry.runtime_data.async_save()
+    await entry.runtime_data.store.async_save()
     assert [b["minutes"] for b in hass_storage[KEY]["data"]["bookings"]] == [420, 435]
 
     freezer.tick(timedelta(seconds=2))
@@ -348,7 +348,7 @@ async def test_session_over_the_dst_end_night_keeps_three_hours_after_reload(
             end=datetime(2026, 10, 25, 3, 30, tzinfo=berlin),
         )
     )
-    await entry.runtime_data.async_save()
+    await entry.runtime_data.store.async_save()
     assert hass_storage[KEY]["data"]["sessions"][0]["start"] == (
         "2026-10-24T23:30:00+00:00"
     )

@@ -91,6 +91,6 @@ async def test_extra_tracker_state_is_saved_unchanged(
     entry = await _setup(hass)
     hass_storage.pop(KEY)
 
-    await entry.runtime_data.async_save()
+    await entry.runtime_data.store.async_save()
 
     assert same_facts(hass_storage[KEY]["data"], with_extras())
