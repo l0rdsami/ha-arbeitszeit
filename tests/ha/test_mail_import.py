@@ -7,8 +7,8 @@ from homeassistant.core import SupportsResponse
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import async_mock_service
 
+from .._mail import encoded, invite
 from ._helpers import call, setup
-from ._mail import encoded, invite
 from ._store_data import KEY, file_of, stored
 
 BLUEPRINTS = Path(__file__).parents[2] / "blueprints" / "automation"

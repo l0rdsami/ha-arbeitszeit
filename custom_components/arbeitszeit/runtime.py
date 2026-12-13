@@ -628,9 +628,10 @@ class Runtime:
 
     async def import_absence_mail(self, calendar: str) -> dict[str, Any]:
         try:
-            uid = mail_import.uid_of(calendar)
+            event = mail_import.read(calendar)
+            uid = event.uid
             known = next((m for m in self.data.mail_imports if m.uid == uid), None)
-            decision = mail_import.evaluate(calendar, known.sequence if known else None)
+            decision = mail_import.evaluate(event, known.sequence if known else None)
         except mail_import.MailError as err:
             _LOGGER.warning("Vacation mail not imported: %s", err.reason)
             await self._mail_notice("mail_invalid", "invalid")
@@ -643,34 +644,31 @@ class Runtime:
                 return {"result": "ignored", **NOTHING}
             case mail_import.Ask():
                 await self._mail_notice(
-                    f"mail_ask_{decision.reason}",
-                    decision.uid,
-                    summary=decision.summary or "?",
+                    f"mail_ask_{decision.reason}", uid, summary=event.summary or "?"
                 )
                 return {"result": "asked", **NOTHING}
             case mail_import.Remove():
                 await self._commit(
                     absences=others,
-                    mail_imports=self._mail_record(uid, decision.sequence, ()),
+                    mail_imports=self._mail_record(uid, event.sequence, ()),
                 )
                 await self._mail_service("dismiss", uid)
                 result = "removed" if known is not None else "ignored"
                 return {"result": result, "created": 0, "removed": removed}
-        uid = decision.uid
-        days, _ = self._split(decision.first, decision.last, decision.kind)
+        kind = AbsenceKind.URLAUB
+        days, _ = self._split(decision.first, decision.last, kind)
         try:
-            self._check_absence(days, decision.kind, others, False)
+            self._check_absence(days, kind, others, False)
         except ValidationError as err:
             days_text = str(err.placeholders.get("days", ""))
             await self._mail_notice("mail_conflict", uid, days=days_text)
             return {"result": "conflict", **NOTHING}
         created = [
-            Absence(uuid.uuid4().hex, day, decision.kind, AbsenceSource.MANUAL)
-            for day in days
+            Absence(uuid.uuid4().hex, day, kind, AbsenceSource.MANUAL) for day in days
         ]
         ids = tuple(a.id for a in created)
         await self._book(
-            others, created, mail_imports=self._mail_record(uid, decision.sequence, ids)
+            others, created, mail_imports=self._mail_record(uid, event.sequence, ids)
         )
         await self._mail_service("dismiss", uid)
         if not created:

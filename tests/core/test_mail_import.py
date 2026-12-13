@@ -1,4 +1,3 @@
-import base64
 from datetime import date
 
 import pytest
@@ -10,61 +9,33 @@ from custom_components.arbeitszeit.core.mail_import import (
     MailError,
     Remove,
     evaluate,
+    read,
 )
-from custom_components.arbeitszeit.core.model import AbsenceKind
+
+from .._mail import UID, encoded, invite
 
 
-def invite(
-    *,
-    method: str = "REQUEST",
-    uid: str = "uid-0001@example.invalid",
-    sequence: int | None = 0,
-    summary: str = "Urlaub",
-    start: str = "DTSTART;VALUE=DATE:20261204",
-    end: str | None = "DTEND;VALUE=DATE:20261210",
-    extra: str = "",
-) -> str:
-    lines = [
-        "BEGIN:VCALENDAR",
-        "PRODID:-//Synthetic//Test//EN",
-        "VERSION:2.0",
-        f"METHOD:{method}",
-        "BEGIN:VEVENT",
-        f"UID:{uid}",
-        f"SUMMARY:{summary}",
-        start,
-    ]
-    if end:
-        lines.append(end)
-    if sequence is not None:
-        lines.append(f"SEQUENCE:{sequence}")
-    if extra:
-        lines.append(extra)
-    lines += ["END:VEVENT", "END:VCALENDAR"]
-    return "\r\n".join(lines) + "\r\n"
+def decide(text: str, known: int | None = None):
+    return evaluate(read(text), known)
 
 
 def test_an_all_day_request_is_the_dates_4_to_9_because_dtend_is_exclusive():
-    decision = evaluate(invite(), known_sequence=None)
+    decision = decide(invite())
 
     assert isinstance(decision, Import)
     assert (decision.first, decision.last) == (date(2026, 12, 4), date(2026, 12, 9))
-    assert decision.kind is AbsenceKind.URLAUB
-    assert decision.uid == "uid-0001@example.invalid"
-    assert decision.sequence == 0
+    assert (read(invite()).uid, read(invite()).sequence) == (UID, 0)
 
 
 def test_an_all_day_event_without_dtend_is_that_one_day():
-    decision = evaluate(invite(end=None), known_sequence=None)
+    decision = decide(invite(end=None))
 
     assert isinstance(decision, Import)
     assert (decision.first, decision.last) == (date(2026, 12, 4), date(2026, 12, 4))
 
 
 def test_the_calendar_part_may_arrive_base64_encoded_as_imap_delivers_it():
-    encoded = base64.encodebytes(invite().encode()).decode()
-
-    decision = evaluate(encoded, known_sequence=None)
+    decision = decide(encoded(invite()))
 
     assert isinstance(decision, Import)
     assert decision.last == date(2026, 12, 9)
@@ -73,10 +44,9 @@ def test_the_calendar_part_may_arrive_base64_encoded_as_imap_delivers_it():
 def test_folded_lines_and_lower_case_summary_are_read():
     text = invite().replace("SUMMARY:Urlaub", "SUMMARY:urlaub\r\n  ")
 
-    decision = evaluate(text, known_sequence=None)
+    decision = decide(text)
 
     assert isinstance(decision, Import)
-    assert decision.kind is AbsenceKind.URLAUB
 
 
 def test_a_higher_sequence_replaces_the_import():
@@ -86,63 +56,51 @@ def test_a_higher_sequence_replaces_the_import():
         end="DTEND;VALUE=DATE:20261209",
     )
 
-    decision = evaluate(later, known_sequence=1)
+    decision = decide(later, 1)
 
     assert isinstance(decision, Import)
     assert (decision.first, decision.last) == (date(2026, 12, 7), date(2026, 12, 8))
-    assert decision.sequence == 2
 
 
 @pytest.mark.parametrize("known", [1, 2, 5])
 def test_a_lower_or_equal_sequence_is_ignored(known):
-    decision = evaluate(invite(sequence=1), known_sequence=known)
+    decision = decide(invite(sequence=1), known)
 
     assert isinstance(decision, Ignore)
 
 
 def test_a_missing_sequence_counts_as_zero():
-    assert isinstance(evaluate(invite(sequence=None), known_sequence=0), Ignore)
-    assert isinstance(evaluate(invite(sequence=None), known_sequence=None), Import)
-
-
-def test_a_cancel_of_a_known_invite_removes_it():
-    cancel = invite(method="CANCEL", sequence=3)
-
-    decision = evaluate(cancel, known_sequence=2)
-
-    assert decision == Remove(uid="uid-0001@example.invalid", sequence=3)
+    assert isinstance(decide(invite(sequence=None), 0), Ignore)
+    assert isinstance(decide(invite(sequence=None)), Import)
 
 
 @pytest.mark.parametrize("sequence", [2, 3])
 def test_a_cancel_with_an_equal_or_higher_sequence_removes_it(sequence):
-    decision = evaluate(invite(method="CANCEL", sequence=sequence), known_sequence=2)
+    decision = decide(invite(method="CANCEL", sequence=sequence), 2)
 
-    assert decision == Remove(uid="uid-0001@example.invalid", sequence=sequence)
+    assert isinstance(decision, Remove)
 
 
 def test_a_cancel_works_without_dates():
-    cancel = invite(method="CANCEL", sequence=3, end=None)
+    cancel = invite(method="CANCEL", sequence=3, start=None, end=None)
 
-    assert isinstance(evaluate(cancel, known_sequence=2), Remove)
+    assert isinstance(decide(cancel, 2), Remove)
 
 
 def test_a_cancel_of_an_unknown_invite_is_remembered_as_a_tombstone():
-    decision = evaluate(invite(method="CANCEL", sequence=3), known_sequence=None)
+    decision = decide(invite(method="CANCEL", sequence=3))
 
-    assert decision == Remove(uid="uid-0001@example.invalid", sequence=3)
+    assert isinstance(decision, Remove)
 
 
 def test_a_cancel_with_a_lower_sequence_is_ignored():
-    assert isinstance(
-        evaluate(invite(method="CANCEL", sequence=1), known_sequence=2), Ignore
-    )
+    assert isinstance(decide(invite(method="CANCEL", sequence=1), 2), Ignore)
 
 
 def test_an_unknown_summary_asks_for_the_kind():
-    decision = evaluate(invite(summary="Dienstreise"), known_sequence=None)
+    decision = decide(invite(summary="Dienstreise"))
 
-    assert isinstance(decision, Ask)
-    assert decision.summary == "Dienstreise"
+    assert decision == Ask("unknown_kind")
 
 
 def test_a_timed_event_asks_for_the_kind_even_when_called_urlaub():
@@ -151,13 +109,11 @@ def test_a_timed_event_asks_for_the_kind_even_when_called_urlaub():
         end="DTEND;TZID=W. Europe Standard Time:20261204T170000",
     )
 
-    assert isinstance(evaluate(timed, known_sequence=None), Ask)
+    assert isinstance(decide(timed), Ask)
 
 
 def test_a_stale_sequence_is_ignored_before_the_kind_is_asked():
-    assert isinstance(
-        evaluate(invite(summary="Dienstreise", sequence=0), known_sequence=4), Ignore
-    )
+    assert isinstance(decide(invite(summary="Dienstreise", sequence=0), 4), Ignore)
 
 
 @pytest.mark.parametrize(
@@ -180,7 +136,7 @@ def test_a_stale_sequence_is_ignored_before_the_kind_is_asked():
 )
 def test_a_malformed_mail_is_an_error(text):
     with pytest.raises(MailError):
-        evaluate(text, known_sequence=None)
+        decide(text)
 
 
 def test_attendee_data_is_not_part_of_any_decision_or_error():
@@ -188,9 +144,9 @@ def test_attendee_data_is_not_part_of_any_decision_or_error():
         "ORGANIZER;CN=Synthetic Boss:mailto:boss@example.invalid\r\n"
         "ATTENDEE;CN=Synthetic Person:mailto:person@example.invalid"
     )
-    decision = evaluate(invite(extra=extra), known_sequence=None)
+    decision = decide(invite(extra=extra))
     with pytest.raises(MailError) as caught:
-        evaluate(invite(method="REPLY", extra=extra), known_sequence=None)
+        decide(invite(method="REPLY", extra=extra))
 
     shown = repr(decision) + repr(caught.value) + str(caught.value)
     for secret in ("Synthetic", "boss@", "person@"):
