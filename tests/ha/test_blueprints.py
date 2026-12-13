@@ -4,11 +4,12 @@ from pathlib import Path
 import pytest
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import async_mock_service
 
 from ._helpers import call, entity_id, setup
 from ._store_data import KEY, file_of, stored
+from .test_notifications import ON, phone_of
 
+LIVE_TAGS = ("arbeitszeit_frage", "arbeitszeit_session", "arbeitszeit_einsatz")
 BLUEPRINTS = Path(__file__).parents[2] / "blueprints" / "script"
 
 
@@ -34,10 +35,6 @@ async def run_form(hass, name: str, **fields) -> None:
             },
         )
         await hass.async_block_till_done()
-    if not hass.services.has_service("persistent_notification", "create"):
-        hass.data["toasts"] = async_mock_service(
-            hass, "persistent_notification", "create"
-        )
     await hass.services.async_call("script", name, fields, blocking=True)
     await hass.async_block_till_done()
 
@@ -100,22 +97,22 @@ async def test_absence_form_books_the_working_days_and_says_what_it_skipped(
     hass, hass_storage, freezer, cache, fields, dates, toast
 ):
     hass_storage[KEY] = file_of(holidays(*cache))
-    await setup(hass, freezer)
-    toasts = async_mock_service(hass, "persistent_notification", "create")
+    await setup(hass, freezer, options=ON)
+    phone = phone_of(hass)
 
     await run_form(hass, "abwesenheit_eintragen", notiz="synthetic", **fields)
 
     rows = stored(hass_storage, "absences")
     assert [a["date"] for a in rows] == dates
     assert {(a["kind"], a["note"]) for a in rows} == {(fields["art"], "synthetic")}
-    assert [t.data["message"] for t in toasts] == [toast]
+    assert [c.data["message"] for c in phone] == [toast]
+    assert phone[0].data["data"]["tag"] not in LIVE_TAGS
 
 
 async def test_absence_over_a_session_needs_the_confirmation_checkbox(
     hass, hass_storage, freezer
 ):
     await setup(hass, freezer, "2026-12-09 12:00")
-    async_mock_service(hass, "persistent_notification", "create")
     await call(hass, "add_session", date="2026-12-08", start="08:00:00", end="10:00:00")
     form = {"art": "urlaub", "von": "2026-12-08", "bis": "2026-12-08"}
 
@@ -199,8 +196,8 @@ async def test_a_refused_form_names_the_error_and_changes_nothing(
     assert stored(hass_storage, table) == before
 
 
-async def two_sessions(hass, freezer):
-    entry = await setup(hass, freezer, "2026-12-09 14:00")
+async def two_sessions(hass, freezer, options=None):
+    entry = await setup(hass, freezer, "2026-12-09 14:00", options=options)
     for start, end in (("08:00:00", "10:00:00"), ("11:00:00", "12:00:00")):
         await call(
             hass,
@@ -244,15 +241,35 @@ async def two_sessions(hass, freezer):
 async def test_correct_form_acts_on_the_selected_session_and_names_it(
     hass, hass_storage, freezer, picked, fields, left, toast
 ):
-    entry = await two_sessions(hass, freezer)
+    entry = await two_sessions(hass, freezer, ON)
     await choose(hass, entry, f"Mi 09.12. {picked} (Arbeit)")
-    toasts = async_mock_service(hass, "persistent_notification", "create")
+    phone = phone_of(hass)
 
     await run_form(hass, "sitzung_korrigieren", **fields)
 
     rows = sorted(stored(hass_storage), key=lambda s: s["start"])
     assert [(s["start"][11:16], s["end"][11:16], s["note"]) for s in rows] == left
-    assert [t.data["message"] for t in toasts] == [toast]
+    assert [c.data["message"] for c in phone] == [toast]
+    assert phone[0].data["data"]["tag"] not in LIVE_TAGS
+
+
+async def test_a_plain_edit_or_delete_sends_no_receipt(hass, hass_storage, freezer):
+    entry = await two_sessions(hass, freezer, ON)
+    phone = phone_of(hass)
+    await choose(hass, entry, "Mi 09.12. 08:00–10:00 (Arbeit)")
+
+    await call(hass, "edit_session", note="neu")
+    await call(hass, "delete_session")
+    await call(
+        hass,
+        "add_absence",
+        start_date="2026-12-10",
+        end_date="2026-12-10",
+        kind="krank",
+    )
+    await hass.async_block_till_done()
+
+    assert phone == []
 
 
 @pytest.mark.parametrize(
@@ -295,8 +312,8 @@ async def test_hours_forms_store_signed_minutes(
     assert {k: stored_row[k] for k in row} == row
 
 
-async def _selected_einsatz(hass, freezer):
-    entry = await setup(hass, freezer, "2026-12-08 10:00")
+async def _selected_einsatz(hass, freezer, options=None):
+    entry = await setup(hass, freezer, "2026-12-08 10:00", options=options)
     await call(
         hass,
         "add_session",
@@ -341,8 +358,8 @@ async def _selected_einsatz(hass, freezer):
 async def test_einsatz_form_changes_only_what_it_is_given(
     hass, hass_storage, freezer, steps, expected
 ):
-    await _selected_einsatz(hass, freezer)
-    toasts = async_mock_service(hass, "persistent_notification", "create")
+    await _selected_einsatz(hass, freezer, ON)
+    phone = phone_of(hass)
 
     for fields in steps:
         await run_form(hass, "einsatz_bearbeiten", **fields)
@@ -350,7 +367,7 @@ async def test_einsatz_form_changes_only_what_it_is_given(
     [s] = stored(hass_storage)
     got = (s.get("credit_next_day"), s["no_credit"], s.get("employer_credit_minutes"))
     assert got == expected
-    assert {t.data["message"] for t in toasts} == {
+    assert {c.data["message"] for c in phone} == {
         "Einsatz geändert: Mo 07.12. 21:30–23:00 (Einsatz)"
     }
 
