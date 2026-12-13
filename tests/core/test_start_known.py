@@ -54,6 +54,6 @@ def test_detection_knows_when_work_may_start():
 
 
 def test_a_known_laptop_offline_is_known_not_to_work():
-    sig = run([(0, {}), (130, {})], **{**ALIVE, "laptop_trackers": (False,)}).signals
+    sig = run([(0, {}), (130, {})], **{**ALIVE, "laptop_home": False}).signals
     assert sig.laptop_in_use is False
     assert sig.start_known is True

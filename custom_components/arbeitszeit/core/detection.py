@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 class RawSignals:
     at: datetime
     presence: bool | None = None
-    laptop_trackers: tuple[bool | None, ...] = ()
+    laptop_home: bool | None = None
     agent_alive: bool | None = None
     pc_online: bool | None = None
     power_w: float | None = None
@@ -156,14 +156,6 @@ def _update_monitors(
     return merged
 
 
-def _laptop_online(trackers: tuple[bool | None, ...]) -> bool | None:
-    if True in trackers:
-        return True
-    if trackers and None not in trackers:
-        return False
-    return None
-
-
 def evaluate(
     raw: RawSignals,
     cfg: DetectionConfig,
@@ -232,7 +224,7 @@ def evaluate(
             None if adjusted is None else adjusted >= pc_active_threshold_w(calib, cfg)
         )
 
-    laptop_online = _laptop_online(raw.laptop_trackers)
+    laptop_online = raw.laptop_home
     working = None if alive is None else monitor_laptop if alive else power_excess
     laptop_in_use = _and(laptop_online, working)
     at_desk = raw.presence

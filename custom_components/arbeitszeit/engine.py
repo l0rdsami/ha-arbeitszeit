@@ -152,29 +152,23 @@ def _home(state: Any) -> bool | None:
     return None if value is None else value == "home"
 
 
-def _json(state: Any) -> dict | None:
-    try:
-        parsed = json.loads(_known(state))
-    except TypeError, ValueError:
-        return None
-    return parsed if isinstance(parsed, dict) else None
-
-
-def _monitor_inputs(state: Any) -> dict[str, str] | None:
-    parsed = _json(state)
-    if parsed is None:
-        return None
-    return {str(k): str(v) for k, v in parsed.items() if k != KVM_KEY}
-
-
-def _kvm(state: Any) -> str | None:
+def _monitors(state: Any) -> tuple[dict[str, str] | None, str | None]:
     if _known(state) is None:
-        return None
-    value = (_json(state) or {}).get(KVM_KEY)
-    if value is None:
-        value = state.attributes.get(KVM_KEY)
-    value = str(value).lower()
-    return value if value in ("pc", "laptop") else None
+        return None, None
+    try:
+        parsed = json.loads(state.state)
+    except ValueError:
+        parsed = None
+    if not isinstance(parsed, dict):
+        parsed = None
+    kvm = (parsed or {}).get(KVM_KEY)
+    kvm = str(state.attributes.get(KVM_KEY) if kvm is None else kvm).lower()
+    inputs = (
+        None
+        if parsed is None
+        else {str(k): str(v) for k, v in parsed.items() if k != KVM_KEY}
+    )
+    return inputs, kvm if kvm in ("pc", "laptop") else None
 
 
 class Engine:
@@ -282,14 +276,14 @@ class Engine:
 
     def monitor_serials(self) -> list[str]:
         return sorted(
-            set(_monitor_inputs(self._source("monitors")) or {})
+            set(_monitors(self._source("monitors"))[0] or {})
             | set(self.det_state.monitors)
             | set(self.calib.laptop_inputs)
             | set(self.calib.unusable_monitors)
         )
 
     def monitor_inputs(self) -> dict[str, str] | None:
-        return _monitor_inputs(self._source("monitors")) or None
+        return _monitors(self._source("monitors"))[0] or None
 
     async def relearn(self, part: RelearnPart) -> None:
         self.calib, self.learner = reset_learning(self.calib, self.learner, part)
@@ -317,16 +311,13 @@ class Engine:
         return _binary(self._get(self.einsatz.get(key)))
 
     def _read(self, at: datetime) -> RawSignals:
-        monitors = self._source("monitors")
+        monitors, kvm = _monitors(self._source("monitors"))
         person_home = _home(self._get(self.person))
         self._watch_person(at, person_home)
-        has_tracker = "laptop_tracker" in self.sources
         return RawSignals(
             at=at,
             presence=_binary(self._source("presence")),
-            laptop_trackers=(_home(self._source("laptop_tracker")),)
-            if has_tracker
-            else (),
+            laptop_home=_home(self._source("laptop_tracker")),
             person_configured=self.person is not None,
             person_home=person_home,
             in_office_zone=self._in_office_zone(),
@@ -335,8 +326,8 @@ class Engine:
             power_w=_number(self._source("power")),
             denon_state=getattr(self._source("amp"), "state", None),
             denon_music_state=getattr(self._source("amp_music"), "state", None),
-            kvm=_kvm(monitors),
-            monitors=_monitor_inputs(monitors),
+            kvm=kvm,
+            monitors=monitors,
             einsatz_alarm=self._einsatz("einsatz_alarm"),
             einsatz_end=self._einsatz("einsatz_end"),
         )
