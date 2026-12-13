@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import asyncio
-import os
 from copy import deepcopy
 
 import pytest
@@ -9,8 +7,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from ._helpers import finish_flow
-from ._store_data import KEY, file_of, populated
+from ._store_data import KEY, file_of
 
 DOMAIN = "arbeitszeit"
 
@@ -35,35 +32,3 @@ async def test_data_that_is_not_an_object_is_unreadable_in_setup(
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert entry.error_reason_translation_key == "unreadable_data"
     assert hass_storage[KEY] == content
-
-
-async def test_archive_probes_the_file_system_off_the_event_loop(
-    hass: HomeAssistant, hass_storage: dict, freezer, monkeypatch
-) -> None:
-    freezer.move_to("2026-12-02 12:00:00+00:00")
-    hass_storage[KEY] = file_of(populated())
-    real = os.path.exists
-    probes: list[bool] = []
-
-    def watching(path):
-        if "bak-" in str(path):
-            try:
-                asyncio.get_running_loop()
-            except RuntimeError:
-                probes.append(False)
-            else:
-                probes.append(True)
-        return real(path)
-
-    monkeypatch.setattr(os.path, "exists", watching)
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "fresh"}
-    )
-    await finish_flow(hass, result)
-    await hass.async_block_till_done()
-
-    assert probes == [False]
-    assert "arbeitszeit.data.bak-2026-12-02" in hass_storage

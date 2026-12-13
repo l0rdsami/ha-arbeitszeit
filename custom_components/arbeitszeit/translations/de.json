@@ -1,14 +1,6 @@
 {
   "config": {
     "step": {
-      "reinstall": {
-        "title": "Vorhandene Daten gefunden",
-        "description": "Es wurden Daten einer früheren Installation von Arbeitszeit gefunden. Übernehmen oder neu beginnen? Bei „Neu beginnen“ bleiben die alten Daten als Sicherungsdatei erhalten.",
-        "menu_options": {
-          "keep": "Alte Daten übernehmen",
-          "fresh": "Neu beginnen"
-        }
-      },
       "schedule": {
         "title": "Arbeitszeitmodell",
         "description": "Sollstunden pro Wochentag. Freie Tage auf 0:00 setzen. Spätere Änderungen gibt es in den Optionen mit „gültig ab“.",
@@ -40,10 +32,6 @@
           "office_zone": "Büro-Zone"
         }
       }
-    },
-    "abort": {
-      "newer_data": "Die gespeicherten Daten stammen von einer neueren Version von Arbeitszeit. Bitte die Integration aktualisieren; die Datei bleibt unverändert.",
-      "unreadable_data": "Die gespeicherten Arbeitszeit-Daten sind nicht lesbar. Die Datei bleibt unverändert."
     },
     "error": {
       "day_too_long": "Ein Tag hat höchstens 24 Stunden."

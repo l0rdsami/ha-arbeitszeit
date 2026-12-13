@@ -45,7 +45,6 @@ from .core.detection import RelearnPart
 from .core.model import BalanceBase, Schedule
 from .core.schedule import drop_version, holiday_default, put_version, week_start
 from .core.validation import ValidationError, parse_hours
-from .store import StoreError, async_archive, async_stored
 from .texts import translations
 
 if TYPE_CHECKING:
@@ -177,9 +176,7 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
     MINOR_VERSION = 2
 
     def __init__(self) -> None:
-        self._fresh = False
         self._schedule: tuple[int, ...] | None = None
-        self._stored = None
 
     @staticmethod
     @callback
@@ -187,25 +184,6 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
         return ArbeitszeitOptionsFlow()
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
-        try:
-            stored = self._stored = await async_stored(self.hass)
-        except StoreError as err:
-            return self.async_abort(reason=err.reason)
-        facts = ("sessions", "absences", "adjustments", "bookings", "schedules")
-        if stored and (stored.balance_base or any(getattr(stored, f) for f in facts)):
-            return await self.async_step_reinstall()
-        return await self.async_step_schedule()
-
-    async def async_step_reinstall(self, user_input=None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="reinstall", menu_options=["keep", "fresh"])
-
-    async def async_step_keep(self, user_input=None) -> ConfigFlowResult:
-        if self._stored.schedules:
-            return await self.async_step_sensors()
-        return await self.async_step_schedule()
-
-    async def async_step_fresh(self, user_input=None) -> ConfigFlowResult:
-        self._fresh = True
         return await self.async_step_schedule()
 
     async def async_step_schedule(self, user_input=None) -> ConfigFlowResult:
@@ -225,8 +203,6 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_show_form(
                 step_id="sensors", data_schema=vol.Schema(_sensor_fields({}))
             )
-        if self._fresh:
-            await async_archive(self.hass)
         data = {} if self._schedule is None else {"schedule": list(self._schedule)}
         return self.async_create_entry(
             title="Arbeitszeit", data=data, options=_chosen_sensors(user_input)

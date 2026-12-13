@@ -1,14 +1,6 @@
 {
   "config": {
     "step": {
-      "reinstall": {
-        "title": "Existing data found",
-        "description": "Data from an earlier installation of Arbeitszeit was found. Take it over, or start fresh? Starting fresh keeps the old data as a backup file.",
-        "menu_options": {
-          "keep": "Take over old data",
-          "fresh": "Start fresh"
-        }
-      },
       "schedule": {
         "title": "Work schedule",
         "description": "Target hours per weekday. Set free days to 0:00. Later changes are made in the options with a \"valid from\" date.",
@@ -40,10 +32,6 @@
           "office_zone": "Office zone"
         }
       }
-    },
-    "abort": {
-      "newer_data": "Stored data is from a newer version of Arbeitszeit. Update the integration; the file is left untouched.",
-      "unreadable_data": "The stored Arbeitszeit data cannot be read. The file is left untouched."
     },
     "error": {
       "day_too_long": "A day has at most 24 hours."

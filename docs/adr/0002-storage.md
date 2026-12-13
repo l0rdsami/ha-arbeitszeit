@@ -4,7 +4,7 @@
 - Date: 2026-12-13 (recorded from inline comments)
 
 ## Decision
-- All data lives in one store file with a fixed key, not the config entry id. Removing the integration never deletes it, so a re-added integration can take the old data over (`reinstall` step).
+- All data lives in one store file with a fixed key; only one entry is allowed. Removing the integration deletes both store files (data and learner) in `async_remove_entry`, as HA integrations usually do, so a new entry starts empty. There is no takeover of old data.
 - Data written by a newer version is never overwritten: the main file then fails to load, and the learner file falls back to defaults without being saved.
 - Datetimes are written as timezone-aware UTC ISO strings.
 - Unknown keys are ignored on load and dropped on the next save. This is how files from the removed shadow mode still load.

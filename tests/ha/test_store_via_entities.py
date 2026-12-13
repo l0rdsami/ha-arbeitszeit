@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import pytest
-from homeassistant.data_entry_flow import FlowResultType
 
-from ._helpers import DOMAIN, call, finish_flow, hours, setup, state
-from ._store_data import KEY
+from ._helpers import call, hours, setup, state
 
 
 async def _add_week(hass) -> None:
@@ -33,54 +31,6 @@ async def test_entered_data_survives_unload_and_reload(hass, hass_storage, freez
 
     after = {key: state(hass, entry, key).state for key in before}
     assert after == before
-
-
-async def test_removing_and_re_adding_with_takeover_brings_the_numbers_back(
-    hass, hass_storage, freezer
-):
-    entry = await setup(hass, freezer, "2026-12-08 17:00")
-    await _add_week(hass)
-    week = hours(hass, entry, "week")
-    assert await hass.config_entries.async_remove(entry.entry_id)
-    await hass.async_block_till_done()
-    assert hass_storage[KEY]["data"]["sessions"]
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    assert result["type"] is FlowResultType.MENU
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "keep"}
-    )
-    await finish_flow(hass, result)
-    await hass.async_block_till_done()
-
-    [new_entry] = hass.config_entries.async_entries(DOMAIN)
-    assert hours(hass, new_entry, "week") == pytest.approx(week)
-    assert hours(hass, new_entry, "week") == pytest.approx(15.0)
-    assert hass_storage[KEY]["data"]["balance_base"]["start_date"] == "2026-12-08"
-
-
-async def test_fresh_start_archives_the_data_and_the_sensors_start_at_zero(
-    hass, hass_storage, freezer
-):
-    entry = await setup(hass, freezer, "2026-12-08 17:00")
-    await _add_week(hass)
-    assert await hass.config_entries.async_remove(entry.entry_id)
-    await hass.async_block_till_done()
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "fresh"}
-    )
-    await finish_flow(hass, result)
-    await hass.async_block_till_done()
-
-    [new_entry] = hass.config_entries.async_entries(DOMAIN)
-    assert hours(hass, new_entry, "week") == pytest.approx(0.0)
-    assert len(hass_storage["arbeitszeit.data.bak-2026-12-08"]["data"]["sessions"]) == 2
 
 
 async def test_dst_end_night_session_keeps_three_hours_after_reload(

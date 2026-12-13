@@ -24,7 +24,7 @@ from .panel import (
 )
 from .runtime import Runtime, calendar_enabled
 from .services import async_register_services
-from .store import ArbeitszeitStore, StoreError
+from .store import ArbeitszeitStore, StoreError, async_remove_files
 from .websocket import async_register_commands
 
 _LOGGER = logging.getLogger(__name__)
@@ -109,3 +109,9 @@ async def async_unload_entry(
         await runtime.engine.async_stop()
     await runtime.store.async_flush()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(
+    hass: HomeAssistant, entry: ArbeitszeitConfigEntry
+) -> None:
+    await async_remove_files(hass)

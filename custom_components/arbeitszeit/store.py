@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from dataclasses import fields, is_dataclass, replace
 from datetime import date, datetime, timedelta
 from enum import Enum
@@ -164,26 +163,6 @@ class ArbeitszeitStore:
             await self.async_save()
 
 
-async def async_stored(hass: HomeAssistant) -> StoreData | None:
-    raw = await _load_raw(_store(hass))
-    return None if raw is None else _parse(raw)
-
-
-async def async_archive(hass: HomeAssistant) -> str:
-    source = _store(hass)
-    raw = await _load_raw(source)
-    base = f"{STORAGE_KEY}.bak-{dt_util.now().date().isoformat()}"
-    key, n = base, 1
-    while await hass.async_add_executor_job(
-        os.path.exists, hass.config.path(".storage", key)
-    ):
-        n += 1
-        key = f"{base}-{n}"
-    await _store(hass, key).async_save(raw)
-    await source.async_remove()
-    return key
-
-
 LEARNER_KEY = "arbeitszeit.learner"
 LEARNER_VERSION = 2
 
@@ -225,3 +204,8 @@ class LearnerStore:
             return learner_codec.encode(*current())
 
         self._store.async_delay_save(data, delay)
+
+
+async def async_remove_files(hass: HomeAssistant) -> None:
+    await _store(hass).async_remove()
+    await Store(hass, LEARNER_VERSION, LEARNER_KEY).async_remove()

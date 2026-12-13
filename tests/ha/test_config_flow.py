@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
 from ._helpers import DOMAIN, finish_flow, hours, local
-from ._store_data import KEY, file_of, populated
+from ._store_data import KEY
 
 
 def hm(h: int, m: int = 0) -> dict:
@@ -91,55 +91,3 @@ async def test_sensors_are_stored_as_options(hass, hass_storage, freezer):
     assert entry.options["presence"] == "binary_sensor.test_presence"
     assert entry.options["person"] == "person.test"
     assert "power" not in entry.options
-
-
-async def test_takeover_skips_the_schedule_when_the_old_data_has_one(
-    hass, hass_storage, freezer
-):
-    hass_storage[KEY] = file_of(populated())
-    result = await _start(hass, freezer, "2026-12-07 08:00")
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "keep"}
-    )
-
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "sensors"
-    await finish_flow(hass, result)
-    await hass.async_block_till_done()
-    assert hass_storage[KEY]["data"]["schedules"] == populated()["schedules"]
-
-
-async def test_takeover_asks_for_a_schedule_when_the_old_data_has_none(
-    hass, hass_storage, freezer
-):
-    old = populated()
-    del old["schedules"]
-    hass_storage[KEY] = file_of(old)
-    result = await _start(hass, freezer, "2026-12-07 08:00")
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "keep"}
-    )
-
-    assert result["step_id"] == "schedule"
-    await finish_flow(hass, result)
-    await hass.async_block_till_done()
-    assert hass_storage[KEY]["data"]["schedules"][0]["minutes"] == [
-        420,
-        420,
-        420,
-        420,
-        420,
-        0,
-        0,
-    ]
-    assert hass_storage[KEY]["data"]["balance_base"] == populated()["balance_base"]
-
-
-async def test_fresh_start_asks_for_a_schedule(hass, hass_storage, freezer):
-    hass_storage[KEY] = file_of(populated())
-    result = await _start(hass, freezer, "2026-12-07 08:00")
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "fresh"}
-    )
-
-    assert result["step_id"] == "schedule"

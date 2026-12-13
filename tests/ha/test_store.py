@@ -153,16 +153,20 @@ async def test_first_start_has_no_entries_and_stores_only_schedule_and_start(
     nothing_stored(hass_storage)
 
 
-async def test_removing_the_entry_keeps_the_file(
+async def test_removing_the_entry_deletes_both_files_and_a_new_one_starts_empty(
     hass: HomeAssistant, hass_storage: dict
 ) -> None:
     hass_storage[KEY] = file_of(populated())
+    hass_storage["arbeitszeit.learner"] = {"version": 2, "key": "x", "data": {}}
     entry = await _setup(hass)
 
     assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert same_facts(hass_storage[KEY]["data"], populated())
+    assert KEY not in hass_storage
+    assert "arbeitszeit.learner" not in hass_storage
+    entry = await _setup(hass)
+    assert entry.runtime_data.data.sessions == []
 
 
 async def test_local_times_are_stored_as_utc_and_survive_a_reload(
