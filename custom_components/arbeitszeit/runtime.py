@@ -35,6 +35,7 @@ from .core.tracker import ActionKind
 from .core.validation import ValidationError
 from .engine import Engine, detection_signature, engine_wanted
 from .holidays import async_fetch_year
+from .notifier import async_send, spawn_send
 from .texts import fill, translations
 
 if TYPE_CHECKING:
@@ -628,7 +629,7 @@ class Runtime:
                     absences=others,
                     mail_imports=self._mail_record(uid, event.sequence, ()),
                 )
-                await self._mail_service("dismiss", uid)
+                self._mail_clear(uid)
                 result = "removed" if known is not None else "ignored"
                 return {"result": result, "created": 0, "removed": removed}
         kind = AbsenceKind.URLAUB
@@ -646,7 +647,7 @@ class Runtime:
         await self._book(
             others, created, mail_imports=self._mail_record(uid, event.sequence, ids)
         )
-        await self._mail_service("dismiss", uid)
+        self._mail_clear(uid)
         if not created:
             key = "mail_no_days_removed" if removed else "mail_no_days"
             await self._mail_notice(key, uid)
@@ -658,19 +659,30 @@ class Runtime:
         rest = [m for m in self.data.mail_imports if m.uid != uid]
         return [*rest, MailImport(uid, sequence, ids)]
 
-    async def _mail_service(self, service: str, uid: str, **data: Any) -> None:
-        notice = "arbeitszeit_mail_" + hashlib.sha256(uid.encode()).hexdigest()[:12]
-        await self.hass.services.async_call(
-            "persistent_notification", service, {**data, "notification_id": notice}
+    def _mail_tag(self, uid: str) -> str:
+        return "arbeitszeit_mail_" + hashlib.sha256(uid.encode()).hexdigest()[:12]
+
+    def _mail_clear(self, uid: str) -> None:
+        data = {"tag": self._mail_tag(uid)}
+        spawn_send(
+            self.hass,
+            self.entry,
+            async_send(
+                self.hass, self.entry, "Arbeitszeit", "clear_notification", data
+            ),
+            "mail clear",
         )
 
     async def _mail_notice(self, key: str, uid: str, **placeholders: str) -> None:
         texts = await translations(self.hass, "common")
-        await self._mail_service(
-            "create",
-            uid,
-            title=texts.get("mail_title", "Arbeitszeit"),
-            message=fill(texts.get(key, key), placeholders),
+        data = {"channel": "Arbeitszeit", "tag": self._mail_tag(uid)}
+        message = fill(texts.get(key, key), placeholders)
+        title = texts.get("mail_title", "Arbeitszeit")
+        spawn_send(
+            self.hass,
+            self.entry,
+            async_send(self.hass, self.entry, title, message, data),
+            "mail notice",
         )
 
     @_translated
