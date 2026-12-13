@@ -4,6 +4,7 @@ blueprint:
     Formular, um das Saldo um Stunden zu korrigieren (plus oder minus). Eine
     Korrektur zählt ab ihrem Datum, auch heute.
   domain: script
+  source_url: https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/saldo_korrektur.yaml
   input: {}
 alias: "Arbeitszeit: Saldo-Korrektur"
 icon: mdi:scale-balance

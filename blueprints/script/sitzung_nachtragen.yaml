@@ -5,6 +5,7 @@ blueprint:
     Überschneidungen mit vorhandenen Sitzungen und ein Ende vor dem Beginn
     werden mit einer Fehlermeldung abgelehnt.
   domain: script
+  source_url: https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/sitzung_nachtragen.yaml
   input: {}
 alias: "Arbeitszeit: Sitzung nachtragen"
 icon: mdi:clock-plus-outline

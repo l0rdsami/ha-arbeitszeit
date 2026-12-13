@@ -13,6 +13,7 @@ blueprint:
     Mail als gelesen markiert (imap.seen). Daten der Teilnehmer werden nie
     gespeichert.
   domain: automation
+  source_url: https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/automation/urlaub_mail_importieren.yaml
   input:
     mailbox:
       name: Urlaubs-Postfach

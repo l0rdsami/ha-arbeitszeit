@@ -6,6 +6,7 @@ blueprint:
     „Sitzung auswählen“ gewählt. Felder auf „unverändert“ oder leer lassen den
     Wert, wie er ist.
   domain: script
+  source_url: https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/einsatz_bearbeiten.yaml
   input: {}
 alias: "Arbeitszeit: Einsatz bearbeiten"
 icon: mdi:fire-truck
