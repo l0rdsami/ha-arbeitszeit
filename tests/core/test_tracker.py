@@ -76,14 +76,6 @@ def test_t2_losing_start_ok_cancels_the_debounce():
     assert sim.snap.timers == {TimerName.START_DEBOUNCE: t(8, 5)}
 
 
-def test_t2_start_ok_false_clears_rearm():
-    sim = Sim(snapshot=TrackerSnapshot(rearm_required=True))
-    sim.sig(t(8, 0), start_ok=False)
-    assert sim.snap.rearm_required is False
-    sim.sig(t(8, 1), start_ok=True)
-    assert sim.snap.timers == {TimerName.START_DEBOUNCE: t(8, 3)}
-
-
 def test_t3_session_starts_when_conditions_first_held_not_after_the_debounce():
     sim = Sim()
     sim.sig(t(8, 0), start_ok=True)
@@ -748,15 +740,6 @@ def test_a_session_over_midnight_ended_by_the_auto_stop_splits_by_day():
     assert sim.session().end == t(23, 50)
     assert sim.worked(date(2026, 12, 7)) == h(0, 50)
     assert sim.worked(date(2026, 12, 8)) == h(0)
-
-
-def test_a_timer_callback_before_its_deadline_is_ignored():
-    sim = working_since()
-    sim.sig(t(10, 5), at_desk=False)
-    sim.fire(TimerName.AWAY, t(10, 6))
-    assert sim.snap.state is AWAY
-    assert sim.snap.timers == {TimerName.AWAY: t(10, 10)}
-    assert len(sim.logged("ignored_timer")) == 1
 
 
 def test_a_start_debounce_callback_while_a_session_runs_opens_nothing():

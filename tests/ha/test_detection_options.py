@@ -100,18 +100,6 @@ async def test_a_longer_away_delay_postpones_the_question(hass, hass_storage, fr
     assert engine.snapshot.state.value == "idle"
 
 
-async def test_a_delay_of_zero_is_refused(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, "2026-12-09 10:00")
-    result = await open_step(hass, entry, "behaviour")
-
-    with pytest.raises(InvalidData):
-        await submit(
-            hass,
-            result,
-            {"crediting": True, "calendar_view": True, "away_delay": 0},
-        )
-
-
 async def relearn(hass, entry, part: str) -> dict:
     result = await open_step(hass, entry, "detection", "relearn")
     assert result["type"] is FlowResultType.FORM

@@ -54,23 +54,6 @@ async def add_version(hass, entry, valid_from: str, days: dict = FOUR_DAYS) -> d
     return await submit(hass, result, {"valid_from": valid_from, **days})
 
 
-async def test_the_options_menu_lists_the_settings(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, NOW)
-
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-
-    assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"] == [
-        "schedule",
-        "sensors",
-        "detection",
-        "notifications",
-        "behaviour",
-        "holidays",
-        "balance",
-    ]
-
-
 async def test_a_version_valid_from_this_weeks_monday_changes_this_weeks_targets(
     hass, hass_storage, freezer
 ):

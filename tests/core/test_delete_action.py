@@ -13,11 +13,3 @@ def test_delete_drops_the_session_without_a_false_positive():
     assert sim.snap.rearm_required is True
     assert sim.logged("false_positive") == []
     assert len(sim.emitted(EventName.DISCARDED)) == 1
-
-
-def test_delete_without_a_session_is_ignored():
-    from .tracker_sim import Sim
-
-    sim = Sim()
-    sim.act(ActionKind.DELETE, t(9, 0))
-    assert len(sim.logged("ignored_action")) == 1

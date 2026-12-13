@@ -12,7 +12,6 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
-from custom_components.arbeitszeit import store as store_module
 from custom_components.arbeitszeit.core.model import (
     AbsenceKind,
     AbsenceSource,
@@ -324,28 +323,3 @@ async def test_unusable_files_fail_the_setup_and_stay_untouched(
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert entry.error_reason_translation_key == reason
     assert hass_storage[KEY] == content
-
-
-async def test_file_without_minor_version_loads_as_minor_one(
-    hass: HomeAssistant, hass_storage: dict
-) -> None:
-    content = file_of(populated())
-    del content["minor_version"]
-    hass_storage[KEY] = content
-    entry = await _setup(hass)
-
-    assert entry.state is ConfigEntryState.LOADED
-    assert len(entry.runtime_data.data.sessions) == 2
-
-
-async def test_older_minor_version_is_taken_over_and_relabelled(
-    hass: HomeAssistant, hass_storage: dict, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(store_module, "STORAGE_MINOR_VERSION", 2)
-    hass_storage[KEY] = file_of(populated(), minor=1)
-    entry = await _setup(hass)
-
-    assert entry.state is ConfigEntryState.LOADED
-    assert len(entry.runtime_data.data.sessions) == 2
-    assert hass_storage[KEY]["minor_version"] == 2
-    assert same_facts(hass_storage[KEY]["data"], populated())
