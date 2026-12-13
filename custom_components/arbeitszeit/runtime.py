@@ -212,7 +212,7 @@ class Runtime:
 
     def _holidays(self) -> frozenset[date]:
         switches = self.entry.options.get("holidays")
-        return resolve_holidays(None, self.data.holidays, switches)
+        return resolve_holidays(self.data.holidays, switches)
 
     def _ledger(self, now: datetime) -> Ledger:
         data = self.data

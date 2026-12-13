@@ -46,16 +46,6 @@ async def test_this_and_next_year_are_fetched_with_nothing_but_year_and_state(
     assert targets(hass, entry) == DEFAULT_WEEK
 
 
-async def test_regional_days_follow_the_bavarian_defaults(
-    hass, hass_storage, holiday_api, freezer
-):
-    serve_holidays(holiday_api, {2026: PAYLOAD_2026, 2027: PAYLOAD_2027})
-
-    entry = await setup(hass, freezer, "2026-12-09 10:00")
-
-    assert targets(hass, entry) == DEFAULT_WEEK
-
-
 async def test_a_fresh_payload_replaces_the_cached_one_of_that_year(
     hass, hass_storage, holiday_api, freezer
 ):
@@ -96,6 +86,7 @@ async def test_failed_fetch_uses_the_cached_holidays_without_an_error(
     "answer",
     [
         pytest.param("<html>maintenance</html>", id="not-json"),
+        pytest.param({}, id="empty"),
         pytest.param([], id="list"),
         pytest.param({"Neujahrstag": {"datum": "soon"}}, id="bad-date"),
         pytest.param({"Neujahrstag": "2027-01-01"}, id="bad-entry"),
