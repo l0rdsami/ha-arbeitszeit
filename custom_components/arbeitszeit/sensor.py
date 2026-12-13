@@ -40,11 +40,11 @@ def h(value: timedelta) -> float:
     return round(value.total_seconds() / 3600, 4)
 
 
-def _period(p: PeriodFigures) -> dict[str, float]:
+def period(p: PeriodFigures) -> dict[str, float]:
     return {k: h(getattr(p, k)) for k in ("worked", "credit", "target", "delta")}
 
 
-def _iso(moment) -> str | None:
+def iso(moment) -> str | None:
     return moment.astimezone(UTC).isoformat() if moment else None
 
 
@@ -52,8 +52,8 @@ def _calls(sessions: list[Session]) -> list[dict[str, Any]]:
     return [
         {
             "id": c.id,
-            "start": _iso(c.start),
-            "end": _iso(c.end),
+            "start": iso(c.start),
+            "end": iso(c.end),
         }
         for c in sessions
     ]
@@ -109,16 +109,16 @@ DESCRIPTIONS = [
             )
         ),
         attributes=lambda s: {
-            "sitzung_beginn": _iso(s.open_session and s.open_session.start),
-            "weg_seit": _iso(s.away_since),
+            "sitzung_beginn": iso(s.open_session and s.open_session.start),
+            "weg_seit": iso(s.away_since),
         },
     ),
     _hours_description(
-        "today", lambda s: h(s.today.credited), lambda s: _period(s.today)
+        "today", lambda s: h(s.today.credited), lambda s: period(s.today)
     ),
-    _hours_description("week", lambda s: h(s.week.credited), lambda s: _period(s.week)),
+    _hours_description("week", lambda s: h(s.week.credited), lambda s: period(s.week)),
     _hours_description(
-        "month", lambda s: h(s.month.credited), lambda s: _period(s.month)
+        "month", lambda s: h(s.month.credited), lambda s: period(s.month)
     ),
     _hours_description("target_today", lambda s: h(s.today.target)),
     _hours_description("einsatz_today", lambda s: h(s.today.einsatz)),
