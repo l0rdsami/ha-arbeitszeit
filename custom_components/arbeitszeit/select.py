@@ -26,7 +26,7 @@ class SessionSelect(ArbeitszeitEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        return list(self.runtime.session_choices())
+        return list(self.runtime.session_labels().values())
 
     @property
     def current_option(self) -> str | None:

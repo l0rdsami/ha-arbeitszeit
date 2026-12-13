@@ -374,7 +374,7 @@ class Runtime:
             f" ({KIND_LABELS[s.kind]})"
         )
 
-    def session_choices(self) -> dict[str, str]:
+    def session_labels(self) -> dict[str, str]:
         first = self.today - timedelta(days=PICKER_DAYS - 1)
         recent = sorted(
             (s for s in self.data.sessions if self._local(s.start).date() >= first),
@@ -391,21 +391,19 @@ class Runtime:
             if counts[label := labels[s.id]] > 1:
                 seen[label] += 1
                 labels[s.id] = f"{label} ({seen[label]})"
-        return {labels[s.id]: s.id for s in recent}
-
-    def _labels_by_id(self) -> dict[str, str]:
-        return {sid: label for label, sid in self.session_choices().items()}
+        return labels
 
     def label_of(self, session_id: str) -> str:
-        return self._labels_by_id().get(session_id) or self._label(
+        return self.session_labels().get(session_id) or self._label(
             self._session(session_id)
         )
 
     def selected_label(self) -> str | None:
-        return self._labels_by_id().get(self.selected_session_id)
+        return self.session_labels().get(self.selected_session_id)
 
     def select_session(self, label: str) -> None:
-        self.selected_session_id = self.session_choices()[label]
+        by_label = {x: i for i, x in self.session_labels().items()}
+        self.selected_session_id = by_label[label]
         self.refresh()
 
     def _target(self, session_id: str | None) -> Session:
@@ -489,7 +487,6 @@ class Runtime:
         await self._drop(current)
         return {"session": label}
 
-    @_translated
     async def add_session(
         self,
         date: date,
@@ -501,17 +498,13 @@ class Runtime:
     ) -> dict[str, Any]:
         begin = datetime.combine(date, start, tzinfo=self.tz)
         finish = datetime.combine(end_date or date, end, tzinfo=self.tz)
-        return {"session_id": await self._insert(begin, finish, kind, note)}
+        return {"session_id": await self.add_span(begin, finish, kind, note)}
 
     @_translated
     async def add_span(
         self, start: datetime, end: datetime, kind: SessionKind, note: str
     ) -> str:
-        return await self._insert(self._aware(start), self._aware(end), kind, note)
-
-    async def _insert(
-        self, begin: datetime, finish: datetime, kind: SessionKind, note: str
-    ) -> str:
+        begin, finish = self._aware(start), self._aware(end)
         check.check_times(begin, finish)
         check.check_not_future(finish, dt_util.now())
         check.check_no_overlap(self.data.sessions, kind, begin, finish)
