@@ -13,11 +13,6 @@ from ._helpers import call, entity_id, setup
 from ._store_data import KEY, file_of
 
 BLUEPRINTS = Path(__file__).parents[2] / "blueprints" / "script"
-HOLIDAY_CACHE = {
-    "holidays": {
-        "2027": {"Heilige Drei Könige": {"datum": "2027-01-06", "hinweis": ""}}
-    }
-}
 
 
 def stored(hass_storage: dict, name: str) -> list[dict]:
@@ -79,69 +74,64 @@ def test_every_blueprint_is_german_with_labelled_fields_and_inputs(path):
         assert item.get("name"), f"{key} has no label"
 
 
-async def test_absence_form_books_the_range_and_toasts_what_was_skipped(
-    hass, hass_storage, freezer
+def holidays(*dates: str) -> dict:
+    by_year: dict = {}
+    for i, day in enumerate(dates):
+        by_year.setdefault(day[:4], {})[f"Testfeiertag {i}"] = {
+            "datum": day,
+            "hinweis": "",
+        }
+    return {"holidays": by_year}
+
+
+@pytest.mark.parametrize(
+    ("cache", "fields", "dates", "toast"),
+    [
+        (
+            ("2027-01-06",),
+            {"art": "urlaub", "von": "2027-01-04", "bis": "2027-01-08"},
+            ["2027-01-04", "2027-01-05", "2027-01-07", "2027-01-08"],
+            "Urlaub: 4 Tage eingetragen (Feiertag 06.01. übersprungen)",
+        ),
+        (
+            (),
+            {"art": "krank", "von": "2026-12-08", "bis": "2026-12-08"},
+            ["2026-12-08"],
+            "Krank: 1 Tag eingetragen",
+        ),
+        (
+            (),
+            {"art": "gleittag", "von": "2026-12-11", "bis": "2026-12-14"},
+            ["2026-12-11", "2026-12-14"],
+            "Gleittag: 2 Tage eingetragen",
+        ),
+        (
+            ("2026-12-24", "2026-12-25"),
+            {"art": "urlaub", "von": "2026-12-23", "bis": "2026-12-25"},
+            ["2026-12-23"],
+            "Urlaub: 1 Tag eingetragen (Feiertage 24.12., 25.12. übersprungen)",
+        ),
+        (
+            ("2026-12-12",),
+            {"art": "urlaub", "von": "2026-12-11", "bis": "2026-12-14"},
+            ["2026-12-11", "2026-12-14"],
+            "Urlaub: 2 Tage eingetragen",
+        ),
+    ],
+)
+async def test_absence_form_books_the_working_days_and_says_what_it_skipped(
+    hass, hass_storage, freezer, cache, fields, dates, toast
 ):
-    hass_storage[KEY] = file_of(HOLIDAY_CACHE)
+    hass_storage[KEY] = file_of(holidays(*cache))
     await setup(hass, freezer)
     toasts = async_mock_service(hass, "persistent_notification", "create")
 
-    await run_form(
-        hass,
-        "abwesenheit_eintragen",
-        art="urlaub",
-        von="2027-01-04",
-        bis="2027-01-08",
-        notiz="synthetic",
-    )
+    await run_form(hass, "abwesenheit_eintragen", notiz="synthetic", **fields)
 
     rows = stored(hass_storage, "absences")
-    assert [a["date"] for a in rows] == [
-        "2027-01-04",
-        "2027-01-05",
-        "2027-01-07",
-        "2027-01-08",
-    ]
-    assert {(a["kind"], a["note"]) for a in rows} == {("urlaub", "synthetic")}
-    [toast] = toasts
-    assert (
-        toast.data["message"]
-        == "Urlaub: 4 Tage eingetragen (Feiertag 06.01. übersprungen)"
-    )
-
-
-async def test_absence_form_toast_for_a_single_day_without_skips(
-    hass, hass_storage, freezer
-):
-    await setup(hass, freezer)
-    toasts = async_mock_service(hass, "persistent_notification", "create")
-
-    await run_form(
-        hass, "abwesenheit_eintragen", art="krank", von="2026-12-08", bis="2026-12-08"
-    )
-
-    assert [t.data["message"] for t in toasts] == ["Krank: 1 Tag eingetragen"]
-
-
-async def test_absence_form_over_a_weekend_does_not_mention_the_weekend(
-    hass, hass_storage, freezer
-):
-    await setup(hass, freezer)
-    toasts = async_mock_service(hass, "persistent_notification", "create")
-
-    await run_form(
-        hass,
-        "abwesenheit_eintragen",
-        art="gleittag",
-        von="2026-12-11",
-        bis="2026-12-14",
-    )
-
-    assert [(a["date"], a["kind"]) for a in stored(hass_storage, "absences")] == [
-        ("2026-12-11", "gleittag"),
-        ("2026-12-14", "gleittag"),
-    ]
-    assert [t.data["message"] for t in toasts] == ["Gleittag: 2 Tage eingetragen"]
+    assert [a["date"] for a in rows] == dates
+    assert {(a["kind"], a["note"]) for a in rows} == {(fields["art"], "synthetic")}
+    assert [t.data["message"] for t in toasts] == [toast]
 
 
 async def test_absence_over_a_session_needs_the_confirmation_checkbox(
@@ -149,99 +139,90 @@ async def test_absence_over_a_session_needs_the_confirmation_checkbox(
 ):
     await setup(hass, freezer, "2026-12-09 12:00")
     async_mock_service(hass, "persistent_notification", "create")
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-08",
-        start="08:00:00",
-        end="10:00:00",
-        kind="work",
-    )
+    await call(hass, "add_session", date="2026-12-08", start="08:00:00", end="10:00:00")
+    form = {"art": "urlaub", "von": "2026-12-08", "bis": "2026-12-08"}
 
     with pytest.raises(ServiceValidationError) as err:
-        await run_form(
-            hass,
-            "abwesenheit_eintragen",
-            art="urlaub",
-            von="2026-12-08",
-            bis="2026-12-08",
-        )
+        await run_form(hass, "abwesenheit_eintragen", **form)
     assert err.value.translation_key == "absence_session_conflict"
     assert stored(hass_storage, "absences") == []
 
-    await run_form(
-        hass,
-        "abwesenheit_eintragen",
-        art="urlaub",
-        von="2026-12-08",
-        bis="2026-12-08",
-        trotzdem=True,
-    )
+    await run_form(hass, "abwesenheit_eintragen", trotzdem=True, **form)
     assert [a["date"] for a in stored(hass_storage, "absences")] == ["2026-12-08"]
 
 
-async def test_add_session_form_defaults_to_work(hass, hass_storage, freezer):
-    await setup(hass, freezer, "2026-12-07 14:00")
-
-    await run_form(
-        hass,
-        "sitzung_nachtragen",
-        datum="2026-12-07",
-        beginn="08:00:00",
-        ende="12:00:00",
-        notiz="synthetic",
-    )
-
-    [s] = stored(hass_storage, "sessions")
-    assert (s["kind"], s["source"], s["note"]) == ("work", "manual", "synthetic")
-    assert s["start"] == "2026-12-07T07:00:00+00:00"
-    assert s["end"] == "2026-12-07T11:00:00+00:00"
-
-
-async def test_add_session_form_can_add_an_einsatz(hass, hass_storage, freezer):
+@pytest.mark.parametrize(
+    ("fields", "kind", "start", "end"),
+    [
+        ({"beginn": "08:00:00", "ende": "12:00:00"}, "work", "07:00", "11:00"),
+        (
+            {"beginn": "20:00:00", "ende": "21:30:00", "art": "einsatz"},
+            "einsatz",
+            "19:00",
+            "20:30",
+        ),
+        (
+            {"beginn": "21:30:00", "ende": "00:30:00", "art": "einsatz"},
+            "einsatz",
+            "20:30",
+            "23:30",
+        ),
+    ],
+)
+async def test_add_session_form_books_the_local_times(
+    hass, hass_storage, freezer, fields, kind, start, end
+):
     await setup(hass, freezer, "2026-12-08 14:00")
 
     await run_form(
-        hass,
-        "sitzung_nachtragen",
-        datum="2026-12-07",
-        beginn="20:00:00",
-        ende="21:30:00",
-        art="einsatz",
+        hass, "sitzung_nachtragen", datum="2026-12-07", notiz="synthetic", **fields
     )
 
     [s] = stored(hass_storage, "sessions")
-    assert s["kind"] == "einsatz"
-    assert s["start"] == "2026-12-07T19:00:00+00:00"
-    assert s["end"] == "2026-12-07T20:30:00+00:00"
+    assert (s["kind"], s["source"], s["note"]) == (kind, "manual", "synthetic")
+    assert s["start"] == f"2026-12-07T{start}:00+00:00"
+    assert s["end"] == f"2026-12-07T{end}:00+00:00"
 
 
-async def test_add_session_form_shows_the_overlap_error(hass, hass_storage, freezer):
-    await setup(hass, freezer, "2026-12-07 14:00")
-    await run_form(
-        hass,
-        "sitzung_nachtragen",
-        datum="2026-12-07",
-        beginn="08:00:00",
-        ende="12:00:00",
-    )
-
-    with pytest.raises(ServiceValidationError) as err:
-        await run_form(
-            hass,
+@pytest.mark.parametrize(
+    ("form", "fields", "key", "table"),
+    [
+        (
             "sitzung_nachtragen",
-            datum="2026-12-07",
-            beginn="11:00:00",
-            ende="13:00:00",
-        )
-
-    assert err.value.translation_key == "session_overlap"
-    assert len(stored(hass_storage, "sessions")) == 1
-
-
-async def test_correct_form_changes_the_selected_sessions_times_and_note(
-    hass, hass_storage, freezer
+            {"datum": "2026-12-07", "beginn": "11:00:00", "ende": "13:00:00"},
+            "session_overlap",
+            "sessions",
+        ),
+        (
+            "sitzung_nachtragen",
+            {"datum": "2026-12-07", "beginn": "08:00:00", "ende": "08:00:00"},
+            "end_before_start",
+            "sessions",
+        ),
+        ("sitzung_korrigieren", {"notiz": "x"}, "no_session_selected", "sessions"),
+        (
+            "gebuchte_stunden",
+            {"datum": "2026-12-07", "stunden": "abc"},
+            "invalid_hours",
+            "bookings",
+        ),
+    ],
+)
+async def test_a_refused_form_names_the_error_and_changes_nothing(
+    hass, hass_storage, freezer, form, fields, key, table
 ):
+    await setup(hass, freezer, "2026-12-08 14:00")
+    await call(hass, "add_session", date="2026-12-07", start="10:00:00", end="12:00:00")
+    before = stored(hass_storage, table)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await run_form(hass, form, **fields)
+
+    assert err.value.translation_key == key
+    assert stored(hass_storage, table) == before
+
+
+async def two_sessions(hass, freezer):
     entry = await setup(hass, freezer, "2026-12-09 14:00")
     for start, end in (("08:00:00", "10:00:00"), ("11:00:00", "12:00:00")):
         await call(
@@ -251,123 +232,90 @@ async def test_correct_form_changes_the_selected_sessions_times_and_note(
             start=start,
             end=end,
             kind="work",
-            note="",
+            note="alt",
         )
-    await choose(hass, entry, "Mi 09.12. 08:00–10:00 (Arbeit)")
-
-    await run_form(
-        hass,
-        "sitzung_korrigieren",
-        neuer_beginn="2026-12-09 08:30:00",
-        neues_ende="2026-12-09 10:45:00",
-        notiz="korrigiert",
-    )
-
-    by_note = {s["note"]: s for s in stored(hass_storage, "sessions")}
-    assert by_note["korrigiert"]["start"] == "2026-12-09T07:30:00+00:00"
-    assert by_note["korrigiert"]["end"] == "2026-12-09T09:45:00+00:00"
-    assert by_note[""]["start"] == "2026-12-09T10:00:00+00:00"
+    return entry
 
 
-async def test_correct_form_with_only_the_end_keeps_the_start(
-    hass, hass_storage, freezer
+@pytest.mark.parametrize(
+    ("picked", "fields", "left", "toast"),
+    [
+        (
+            "08:00–10:00",
+            {
+                "neuer_beginn": "2026-12-09 08:30:00",
+                "neues_ende": "2026-12-09 10:45:00",
+                "notiz": "neu",
+            },
+            [("07:30", "09:45", "neu"), ("10:00", "11:00", "alt")],
+            "Geändert: Mi 09.12. 08:30–10:45 (Arbeit)",
+        ),
+        (
+            "08:00–10:00",
+            {"neues_ende": "2026-12-09 11:00:00"},
+            [("07:00", "10:00", "alt"), ("10:00", "11:00", "alt")],
+            "Geändert: Mi 09.12. 08:00–11:00 (Arbeit)",
+        ),
+        (
+            "11:00–12:00",
+            {"loeschen": True},
+            [("07:00", "09:00", "alt")],
+            "Gelöscht: Mi 09.12. 11:00–12:00 (Arbeit)",
+        ),
+    ],
+)
+async def test_correct_form_acts_on_the_selected_session_and_names_it(
+    hass, hass_storage, freezer, picked, fields, left, toast
 ):
-    entry = await setup(hass, freezer, "2026-12-09 14:00")
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-09",
-        start="08:00:00",
-        end="10:00:00",
-        kind="work",
-        note="alt",
-    )
-    await choose(hass, entry, "Mi 09.12. 08:00–10:00 (Arbeit)")
+    entry = await two_sessions(hass, freezer)
+    await choose(hass, entry, f"Mi 09.12. {picked} (Arbeit)")
+    toasts = async_mock_service(hass, "persistent_notification", "create")
 
-    await run_form(hass, "sitzung_korrigieren", neues_ende="2026-12-09 11:00:00")
+    await run_form(hass, "sitzung_korrigieren", **fields)
 
-    [s] = stored(hass_storage, "sessions")
-    assert s["start"] == "2026-12-09T07:00:00+00:00"
-    assert s["end"] == "2026-12-09T10:00:00+00:00"
-    assert s["note"] == "alt"
+    rows = sorted(stored(hass_storage, "sessions"), key=lambda s: s["start"])
+    assert [(s["start"][11:16], s["end"][11:16], s["note"]) for s in rows] == left
+    assert [t.data["message"] for t in toasts] == [toast]
 
 
-async def test_correct_form_with_the_delete_checkbox_deletes_the_selected_session(
-    hass, hass_storage, freezer
+@pytest.mark.parametrize(
+    ("form", "fields", "table", "row"),
+    [
+        (
+            "saldo_korrektur",
+            {"stunden": "-1:30", "grund": "synthetic"},
+            "adjustments",
+            {"date": "2026-12-07", "minutes": -90, "reason": "synthetic"},
+        ),
+        (
+            "saldo_korrektur",
+            {"stunden": "2,5", "grund": "synthetic", "datum": "2026-12-03"},
+            "adjustments",
+            {"date": "2026-12-03", "minutes": 150},
+        ),
+        (
+            "gebuchte_stunden",
+            {"datum": "2026-12-07", "stunden": "7,25", "notiz": "synthetic"},
+            "bookings",
+            {"date": "2026-12-07", "minutes": 435, "note": "synthetic"},
+        ),
+        (
+            "gebuchte_stunden",
+            {"datum": "2026-12-07", "stunden": "7:15"},
+            "bookings",
+            {"minutes": 435},
+        ),
+    ],
+)
+async def test_hours_forms_store_signed_minutes(
+    hass, hass_storage, freezer, form, fields, table, row
 ):
-    entry = await setup(hass, freezer, "2026-12-09 14:00")
-    for start, end in (("08:00:00", "10:00:00"), ("11:00:00", "12:00:00")):
-        await call(
-            hass,
-            "add_session",
-            date="2026-12-09",
-            start=start,
-            end=end,
-            kind="work",
-            note="",
-        )
-    await choose(hass, entry, "Mi 09.12. 11:00–12:00 (Arbeit)")
-
-    await run_form(hass, "sitzung_korrigieren", loeschen=True)
-
-    [s] = stored(hass_storage, "sessions")
-    assert s["start"] == "2026-12-09T07:00:00+00:00"
-
-
-async def test_correct_form_without_a_selection_shows_the_error(
-    hass, hass_storage, freezer
-):
-    await setup(hass, freezer, "2026-12-09 14:00")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await run_form(hass, "sitzung_korrigieren", notiz="x")
-
-    assert err.value.translation_key == "no_session_selected"
-
-
-async def test_balance_form_books_signed_hours_with_reason(hass, hass_storage, freezer):
     await setup(hass, freezer, "2026-12-07 14:00")
 
-    await run_form(hass, "saldo_korrektur", stunden="-1:30", grund="synthetic")
+    await run_form(hass, form, **fields)
 
-    [adj] = stored(hass_storage, "adjustments")
-    assert (adj["date"], adj["minutes"], adj["reason"]) == (
-        "2026-12-07",
-        -90,
-        "synthetic",
-    )
-
-
-async def test_balance_form_with_a_date(hass, hass_storage, freezer):
-    await setup(hass, freezer, "2026-12-07 14:00")
-
-    await run_form(
-        hass, "saldo_korrektur", stunden="2,5", grund="synthetic", datum="2026-12-03"
-    )
-
-    [adj] = stored(hass_storage, "adjustments")
-    assert (adj["date"], adj["minutes"]) == ("2026-12-03", 150)
-
-
-async def test_booked_hours_form_stores_the_booking(hass, hass_storage, freezer):
-    await setup(hass, freezer, "2026-12-07 14:00")
-
-    await run_form(
-        hass, "gebuchte_stunden", datum="2026-12-07", stunden="7,25", notiz="synthetic"
-    )
-
-    [b] = stored(hass_storage, "bookings")
-    assert (b["date"], b["minutes"], b["note"]) == ("2026-12-07", 435, "synthetic")
-
-
-async def test_booked_hours_form_shows_the_parse_error(hass, hass_storage, freezer):
-    await setup(hass, freezer, "2026-12-07 14:00")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await run_form(hass, "gebuchte_stunden", datum="2026-12-07", stunden="abc")
-
-    assert err.value.translation_key == "invalid_hours"
-    assert stored(hass_storage, "bookings") == []
+    [stored_row] = stored(hass_storage, table)
+    assert {k: stored_row[k] for k in row} == row
 
 
 async def _selected_einsatz(hass, freezer):
@@ -385,232 +333,57 @@ async def _selected_einsatz(hass, freezer):
     return entry
 
 
-async def test_einsatz_form_picks_next_day_and_employer_credit(
-    hass, hass_storage, freezer
+@pytest.mark.parametrize(
+    ("steps", "expected"),
+    [
+        (
+            [{"angerechnet_am": "folgetag", "arbeitgeber_stunden": "0:45"}],
+            (True, False, 45),
+        ),
+        ([{"angerechnet_am": "starttag", "anrechnung": "nein"}], (False, True, None)),
+        (
+            [
+                {
+                    "angerechnet_am": "folgetag",
+                    "anrechnung": "nein",
+                    "arbeitgeber_stunden": "0:45",
+                },
+                {"arbeitgeber_stunden": "1:00"},
+            ],
+            (True, True, 60),
+        ),
+        (
+            [
+                {"anrechnung": "nein", "arbeitgeber_stunden": "0:45"},
+                {"anrechnung": "ja", "arbeitgeber_entfernen": True},
+            ],
+            (None, False, None),
+        ),
+    ],
+)
+async def test_einsatz_form_changes_only_what_it_is_given(
+    hass, hass_storage, freezer, steps, expected
 ):
     await _selected_einsatz(hass, freezer)
+    toasts = async_mock_service(hass, "persistent_notification", "create")
 
-    await run_form(
-        hass,
-        "einsatz_bearbeiten",
-        angerechnet_am="folgetag",
-        arbeitgeber_stunden="0:45",
-    )
+    for fields in steps:
+        await run_form(hass, "einsatz_bearbeiten", **fields)
 
     [s] = stored(hass_storage, "sessions")
-    assert s["credit_next_day"] is True
-    assert s["employer_credit_minutes"] == 45
-    assert s["no_credit"] is False
-
-
-async def test_einsatz_form_start_day_and_no_credit(hass, hass_storage, freezer):
-    await _selected_einsatz(hass, freezer)
-
-    await run_form(
-        hass, "einsatz_bearbeiten", angerechnet_am="starttag", anrechnung="nein"
-    )
-
-    [s] = stored(hass_storage, "sessions")
-    assert s["credit_next_day"] is False
-    assert s["no_credit"] is True
-
-
-async def test_einsatz_form_leaves_untouched_what_is_left_at_unchanged(
-    hass, hass_storage, freezer
-):
-    await _selected_einsatz(hass, freezer)
-    await run_form(
-        hass,
-        "einsatz_bearbeiten",
-        angerechnet_am="folgetag",
-        anrechnung="nein",
-        arbeitgeber_stunden="0:45",
-    )
-
-    await run_form(hass, "einsatz_bearbeiten", arbeitgeber_stunden="1:00")
-
-    [s] = stored(hass_storage, "sessions")
-    assert (s["credit_next_day"], s["no_credit"], s["employer_credit_minutes"]) == (
-        True,
-        True,
-        60,
-    )
-
-
-async def test_einsatz_form_can_credit_again_and_remove_the_employer_credit(
-    hass, hass_storage, freezer
-):
-    await _selected_einsatz(hass, freezer)
-    await run_form(
-        hass, "einsatz_bearbeiten", anrechnung="nein", arbeitgeber_stunden="0:45"
-    )
-
-    await run_form(
-        hass,
-        "einsatz_bearbeiten",
-        anrechnung="ja",
-        arbeitgeber_entfernen=True,
-    )
-
-    [s] = stored(hass_storage, "sessions")
-    assert s["no_credit"] is False
-    assert s["employer_credit_minutes"] is None
+    got = (s.get("credit_next_day"), s["no_credit"], s.get("employer_credit_minutes"))
+    assert got == expected
+    assert {t.data["message"] for t in toasts} == {
+        "Einsatz geändert: Mo 07.12. 21:30–23:00 (Einsatz)"
+    }
 
 
 async def test_einsatz_form_refuses_a_work_session(hass, hass_storage, freezer):
     entry = await setup(hass, freezer, "2026-12-08 10:00")
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="08:00:00",
-        end="10:00:00",
-        kind="work",
-        note="",
-    )
+    await call(hass, "add_session", date="2026-12-07", start="08:00:00", end="10:00:00")
     await choose(hass, entry, "Mo 07.12. 08:00–10:00 (Arbeit)")
 
     with pytest.raises(ServiceValidationError) as err:
         await run_form(hass, "einsatz_bearbeiten", anrechnung="nein")
 
     assert err.value.translation_key == "not_einsatz"
-
-
-async def test_absence_form_names_every_skipped_holiday(hass, hass_storage, freezer):
-    hass_storage[KEY] = file_of(
-        {
-            "holidays": {
-                "2026": {
-                    "Testfeiertag A": {"datum": "2026-12-24", "hinweis": ""},
-                    "Testfeiertag B": {"datum": "2026-12-25", "hinweis": ""},
-                }
-            }
-        }
-    )
-    await setup(hass, freezer)
-    toasts = async_mock_service(hass, "persistent_notification", "create")
-
-    await run_form(
-        hass, "abwesenheit_eintragen", art="urlaub", von="2026-12-23", bis="2026-12-25"
-    )
-
-    assert [t.data["message"] for t in toasts] == [
-        "Urlaub: 1 Tag eingetragen (Feiertage 24.12., 25.12. übersprungen)"
-    ]
-
-
-async def test_absence_form_does_not_mention_a_holiday_on_a_weekend(
-    hass, hass_storage, freezer
-):
-    hass_storage[KEY] = file_of(
-        {"holidays": {"2026": {"Testfeiertag": {"datum": "2026-12-12", "hinweis": ""}}}}
-    )
-    await setup(hass, freezer)
-    toasts = async_mock_service(hass, "persistent_notification", "create")
-
-    await run_form(
-        hass, "abwesenheit_eintragen", art="urlaub", von="2026-12-11", bis="2026-12-14"
-    )
-
-    assert [t.data["message"] for t in toasts] == ["Urlaub: 2 Tage eingetragen"]
-
-
-async def test_add_session_form_past_midnight_ends_the_next_day(
-    hass, hass_storage, freezer
-):
-    await setup(hass, freezer, "2026-12-08 10:00")
-
-    await run_form(
-        hass,
-        "sitzung_nachtragen",
-        datum="2026-12-07",
-        beginn="21:30:00",
-        ende="00:30:00",
-        art="einsatz",
-    )
-
-    [s] = stored(hass_storage, "sessions")
-    assert s["kind"] == "einsatz"
-    assert s["start"] == "2026-12-07T20:30:00+00:00"
-    assert s["end"] == "2026-12-07T23:30:00+00:00"
-
-
-async def test_add_session_form_with_end_equal_to_start_is_still_refused(
-    hass, hass_storage, freezer
-):
-    await setup(hass, freezer, "2026-12-08 10:00")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await run_form(
-            hass,
-            "sitzung_nachtragen",
-            datum="2026-12-07",
-            beginn="08:00:00",
-            ende="08:00:00",
-        )
-
-    assert err.value.translation_key == "end_before_start"
-    assert stored(hass_storage, "sessions") == []
-
-
-async def test_booked_hours_form_takes_hours_and_minutes(hass, hass_storage, freezer):
-    await setup(hass, freezer, "2026-12-07 14:00")
-
-    await run_form(hass, "gebuchte_stunden", datum="2026-12-07", stunden="7:15")
-
-    [b] = stored(hass_storage, "bookings")
-    assert b["minutes"] == 435
-
-
-async def test_correct_form_names_the_changed_session(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, "2026-12-09 14:00")
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-09",
-        start="08:00:00",
-        end="10:00:00",
-        kind="work",
-        note="",
-    )
-    await choose(hass, entry, "Mi 09.12. 08:00–10:00 (Arbeit)")
-    toasts = async_mock_service(hass, "persistent_notification", "create")
-
-    await run_form(hass, "sitzung_korrigieren", neues_ende="2026-12-09 10:45:00")
-
-    assert [t.data["message"] for t in toasts] == [
-        "Geändert: Mi 09.12. 08:00–10:45 (Arbeit)"
-    ]
-
-
-async def test_correct_form_names_the_deleted_session(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, "2026-12-15 14:00")
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-15",
-        start="08:00:00",
-        end="10:00:00",
-        kind="work",
-        note="",
-    )
-    await choose(hass, entry, "Di 15.12. 08:00–10:00 (Arbeit)")
-    toasts = async_mock_service(hass, "persistent_notification", "create")
-
-    await run_form(hass, "sitzung_korrigieren", loeschen=True)
-
-    assert stored(hass_storage, "sessions") == []
-    assert [t.data["message"] for t in toasts] == [
-        "Gelöscht: Di 15.12. 08:00–10:00 (Arbeit)"
-    ]
-
-
-async def test_einsatz_form_names_the_changed_call(hass, hass_storage, freezer):
-    await _selected_einsatz(hass, freezer)
-    toasts = async_mock_service(hass, "persistent_notification", "create")
-
-    await run_form(hass, "einsatz_bearbeiten", anrechnung="nein")
-
-    assert [t.data["message"] for t in toasts] == [
-        "Einsatz geändert: Mo 07.12. 21:30–23:00 (Einsatz)"
-    ]
