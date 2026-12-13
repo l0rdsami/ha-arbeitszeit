@@ -55,12 +55,20 @@ edit_session:
     note:
       selector:
         text:
+    receipt:
+      default: false
+      selector:
+        boolean:
 
 delete_session:
   fields:
     session_id:
       selector:
         text:
+    receipt:
+      default: false
+      selector:
+        boolean:
 
 add_absence:
   fields:
@@ -87,6 +95,10 @@ add_absence:
       selector:
         text:
     force:
+      default: false
+      selector:
+        boolean:
+    receipt:
       default: false
       selector:
         boolean:
@@ -163,5 +175,9 @@ edit_einsatz:
       selector:
         boolean:
     clear_employer_credit:
+      selector:
+        boolean:
+    receipt:
+      default: false
       selector:
         boolean:

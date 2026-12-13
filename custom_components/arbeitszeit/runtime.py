@@ -51,6 +51,14 @@ PICKER_DAYS = 14
 WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 NOTHING = {"created": 0, "removed": 0}
+RECEIPT_TAG = "arbeitszeit_beleg"
+ABSENCE_LABELS = {
+    AbsenceKind.URLAUB: "Urlaub",
+    AbsenceKind.KRANK: "Krank",
+    AbsenceKind.GLEITTAG: "Gleittag",
+    AbsenceKind.BUEROTAG: "Bürotag",
+    AbsenceKind.SONSTIGES: "Sonstiges",
+}
 
 
 def hours(value: timedelta | None) -> float | None:
@@ -167,6 +175,12 @@ class Runtime:
             self.refresh()
             raise _save_failed() from err
         self.refresh()
+
+    def _receipt(self, receipt: bool, message: str) -> None:
+        if receipt:
+            data = {"channel": "Arbeitszeit", "tag": RECEIPT_TAG}
+            send = async_send(self.hass, self.entry, "Arbeitszeit", message, data)
+            spawn_send(self.hass, self.entry, send, "receipt")
 
     def _created(self) -> date:
         return self._local(self.entry.created_at).date()
@@ -489,10 +503,13 @@ class Runtime:
         return {}
 
     @_translated
-    async def delete_session(self, session_id: str | None = None) -> dict[str, Any]:
+    async def delete_session(
+        self, session_id: str | None = None, receipt: bool = False
+    ) -> dict[str, Any]:
         current = self._target(session_id)
         label = self.label_of(current.id)
         await self._drop(current)
+        self._receipt(receipt, f"Gelöscht: {label}")
         return {"session": label}
 
     async def add_session(
@@ -527,6 +544,7 @@ class Runtime:
         start: datetime | None = None,
         end: datetime | None = None,
         note: str | None = None,
+        receipt: bool = False,
     ) -> dict[str, Any]:
         current = self._target(session_id)
         if start is None and end is None and note is None:
@@ -546,7 +564,9 @@ class Runtime:
             source=SessionSource.EDITED,
         )
         await self._commit(sessions=self._replaced(edited))
-        return {"session": self.label_of(edited.id)}
+        label = self.label_of(edited.id)
+        self._receipt(receipt, f"Geändert: {label}")
+        return {"session": label}
 
     def _split(self, first: date, last: date, kind: AbsenceKind):
         return check.split_absence_days(
@@ -575,6 +595,7 @@ class Runtime:
         kind: AbsenceKind,
         note: str = "",
         force: bool = False,
+        receipt: bool = False,
     ) -> dict[str, Any]:
         days, skipped = self._split(start_date, end_date, kind)
         if not days:
@@ -586,14 +607,23 @@ class Runtime:
         ]
         await self._book([a for a in self.data.absences if a.date not in days], created)
         holidays = self._holidays()
+        free = [
+            d
+            for d in skipped
+            if d in holidays and scheduled_minutes(d, self._schedules) > 0
+        ]
+        text = f"{ABSENCE_LABELS[kind]}: {len(created)} "
+        text += "Tag" if len(created) == 1 else "Tage"
+        text += " eingetragen"
+        if free:
+            word = "Feiertag" if len(free) == 1 else "Feiertage"
+            days = ", ".join(d.strftime("%d.%m.") for d in free)
+            text += f" ({word} {days} übersprungen)"
+        self._receipt(receipt, text)
         return {
             "created": len(created),
             "skipped": [d.isoformat() for d in skipped],
-            "holidays": [
-                d.isoformat()
-                for d in skipped
-                if d in holidays and scheduled_minutes(d, self._schedules) > 0
-            ],
+            "holidays": [d.isoformat() for d in free],
         }
 
     @_translated
@@ -730,6 +760,7 @@ class Runtime:
         employer_credit_hours: str | None = None,
         credit_next_day: bool | None = None,
         clear_employer_credit: bool = False,
+        receipt: bool = False,
     ) -> dict[str, Any]:
         current = self._target(session_id)
         if current.kind is not SessionKind.EINSATZ:
@@ -755,4 +786,6 @@ class Runtime:
             )
             changes["credit_next_day"] = credit_next_day
         await self._commit(sessions=self._replaced(replace(current, **changes)))
-        return {"session": self.label_of(current.id)}
+        label = self.label_of(current.id)
+        self._receipt(receipt, f"Einsatz geändert: {label}")
+        return {"session": label}

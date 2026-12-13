@@ -320,6 +320,10 @@
         "note": {
           "name": "Note",
           "description": "Leave empty to keep it."
+        },
+        "receipt": {
+          "name": "Send a receipt",
+          "description": "Confirm the change through the notify script. The form blueprints set this."
         }
       }
     },
@@ -330,6 +334,10 @@
         "session_id": {
           "name": "Session",
           "description": "Session id. Leave empty to use the session picked in Select session."
+        },
+        "receipt": {
+          "name": "Send a receipt",
+          "description": "Confirm the change through the notify script. The form blueprints set this."
         }
       }
     },
@@ -356,6 +364,10 @@
         "force": {
           "name": "Book anyway",
           "description": "Book even if there are sessions on the days or an absence exists; an existing absence is replaced."
+        },
+        "receipt": {
+          "name": "Send a receipt",
+          "description": "Confirm the change through the notify script. The form blueprints set this."
         }
       }
     },
@@ -438,6 +450,10 @@
         "clear_employer_credit": {
           "name": "Remove employer credit",
           "description": "Removes the employer credit again, so the usual rule applies."
+        },
+        "receipt": {
+          "name": "Send a receipt",
+          "description": "Confirm the change through the notify script. The form blueprints set this."
         }
       }
     },
