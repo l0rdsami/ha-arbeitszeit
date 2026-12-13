@@ -120,16 +120,15 @@ def signal_values(sig: tracker.Signals) -> dict[str, bool | None]:
     return {name: getattr(sig, name) for name in names}
 
 
-def _plain(value: Any) -> Any:
-    if isinstance(value, datetime):
-        return value.astimezone(UTC).isoformat()
-    if isinstance(value, Enum):
-        return value.value
-    if isinstance(value, dict):
-        return {k: _plain(v) for k, v in value.items()}
-    if isinstance(value, list | tuple):
-        return [_plain(v) for v in value]
-    return value
+def _plain(data: dict[str, Any]) -> dict[str, Any]:
+    return {
+        k: v.astimezone(UTC).isoformat()
+        if isinstance(v, datetime)
+        else v.value
+        if isinstance(v, Enum)
+        else v
+        for k, v in data.items()
+    }
 
 
 def _known(state: Any) -> str | None:
@@ -558,11 +557,16 @@ class Engine:
                     changed |= self._update(
                         effect.session_id, lambda s: replace(s, confirmed=True)
                     )
-                case tracker.CloseSession() if self._find(effect.session_id):
-                    self._close(effect)
-                    changed = True
+                case tracker.CloseSession():
+                    end = effect.end
+                    changed |= self._update(
+                        effect.session_id,
+                        lambda s, end=end: (
+                            replace(s, end=end) if end > s.start else None
+                        ),
+                    )
                 case tracker.DiscardSession():
-                    changed |= self._discard(effect.session_id)
+                    changed |= self._update(effect.session_id, lambda s: None)
                 case tracker.AddBreak():
                     brk = effect.brk
                     self._update(
@@ -616,40 +620,31 @@ class Engine:
             self.hass, save(), "arbeitszeit_save"
         )
 
-    def _find(self, session_id: str) -> Session | None:
-        return next((s for s in self.data.sessions if s.id == session_id), None)
+    def _edit(
+        self,
+        match: Callable[[Session], bool],
+        change: Callable[[Session], Session | None],
+    ) -> bool:
+        sessions = self.data.sessions
+        i = next((i for i, s in enumerate(sessions) if match(s)), None)
+        if i is None:
+            return False
+        new = change(sessions[i])
+        self.data.sessions = [
+            *sessions[:i],
+            *([] if new is None else [new]),
+            *sessions[i + 1 :],
+        ]
+        return True
 
-    def _update(self, session_id: str, change: Callable[[Session], Session]) -> bool:
-        data = self.data
-        for i, session in enumerate(data.sessions):
-            if session.id == session_id:
-                data.sessions = [*data.sessions]
-                data.sessions[i] = change(session)
-                return True
-        return False
-
-    def _close(self, effect: tracker.CloseSession) -> None:
-        if effect.end <= self._find(effect.session_id).start:
-            self._discard(effect.session_id)
-        else:
-            self._update(effect.session_id, lambda s: replace(s, end=effect.end))
-
-    def _discard(self, session_id: str) -> bool:
-        before = len(self.data.sessions)
-        self.data.sessions = [s for s in self.data.sessions if s.id != session_id]
-        return len(self.data.sessions) != before
+    def _update(
+        self, session_id: str, change: Callable[[Session], Session | None]
+    ) -> bool:
+        return self._edit(lambda s: s.id == session_id, change)
 
     def _set_break_status(self, effect: tracker.SetBreakStatus) -> bool:
-        owner = next(
-            (
-                s
-                for s in self.data.sessions
-                if any(b.id == effect.break_id for b in s.breaks)
-            ),
-            None,
-        )
-        return owner is not None and self._update(
-            owner.id,
+        return self._edit(
+            lambda s: any(b.id == effect.break_id for b in s.breaks),
             lambda s: replace(
                 s,
                 breaks=[
@@ -666,13 +661,6 @@ class Engine:
 
     def _log(self, at: datetime, verdict: str, signals: dict[str, Any]) -> None:
         data = self.data
-        entry = DetectionLogEntry(
-            at,
-            verdict,
-            {
-                k: v if v is None or isinstance(v, bool | int | float | str) else str(v)
-                for k, v in signals.items()
-            },
-        )
+        entry = DetectionLogEntry(at, verdict, signals)
         data.detection_log = [*data.detection_log, entry][-DETECTION_LOG_MAX:]
         self.runtime.store.schedule_save()
