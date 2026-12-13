@@ -642,7 +642,7 @@ async def test_discarding_a_manual_session_is_no_false_positive(
         await call(
             hass, how, **({"session_id": session_id} if how == "delete_session" else {})
         )
-    await entry.runtime_data.store.async_flush()
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
     assert stored(hass_storage) == []
     assert false_positives(hass_storage) == []

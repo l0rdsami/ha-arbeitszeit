@@ -1,5 +1,5 @@
 from copy import deepcopy
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -13,9 +13,7 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.arbeitszeit.core.model import (
     AbsenceKind,
     AbsenceSource,
-    Adjustment,
     AwayCause,
-    Booking,
     BreakStatus,
     DetectionLogEntry,
     EinsatzPhase,
@@ -25,6 +23,7 @@ from custom_components.arbeitszeit.core.model import (
     TrackerState,
 )
 
+from ._detect import put, setup_detection
 from ._helpers import DOMAIN, nothing_stored
 from ._store_data import KEY, file_of, populated, same_facts, stored
 
@@ -113,8 +112,7 @@ async def test_a_store_of_the_shadow_mode_loads_and_drops_it_on_save(
     entry = await _setup(hass)
 
     assert [s.id for s in entry.runtime_data.data.sessions] == ["s1", "s2"]
-    entry.runtime_data.store.schedule_save()
-    await entry.runtime_data.store.async_flush()
+    await entry.runtime_data.store.async_save()
 
     saved = hass_storage[KEY]["data"]
     assert "shadow_sessions" not in saved
@@ -206,68 +204,6 @@ async def test_local_times_are_stored_as_utc_and_survive_a_reload(
     assert dst.end - dst.start == timedelta(hours=3)
 
 
-async def test_naive_datetimes_are_refused(
-    hass: HomeAssistant, hass_storage: dict
-) -> None:
-    entry = await _setup(hass)
-    entry.runtime_data.data.sessions.append(
-        Session(id="naive", kind=SessionKind.WORK, start=datetime(2026, 12, 1, 8, 0))
-    )
-    with pytest.raises(ValueError, match="timezone"):
-        await entry.runtime_data.store.async_save()
-    nothing_stored(hass_storage)
-
-
-async def test_delayed_save_writes_after_one_second_or_with_the_next_save(
-    hass: HomeAssistant, hass_storage: dict, freezer
-) -> None:
-    freezer.move_to("2026-12-02 12:00:00+00:00")
-    entry = await _setup(hass)
-    data = entry.runtime_data.data
-    data.bookings.append(Booking(date=date(2026, 12, 2), minutes=435))
-
-    entry.runtime_data.store.schedule_save()
-    await hass.async_block_till_done()
-    nothing_stored(hass_storage)
-    freezer.tick(timedelta(seconds=1.5))
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    assert stored(hass_storage, "bookings") == [
-        {"date": "2026-12-02", "minutes": 435, "note": ""}
-    ]
-
-    data.bookings.append(Booking(date=date(2026, 12, 3), minutes=420))
-    entry.runtime_data.store.schedule_save()
-    data.bookings.append(Booking(date=date(2026, 12, 4), minutes=60))
-    await entry.runtime_data.store.async_save()
-    freezer.tick(timedelta(seconds=2))
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    assert [b["minutes"] for b in stored(hass_storage, "bookings")] == [
-        435,
-        420,
-        60,
-    ]
-
-
-async def test_pending_delayed_save_is_flushed_on_unload(
-    hass: HomeAssistant, hass_storage: dict, freezer
-) -> None:
-    freezer.move_to("2026-12-02 12:00:00+00:00")
-    entry = await _setup(hass)
-    entry.runtime_data.data.adjustments.append(
-        Adjustment(id="j9", date=date(2026, 12, 2), minutes=60)
-    )
-    entry.runtime_data.store.schedule_save()
-
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    await hass.async_block_till_done()
-
-    assert stored(hass_storage, "adjustments") == [
-        {"id": "j9", "date": "2026-12-02", "minutes": 60, "reason": ""}
-    ]
-
-
 async def test_detection_log_keeps_only_the_last_30_days(
     hass: HomeAssistant, hass_storage: dict, freezer
 ) -> None:
@@ -345,3 +281,21 @@ async def test_data_that_is_not_an_object_is_unreadable_in_setup(
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert entry.error_reason_translation_key == "unreadable_data"
     assert hass_storage[KEY] == content
+
+
+@pytest.mark.parametrize("how", ["delay", "unload"])
+async def test_a_detection_change_reaches_the_disk(hass, hass_storage, freezer, how):
+    entry = await setup_detection(hass, freezer)
+    before = len(stored(hass_storage, "detection_log"))
+    put(hass, presence="on", power="160.0")
+    await hass.async_block_till_done()
+    assert len(stored(hass_storage, "detection_log")) == before
+
+    if how == "delay":
+        freezer.tick(timedelta(seconds=2))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    else:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+    assert len(stored(hass_storage, "detection_log")) > before

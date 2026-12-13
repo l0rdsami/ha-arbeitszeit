@@ -1,48 +1,11 @@
-from datetime import UTC, datetime
 from unittest.mock import patch
 
 import pytest
-from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.arbeitszeit.core.model import Session, SessionKind
-
-from ._helpers import DOMAIN, call, hours, nothing_stored, setup
+from ._helpers import call, hours, setup
 from ._store_data import stored
-
-
-async def test_failed_delayed_save_stays_pending_and_is_flushed_on_unload(
-    hass: HomeAssistant, hass_storage: dict, freezer
-) -> None:
-    freezer.move_to("2026-12-02 12:00:00+00:00")
-    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
-    entry.add_to_hass(hass)
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    session = Session(
-        id="late",
-        kind=SessionKind.WORK,
-        start=datetime(2026, 12, 2, 8, 0),
-        end=datetime(2026, 12, 2, 9, 0, tzinfo=UTC),
-    )
-    entry.runtime_data.data.sessions.append(session)
-    entry.runtime_data.store.schedule_save()
-    with pytest.raises(ValueError, match="timezone"):
-        entry.runtime_data.store._serialise_pending()
-    nothing_stored(hass_storage)
-
-    entry.runtime_data.data.sessions[0] = Session(
-        id="late",
-        kind=SessionKind.WORK,
-        start=datetime(2026, 12, 2, 8, 0, tzinfo=UTC),
-        end=datetime(2026, 12, 2, 9, 0, tzinfo=UTC),
-    )
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    await hass.async_block_till_done()
-
-    assert stored(hass_storage)[0]["id"] == "late"
 
 
 async def test_a_failed_save_rolls_back_an_add_and_a_delete(

@@ -105,7 +105,6 @@ async def async_unload_entry(
     runtime = entry.runtime_data
     if runtime.engine is not None:
         await runtime.engine.async_stop()
-    await runtime.store.async_flush()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

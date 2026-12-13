@@ -137,28 +137,16 @@ class ArbeitszeitStore:
     def __init__(self, hass: HomeAssistant) -> None:
         self.data = StoreData()
         self._store = _store(hass)
-        self._pending = False
 
     async def async_load(self) -> None:
         raw = await _load_raw(self._store)
         self.data = StoreData() if raw is None else _parse(raw)
 
     async def async_save(self) -> None:
-        self._pending = False
         await self._store.async_save(data_to_dict(self.data))
 
     def schedule_save(self) -> None:
-        self._pending = True
-        self._store.async_delay_save(self._serialise_pending, SAVE_DELAY)
-
-    def _serialise_pending(self) -> dict[str, Any]:
-        serialised = data_to_dict(self.data)
-        self._pending = False
-        return serialised
-
-    async def async_flush(self) -> None:
-        if self._pending:
-            await self.async_save()
+        self._store.async_delay_save(lambda: data_to_dict(self.data), SAVE_DELAY)
 
 
 LEARNER_KEY = "arbeitszeit.learner"
