@@ -176,7 +176,7 @@ class Runtime:
             engine.rollback(mark)
             self.refresh()
             raise _save_failed() from err
-        engine.release(True)
+        engine.release()
 
     async def run_action(
         self, act: Callable[[Engine], Any], accepted: Callable[[Any], bool] = bool
@@ -187,7 +187,7 @@ class Runtime:
         if accepted(result):
             await self._persist(mark)
         else:
-            engine.release(False)
+            engine.release()
         return result
 
     def _receipt(self, receipt: bool, message: str) -> None:

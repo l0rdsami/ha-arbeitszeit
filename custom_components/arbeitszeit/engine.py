@@ -477,12 +477,10 @@ class Engine:
         if edited.end is not None:
             self._action(tracker.ActionKind.MANUAL_STOP, moment=edited.end)
 
-    def release(self, saved: bool) -> None:
+    def release(self) -> None:
         held, self._held = self._held, []
         for effect in held:
             self._emit(effect)
-        if not saved:
-            self.runtime.store.schedule_save()
         self.runtime.refresh()
 
     MARKED = ("sessions", "detection_log", "absences")
@@ -535,6 +533,7 @@ class Engine:
             away_cause=None,
             asked_at=None,
             hold_away=None,
+            rearm_required=session is None or snap.rearm_required,
             timers=kept(snap.timers),
             timer_origins=kept(snap.timer_origins),
         )
