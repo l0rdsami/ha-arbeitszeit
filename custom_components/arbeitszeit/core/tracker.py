@@ -484,9 +484,11 @@ class _Run:
                 self._confirm_return(origin or due - self.cfg.desk_return_debounce)
                 self._check_away(sig)
                 self.fire_due(sig.at, skip=READING_TIMERS)
-        elif due is not None:
+        elif sig.at_desk is False:
             self.cancel_timer(TimerName.DESK_RETURN)
             self._rearm_deferred(sig.at)
+        else:
+            self.cancel_timer(TimerName.DESK_RETURN)
 
     def _rearm_deferred(self, now: datetime) -> None:
         cfg = self.cfg
