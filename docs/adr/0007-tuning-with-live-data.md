@@ -7,7 +7,7 @@
 Two live days showed a desk presence sensor that drops out many times a day, break questions that stack up unanswered, and a few rough edges in the tracker.
 
 ## Decision
-- The desk presence sensor drops out many times a day. Only what is shown (verdict, reasons, cards) and recorded (detection log) holds the last verdict, and only for the first two minutes of an absence that follows at least two minutes of continuous presence. Short pulses inside an absence do not renew the hold, so a break shows as a break. The tracker always gets the raw reading: its away delay already absorbs the flicker, and any smoothing in front of it would move `away_since`, timers and questions, and break after a restart or an unknown reading.
+- The desk presence sensor drops out many times a day. Smoothing it was tried and dropped: in the tracker it moved `away_since`, timers and questions; for display and log alone it saved little and delayed re-evaluation after a return. The tracker and the display use the raw reading.
 - The fallback threshold for a running PC, used only while the PC agent is dead, stays the midpoint of the 99th percentile of laptop with a sleeping PC and the 1st percentile of a PC in use. The two distributions are clearly apart; the few low readings of a PC in use are the two-minute window at wake and sleep edges, which no threshold separates.
 - An unanswered break question counts as work. Each past break stays answerable until the next break is detected; then the older ones are settled as kept and are no longer offered. An explicit answer is never overwritten.
 - A laptop that is idle when a desk return is confirmed is idle from the return, not from the next reading. An unknown laptop reading is never idle.
