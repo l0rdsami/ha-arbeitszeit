@@ -166,7 +166,7 @@ def test_t7_idle_cause_needs_laptop_in_use_and_desk_again():
     assert sim.snap.state is WORKING
 
 
-def test_t7_desk_cause_back_but_laptop_idle_goes_straight_to_a_new_away():
+def test_t7_desk_cause_back_but_laptop_idle_is_idle_from_the_return():
     sim = working_since()
     sim.sig(t(10, 5), at_desk=False, laptop_in_use=False)
     sim.sig(t(10, 7), at_desk=True)
@@ -174,8 +174,8 @@ def test_t7_desk_cause_back_but_laptop_idle_goes_straight_to_a_new_away():
     sim.sig(t(10, 9, 30))
     assert sim.snap.state is AWAY
     assert sim.snap.away_cause is AwayCause.IDLE
-    assert sim.snap.away_since == t(10, 9, 30)
-    assert sim.snap.timers == {TimerName.AWAY: t(10, 14, 30)}
+    assert sim.snap.away_since == t(10, 7)
+    assert sim.snap.timers == {TimerName.AWAY: t(10, 12)}
 
 
 def test_t8_exactly_five_minutes_away_asks_the_question():
@@ -264,6 +264,68 @@ def eight_to_four_with_break(answer=None):
     if answer:
         sim.act(answer, t(10, 48), break_id=add.brk.id)
     return sim, add.brk.id
+
+
+def second_break(sim):
+    sim.sig(t(13, 0), at_desk=False)
+    sim.advance(t(13, 5))
+    sim.sig(t(13, 40), at_desk=True)
+    sim.advance(t(13, 42))
+    (add,) = sim.of(AddBreak)
+    return add.brk.id
+
+
+def test_the_next_detected_break_settles_the_older_unanswered_one_as_kept():
+    sim, first = eight_to_four_with_break()
+
+    second = second_break(sim)
+
+    assert sim.snap.pending_breaks == (second,)
+    assert [b.status for b in sim.session().breaks] == [
+        BreakStatus.KEPT,
+        BreakStatus.PENDING,
+    ]
+    sim.act(ActionKind.BREAK_DEDUCT, t(13, 50), break_id=first)
+    assert sim.logged("ignored_action")
+    assert sim.session().breaks[0].status is BreakStatus.KEPT
+
+
+def test_discarding_after_a_settled_break_leaves_nothing_behind():
+    sim, _first = eight_to_four_with_break()
+    second_break(sim)
+
+    sim.act(ActionKind.DISCARD, t(14, 0))
+
+    assert sim.snap.pending_breaks == ()
+    assert sim.snap.break_sessions == {}
+    assert sim.sessions == {}
+
+
+def test_an_explicit_answer_is_not_overwritten_by_the_next_break():
+    sim, _first = eight_to_four_with_break(ActionKind.BREAK_DEDUCT)
+
+    second_break(sim)
+
+    assert [b.status for b in sim.session().breaks] == [
+        BreakStatus.DEDUCTED,
+        BreakStatus.PENDING,
+    ]
+
+
+def test_a_break_of_a_closed_session_is_settled_by_a_break_of_the_next_one():
+    sim, _first = eight_to_four_with_break()
+    sim.act(ActionKind.STOP, t(11, 0))
+
+    sim.sig(t(11, 30), start_ok=False)
+    sim.sig(t(12, 0), start_ok=True)
+    sim.advance(t(12, 2))
+    sim.sig(t(13, 0), at_desk=False)
+    sim.advance(t(13, 5))
+    sim.sig(t(13, 40), at_desk=True)
+    sim.advance(t(13, 42))
+
+    assert sim.session(0).breaks[0].status is BreakStatus.KEPT
+    assert sim.session(1).breaks[0].status is BreakStatus.PENDING
 
 
 def test_full_day_with_a_lunch_break_deducted():
@@ -557,10 +619,10 @@ def test_30_plus_30_minutes_the_same_day_make_a_buerotag_at_the_60th_minute():
     assert len(sim.emitted(EventName.BUEROTAG_DETECTED, sim.effects)) == 1
 
 
-def test_an_unknown_timer_is_ignored_and_logged():
+def test_an_unknown_timer_is_ignored_silently():
     sim = Sim()
     sim.fire("no_such_timer", t(9, 0))
-    assert [type(e).__name__ for e in sim.last] == ["Log"]
+    assert sim.last == ()
     assert sim.snap == TrackerSnapshot()
 
 
@@ -588,6 +650,57 @@ def test_timers_left_over_from_an_older_state_change_nothing():
     assert sim.of(CloseSession) == []
     assert sim.of(OpenSession) == []
     assert sim.all_of(MarkBuerotag) == []
+
+
+def test_a_timer_callback_that_arrives_after_its_timer_already_fired_leaves_no_trace():
+    sim = working_since()
+    sim.sig(t(10, 0), at_desk=False)
+    sim.sig(t(10, 6), at_desk=False)
+    assert sim.snap.state is ASKING
+
+    sim.fire(TimerName.AWAY, t(10, 6, 1))
+
+    assert sim.last == ()
+    assert sim.snap.state is ASKING
+
+
+def deleted_call():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    (opened,) = sim.of(OpenSession)
+    sim.act(ActionKind.DELETE, t(19, 10), session_id=opened.session_id)
+    return sim
+
+
+def test_a_deleted_call_stays_deleted_while_the_alarm_is_still_on():
+    sim = deleted_call()
+    sim.sig(t(19, 11), einsatz_alarm=True)
+    sim.sig(t(19, 30), einsatz_alarm=True)
+    assert len(sim.all_of(OpenSession)) == 1
+
+
+def test_a_deleted_call_stays_deleted_across_a_restart_with_the_alarm_still_on():
+    sim = deleted_call()
+    sim.restore(t(19, 20), einsatz_alarm=True)
+    sim.sig(t(19, 21), einsatz_alarm=True)
+    assert len(sim.all_of(OpenSession)) == 1
+
+
+def test_a_new_alarm_after_the_old_one_went_off_opens_a_new_call():
+    sim = deleted_call()
+    sim.sig(t(19, 30), einsatz_alarm=False)
+    sim.sig(t(21, 0), einsatz_alarm=True)
+    assert len(sim.all_of(OpenSession)) == 2
+
+
+def test_a_fresh_alarm_after_deleting_a_call_that_lost_its_alarm_opens_a_new_call():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    (opened,) = sim.of(OpenSession)
+    sim.restore(t(19, 20), einsatz_alarm=False)
+    sim.act(ActionKind.DELETE, t(19, 21), session_id=opened.session_id)
+    sim.sig(t(19, 22), einsatz_alarm=True)
+    assert len(sim.all_of(OpenSession)) == 2
 
 
 def test_a_pc_debounce_without_a_session_does_nothing():
@@ -1143,8 +1256,9 @@ def test_the_break_answer_decides_the_worked_time_even_after_the_stop(
                 ("sig", t(8, 30), {"in_office_zone": False}),
                 ("sig", t(12, 0), {"in_office_zone": True}),
                 ("restore", t(12, 10)),
+                ("sig", t(12, 11), {"in_office_zone": True}),
             ],
-            t(12, 30),
+            t(12, 45),
             [7],
         ),
     ],
@@ -1153,6 +1267,58 @@ def test_an_hour_in_the_office_zone_marks_that_day_once(steps, until, days):
     sim = run(Sim(), [*steps, ("advance", until)])
 
     assert sim.all_of(MarkBuerotag) == [MarkBuerotag(date(2026, 12, d)) for d in days]
+
+
+def zone_after_restart(*readings):
+    sim = Sim()
+    sim.sig(t(8, 0), in_office_zone=True)
+    sim.sig(t(8, 20), in_office_zone=True)
+    sim.restore(t(12, 0))
+    for moment, level in readings:
+        sim.sig(moment, in_office_zone=level)
+    return sim
+
+
+def test_downtime_before_an_exit_seen_after_the_restart_is_not_zone_time():
+    sim = zone_after_restart((t(12, 1), False))
+    sim.advance(t(23, 0))
+
+    assert sim.all_of(MarkBuerotag) == []
+
+
+def test_downtime_is_not_credited_when_the_zone_is_entered_again():
+    sim = zone_after_restart((t(12, 1), True))
+
+    assert sim.snap.timers == {TimerName.BUERO_ZONE: t(12, 41)}
+
+
+def test_downtime_across_midnight_credits_nothing_to_the_new_day():
+    sim = Sim()
+    sim.sig(t(23, 0), in_office_zone=True)
+    sim.sig(t(23, 30), in_office_zone=True)
+    sim.restore(t(1, 0, day=8))
+    sim.sig(t(1, 1, day=8), in_office_zone=True)
+
+    assert sim.snap.timers == {TimerName.BUERO_ZONE: t(2, 1, day=8)}
+
+
+def test_a_zone_visit_stored_by_an_older_version_does_not_credit_the_downtime():
+    snapshot = TrackerSnapshot(
+        zone=OfficeZoneSnapshot(day=date(2026, 12, 7), since=t(8, 0))
+    )
+    sim = Sim(snapshot=snapshot)
+    sim.restore(t(12, 0))
+    sim.sig(t(12, 1), in_office_zone=True)
+
+    assert sim.snap.timers == {TimerName.BUERO_ZONE: t(13, 1)}
+
+
+def test_without_a_location_after_the_restart_no_day_is_awarded():
+    sim = zone_after_restart()
+    sim.sig(t(12, 1), in_office_zone=None)
+    sim.advance(t(18, 0))
+
+    assert sim.all_of(MarkBuerotag) == []
 
 
 @pytest.mark.parametrize(

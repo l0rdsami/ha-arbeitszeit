@@ -1,3 +1,4 @@
+import quopri
 from datetime import date
 
 import pytest
@@ -39,6 +40,22 @@ def test_the_calendar_part_may_arrive_base64_encoded_as_imap_delivers_it():
 
     assert isinstance(decision, Import)
     assert decision.last == date(2026, 12, 9)
+
+
+def test_a_quoted_printable_part_is_decoded_completely_when_declared():
+    text = invite(summary="Urlaub", extra="DESCRIPTION:" + "Erholung " * 12)
+    part = quopri.encodestring(text.encode()).decode().replace("Urlaub", "=55rlaub")
+
+    event = read(part, "quoted-printable")
+
+    assert event.summary == "Urlaub"
+    assert isinstance(evaluate(event, None), Import)
+
+
+def test_a_literal_equals_sign_in_an_undeclared_part_is_left_alone():
+    event = read(invite(uid="a=3Db@example.invalid"))
+
+    assert event.uid == "a=3Db@example.invalid"
 
 
 def test_folded_lines_and_lower_case_summary_are_read():

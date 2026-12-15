@@ -84,13 +84,16 @@ def test_a_repeated_present_reading_keeps_the_first_moment_of_the_return():
     assert add.brk.end == t(11, 26)
 
 
-def test_an_unknown_reading_neither_confirms_nor_cancels_a_return():
+def test_an_unknown_reading_restarts_the_wait_for_a_return():
     sim = asking_since_1053()
     sim.sig(t(11, 26), at_desk=True)
     sim.sig(t(11, 27), at_desk=None)
-    sim.advance(t(11, 28))
+    sim.sig(t(11, 28), at_desk=True)
+    sim.advance(t(11, 29))
+    assert sim.snap.state is ASKING
+    sim.advance(t(11, 30))
     (add,) = sim.all_of(AddBreak)
-    assert add.brk.end == t(11, 26)
+    assert add.brk.end == t(11, 28)
 
 
 def test_back_for_good_before_the_question_is_still_just_working():
@@ -276,3 +279,82 @@ def test_a_start_debounce_next_to_a_desk_return_is_not_affected():
     sim.advance(t(11, 5))
     assert sim.snap.state is WORKING
     assert sim.sessions[list(sim.sessions)[-1]].start == t(11, 3)
+
+
+def test_an_idle_laptop_at_a_confirmed_return_does_not_count_as_work():
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True, laptop_in_use=False)
+    sim.advance(t(11, 28))
+    assert sim.snap.state is AWAY
+    assert sim.snap.away_since == t(11, 26)
+    sim.advance(t(11, 31))
+    assert sim.snap.state is ASKING
+    assert sim.snap.away_since == t(11, 26)
+
+
+def test_an_idle_laptop_that_is_reported_after_the_return_is_idle_from_the_return():
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True)
+    sim.sig(t(11, 27), laptop_in_use=False)
+    sim.sig(t(11, 28, 30), at_desk=True)
+    assert sim.snap.state is AWAY
+    assert sim.snap.away_since == t(11, 26)
+
+
+def test_a_working_laptop_at_a_confirmed_return_keeps_working():
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True, laptop_in_use=True)
+    sim.advance(t(11, 28))
+    assert sim.snap.state is WORKING
+
+
+def test_an_unknown_laptop_reading_after_an_idle_one_is_not_idle_at_the_return():
+    sim = asking_since_1053()
+    sim.sig(t(11, 10), laptop_in_use=False)
+    sim.sig(t(11, 20), laptop_in_use=None)
+    sim.sig(t(11, 26), at_desk=True)
+    sim.advance(t(11, 28))
+    assert sim.snap.state is WORKING
+    sim.advance(t(12, 30))
+    assert sim.snap.state is WORKING
+
+
+def test_one_second_of_presence_followed_by_unknown_does_not_confirm_a_return():
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True)
+    sim.sig(t(11, 26, 1), at_desk=None)
+    sim.advance(t(11, 40))
+    assert sim.snap.state is ASKING
+    assert sim.all_of(AddBreak) == []
+
+
+def test_an_idle_return_confirmed_late_by_a_reading_asks_at_once():
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True, laptop_in_use=False)
+    sim.sig(t(11, 40), at_desk=True)
+    assert sim.snap.state is ASKING
+    assert sim.snap.asked_at == t(11, 31)
+
+
+def test_an_unknown_reading_does_not_close_a_session_whose_return_is_pending():
+    sim = asking_since_1053()
+    sim.sig(t(11, 57), at_desk=True)
+    sim.sig(t(11, 58, 30), at_desk=None)
+    assert sim.snap.state is ASKING
+    assert sim.all_of(CloseSession) == []
+    sim.sig(t(12, 0), at_desk=True)
+    sim.advance(t(12, 3))
+    assert sim.snap.state is WORKING
+    assert sim.all_of(CloseSession) == []
+    (add,) = sim.all_of(AddBreak)
+    assert (add.brk.start, add.brk.end) == (t(10, 53), t(12, 0))
+
+
+def test_an_empty_desk_after_an_unknown_reading_closes_the_overdue_session():
+    sim = asking_since_1053()
+    sim.sig(t(11, 57), at_desk=True)
+    sim.sig(t(11, 58, 30), at_desk=None)
+    sim.sig(t(12, 1), at_desk=False)
+    assert sim.snap.state is IDLE
+    (close,) = sim.all_of(CloseSession)
+    assert (close.end, close.reason) == (t(10, 53), CloseReason.AUTO)

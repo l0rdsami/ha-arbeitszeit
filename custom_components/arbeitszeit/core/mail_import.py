@@ -1,5 +1,6 @@
 import base64
 import binascii
+import quopri
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -45,7 +46,11 @@ class Event:
     end: tuple[dict[str, str], str] | None
 
 
-def read(payload: str) -> Event:
+def read(payload: str, encoding: str = "") -> Event:
+    if encoding.strip().lower() == "quoted-printable":
+        payload = quopri.decodestring(payload.encode()).decode(
+            "utf-8", errors="replace"
+        )
     return _read(_decode(payload))
 
 

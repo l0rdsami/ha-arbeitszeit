@@ -923,7 +923,9 @@ var Fe = o`
 		}
 		return j`<li class="session" data-session=${e.id}>
       <span class="times">${e.start_time}–${e.end_time ?? "läuft"}</span>
-      <span class="kind ${e.kind}">${Ie[e.kind]}</span>
+      <span class="kind ${e.kind}"
+        >${Ie[e.kind]}${e.kind === "einsatz" && !e.confirmed ? " (unbestätigt)" : ""}</span
+      >
       ${e.note ? j`<span class="meta">${e.note}</span>` : N}
       ${t ? e.breaks.map((e) => j`<span class="meta"
                   >Pause

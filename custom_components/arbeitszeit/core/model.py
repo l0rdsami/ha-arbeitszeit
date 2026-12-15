@@ -124,6 +124,7 @@ class EinsatzSnapshot:
     phase: EinsatzPhase = EinsatzPhase.NONE
     was_home: bool | None = False
     check_pending: bool = False
+    deleted: bool = False
 
 
 @dataclass(frozen=True)
@@ -140,6 +141,7 @@ class OfficeZoneSnapshot:
     seconds: int = 0
     since: datetime | None = None
     marked_day: date | None = None
+    seen_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -161,6 +163,7 @@ class TrackerSnapshot:
     break_sessions: dict[str, str] = field(default_factory=dict)
     timer_origins: dict[str, datetime] = field(default_factory=dict)
     last_person_home: bool | None = None
+    last_laptop_in_use: bool | None = None
 
 
 @dataclass(frozen=True)

@@ -22,6 +22,7 @@ from ._detect import (
 from ._helpers import DOMAIN, call, entity_id, hours, local, state
 from ._store_data import stored
 from .test_detection_restart import restart
+from .test_live_mode import cleared_tags
 from .test_notifications import ON, notify_calls, phone_of, v
 
 EINSATZ = {
@@ -77,6 +78,39 @@ async def test_a_call_that_starts_when_leaving_home_closes_the_work_session(
     assert state(hass, entry, "status").state == "einsatz"
 
 
+async def test_deleting_a_call_that_lost_its_alarm_frees_the_desk_for_new_work(
+    hass, hass_storage, freezer
+):
+    entry = await working(hass, freezer)
+    await leave_for_call(hass, freezer, "10:00", "10:04")
+    await restart(hass, entry, freezer, "10:30", einsatz_alarm="off")
+    running = exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]
+
+    await call(hass, "delete_session", session_id=running["id"])
+    await at(hass, freezer, "11:00", person="home", presence="on", power="160.0")
+    await run_to(hass, freezer, "11:10")
+
+    assert calls_of(stored(hass_storage), "einsatz") == []
+    assert calls_of(stored(hass_storage), "work")[-1]["start"] == utc("11:00")
+
+
+async def test_deleting_a_running_call_clears_its_notification_without_an_end_message(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await working(hass, freezer)
+    await leave_for_call(hass, freezer, "10:00", "10:04")
+    await run_to(hass, freezer, "10:30")
+    assert [v(c)["message"] for c in sent(phone)] == ["Einsatz erkannt seit 10:00"]
+    running = exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]
+
+    await call(hass, "delete_session", session_id=running["id"])
+    await run_to(hass, freezer, "10:31")
+
+    assert TAG in cleared_tags(phone)
+    assert len(sent(phone)) == 1
+
+
 @pytest.mark.parametrize(
     ("alarm", "off", "worked", "einsatz", "credited"),
     [
@@ -114,6 +148,26 @@ async def test_the_tap_beendet_jetzt_closes_the_call_at_the_tap(
 
     einsatz = exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]
     assert span(einsatz) == (utc("10:00"), utc("10:40"))
+    ended = [c for c in sent(phone) if "beendet" in v(c)["message"].lower()]
+    assert ended, "no message that the call has ended"
+
+
+async def test_the_tap_beendet_jetzt_on_an_unconfirmed_call_sends_the_end_message(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    entry = await working(hass, freezer)
+    await at(hass, freezer, "10:00", einsatz_alarm="on")
+    await run_to(hass, freezer, "10:15")
+    await restart(hass, entry, freezer, "10:30", einsatz_alarm="off")
+    await run_to(hass, freezer, "10:35")
+    assert any("läuft noch" in v(c)["message"] for c in sent(phone))
+
+    hass.bus.async_fire(
+        "mobile_app_notification_action", {"action": "ARBEITSZEIT_EINSATZ_ENDED"}
+    )
+    await hass.async_block_till_done()
+
     ended = [c for c in sent(phone) if "beendet" in v(c)["message"].lower()]
     assert ended, "no message that the call has ended"
 

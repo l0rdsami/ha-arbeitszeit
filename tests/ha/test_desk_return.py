@@ -1,5 +1,7 @@
 from ._detect import at, exactly, put, run_to, setup_detection, utc
+from ._helpers import local
 from ._store_data import stored
+from .test_detection_restart import restart
 
 
 async def working_then_away(hass, freezer):
@@ -43,3 +45,48 @@ async def test_presence_that_stays_ends_the_break_at_the_return(
     assert (done["start"], done["end"]) == (utc("08:02"), utc("12:00"))
     (brk,) = exactly(done["breaks"], 1)
     assert (brk["start"], brk["end"]) == (utc("10:53"), utc("11:26"))
+
+
+async def test_chattering_presence_before_leaving_asks_on_time_from_the_first_dropout(
+    hass, hass_storage, freezer
+):
+    entry = await setup_detection(hass, freezer)
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await at(hass, freezer, "10:00", presence="off")
+    for minute in range(1, 8):
+        await at(hass, freezer, f"10:0{minute}", presence="on")
+        freezer.tick(20)
+        put(hass, presence="off")
+        await hass.async_block_till_done()
+    await run_to(hass, freezer, "10:09")
+
+    snap = entry.runtime_data.engine.snapshot
+    assert snap.state.value == "asking"
+    assert snap.away_since == local("2026-12-07 10:00")
+    assert snap.asked_at == local("2026-12-07 10:05")
+
+
+async def test_leaving_with_the_laptop_ends_work_at_the_departure(
+    hass, hass_storage, freezer
+):
+    await setup_detection(hass, freezer)
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await at(hass, freezer, "10:00", presence="off", laptop="not_home")
+    await run_to(hass, freezer, "11:10")
+
+    (done,) = exactly(stored(hass_storage), 1)
+    assert (done["start"], done["end"]) == (utc("08:02"), utc("10:00"))
+
+
+async def test_a_restart_shortly_after_leaving_keeps_the_original_departure(
+    hass, hass_storage, freezer
+):
+    entry = await setup_detection(hass, freezer)
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await at(hass, freezer, "10:00", presence="off")
+
+    await restart(hass, entry, freezer, "10:01", presence="off")
+    await run_to(hass, freezer, "12:10")
+
+    (done,) = exactly(stored(hass_storage), 1)
+    assert (done["start"], done["end"]) == (utc("08:02"), utc("10:00"))

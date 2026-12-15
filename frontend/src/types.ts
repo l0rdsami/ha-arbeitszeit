@@ -14,6 +14,7 @@ export interface SessionView {
   note: string;
   source: string;
   running: boolean;
+  confirmed: boolean;
   breaks: BreakView[];
 }
 export interface DayView {

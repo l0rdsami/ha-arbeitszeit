@@ -474,6 +474,10 @@
         "calendar": {
           "name": "Kalenderteil",
           "description": "Der text/calendar-Teil der Mail, als Text oder base64."
+        },
+        "content_transfer_encoding": {
+          "name": "Übertragungskodierung",
+          "description": "Content-Transfer-Encoding des Teils; quoted-printable wird dekodiert, sonst leer lassen."
         }
       }
     }

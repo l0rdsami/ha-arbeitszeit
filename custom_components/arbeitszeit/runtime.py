@@ -504,6 +504,14 @@ class Runtime:
     async def _drop(self, current: Session) -> None:
         if self._tracker_runs(current):
             await self._through_tracker(lambda e: e.user_action(ActionKind.DISCARD))
+        elif (
+            self.engine is not None
+            and current.kind is SessionKind.EINSATZ
+            and current.end is None
+        ):
+            await self._through_tracker(
+                lambda e: e.user_action(ActionKind.DELETE, session_id=current.id)
+            )
         else:
             sessions = [s for s in self.data.sessions if s.id != current.id]
             await self._commit(sessions=sessions)
@@ -651,9 +659,11 @@ class Runtime:
         await self._commit(absences=[a for a in self.data.absences if a.date != date])
         return {}
 
-    async def import_absence_mail(self, calendar: str) -> dict[str, Any]:
+    async def import_absence_mail(
+        self, calendar: str, content_transfer_encoding: str = ""
+    ) -> dict[str, Any]:
         try:
-            event = mail_import.read(calendar)
+            event = mail_import.read(calendar, content_transfer_encoding)
             uid = event.uid
             known = next((m for m in self.data.mail_imports if m.uid == uid), None)
             decision = mail_import.evaluate(event, known.sequence if known else None)

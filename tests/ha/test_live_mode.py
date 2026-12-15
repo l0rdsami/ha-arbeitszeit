@@ -578,7 +578,9 @@ async def test_answering_the_re_asked_break_clears_the_tag(hass, hass_storage, f
     assert cleared_tags(phone).count(QUESTION_TAG) == 1
 
 
-async def test_the_oldest_pending_break_is_asked_first(hass, hass_storage, freezer):
+async def test_a_newer_break_settles_the_older_one_as_kept_and_is_the_one_asked(
+    hass, hass_storage, freezer
+):
     phone = phone_of(hass)
     await break_asked(hass, freezer)
     await at(hass, freezer, "10:00", presence="off")
@@ -591,11 +593,17 @@ async def test_the_oldest_pending_break_is_asked_first(hass, hass_storage, freez
 
     await tap(hass, "ARBEITSZEIT_STOP_NOW")
 
-    assert "Pause 09:00–09:20" in last_question(phone)["message"]
-    (session,) = stored(hass_storage)
-    oldest = next(b for b in session["breaks"] if b["start"] == utc("09:00"))
-    await tap(hass, f"ARBEITSZEIT_BREAK_DEDUCT_{oldest['id']}")
     assert "Pause 10:00–10:15" in last_question(phone)["message"]
+    (session,) = stored(hass_storage)
+    older = next(b for b in session["breaks"] if b["start"] == utc("09:00"))
+    assert older["status"] == "kept"
+    await tap(hass, f"ARBEITSZEIT_BREAK_DEDUCT_{older['id']}")
+    assert (
+        next(b for b in stored(hass_storage)[0]["breaks"] if b["id"] == older["id"])[
+            "status"
+        ]
+        == "kept"
+    )
 
 
 async def test_editing_the_end_of_detected_work_allows_a_new_start_after_reload(

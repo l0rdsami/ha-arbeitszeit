@@ -49,6 +49,7 @@ actions:
   - action: arbeitszeit.import_absence_mail
     data:
       calendar: "{{ fetched.part_data }}"
+      content_transfer_encoding: "{{ fetched.content_transfer_encoding | default('', true) }}"
     response_variable: imported
   - if:
       - condition: template

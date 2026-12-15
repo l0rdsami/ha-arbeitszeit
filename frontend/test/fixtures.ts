@@ -41,6 +41,7 @@ export const session = (id: string, over: Record<string, unknown> = {}) => ({
   note: "",
   source: "manual",
   running: false,
+  confirmed: true,
   breaks: [],
   ...over,
   end_date: (over.end_date ?? over.date ?? "2026-12-07") as string | null,

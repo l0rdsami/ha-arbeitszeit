@@ -17,7 +17,7 @@ from .const import (
     OPT_NOTIFY_SCRIPT,
     SIGNAL_UPDATED,
 )
-from .core.model import TrackerState
+from .core.model import SessionKind, TrackerState
 from .core.tracker import ActionKind
 
 if TYPE_CHECKING:
@@ -128,6 +128,7 @@ class Notifier:
         self.hass, self.entry, self.runtime = hass, entry, runtime
         self._session_up = self._session_sent = self._einsatz_up = False
         self._question_shows: str | None = None
+        self._running_calls: set[str] = set()
         self._unsubs: list[Callable[[], None]] = []
 
     @property
@@ -304,14 +305,18 @@ class Notifier:
             ],
         )
 
+    @staticmethod
+    def _einsatz_shown(snap) -> bool:
+        return snap.einsatz.check_pending or any(
+            c.confirmed and c.ended_at is None for c in snap.calls
+        )
+
     def _remember_live(self) -> None:
         snap = self.runtime.data.snapshot
         if self._engine is None or snap is None:
             return
         real = {s.id for s in self.runtime.data.sessions}
-        self._einsatz_up = snap.einsatz.check_pending or any(
-            c.confirmed and c.ended_at is None for c in snap.calls
-        )
+        self._einsatz_up = self._einsatz_shown(snap)
         self._session_up = snap.open_session_id in real
         asking = snap.state is TrackerState.ASKING and snap.open_session_id in real
         self._question_shows = (
@@ -346,6 +351,21 @@ class Notifier:
 
     @callback
     def _clear_settled(self) -> None:
+        snap = self.runtime.data.snapshot
+        sessions = self.runtime.data.sessions
+        existing = {s.id for s in sessions}
+        deleted = self._running_calls - existing
+        self._running_calls = {
+            s.id for s in sessions if s.kind is SessionKind.EINSATZ and s.end is None
+        }
+        if (
+            self._einsatz_up
+            and deleted
+            and snap is not None
+            and not self._einsatz_shown(snap)
+        ):
+            self._einsatz_up = False
+            self._clear_tag(EINSATZ_TAG)
         wanted = self._wanted_session()
         if self._session_up and not wanted:
             self._session_up = False

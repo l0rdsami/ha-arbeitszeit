@@ -126,7 +126,7 @@ async def test_an_existing_manual_entry_for_the_day_is_kept(hass, freezer):
     assert days(entry) == [(DAY, "gleittag", "manual")]
 
 
-async def test_the_time_in_the_zone_survives_a_restart(hass, freezer):
+async def test_only_the_time_seen_before_a_restart_counts_as_zone_time(hass, freezer):
     entry = await start(hass, freezer)
     await go(hass, freezer, "08:00", ZONE_NAME)
     await run_to(hass, freezer, "08:30")
@@ -137,9 +137,9 @@ async def test_the_time_in_the_zone_survives_a_restart(hass, freezer):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    await run_to(hass, freezer, "08:55")
+    await run_to(hass, freezer, "09:05")
     assert days(entry) == []
-    await run_to(hass, freezer, "09:01")
+    await run_to(hass, freezer, "09:45")
     assert days(entry) == [(DAY, "buerotag", "zone")]
 
 

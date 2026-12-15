@@ -32,6 +32,7 @@ class TimerName(StrEnum):
 
 
 READING_TIMERS = (TimerName.START_DEBOUNCE, TimerName.DESK_RETURN)
+ZONE_SEEN_STEP = timedelta(minutes=5)
 
 EINSATZ_EXPIRE_PREFIX = "einsatz_expire:"
 
@@ -115,6 +116,7 @@ class UserAction:
     at: datetime
     break_id: str | None = None
     moment: datetime | None = None
+    session_id: str | None = None
 
 
 Event = Signals | TimerFired | UserAction
@@ -237,6 +239,7 @@ def restore(
 ) -> StepResult:
     at = at.astimezone(UTC)
     run = _Run(snapshot, config, new_id)
+    run.pause_zone()
     run.fire_due(at, skip=READING_TIMERS)
     ein = run.einsatz
     if (
@@ -283,6 +286,7 @@ class _Run:
         self.hold_away = snap.hold_away
         self.open_session_start = _utc(snap.open_session_start)
         self.last_person_home = snap.last_person_home
+        self.last_laptop_in_use = snap.last_laptop_in_use
         self.einsatz = replace(snap.einsatz, alarm_at=_utc(snap.einsatz.alarm_at))
         self.timers = {n: d.astimezone(UTC) for n, d in snap.timers.items()}
         self.timer_origins = {
@@ -341,7 +345,6 @@ class _Run:
     def on_timer_fired(self, name: str, at: datetime) -> None:
         deadline = self.timers.get(name)
         if deadline is None or deadline > at:
-            self.log("ignored_timer", timer=name)
             return
         skip = tuple(n for n in READING_TIMERS if n != name)
         self.fire_due(at, skip=skip)
@@ -431,6 +434,7 @@ class _Run:
         return sig.at_desk is True
 
     def on_signals(self, sig: Signals) -> None:
+        self.last_laptop_in_use = sig.laptop_in_use
         self._einsatz_signals(sig)
         self._zone_signals(sig)
         self._pc_signals(sig)
@@ -479,9 +483,12 @@ class _Run:
                 self.cancel_timer(TimerName.DESK_RETURN)
                 self._confirm_return(origin or due - self.cfg.desk_return_debounce)
                 self._check_away(sig)
-        elif sig.at_desk is False and due is not None:
+                self.fire_due(sig.at, skip=READING_TIMERS)
+        elif sig.at_desk is False:
             self.cancel_timer(TimerName.DESK_RETURN)
             self._rearm_deferred(sig.at)
+        else:
+            self.cancel_timer(TimerName.DESK_RETURN)
 
     def _rearm_deferred(self, now: datetime) -> None:
         cfg = self.cfg
@@ -501,8 +508,14 @@ class _Run:
             self._back_to_work()
         elif self.state is TrackerState.ASKING:
             self._return_during_question(at)
+        else:
+            return
+        if self.last_laptop_in_use is False:
+            self._go_away(AwayCause.IDLE, at)
 
     def _check_away(self, sig: Signals) -> None:
+        if self.state is not TrackerState.WORKING:
+            return
         if sig.at_desk is False:
             self._go_away(AwayCause.DESK, sig.at)
         elif sig.laptop_in_use is False:
@@ -517,6 +530,13 @@ class _Run:
         assert self.away_since is not None and self.open_session_id is not None
         brk = Break(self.new_id(), self.away_since, at, BreakStatus.PENDING)
         self.cancel_timer(TimerName.AUTO_STOP)
+        for older in self.pending_breaks:
+            self.effects.append(SetBreakStatus(older, BreakStatus.KEPT))
+            self.emit(
+                EventName.BREAK_ANSWERED, break_id=older, status=BreakStatus.KEPT.value
+            )
+        self.pending_breaks.clear()
+        self.break_sessions.clear()
         self.effects.append(AddBreak(self.open_session_id, brk))
         self.pending_breaks.append(brk.id)
         self.break_sessions[brk.id] = self.open_session_id
@@ -569,6 +589,8 @@ class _Run:
         elif kind is ActionKind.DISCARD and self.has_session:
             self.log("false_positive", session_id=self._discard_work("false_positive"))
             self.rearm_required = True
+        elif kind is ActionKind.DELETE and self._is_open_call(act.session_id):
+            self._delete_call()
         elif kind is ActionKind.DELETE and self.has_session:
             self._discard_work("deleted")
             self.rearm_required = True
@@ -609,6 +631,18 @@ class _Run:
     def _open_call(self) -> EinsatzCall | None:
         return next((c for c in reversed(self.calls) if c.ended_at is None), None)
 
+    def _is_open_call(self, session_id: str | None) -> bool:
+        call = self._open_call()
+        return call is not None and call.session_id == session_id
+
+    def _delete_call(self) -> None:
+        call = self._open_call()
+        assert call is not None
+        self.calls.remove(call)
+        self.einsatz = EinsatzSnapshot(deleted=not self.einsatz.check_pending)
+        self.cancel_timer(TimerName.EINSATZ_CONFIRM)
+        self.effects.append(DiscardSession(call.session_id, "deleted"))
+
     def _set_call(self, old: EinsatzCall, **changes: object) -> None:
         self.calls[self.calls.index(old)] = replace(old, **changes)
 
@@ -618,6 +652,10 @@ class _Run:
             self.last_person_home = sig.person_home
         ein = self.einsatz
         if ein.phase is EinsatzPhase.NONE:
+            if ein.deleted:
+                if sig.einsatz_alarm is False:
+                    self.einsatz = EinsatzSnapshot()
+                return
             if sig.einsatz_alarm is not True:
                 return
             self._call_starts(sig, prior_home)
@@ -729,17 +767,34 @@ class _Run:
         total = timedelta(seconds=self.zone.seconds if self.zone.day == today else 0)
         return total + (now - max(since, self._midnight(today)))
 
+    def pause_zone(self) -> None:
+        zone = self.zone
+        if zone.since is None:
+            return
+        seen = zone.seen_at or zone.since
+        day = self._local_day(seen)
+        counted = max(zone.since, self._midnight(day))
+        seconds = int((seen - counted).total_seconds()) if seen > counted else 0
+        if zone.day == day:
+            seconds += zone.seconds
+        self.zone = replace(zone, day=day, seconds=seconds, since=None, seen_at=None)
+        self.cancel_timer(TimerName.BUERO_ZONE)
+
     def _zone_signals(self, sig: Signals) -> None:
         if sig.in_office_zone is None:
             return
         today = self._local_day(sig.at)
         self._zone_normalise(today)
-        if sig.in_office_zone and self.zone.since is None:
-            self.zone = replace(self.zone, since=sig.at)
+        zone = self.zone
+        if sig.in_office_zone and zone.since is None:
+            self.zone = replace(zone, since=sig.at, seen_at=sig.at)
             self._zone_arm(sig.at)
-        elif not sig.in_office_zone and self.zone.since is not None:
+        elif sig.in_office_zone:
+            if sig.at - (zone.seen_at or sig.at) >= ZONE_SEEN_STEP:
+                self.zone = replace(zone, seen_at=sig.at)
+        elif zone.since is not None:
             seconds = int(self._zone_time_today(sig.at).total_seconds())
-            self.zone = replace(self.zone, seconds=seconds, since=None)
+            self.zone = replace(zone, seconds=seconds, since=None, seen_at=None)
             self.cancel_timer(TimerName.BUERO_ZONE)
 
     def _zone_arm(self, now: datetime) -> None:

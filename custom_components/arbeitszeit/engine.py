@@ -448,7 +448,10 @@ class Engine:
         return "no_match" if self._logged(effects, "einsatz_no_match") else "noop"
 
     def user_action(
-        self, kind: tracker.ActionKind, break_id: str | None = None
+        self,
+        kind: tracker.ActionKind,
+        break_id: str | None = None,
+        session_id: str | None = None,
     ) -> bool:
         sid = self.snapshot.open_session_id
         manual = any(
@@ -456,7 +459,10 @@ class Engine:
         )
         if kind is tracker.ActionKind.DISCARD and manual:
             kind = tracker.ActionKind.DELETE
-        return not self._logged(self._action(kind, break_id=break_id), "ignored_action")
+        return not self._logged(
+            self._action(kind, break_id=break_id, session_id=session_id),
+            "ignored_action",
+        )
 
     def answer_break(self, break_id: str, deduct: bool) -> bool:
         if break_id not in self.snapshot.pending_breaks:

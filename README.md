@@ -10,7 +10,7 @@ Mit der Option „Kalenderansicht“ (standardmäßig an) erscheinen die Sitzung
 
 ## Urlaub per Mail
 
-Leite eine ganztägige Outlook-Einladung „Urlaub“ an ein eigenes Postfach weiter, das in Home Assistant als IMAP-Eintrag eingerichtet ist. Der Automations-Blueprint `blueprints/automation/urlaub_mail_importieren.yaml` liest den Kalenderteil der Mail und ruft `arbeitszeit.import_absence_mail` auf: Die Einladung (UID) bucht Urlaub für ihre Tage, eine höhere Versionsnummer (SEQUENCE) ersetzt ihn, eine Absage entfernt ihn. Wochenenden und Feiertage werden wie bei `add_absence` übersprungen. Ist die Art unklar (anderer Titel, Termin mit Uhrzeit) oder kollidiert der Urlaub mit einem anderen Eintrag, bleibt die Mail ungelesen, nichts wird gespeichert und eine Benachrichtigung über das Benachrichtigungs-Skript sagt, was zu tun ist. Daten der Teilnehmer werden nie gespeichert.
+Leite eine ganztägige Outlook-Einladung „Urlaub“ an ein eigenes Postfach weiter, das in Home Assistant als IMAP-Eintrag eingerichtet ist. Der Automations-Blueprint `blueprints/automation/urlaub_mail_importieren.yaml` liest den Kalenderteil der Mail (samt Übertragungskodierung, auch quoted-printable) und ruft `arbeitszeit.import_absence_mail` auf: Die Einladung (UID) bucht Urlaub für ihre Tage, eine höhere Versionsnummer (SEQUENCE) ersetzt ihn, eine Absage entfernt ihn. Wochenenden und Feiertage werden wie bei `add_absence` übersprungen. Ist die Art unklar (anderer Titel, Termin mit Uhrzeit) oder kollidiert der Urlaub mit einem anderen Eintrag, bleibt die Mail ungelesen, nichts wird gespeichert und eine Benachrichtigung über das Benachrichtigungs-Skript sagt, was zu tun ist. Daten der Teilnehmer werden nie gespeichert.
 
 ## Formulare (Script-Blueprints)
 
@@ -59,6 +59,7 @@ Eine erkannte Sitzung zählt sofort als echte Sitzung. Arbeitszeit fragt währen
 
 - **Laufende Sitzung** (Tag `arbeitszeit_session`): bleibt am Handy stehen, mit Stoppuhr ab Beginn, Kanal „Arbeitszeit“ (leise). Aktionen: „Stoppen“ und „Stimmt nicht“ (verwirft die Sitzung, sie wird als Fehlerkennung protokolliert).
 - **Frage beim Verlassen des Schreibtischs** (Tag `arbeitszeit_frage`): „Als ich gegangen bin (10:05)“, „Jetzt“, „Weiterarbeiten“. Kommst du zurück, ersetzt die Pausenfrage („Pause 10:05–10:45 (40 min) abziehen?“, „Ja, abziehen“ / „Nein, war Arbeit“) die Frage. Ohne Antwort endet die Sitzung nach der Wartezeit zum Zeitpunkt des Weggehens.
+- **Offene Pausenfragen:** Eine unbeantwortete Pause zählt als „Weiterarbeiten“ (nicht abgezogen). Sie bleibt in Benachrichtigung und Panel beantwortbar, bis die nächste Pause erkannt wird; dann gilt die ältere als nicht abgezogen und wird nicht mehr angeboten. Eine ausdrückliche Antwort gilt immer.
 - Eine Frage, die auf irgendeinem Weg erledigt ist (Tap, Dienst, Dashboard, Zeitablauf, PC-Wechsel, Neustart), verschwindet vom Handy. Eine abgelehnte oder zu späte Antwort meldet „Nicht übernommen: …“.
 - Die Dienste `arbeitszeit.start`, `stop`, `discard_current`, der Schalter „Tracking“ und der Knopf „Jetzt stoppen“ laufen über dieselbe Zustandsmaschine: Die automatischen Stopps gelten auch für eine von Hand gestartete Sitzung, und nach einem Stopp startet erst eine neue Sitzung, wenn die Erkennung einmal sicher „nicht am Platz“ gemeldet hat (ein unbekannter Sensorwert zählt nicht).
 

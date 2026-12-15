@@ -1,4 +1,5 @@
 import logging
+import quopri
 import shutil
 from pathlib import Path
 
@@ -412,3 +413,19 @@ async def test_without_a_script_a_mail_notice_is_silent(hass, hass_storage, free
     await hass.async_block_till_done()
 
     assert toasts == []
+
+
+async def test_the_service_decodes_a_part_declared_quoted_printable(
+    hass, hass_storage, freezer
+):
+    await setup(hass, freezer, options=ON)
+    part = quopri.encodestring(invite().encode()).decode()
+
+    result = await call(
+        hass,
+        "import_absence_mail",
+        calendar=part,
+        content_transfer_encoding="quoted-printable",
+    )
+
+    assert result["result"] == "imported"

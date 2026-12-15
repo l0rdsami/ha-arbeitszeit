@@ -50,7 +50,10 @@ SERVICES: dict[str, dict] = {
         **NOTE,
         **RECEIPT,
     },
-    "import_absence_mail": {Req("calendar"): cv.string},
+    "import_absence_mail": {
+        Req("calendar"): cv.string,
+        Opt("content_transfer_encoding", default=""): cv.string,
+    },
     "delete_absence": DATE,
     "adjust_balance": {
         Req("hours"): cv.string,
