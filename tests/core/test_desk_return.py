@@ -84,13 +84,16 @@ def test_a_repeated_present_reading_keeps_the_first_moment_of_the_return():
     assert add.brk.end == t(11, 26)
 
 
-def test_an_unknown_reading_neither_confirms_nor_cancels_a_return():
+def test_an_unknown_reading_restarts_the_wait_for_a_return():
     sim = asking_since_1053()
     sim.sig(t(11, 26), at_desk=True)
     sim.sig(t(11, 27), at_desk=None)
-    sim.advance(t(11, 28))
+    sim.sig(t(11, 28), at_desk=True)
+    sim.advance(t(11, 29))
+    assert sim.snap.state is ASKING
+    sim.advance(t(11, 30))
     (add,) = sim.all_of(AddBreak)
-    assert add.brk.end == t(11, 26)
+    assert add.brk.end == t(11, 28)
 
 
 def test_back_for_good_before_the_question_is_still_just_working():
@@ -303,3 +306,23 @@ def test_a_working_laptop_at_a_confirmed_return_keeps_working():
     sim.sig(t(11, 26), at_desk=True, laptop_in_use=True)
     sim.advance(t(11, 28))
     assert sim.snap.state is WORKING
+
+
+def test_an_unknown_laptop_reading_after_an_idle_one_is_not_idle_at_the_return():
+    sim = asking_since_1053()
+    sim.sig(t(11, 10), laptop_in_use=False)
+    sim.sig(t(11, 20), laptop_in_use=None)
+    sim.sig(t(11, 26), at_desk=True)
+    sim.advance(t(11, 28))
+    assert sim.snap.state is WORKING
+    sim.advance(t(12, 30))
+    assert sim.snap.state is WORKING
+
+
+def test_one_second_of_presence_followed_by_unknown_does_not_confirm_a_return():
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True)
+    sim.sig(t(11, 26, 1), at_desk=None)
+    sim.advance(t(11, 40))
+    assert sim.snap.state is ASKING
+    assert sim.all_of(AddBreak) == []
