@@ -17,7 +17,7 @@ from .const import (
     OPT_NOTIFY_SCRIPT,
     SIGNAL_UPDATED,
 )
-from .core.model import TrackerState
+from .core.model import SessionKind, TrackerState
 from .core.tracker import ActionKind
 
 if TYPE_CHECKING:
@@ -128,6 +128,7 @@ class Notifier:
         self.hass, self.entry, self.runtime = hass, entry, runtime
         self._session_up = self._session_sent = self._einsatz_up = False
         self._question_shows: str | None = None
+        self._running_calls: set[str] = set()
         self._unsubs: list[Callable[[], None]] = []
 
     @property
@@ -351,7 +352,18 @@ class Notifier:
     @callback
     def _clear_settled(self) -> None:
         snap = self.runtime.data.snapshot
-        if self._einsatz_up and snap is not None and not self._einsatz_shown(snap):
+        sessions = self.runtime.data.sessions
+        existing = {s.id for s in sessions}
+        deleted = self._running_calls - existing
+        self._running_calls = {
+            s.id for s in sessions if s.kind is SessionKind.EINSATZ and s.end is None
+        }
+        if (
+            self._einsatz_up
+            and deleted
+            and snap is not None
+            and not self._einsatz_shown(snap)
+        ):
             self._einsatz_up = False
             self._clear_tag(EINSATZ_TAG)
         wanted = self._wanted_session()
