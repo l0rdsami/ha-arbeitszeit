@@ -5,6 +5,7 @@ import {
   EMPTY_WEEK,
   SUMMARY,
   WEEK,
+  session,
   click,
   fakeHass,
   q,
@@ -219,6 +220,24 @@ describe("arbeitszeit-sessions", () => {
     expect(t(q(el, "[data-session=s2]"))).toContain("08:30");
     expect(t(q(el, "[data-session=s2]"))).toContain("Plan");
     expect(t(q(el, "[data-session=s3]"))).toContain("Einsatz");
+  });
+  it("marks an open call-out as unconfirmed and a confirmed one not", async () => {
+    const week = structuredClone(WEEK);
+    week.days[1].sessions.push(
+      session("s4", {
+        date: "2026-12-08",
+        kind: "einsatz",
+        confirmed: false,
+        start_time: "21:00",
+        end_time: "21:20",
+      }),
+    );
+    const el = await mount(
+      "arbeitszeit-sessions",
+      fakeHass({ "arbeitszeit/week": week }),
+    );
+    expect(t(q(el, "[data-session=s4]"))).toContain("unbestätigt");
+    expect(t(q(el, "[data-session=s3]"))).not.toContain("unbestätigt");
   });
   it("says so when there are none", async () => {
     const el = await mount(

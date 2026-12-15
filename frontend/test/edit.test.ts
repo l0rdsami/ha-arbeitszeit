@@ -11,6 +11,7 @@ const session: SessionView = {
   note: "",
   source: "manual",
   running: false,
+  confirmed: true,
   breaks: [],
 };
 describe("validTime", () => {
