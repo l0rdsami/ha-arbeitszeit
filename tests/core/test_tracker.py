@@ -1235,8 +1235,9 @@ def test_the_break_answer_decides_the_worked_time_even_after_the_stop(
                 ("sig", t(8, 30), {"in_office_zone": False}),
                 ("sig", t(12, 0), {"in_office_zone": True}),
                 ("restore", t(12, 10)),
+                ("sig", t(12, 11), {"in_office_zone": True}),
             ],
-            t(12, 30),
+            t(12, 45),
             [7],
         ),
     ],
@@ -1247,26 +1248,56 @@ def test_an_hour_in_the_office_zone_marks_that_day_once(steps, until, days):
     assert sim.all_of(MarkBuerotag) == [MarkBuerotag(date(2026, 12, d)) for d in days]
 
 
-def test_downtime_before_an_exit_seen_after_the_restart_is_not_zone_time():
+def zone_after_restart(*readings):
     sim = Sim()
     sim.sig(t(8, 0), in_office_zone=True)
     sim.sig(t(8, 20), in_office_zone=True)
     sim.restore(t(12, 0))
-    sim.sig(t(12, 1), in_office_zone=False)
+    for moment, level in readings:
+        sim.sig(moment, in_office_zone=level)
+    return sim
+
+
+def test_downtime_before_an_exit_seen_after_the_restart_is_not_zone_time():
+    sim = zone_after_restart((t(12, 1), False))
     sim.advance(t(23, 0))
 
     assert sim.all_of(MarkBuerotag) == []
 
 
-def test_downtime_inside_the_zone_still_counts_when_the_zone_is_still_entered():
+def test_downtime_is_not_credited_when_the_zone_is_entered_again():
+    sim = zone_after_restart((t(12, 1), True))
+
+    assert sim.snap.timers == {TimerName.BUERO_ZONE: t(12, 41)}
+
+
+def test_downtime_across_midnight_credits_nothing_to_the_new_day():
     sim = Sim()
-    sim.sig(t(8, 0), in_office_zone=True)
-    sim.sig(t(8, 20), in_office_zone=True)
+    sim.sig(t(23, 0), in_office_zone=True)
+    sim.sig(t(23, 30), in_office_zone=True)
+    sim.restore(t(1, 0, day=8))
+    sim.sig(t(1, 1, day=8), in_office_zone=True)
+
+    assert sim.snap.timers == {TimerName.BUERO_ZONE: t(2, 1, day=8)}
+
+
+def test_a_zone_visit_stored_by_an_older_version_does_not_credit_the_downtime():
+    snapshot = TrackerSnapshot(
+        zone=OfficeZoneSnapshot(day=date(2026, 12, 7), since=t(8, 0))
+    )
+    sim = Sim(snapshot=snapshot)
     sim.restore(t(12, 0))
     sim.sig(t(12, 1), in_office_zone=True)
-    sim.advance(t(13, 0))
 
-    assert sim.all_of(MarkBuerotag) == [MarkBuerotag(date(2026, 12, 7))]
+    assert sim.snap.timers == {TimerName.BUERO_ZONE: t(13, 1)}
+
+
+def test_without_a_location_after_the_restart_no_day_is_awarded():
+    sim = zone_after_restart()
+    sim.sig(t(12, 1), in_office_zone=None)
+    sim.advance(t(18, 0))
+
+    assert sim.all_of(MarkBuerotag) == []
 
 
 @pytest.mark.parametrize(
