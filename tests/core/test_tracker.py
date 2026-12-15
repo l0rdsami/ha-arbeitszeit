@@ -1155,6 +1155,28 @@ def test_an_hour_in_the_office_zone_marks_that_day_once(steps, until, days):
     assert sim.all_of(MarkBuerotag) == [MarkBuerotag(date(2026, 12, d)) for d in days]
 
 
+def test_downtime_before_an_exit_seen_after_the_restart_is_not_zone_time():
+    sim = Sim()
+    sim.sig(t(8, 0), in_office_zone=True)
+    sim.sig(t(8, 20), in_office_zone=True)
+    sim.restore(t(12, 0))
+    sim.sig(t(12, 1), in_office_zone=False)
+    sim.advance(t(23, 0))
+
+    assert sim.all_of(MarkBuerotag) == []
+
+
+def test_downtime_inside_the_zone_still_counts_when_the_zone_is_still_entered():
+    sim = Sim()
+    sim.sig(t(8, 0), in_office_zone=True)
+    sim.sig(t(8, 20), in_office_zone=True)
+    sim.restore(t(12, 0))
+    sim.sig(t(12, 1), in_office_zone=True)
+    sim.advance(t(13, 0))
+
+    assert sim.all_of(MarkBuerotag) == [MarkBuerotag(date(2026, 12, 7))]
+
+
 @pytest.mark.parametrize(
     ("levels", "steps", "confirmed"),
     [
