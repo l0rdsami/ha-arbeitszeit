@@ -65,7 +65,7 @@ Eine erkannte Sitzung zählt sofort als echte Sitzung. Arbeitszeit fragt währen
 
 In den Optionen unter „Erkennung“: Einstellungen (fixierte Grundwerte), „Neu einlernen“ (PC-Hardware oder Monitore) und „Laptop-Eingang einlernen“. Die Wartezeiten stehen unter „Verhalten“.
 
-Anzeige und Erkennungsprotokoll glätten den Anwesenheitssensor am Schreibtisch: Ein Aussetzer von weniger als zwei Minuten ändert die Einschätzung nicht und füllt das Protokoll nicht. Die Zustandsmaschine (Frage, automatischer Stopp, Sitzungen) bekommt immer den unveränderten Messwert.
+Anzeige und Erkennungsprotokoll glätten den Anwesenheitssensor am Schreibtisch: Ein Aussetzer in den ersten zwei Minuten nach mindestens zwei Minuten Anwesenheit ändert die Einschätzung nicht und füllt das Protokoll nicht; kurze Ausschläge während einer Abwesenheit verlängern das nicht. Die Zustandsmaschine (Frage, automatischer Stopp, Sitzungen) bekommt immer den unveränderten Messwert.
 
 ## Entwicklung
 
