@@ -382,6 +382,8 @@ class Engine:
         since = ev.state.kvm_laptop_since
         if since is not None and at - since < cfg.kvm_debounce:
             due.append(since + cfg.kvm_debounce)
+        if (gone := ev.state.desk_false_since) is not None and ev.signals.at_desk:
+            due.append(gone + cfg.desk_hold)
         if self._due is not None:
             self._due()
             self._due = None

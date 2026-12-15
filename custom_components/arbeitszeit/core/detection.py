@@ -39,6 +39,7 @@ class DetectionConfig:
     music_w: float = 20.0
     power_window: timedelta = timedelta(minutes=2)
     kvm_debounce: timedelta = timedelta(seconds=60)
+    desk_hold: timedelta = timedelta(minutes=2)
     monitor_missing_max: int = 1
 
 
@@ -65,6 +66,10 @@ class DetectionState:
     power: tuple[tuple[datetime, float | None], ...] = ()
     kvm_laptop_since: datetime | None = None
     monitors: Mapping[str, tuple[str, int]] = field(default_factory=dict)
+    desk_lost_since: datetime | None = None
+    desk_present_since: datetime | None = None
+    desk_true_since: datetime | None = None
+    desk_false_since: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -170,7 +175,30 @@ def evaluate(
     else:
         kvm_since = (state.kvm_laptop_since or at) if raw.kvm == "laptop" else None
     monitors = _update_monitors(state.monitors, raw.monitors, cfg.monitor_missing_max)
-    new_state = DetectionState(power, kvm_since, monitors)
+    lost, present_since = state.desk_lost_since, state.desk_present_since
+    true_since, false_since = state.desk_true_since, state.desk_false_since
+    at_desk = raw.presence
+    if at_desk is True:
+        true_since, present_since = true_since or at, present_since or at
+        false_since = None
+    elif at_desk is False:
+        if true_since is not None and at - true_since >= cfg.desk_hold:
+            lost = None
+        true_since, false_since = None, false_since or at
+        if present_since is not None:
+            lost = lost or at
+            settled = false_since - present_since >= cfg.desk_hold
+            if settled and at - false_since < cfg.desk_hold:
+                at_desk = True
+            else:
+                present_since = None
+                lost = lost if settled else None
+    else:
+        lost = present_since = true_since = false_since = None
+    desk_since = lost if at_desk is False else None
+    new_state = DetectionState(
+        power, kvm_since, monitors, lost, present_since, true_since, false_since
+    )
 
     alive = raw.agent_alive
     reasons: list[str] = []
@@ -227,7 +255,6 @@ def evaluate(
     laptop_online = raw.laptop_home
     working = None if alive is None else monitor_laptop if alive else power_excess
     laptop_in_use = _and(laptop_online, working)
-    at_desk = raw.presence
     start_ok = at_desk is True and laptop_in_use is True and pc_active is False
     start_known = (
         start_ok or at_desk is False or laptop_in_use is False or pc_active is True
@@ -257,6 +284,7 @@ def evaluate(
     signals = Signals(
         at=at,
         at_desk=at_desk,
+        desk_since=desk_since,
         laptop_online=laptop_online,
         laptop_in_use=laptop_in_use,
         pc_active=pc_active,
