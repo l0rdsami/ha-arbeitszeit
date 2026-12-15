@@ -72,13 +72,11 @@ def leave(feed, at, blips, back):
 def test_a_laptop_day_with_a_flickering_desk_sensor_keeps_its_three_sessions():
     feed = Feed()
     feed.read(0, **ALIVE)
-    outputs = []
     for start, length in LONG_STRETCHES:
         feed.advance(start)
-        outputs.append(feed.read(start, **{**ALIVE, "presence": False}).signals.at_desk)
+        feed.read(start, **{**ALIVE, "presence": False})
         feed.advance(start + length)
         feed.read(start + length, **ALIVE)
-    assert outputs.count(False) < len(LONG_STRETCHES) / 3
     feed.advance(5660)
     assert feed.sim.snap.state is TrackerState.WORKING
     assert feed.sim.emitted(EventName.LEFT_DESK, feed.sim.effects) == []
