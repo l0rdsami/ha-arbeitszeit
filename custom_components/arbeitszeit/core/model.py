@@ -124,6 +124,7 @@ class EinsatzSnapshot:
     phase: EinsatzPhase = EinsatzPhase.NONE
     was_home: bool | None = False
     check_pending: bool = False
+    deleted: bool = False
 
 
 @dataclass(frozen=True)

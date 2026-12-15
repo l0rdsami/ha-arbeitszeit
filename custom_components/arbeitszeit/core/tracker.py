@@ -641,7 +641,7 @@ class _Run:
         call = self._open_call()
         assert call is not None
         self.calls.remove(call)
-        self.einsatz = EinsatzSnapshot()
+        self.einsatz = EinsatzSnapshot(deleted=True)
         self.cancel_timer(TimerName.EINSATZ_CONFIRM)
         self.effects.append(DiscardSession(call.session_id, "deleted"))
 
@@ -654,6 +654,10 @@ class _Run:
             self.last_person_home = sig.person_home
         ein = self.einsatz
         if ein.phase is EinsatzPhase.NONE:
+            if ein.deleted:
+                if sig.einsatz_alarm is False:
+                    self.einsatz = EinsatzSnapshot()
+                return
             if sig.einsatz_alarm is not True:
                 return
             self._call_starts(sig, prior_home)
