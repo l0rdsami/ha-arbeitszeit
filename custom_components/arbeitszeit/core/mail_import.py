@@ -1,5 +1,6 @@
 import base64
 import binascii
+import quopri
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -85,6 +86,8 @@ def _request(event: Event) -> Decision:
 def _decode(payload: str) -> str:
     text = payload.strip()
     if "BEGIN:VCALENDAR" in text.upper():
+        if re.search(r"=3D|=\r?\n|=C[23]=[89AB][0-9A-F]", text):
+            return quopri.decodestring(text.encode()).decode("utf-8", errors="replace")
         return text
     try:
         raw = base64.b64decode("".join(text.split()), validate=True)
