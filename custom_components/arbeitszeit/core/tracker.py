@@ -438,8 +438,7 @@ class _Run:
         return sig.at_desk is True
 
     def on_signals(self, sig: Signals) -> None:
-        if sig.laptop_in_use is not None:
-            self.last_laptop_in_use = sig.laptop_in_use
+        self.last_laptop_in_use = sig.laptop_in_use
         self._einsatz_signals(sig)
         self._zone_signals(sig)
         self._pc_signals(sig)
@@ -489,7 +488,7 @@ class _Run:
                 self._confirm_return(origin or due - self.cfg.desk_return_debounce)
                 self._check_away(sig)
                 self.fire_due(sig.at, skip=READING_TIMERS)
-        elif sig.at_desk is False and due is not None:
+        elif due is not None:
             self.cancel_timer(TimerName.DESK_RETURN)
             self._rearm_deferred(sig.at)
 
