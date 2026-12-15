@@ -557,10 +557,10 @@ def test_30_plus_30_minutes_the_same_day_make_a_buerotag_at_the_60th_minute():
     assert len(sim.emitted(EventName.BUEROTAG_DETECTED, sim.effects)) == 1
 
 
-def test_an_unknown_timer_is_ignored_and_logged():
+def test_an_unknown_timer_is_ignored_silently():
     sim = Sim()
     sim.fire("no_such_timer", t(9, 0))
-    assert [type(e).__name__ for e in sim.last] == ["Log"]
+    assert sim.last == ()
     assert sim.snap == TrackerSnapshot()
 
 
@@ -588,6 +588,18 @@ def test_timers_left_over_from_an_older_state_change_nothing():
     assert sim.of(CloseSession) == []
     assert sim.of(OpenSession) == []
     assert sim.all_of(MarkBuerotag) == []
+
+
+def test_a_timer_callback_that_arrives_after_its_timer_already_fired_leaves_no_trace():
+    sim = working_since()
+    sim.sig(t(10, 0), at_desk=False)
+    sim.sig(t(10, 6), at_desk=False)
+    assert sim.snap.state is ASKING
+
+    sim.fire(TimerName.AWAY, t(10, 6, 1))
+
+    assert sim.last == ()
+    assert sim.snap.state is ASKING
 
 
 def test_a_pc_debounce_without_a_session_does_nothing():
