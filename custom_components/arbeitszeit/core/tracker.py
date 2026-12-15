@@ -639,7 +639,7 @@ class _Run:
         call = self._open_call()
         assert call is not None
         self.calls.remove(call)
-        self.einsatz = EinsatzSnapshot(deleted=True)
+        self.einsatz = EinsatzSnapshot(deleted=not self.einsatz.check_pending)
         self.cancel_timer(TimerName.EINSATZ_CONFIRM)
         self.effects.append(DiscardSession(call.session_id, "deleted"))
 
