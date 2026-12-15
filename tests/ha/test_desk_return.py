@@ -1,5 +1,5 @@
 from ._detect import at, exactly, put, run_to, setup_detection, utc
-from ._helpers import local
+from ._helpers import local, state
 from ._store_data import stored
 from .test_detection_restart import restart
 
@@ -109,3 +109,19 @@ async def test_a_restart_shortly_after_leaving_keeps_the_original_departure(
 
     (done,) = exactly(stored(hass_storage), 1)
     assert (done["start"], done["end"]) == (utc("08:02"), utc("10:00"))
+
+
+async def test_short_pulses_after_leaving_do_not_keep_showing_work_next_to_the_question(
+    hass, hass_storage, freezer
+):
+    entry = await setup_detection(hass, freezer)
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await at(hass, freezer, "10:00", presence="off")
+    for minute in range(1, 21):
+        await at(hass, freezer, f"10:{minute:02d}", presence="on")
+        freezer.tick(1)
+        put(hass, presence="off")
+        await hass.async_block_till_done()
+
+    assert entry.runtime_data.engine.snapshot.state.value == "asking"
+    assert state(hass, entry, "detection").state != "arbeit"
