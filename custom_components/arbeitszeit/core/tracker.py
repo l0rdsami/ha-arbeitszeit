@@ -349,7 +349,6 @@ class _Run:
     def on_timer_fired(self, name: str, at: datetime) -> None:
         deadline = self.timers.get(name)
         if deadline is None or deadline > at:
-            self.log("ignored_timer", timer=name)
             return
         skip = tuple(n for n in READING_TIMERS if n != name)
         self.fire_due(at, skip=skip)
