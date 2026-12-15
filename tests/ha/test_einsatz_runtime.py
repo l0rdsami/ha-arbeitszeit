@@ -152,6 +152,26 @@ async def test_the_tap_beendet_jetzt_closes_the_call_at_the_tap(
     assert ended, "no message that the call has ended"
 
 
+async def test_the_tap_beendet_jetzt_on_an_unconfirmed_call_sends_the_end_message(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    entry = await working(hass, freezer)
+    await at(hass, freezer, "10:00", einsatz_alarm="on")
+    await run_to(hass, freezer, "10:15")
+    await restart(hass, entry, freezer, "10:30", einsatz_alarm="off")
+    await run_to(hass, freezer, "10:35")
+    assert any("läuft noch" in v(c)["message"] for c in sent(phone))
+
+    hass.bus.async_fire(
+        "mobile_app_notification_action", {"action": "ARBEITSZEIT_EINSATZ_ENDED"}
+    )
+    await hass.async_block_till_done()
+
+    ended = [c for c in sent(phone) if "beendet" in v(c)["message"].lower()]
+    assert ended, "no message that the call has ended"
+
+
 async def test_started_and_ended_are_sent_through_the_notify_script_only(
     hass, hass_storage, freezer
 ):
