@@ -10,7 +10,7 @@ Mit der Option „Kalenderansicht“ (standardmäßig an) erscheinen die Sitzung
 
 ## Urlaub per Mail
 
-Leite eine ganztägige Outlook-Einladung „Urlaub“ an ein eigenes Postfach weiter, das in Home Assistant als IMAP-Eintrag eingerichtet ist. Der Automations-Blueprint `blueprints/automation/urlaub_mail_importieren.yaml` liest den Kalenderteil der Mail und ruft `arbeitszeit.import_absence_mail` auf: Die Einladung (UID) bucht Urlaub für ihre Tage, eine höhere Versionsnummer (SEQUENCE) ersetzt ihn, eine Absage entfernt ihn. Wochenenden und Feiertage werden wie bei `add_absence` übersprungen. Ist die Art unklar (anderer Titel, Termin mit Uhrzeit) oder kollidiert der Urlaub mit einem anderen Eintrag, bleibt die Mail ungelesen, nichts wird gespeichert und eine Benachrichtigung über das Benachrichtigungs-Skript sagt, was zu tun ist. Daten der Teilnehmer werden nie gespeichert.
+Leite eine ganztägige Outlook-Einladung „Urlaub“ an ein eigenes Postfach weiter, das in Home Assistant als IMAP-Eintrag eingerichtet ist. Der Automations-Blueprint `blueprints/automation/urlaub_mail_importieren.yaml` liest den Kalenderteil der Mail (samt Übertragungskodierung, auch quoted-printable) und ruft `arbeitszeit.import_absence_mail` auf: Die Einladung (UID) bucht Urlaub für ihre Tage, eine höhere Versionsnummer (SEQUENCE) ersetzt ihn, eine Absage entfernt ihn. Wochenenden und Feiertage werden wie bei `add_absence` übersprungen. Ist die Art unklar (anderer Titel, Termin mit Uhrzeit) oder kollidiert der Urlaub mit einem anderen Eintrag, bleibt die Mail ungelesen, nichts wird gespeichert und eine Benachrichtigung über das Benachrichtigungs-Skript sagt, was zu tun ist. Daten der Teilnehmer werden nie gespeichert.
 
 ## Formulare (Script-Blueprints)
 
@@ -65,7 +65,7 @@ Eine erkannte Sitzung zählt sofort als echte Sitzung. Arbeitszeit fragt währen
 
 In den Optionen unter „Erkennung“: Einstellungen (fixierte Grundwerte), „Neu einlernen“ (PC-Hardware oder Monitore) und „Laptop-Eingang einlernen“. Die Wartezeiten stehen unter „Verhalten“.
 
-Der Anwesenheitssensor am Schreibtisch wird geglättet: Ist jemand seit mindestens zwei Minuten am Schreibtisch, gilt ein Aussetzer von weniger als zwei Minuten nicht als Weggehen. Ein echtes Weggehen behält seinen ursprünglichen Beginn, die Frage und der automatische Stopp kommen nicht später als ohne Glättung.
+Anzeige und Erkennungsprotokoll glätten den Anwesenheitssensor am Schreibtisch: Ein Aussetzer von weniger als zwei Minuten ändert die Einschätzung nicht und füllt das Protokoll nicht. Die Zustandsmaschine (Frage, automatischer Stopp, Sitzungen) bekommt immer den unveränderten Messwert.
 
 ## Entwicklung
 

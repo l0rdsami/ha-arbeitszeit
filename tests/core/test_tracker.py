@@ -290,6 +290,17 @@ def test_the_next_detected_break_settles_the_older_unanswered_one_as_kept():
     assert sim.session().breaks[0].status is BreakStatus.KEPT
 
 
+def test_discarding_after_a_settled_break_leaves_nothing_behind():
+    sim, _first = eight_to_four_with_break()
+    second_break(sim)
+
+    sim.act(ActionKind.DISCARD, t(14, 0))
+
+    assert sim.snap.pending_breaks == ()
+    assert sim.snap.break_sessions == {}
+    assert sim.sessions == {}
+
+
 def test_an_explicit_answer_is_not_overwritten_by_the_next_break():
     sim, _first = eight_to_four_with_break(ActionKind.BREAK_DEDUCT)
 

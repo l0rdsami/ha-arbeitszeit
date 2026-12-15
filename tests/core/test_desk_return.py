@@ -326,3 +326,11 @@ def test_one_second_of_presence_followed_by_unknown_does_not_confirm_a_return():
     sim.advance(t(11, 40))
     assert sim.snap.state is ASKING
     assert sim.all_of(AddBreak) == []
+
+
+def test_an_idle_return_confirmed_late_by_a_reading_asks_at_once():
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True, laptop_in_use=False)
+    sim.sig(t(11, 40), at_desk=True)
+    assert sim.snap.state is ASKING
+    assert sim.snap.asked_at == t(11, 31)
