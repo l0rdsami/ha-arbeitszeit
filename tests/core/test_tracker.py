@@ -266,6 +266,57 @@ def eight_to_four_with_break(answer=None):
     return sim, add.brk.id
 
 
+def second_break(sim):
+    sim.sig(t(13, 0), at_desk=False)
+    sim.advance(t(13, 5))
+    sim.sig(t(13, 40), at_desk=True)
+    sim.advance(t(13, 42))
+    (add,) = sim.of(AddBreak)
+    return add.brk.id
+
+
+def test_the_next_detected_break_settles_the_older_unanswered_one_as_kept():
+    sim, first = eight_to_four_with_break()
+
+    second = second_break(sim)
+
+    assert sim.snap.pending_breaks == (second,)
+    assert [b.status for b in sim.session().breaks] == [
+        BreakStatus.KEPT,
+        BreakStatus.PENDING,
+    ]
+    sim.act(ActionKind.BREAK_DEDUCT, t(13, 50), break_id=first)
+    assert sim.logged("ignored_action")
+    assert sim.session().breaks[0].status is BreakStatus.KEPT
+
+
+def test_an_explicit_answer_is_not_overwritten_by_the_next_break():
+    sim, _first = eight_to_four_with_break(ActionKind.BREAK_DEDUCT)
+
+    second_break(sim)
+
+    assert [b.status for b in sim.session().breaks] == [
+        BreakStatus.DEDUCTED,
+        BreakStatus.PENDING,
+    ]
+
+
+def test_a_break_of_a_closed_session_is_settled_by_a_break_of_the_next_one():
+    sim, _first = eight_to_four_with_break()
+    sim.act(ActionKind.STOP, t(11, 0))
+
+    sim.sig(t(11, 30), start_ok=False)
+    sim.sig(t(12, 0), start_ok=True)
+    sim.advance(t(12, 2))
+    sim.sig(t(13, 0), at_desk=False)
+    sim.advance(t(13, 5))
+    sim.sig(t(13, 40), at_desk=True)
+    sim.advance(t(13, 42))
+
+    assert sim.session(0).breaks[0].status is BreakStatus.KEPT
+    assert sim.session(1).breaks[0].status is BreakStatus.PENDING
+
+
 def test_full_day_with_a_lunch_break_deducted():
     sim = working_since()
     sim.sig(t(12, 0), at_desk=False)
