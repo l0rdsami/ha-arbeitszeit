@@ -334,3 +334,27 @@ def test_an_idle_return_confirmed_late_by_a_reading_asks_at_once():
     sim.sig(t(11, 40), at_desk=True)
     assert sim.snap.state is ASKING
     assert sim.snap.asked_at == t(11, 31)
+
+
+def test_an_unknown_reading_does_not_close_a_session_whose_return_is_pending():
+    sim = asking_since_1053()
+    sim.sig(t(11, 57), at_desk=True)
+    sim.sig(t(11, 58, 30), at_desk=None)
+    assert sim.snap.state is ASKING
+    assert sim.all_of(CloseSession) == []
+    sim.sig(t(12, 0), at_desk=True)
+    sim.advance(t(12, 3))
+    assert sim.snap.state is WORKING
+    assert sim.all_of(CloseSession) == []
+    (add,) = sim.all_of(AddBreak)
+    assert (add.brk.start, add.brk.end) == (t(10, 53), t(12, 0))
+
+
+def test_an_empty_desk_after_an_unknown_reading_closes_the_overdue_session():
+    sim = asking_since_1053()
+    sim.sig(t(11, 57), at_desk=True)
+    sim.sig(t(11, 58, 30), at_desk=None)
+    sim.sig(t(12, 1), at_desk=False)
+    assert sim.snap.state is IDLE
+    (close,) = sim.all_of(CloseSession)
+    assert (close.end, close.reason) == (t(10, 53), CloseReason.AUTO)
