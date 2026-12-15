@@ -1,4 +1,5 @@
 from ._detect import at, exactly, put, run_to, setup_detection, utc
+from ._helpers import local
 from ._store_data import stored
 
 
@@ -43,3 +44,38 @@ async def test_presence_that_stays_ends_the_break_at_the_return(
     assert (done["start"], done["end"]) == (utc("08:02"), utc("12:00"))
     (brk,) = exactly(done["breaks"], 1)
     assert (brk["start"], brk["end"]) == (utc("10:53"), utc("11:26"))
+
+
+async def test_short_presence_dropouts_stay_out_of_the_detection_log(
+    hass, hass_storage, freezer
+):
+    entry = await setup_detection(hass, freezer)
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await run_to(hass, freezer, "08:10")
+    before = len(entry.runtime_data.data.detection_log)
+
+    for minute in ("08:20", "08:40", "09:10"):
+        await at(hass, freezer, minute, presence="off")
+        freezer.tick(20)
+        put(hass, presence="on")
+        await hass.async_block_till_done()
+    await run_to(hass, freezer, "09:30")
+
+    assert len(entry.runtime_data.data.detection_log) == before
+    assert entry.runtime_data.engine.snapshot.state.value == "working"
+
+
+async def test_a_real_absence_after_dropouts_is_asked_at_its_original_time(
+    hass, hass_storage, freezer
+):
+    entry = await setup_detection(hass, freezer)
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await at(hass, freezer, "10:00", presence="off")
+    await run_to(hass, freezer, "10:04")
+    assert entry.runtime_data.engine.snapshot.state.value == "away"
+    await run_to(hass, freezer, "10:05")
+
+    snap = entry.runtime_data.engine.snapshot
+    assert snap.state.value == "asking"
+    assert snap.away_since == local("2026-12-07 10:00")
+    assert snap.asked_at == local("2026-12-07 10:05")

@@ -225,6 +225,7 @@ async def test_a_clock_that_jumps_over_the_auto_stop_records_the_deadline_times(
     await at(hass, freezer, "12:00", presence="off")
 
     await run_to(hass, freezer, "15:00", step=3 * 3600)
+    await run_to(hass, freezer, "15:03")
 
     (done,) = exactly(stored(hass_storage), 1)
     assert datetime.fromisoformat(done["start"]) == local("2026-12-07 08:02")

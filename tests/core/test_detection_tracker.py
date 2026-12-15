@@ -65,3 +65,37 @@ def test_monitor_outage_does_not_start_a_session():
     feed.advance(10_000)
     assert feed.sim.snap.state is TrackerState.IDLE
     assert feed.sim.sessions == {}
+
+
+def test_a_short_presence_dropout_does_not_change_the_verdict_or_the_session():
+    feed = working_feed()
+    during = feed.read(600, **{**ALIVE, "presence": False})
+    after = feed.read(630, **ALIVE)
+    feed.advance(1000)
+
+    assert during.signals.at_desk is True
+    assert during.signals.start_ok is True
+    assert after.signals.at_desk is True
+    assert feed.sim.snap.state is TrackerState.WORKING
+    assert feed.sim.snap.timers == {}
+
+
+def test_a_real_absence_keeps_its_original_start_and_is_not_asked_later():
+    feed = working_feed()
+    feed.read(1000, **{**ALIVE, "presence": False})
+    feed.read(1100, **{**ALIVE, "presence": False})
+    gone = feed.read(1200, **{**ALIVE, "presence": False})
+    feed.advance(1299)
+    assert feed.sim.snap.state is TrackerState.AWAY
+    feed.advance(1300)
+
+    assert gone.signals.at_desk is False
+    assert feed.sim.snap.state is TrackerState.ASKING
+    assert feed.sim.snap.away_since == T0 + timedelta(seconds=1000)
+    assert feed.sim.snap.asked_at == T0 + timedelta(seconds=1300)
+    feed.advance(1300 + 3600)
+    (close,) = feed.sim.all_of(CloseSession)
+    assert (close.end, close.reason) == (
+        T0 + timedelta(seconds=1000),
+        CloseReason.AUTO,
+    )
