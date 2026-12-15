@@ -653,6 +653,35 @@ def test_a_timer_callback_that_arrives_after_its_timer_already_fired_leaves_no_t
     assert sim.snap.state is ASKING
 
 
+def deleted_call():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    (opened,) = sim.of(OpenSession)
+    sim.act(ActionKind.DELETE, t(19, 10), session_id=opened.session_id)
+    return sim
+
+
+def test_a_deleted_call_stays_deleted_while_the_alarm_is_still_on():
+    sim = deleted_call()
+    sim.sig(t(19, 11), einsatz_alarm=True)
+    sim.sig(t(19, 30), einsatz_alarm=True)
+    assert len(sim.all_of(OpenSession)) == 1
+
+
+def test_a_deleted_call_stays_deleted_across_a_restart_with_the_alarm_still_on():
+    sim = deleted_call()
+    sim.restore(t(19, 20), einsatz_alarm=True)
+    sim.sig(t(19, 21), einsatz_alarm=True)
+    assert len(sim.all_of(OpenSession)) == 1
+
+
+def test_a_new_alarm_after_the_old_one_went_off_opens_a_new_call():
+    sim = deleted_call()
+    sim.sig(t(19, 30), einsatz_alarm=False)
+    sim.sig(t(21, 0), einsatz_alarm=True)
+    assert len(sim.all_of(OpenSession)) == 2
+
+
 def test_a_pc_debounce_without_a_session_does_nothing():
     sim = Sim(snapshot=TrackerSnapshot(timers={TimerName.PC_DEBOUNCE: t(9, 0)}))
     sim.sig(t(9, 1))
