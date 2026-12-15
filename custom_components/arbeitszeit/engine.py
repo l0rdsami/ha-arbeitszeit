@@ -197,6 +197,7 @@ class Engine:
         self.last: Evaluation | None = None
         self.verdict: str | None = None
         self._desk_gone: datetime | None = None
+        self._present_since: datetime | None = None
         self._learner_store = LearnerStore(self.hass)
         self._timers: dict[str, Callable[[], None]] = {}
         self._due: Callable[[], None] | None = None
@@ -376,14 +377,22 @@ class Engine:
         async_dispatcher_send(self.hass, SIGNAL_DETECTION)
 
     def _shown(self, raw: RawSignals, ev: Evaluation) -> Evaluation:
-        if raw.presence is not False:
-            self._desk_gone = None
+        if raw.presence is None:
             return ev
-        self._desk_gone = self._desk_gone or raw.at
+        if raw.presence:
+            self._present_since = self._present_since or raw.at
+            if raw.at - self._present_since >= DESK_HOLD:
+                self._desk_gone = None
+            return ev
+        if self._present_since is not None:
+            if raw.at - self._present_since >= DESK_HOLD:
+                self._desk_gone = raw.at
+            self._present_since = None
         previous = self.last
         if (
             previous is None
             or not previous.signals.at_desk
+            or self._desk_gone is None
             or raw.at - self._desk_gone >= DESK_HOLD
         ):
             return ev
