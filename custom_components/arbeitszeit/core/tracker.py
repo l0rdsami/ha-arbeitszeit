@@ -115,6 +115,7 @@ class UserAction:
     at: datetime
     break_id: str | None = None
     moment: datetime | None = None
+    session_id: str | None = None
 
 
 Event = Signals | TimerFired | UserAction
@@ -569,6 +570,8 @@ class _Run:
         elif kind is ActionKind.DISCARD and self.has_session:
             self.log("false_positive", session_id=self._discard_work("false_positive"))
             self.rearm_required = True
+        elif kind is ActionKind.DELETE and self._is_open_call(act.session_id):
+            self._delete_call()
         elif kind is ActionKind.DELETE and self.has_session:
             self._discard_work("deleted")
             self.rearm_required = True
@@ -608,6 +611,18 @@ class _Run:
 
     def _open_call(self) -> EinsatzCall | None:
         return next((c for c in reversed(self.calls) if c.ended_at is None), None)
+
+    def _is_open_call(self, session_id: str | None) -> bool:
+        call = self._open_call()
+        return call is not None and call.session_id == session_id
+
+    def _delete_call(self) -> None:
+        call = self._open_call()
+        assert call is not None
+        self.calls.remove(call)
+        self.einsatz = EinsatzSnapshot()
+        self.cancel_timer(TimerName.EINSATZ_CONFIRM)
+        self.effects.append(DiscardSession(call.session_id, "deleted"))
 
     def _set_call(self, old: EinsatzCall, **changes: object) -> None:
         self.calls[self.calls.index(old)] = replace(old, **changes)
