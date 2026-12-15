@@ -59,10 +59,13 @@ Eine erkannte Sitzung zählt sofort als echte Sitzung. Arbeitszeit fragt währen
 
 - **Laufende Sitzung** (Tag `arbeitszeit_session`): bleibt am Handy stehen, mit Stoppuhr ab Beginn, Kanal „Arbeitszeit“ (leise). Aktionen: „Stoppen“ und „Stimmt nicht“ (verwirft die Sitzung, sie wird als Fehlerkennung protokolliert).
 - **Frage beim Verlassen des Schreibtischs** (Tag `arbeitszeit_frage`): „Als ich gegangen bin (10:05)“, „Jetzt“, „Weiterarbeiten“. Kommst du zurück, ersetzt die Pausenfrage („Pause 10:05–10:45 (40 min) abziehen?“, „Ja, abziehen“ / „Nein, war Arbeit“) die Frage. Ohne Antwort endet die Sitzung nach der Wartezeit zum Zeitpunkt des Weggehens.
+- **Offene Pausenfragen:** Eine unbeantwortete Pause zählt als „Weiterarbeiten“ (nicht abgezogen). Sie bleibt in Benachrichtigung und Panel beantwortbar, bis die nächste Pause erkannt wird; dann gilt die ältere als nicht abgezogen und wird nicht mehr angeboten. Eine ausdrückliche Antwort gilt immer.
 - Eine Frage, die auf irgendeinem Weg erledigt ist (Tap, Dienst, Dashboard, Zeitablauf, PC-Wechsel, Neustart), verschwindet vom Handy. Eine abgelehnte oder zu späte Antwort meldet „Nicht übernommen: …“.
 - Die Dienste `arbeitszeit.start`, `stop`, `discard_current`, der Schalter „Tracking“ und der Knopf „Jetzt stoppen“ laufen über dieselbe Zustandsmaschine: Die automatischen Stopps gelten auch für eine von Hand gestartete Sitzung, und nach einem Stopp startet erst eine neue Sitzung, wenn die Erkennung einmal sicher „nicht am Platz“ gemeldet hat (ein unbekannter Sensorwert zählt nicht).
 
 In den Optionen unter „Erkennung“: Einstellungen (fixierte Grundwerte), „Neu einlernen“ (PC-Hardware oder Monitore) und „Laptop-Eingang einlernen“. Die Wartezeiten stehen unter „Verhalten“.
+
+Der Anwesenheitssensor am Schreibtisch wird geglättet: Ist jemand seit mindestens zwei Minuten am Schreibtisch, gilt ein Aussetzer von weniger als zwei Minuten nicht als Weggehen. Ein echtes Weggehen behält seinen ursprünglichen Beginn, die Frage und der automatische Stopp kommen nicht später als ohne Glättung.
 
 ## Entwicklung
 
