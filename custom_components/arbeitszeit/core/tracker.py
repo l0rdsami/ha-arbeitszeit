@@ -533,6 +533,13 @@ class _Run:
         assert self.away_since is not None and self.open_session_id is not None
         brk = Break(self.new_id(), self.away_since, at, BreakStatus.PENDING)
         self.cancel_timer(TimerName.AUTO_STOP)
+        for older in self.pending_breaks:
+            self.effects.append(SetBreakStatus(older, BreakStatus.KEPT))
+            self.emit(
+                EventName.BREAK_ANSWERED, break_id=older, status=BreakStatus.KEPT.value
+            )
+        self.pending_breaks.clear()
+        self.break_sessions.clear()
         self.effects.append(AddBreak(self.open_session_id, brk))
         self.pending_breaks.append(brk.id)
         self.break_sessions[brk.id] = self.open_session_id
