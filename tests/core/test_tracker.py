@@ -693,6 +693,16 @@ def test_a_new_alarm_after_the_old_one_went_off_opens_a_new_call():
     assert len(sim.all_of(OpenSession)) == 2
 
 
+def test_a_fresh_alarm_after_deleting_a_call_that_lost_its_alarm_opens_a_new_call():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    (opened,) = sim.of(OpenSession)
+    sim.restore(t(19, 20), einsatz_alarm=False)
+    sim.act(ActionKind.DELETE, t(19, 21), session_id=opened.session_id)
+    sim.sig(t(19, 22), einsatz_alarm=True)
+    assert len(sim.all_of(OpenSession)) == 2
+
+
 def test_a_pc_debounce_without_a_session_does_nothing():
     sim = Sim(snapshot=TrackerSnapshot(timers={TimerName.PC_DEBOUNCE: t(9, 0)}))
     sim.sig(t(9, 1))
