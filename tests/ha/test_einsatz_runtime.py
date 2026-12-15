@@ -22,6 +22,7 @@ from ._detect import (
 from ._helpers import DOMAIN, call, entity_id, hours, local, state
 from ._store_data import stored
 from .test_detection_restart import restart
+from .test_live_mode import cleared_tags
 from .test_notifications import ON, notify_calls, phone_of, v
 
 EINSATZ = {
@@ -91,6 +92,23 @@ async def test_deleting_a_call_that_lost_its_alarm_frees_the_desk_for_new_work(
 
     assert calls_of(stored(hass_storage), "einsatz") == []
     assert calls_of(stored(hass_storage), "work")[-1]["start"] == utc("11:00")
+
+
+async def test_deleting_a_running_call_clears_its_notification_without_an_end_message(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await working(hass, freezer)
+    await leave_for_call(hass, freezer, "10:00", "10:04")
+    await run_to(hass, freezer, "10:30")
+    assert [v(c)["message"] for c in sent(phone)] == ["Einsatz erkannt seit 10:00"]
+    running = exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]
+
+    await call(hass, "delete_session", session_id=running["id"])
+    await run_to(hass, freezer, "10:31")
+
+    assert TAG in cleared_tags(phone)
+    assert len(sent(phone)) == 1
 
 
 @pytest.mark.parametrize(
