@@ -276,3 +276,30 @@ def test_a_start_debounce_next_to_a_desk_return_is_not_affected():
     sim.advance(t(11, 5))
     assert sim.snap.state is WORKING
     assert sim.sessions[list(sim.sessions)[-1]].start == t(11, 3)
+
+
+def test_an_idle_laptop_at_a_confirmed_return_does_not_count_as_work():
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True, laptop_in_use=False)
+    sim.advance(t(11, 28))
+    assert sim.snap.state is AWAY
+    assert sim.snap.away_since == t(11, 26)
+    sim.advance(t(11, 31))
+    assert sim.snap.state is ASKING
+    assert sim.snap.away_since == t(11, 26)
+
+
+def test_an_idle_laptop_that_is_reported_after_the_return_is_idle_from_the_return():
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True)
+    sim.sig(t(11, 27), laptop_in_use=False)
+    sim.sig(t(11, 28, 30), at_desk=True)
+    assert sim.snap.state is AWAY
+    assert sim.snap.away_since == t(11, 26)
+
+
+def test_a_working_laptop_at_a_confirmed_return_keeps_working():
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True, laptop_in_use=True)
+    sim.advance(t(11, 28))
+    assert sim.snap.state is WORKING

@@ -166,7 +166,7 @@ def test_t7_idle_cause_needs_laptop_in_use_and_desk_again():
     assert sim.snap.state is WORKING
 
 
-def test_t7_desk_cause_back_but_laptop_idle_goes_straight_to_a_new_away():
+def test_t7_desk_cause_back_but_laptop_idle_is_idle_from_the_return():
     sim = working_since()
     sim.sig(t(10, 5), at_desk=False, laptop_in_use=False)
     sim.sig(t(10, 7), at_desk=True)
@@ -174,8 +174,8 @@ def test_t7_desk_cause_back_but_laptop_idle_goes_straight_to_a_new_away():
     sim.sig(t(10, 9, 30))
     assert sim.snap.state is AWAY
     assert sim.snap.away_cause is AwayCause.IDLE
-    assert sim.snap.away_since == t(10, 9, 30)
-    assert sim.snap.timers == {TimerName.AWAY: t(10, 14, 30)}
+    assert sim.snap.away_since == t(10, 7)
+    assert sim.snap.timers == {TimerName.AWAY: t(10, 12)}
 
 
 def test_t8_exactly_five_minutes_away_asks_the_question():
