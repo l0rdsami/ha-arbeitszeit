@@ -304,14 +304,18 @@ class Notifier:
             ],
         )
 
+    @staticmethod
+    def _einsatz_shown(snap) -> bool:
+        return snap.einsatz.check_pending or any(
+            c.confirmed and c.ended_at is None for c in snap.calls
+        )
+
     def _remember_live(self) -> None:
         snap = self.runtime.data.snapshot
         if self._engine is None or snap is None:
             return
         real = {s.id for s in self.runtime.data.sessions}
-        self._einsatz_up = snap.einsatz.check_pending or any(
-            c.confirmed and c.ended_at is None for c in snap.calls
-        )
+        self._einsatz_up = self._einsatz_shown(snap)
         self._session_up = snap.open_session_id in real
         asking = snap.state is TrackerState.ASKING and snap.open_session_id in real
         self._question_shows = (
@@ -346,6 +350,10 @@ class Notifier:
 
     @callback
     def _clear_settled(self) -> None:
+        snap = self.runtime.data.snapshot
+        if self._einsatz_up and snap is not None and not self._einsatz_shown(snap):
+            self._einsatz_up = False
+            self._clear_tag(EINSATZ_TAG)
         wanted = self._wanted_session()
         if self._session_up and not wanted:
             self._session_up = False
