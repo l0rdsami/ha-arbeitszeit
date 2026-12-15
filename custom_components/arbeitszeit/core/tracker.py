@@ -97,7 +97,6 @@ class TrackerConfig:
 class Signals:
     at: datetime
     at_desk: bool | None = None
-    desk_since: datetime | None = None
     laptop_online: bool | None = None
     laptop_in_use: bool | None = None
     pc_active: bool | None = None
@@ -521,7 +520,7 @@ class _Run:
         if self.state is not TrackerState.WORKING:
             return
         if sig.at_desk is False:
-            self._go_away(AwayCause.DESK, sig.desk_since or sig.at)
+            self._go_away(AwayCause.DESK, sig.at)
         elif sig.laptop_in_use is False:
             self._go_away(AwayCause.IDLE, sig.at)
 

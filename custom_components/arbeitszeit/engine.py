@@ -77,6 +77,7 @@ PERSON_UNKNOWN_AFTER = timedelta(minutes=10)
 PERSON_UNKNOWN_REASON = "Person unbekannt – Grundlast lernt nicht"
 PINS = {"base_w": "base_pinned", "sleep_delta_w": "sleep_delta_pinned"}
 KVM_KEY = "kvm"
+DESK_HOLD = timedelta(minutes=2)
 ADOPT_DROPS = (
     tracker.TimerName.AWAY,
     tracker.TimerName.AUTO_STOP,
@@ -195,6 +196,7 @@ class Engine:
         self.det_state = DetectionState()
         self.last: Evaluation | None = None
         self.verdict: str | None = None
+        self._desk_gone: datetime | None = None
         self._learner_store = LearnerStore(self.hass)
         self._timers: dict[str, Callable[[], None]] = {}
         self._due: Callable[[], None] | None = None
@@ -361,16 +363,33 @@ class Engine:
         if not self._started:
             return
         raw = self._read(at)
-        ev = self.last = evaluate(raw, self.det_cfg, self.calib, self.det_state)
-        self.det_state = ev.state
+        ev = evaluate(raw, self.det_cfg, self.calib, self.det_state)
+        shown = self._shown(raw, ev)
+        self.last, self.det_state = shown, ev.state
         self._learn(raw, ev)
-        verdict = verdict_of(ev.signals)
+        verdict = verdict_of(shown.signals)
         if verdict != self.verdict:
             self.verdict = verdict
-            self._log(at, verdict, signal_values(ev.signals))
+            self._log(at, verdict, signal_values(shown.signals))
         self._run(ev.signals, at)
         self._plan_next(at, ev)
         async_dispatcher_send(self.hass, SIGNAL_DETECTION)
+
+    def _shown(self, raw: RawSignals, ev: Evaluation) -> Evaluation:
+        if raw.presence is not False:
+            self._desk_gone = None
+            return ev
+        self._desk_gone = self._desk_gone or raw.at
+        previous = self.last
+        if (
+            previous is None
+            or not previous.signals.at_desk
+            or raw.at - self._desk_gone >= DESK_HOLD
+        ):
+            return ev
+        return evaluate(
+            replace(raw, presence=True), self.det_cfg, self.calib, self.det_state
+        )
 
     def _plan_next(self, at: datetime, ev: Evaluation) -> None:
         cfg, due = self.det_cfg, []
@@ -382,8 +401,8 @@ class Engine:
         since = ev.state.kvm_laptop_since
         if since is not None and at - since < cfg.kvm_debounce:
             due.append(since + cfg.kvm_debounce)
-        if (gone := ev.state.desk_false_since) is not None and ev.signals.at_desk:
-            due.append(gone + cfg.desk_hold)
+        if self._desk_gone is not None and self.last.signals.at_desk:
+            due.append(self._desk_gone + DESK_HOLD)
         if self._due is not None:
             self._due()
             self._due = None
