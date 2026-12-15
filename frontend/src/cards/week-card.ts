@@ -203,7 +203,9 @@ export abstract class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
     }
     return html`<li class="session" data-session=${s.id}>
       <span class="times">${s.start_time}–${s.end_time ?? "läuft"}</span>
-      <span class="kind ${s.kind}">${KIND[s.kind]}</span>
+      <span class="kind ${s.kind}"
+        >${KIND[s.kind]}${s.kind === "einsatz" && !s.confirmed ? " (unbestätigt)" : ""}</span
+      >
       ${s.note ? html`<span class="meta">${s.note}</span>` : nothing}
       ${
         breaks
