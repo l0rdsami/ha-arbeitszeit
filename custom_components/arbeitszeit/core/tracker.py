@@ -31,7 +31,12 @@ class TimerName(StrEnum):
     DESK_RETURN = "desk_return"
 
 
-READING_TIMERS = (TimerName.START_DEBOUNCE, TimerName.DESK_RETURN)
+READING_TIMERS = (
+    TimerName.START_DEBOUNCE,
+    TimerName.DESK_RETURN,
+    TimerName.BUERO_ZONE,
+)
+ZONE_SEEN_STEP = timedelta(minutes=5)
 
 EINSATZ_EXPIRE_PREFIX = "einsatz_expire:"
 
@@ -239,6 +244,7 @@ def restore(
     at = at.astimezone(UTC)
     run = _Run(snapshot, config, new_id)
     run.fire_due(at, skip=READING_TIMERS)
+    run.zone = replace(run.zone, restarted=run.zone.since is not None)
     ein = run.einsatz
     if (
         ein.phase is not EinsatzPhase.NONE
@@ -759,12 +765,25 @@ class _Run:
             return
         today = self._local_day(sig.at)
         self._zone_normalise(today)
-        if sig.in_office_zone and self.zone.since is None:
-            self.zone = replace(self.zone, since=sig.at)
-            self._zone_arm(sig.at)
-        elif not sig.in_office_zone and self.zone.since is not None:
-            seconds = int(self._zone_time_today(sig.at).total_seconds())
-            self.zone = replace(self.zone, seconds=seconds, since=None)
+        zone = self.zone
+        if sig.in_office_zone:
+            if zone.since is None:
+                self.zone = replace(zone, since=sig.at, seen_at=sig.at)
+                self._zone_arm(sig.at)
+                return
+            if zone.restarted or sig.at - (zone.seen_at or sig.at) >= ZONE_SEEN_STEP:
+                self.zone = replace(zone, seen_at=sig.at, restarted=False)
+            due = self.timers.get(TimerName.BUERO_ZONE)
+            if due is not None and due <= sig.at:
+                self.cancel_timer(TimerName.BUERO_ZONE)
+                self._zone_tick(due)
+        else:
+            if zone.since is not None:
+                end = zone.seen_at if zone.restarted and zone.seen_at else sig.at
+                seconds = max(0, int(self._zone_time_today(end).total_seconds()))
+                self.zone = replace(
+                    zone, seconds=seconds, since=None, seen_at=None, restarted=False
+                )
             self.cancel_timer(TimerName.BUERO_ZONE)
 
     def _zone_arm(self, now: datetime) -> None:
