@@ -77,6 +77,22 @@ async def test_a_call_that_starts_when_leaving_home_closes_the_work_session(
     assert state(hass, entry, "status").state == "einsatz"
 
 
+async def test_deleting_a_call_that_lost_its_alarm_frees_the_desk_for_new_work(
+    hass, hass_storage, freezer
+):
+    entry = await working(hass, freezer)
+    await leave_for_call(hass, freezer, "10:00", "10:04")
+    await restart(hass, entry, freezer, "10:30", einsatz_alarm="off")
+    running = exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]
+
+    await call(hass, "delete_session", session_id=running["id"])
+    await at(hass, freezer, "11:00", person="home", presence="on", power="160.0")
+    await run_to(hass, freezer, "11:10")
+
+    assert calls_of(stored(hass_storage), "einsatz") == []
+    assert calls_of(stored(hass_storage), "work")[-1]["start"] == utc("11:00")
+
+
 @pytest.mark.parametrize(
     ("alarm", "off", "worked", "einsatz", "credited"),
     [
