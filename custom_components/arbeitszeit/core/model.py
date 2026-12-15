@@ -161,6 +161,7 @@ class TrackerSnapshot:
     break_sessions: dict[str, str] = field(default_factory=dict)
     timer_origins: dict[str, datetime] = field(default_factory=dict)
     last_person_home: bool | None = None
+    last_laptop_in_use: bool | None = None
 
 
 @dataclass(frozen=True)

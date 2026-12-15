@@ -284,6 +284,7 @@ class _Run:
         self.hold_away = snap.hold_away
         self.open_session_start = _utc(snap.open_session_start)
         self.last_person_home = snap.last_person_home
+        self.last_laptop_in_use = snap.last_laptop_in_use
         self.einsatz = replace(snap.einsatz, alarm_at=_utc(snap.einsatz.alarm_at))
         self.timers = {n: d.astimezone(UTC) for n, d in snap.timers.items()}
         self.timer_origins = {
@@ -432,6 +433,8 @@ class _Run:
         return sig.at_desk is True
 
     def on_signals(self, sig: Signals) -> None:
+        if sig.laptop_in_use is not None:
+            self.last_laptop_in_use = sig.laptop_in_use
         self._einsatz_signals(sig)
         self._zone_signals(sig)
         self._pc_signals(sig)
@@ -480,6 +483,7 @@ class _Run:
                 self.cancel_timer(TimerName.DESK_RETURN)
                 self._confirm_return(origin or due - self.cfg.desk_return_debounce)
                 self._check_away(sig)
+                self.fire_due(sig.at, skip=READING_TIMERS)
         elif sig.at_desk is False and due is not None:
             self.cancel_timer(TimerName.DESK_RETURN)
             self._rearm_deferred(sig.at)
@@ -502,8 +506,14 @@ class _Run:
             self._back_to_work()
         elif self.state is TrackerState.ASKING:
             self._return_during_question(at)
+        else:
+            return
+        if self.last_laptop_in_use is False:
+            self._go_away(AwayCause.IDLE, at)
 
     def _check_away(self, sig: Signals) -> None:
+        if self.state is not TrackerState.WORKING:
+            return
         if sig.at_desk is False:
             self._go_away(AwayCause.DESK, sig.at)
         elif sig.laptop_in_use is False:
