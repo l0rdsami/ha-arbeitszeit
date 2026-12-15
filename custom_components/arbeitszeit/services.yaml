@@ -110,6 +110,9 @@ import_absence_mail:
       selector:
         text:
           multiline: true
+    content_transfer_encoding:
+      selector:
+        text:
 
 delete_absence:
   fields:

@@ -46,7 +46,11 @@ class Event:
     end: tuple[dict[str, str], str] | None
 
 
-def read(payload: str) -> Event:
+def read(payload: str, encoding: str = "") -> Event:
+    if encoding.strip().lower() == "quoted-printable":
+        payload = quopri.decodestring(payload.encode()).decode(
+            "utf-8", errors="replace"
+        )
     return _read(_decode(payload))
 
 
@@ -86,8 +90,6 @@ def _request(event: Event) -> Decision:
 def _decode(payload: str) -> str:
     text = payload.strip()
     if "BEGIN:VCALENDAR" in text.upper():
-        if re.search(r"=3D|=\r?\n|=C[23]=[89AB][0-9A-F]", text):
-            return quopri.decodestring(text.encode()).decode("utf-8", errors="replace")
         return text
     try:
         raw = base64.b64decode("".join(text.split()), validate=True)
