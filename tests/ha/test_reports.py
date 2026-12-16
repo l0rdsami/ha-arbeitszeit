@@ -1,4 +1,6 @@
+import asyncio
 from datetime import UTC, datetime
+from unittest.mock import patch
 
 import pytest
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
@@ -6,10 +8,14 @@ from homeassistant.core import CoreState
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
 from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
     async_capture_events,
     async_fire_time_changed,
     async_mock_service,
 )
+
+from custom_components.arbeitszeit.runtime import Runtime
+from custom_components.arbeitszeit.store import ArbeitszeitStore
 
 from ._helpers import call, local, move_to, setup
 from ._store_data import KEY, file_of, populated, stored
@@ -1197,3 +1203,56 @@ async def test_the_monthly_report_counts_only_from_the_balance_start(
     assert report.data["delta_h"] == pytest.approx(-84.0)
     assert report.data["balance_h"] == pytest.approx(-84.0)
     assert report.data["absences"] == {}
+
+
+FIRST_OF_MONTH_WORK = {
+    "id": "w1",
+    "kind": "work",
+    "start": "2026-12-01T07:00:00+00:00",
+    "end": "2026-12-01T14:00:00+00:00",
+}
+
+
+async def test_a_reload_while_the_first_start_is_saving_leaves_one_reporter(
+    hass, hass_storage, freezer
+):
+    seen = reports(hass)
+    seed(hass_storage, sessions=[FIRST_OF_MONTH_WORK])
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    freezer.move_to(local("2026-12-01 17:00"))
+    entry = MockConfigEntry(domain="arbeitszeit", title="Arbeitszeit")
+    entry.add_to_hass(hass)
+    gate = asyncio.Event()
+    original = Runtime.set_reports
+
+    async def gated(self, reports):
+        await gate.wait()
+        await original(self, reports)
+
+    with patch.object(Runtime, "set_reports", gated):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        gate.set()
+        await hass.async_block_till_done()
+
+    assert [e.data["type"] for e in seen] == ["daily"]
+
+
+async def test_a_failed_first_save_neither_stops_the_reports_nor_sends_last_month(
+    hass, hass_storage, freezer
+):
+    seen = reports(hass)
+    seed(
+        hass_storage,
+        sessions=[FIRST_OF_MONTH_WORK],
+        schedules=[{"valid_from": "2000-01-01", "minutes": [420] * 5 + [0, 0]}],
+        **base_from("2026-11-01"),
+    )
+    with patch.object(ArbeitszeitStore, "async_save", side_effect=OSError("disk")):
+        await setup(hass, freezer, "2026-12-01 17:00")
+    assert seen == []
+
+    await move_to(hass, freezer, "2026-12-01 17:01")
+
+    assert [e.data["type"] for e in seen] == ["daily"]
