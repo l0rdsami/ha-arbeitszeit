@@ -15,7 +15,17 @@ export interface SessionView {
   source: string;
   running: boolean;
   confirmed: boolean;
+  no_credit: boolean;
+  employer_minutes: number | null;
+  crosses_cutoff: boolean;
+  too_long: boolean;
+  credit_date: string | null;
   breaks: BreakView[];
+}
+export interface CarriedCall {
+  date: string;
+  start_time: string;
+  hours: number;
 }
 export interface DayView {
   date: string;
@@ -24,7 +34,9 @@ export interface DayView {
   einsatz_credit_h: number;
   booked_h: number | null;
   diff_h: number | null;
+  booked_note: string | null;
   absence: string | null;
+  carried: CarriedCall[];
   sessions: SessionView[];
 }
 export interface PendingBreak {
@@ -38,10 +50,11 @@ export interface WeekData {
   week_start: string;
   week_end: string;
   today: string;
+  now: string;
+  balance_h: number;
   totals: Figures;
   days: DayView[];
   pending_breaks: PendingBreak[];
-  forms: Record<string, string>;
 }
 export interface Hass {
   localize(key: string, values?: Record<string, unknown>): string;

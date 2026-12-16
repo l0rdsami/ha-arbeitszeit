@@ -1,0 +1,247 @@
+import { html, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
+import { ArbeitszeitCard, cardStyles } from "../cards/base";
+import {
+  formatDelta,
+  formatHours,
+  rangeLabel,
+  weekdayName,
+} from "../logic/format";
+import { axisFor, percent, sessionSpan, type Span } from "../logic/timeline";
+import { daysBetween, isCurrentWeek, shiftWeek } from "../logic/week";
+import type { DayView, SessionView, WeekData } from "../types";
+import "./day-entry";
+import { dayRow } from "./day-row";
+import { button } from "./form";
+import { KIND } from "./labels";
+import "./session-editor";
+import { viewStyles } from "./styles";
+import "./week-menu";
+export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
+  static properties = {
+    ...ArbeitszeitCard.properties,
+    _openDay: { state: true },
+    _openSession: { state: true },
+    _menu: { state: true },
+    _message: { state: true },
+  };
+  declare private _openDay?: string | null;
+  declare private _openSession?: string;
+  declare private _menu: boolean;
+  declare private _message: string;
+  private _weekStart?: string;
+  constructor() {
+    super();
+    this._menu = false;
+    this._message = "";
+  }
+  protected message() {
+    return {
+      type: "arbeitszeit/week",
+      ...(this._weekStart && { week_start: this._weekStart }),
+    };
+  }
+  willUpdate(changed: Map<string, unknown>) {
+    super.willUpdate(changed);
+    const week = this._data;
+    if (changed.has("_data") && week && this._openDay === undefined)
+      this._openDay = week.days.some((d) => d.date === week.today)
+        ? week.today
+        : null;
+  }
+  private async _go(weeks: number | "today") {
+    this._weekStart =
+      weeks === "today" ? undefined : shiftWeek(this._data!.week_start, weeks);
+    this._openDay = undefined;
+    this._openSession = undefined;
+    this._message = "";
+    await this._load();
+  }
+  private _toggleDay(date: string) {
+    this._openDay = this._openDay === date ? null : date;
+    this._openSession = undefined;
+    this._message = "";
+  }
+  private _toggleSession(id: string) {
+    this._openSession = this._openSession === id ? undefined : id;
+    this._message = "";
+  }
+  private _changed = (e: CustomEvent<string>) => {
+    this._message = e.detail;
+    void this._load();
+  };
+  private async _closeSession(e: CustomEvent<string>, id: string) {
+    this._openSession = undefined;
+    this._changed(e);
+    await this.updateComplete;
+    this.renderRoot
+      .querySelector<HTMLElement>(`[data-session="${id}"]`)
+      ?.focus();
+  }
+  private _renderNav(week: WeekData) {
+    return html`<nav class="weeknav">
+        <button
+          type="button"
+          data-action="prev-week"
+          aria-label="Vorige Woche"
+          @click=${() => this._go(-1)}
+        >
+          ‹
+        </button>
+        <span class="label"
+          >${rangeLabel(week.week_start, week.week_end, week.today)}</span
+        >
+        <button
+          type="button"
+          data-action="next-week"
+          aria-label="Nächste Woche"
+          @click=${() => this._go(1)}
+        >
+          ›
+        </button>
+        ${
+          isCurrentWeek(week.week_start, week.today)
+            ? nothing
+            : button("this-week", "Heute", () => this._go("today"))
+        }
+        <button
+          type="button"
+          class="end"
+          data-action="menu"
+          aria-label="CSV und Saldo-Korrektur"
+          aria-expanded=${this._menu}
+          @click=${() => (this._menu = !this._menu)}
+        >
+          ⋯
+        </button>
+      </nav>
+      ${
+        this._menu
+          ? html`<arbeitszeit-week-menu
+              .hass=${this.hass}
+              .today=${week.today}
+              @az-done=${(e: CustomEvent<string>) => {
+                this._menu = false;
+                this._changed(e);
+              }}
+            ></arbeitszeit-week-menu>`
+          : nothing
+      }`;
+  }
+  private _renderTotals(week: WeekData) {
+    const current = isCurrentWeek(week.week_start, week.today);
+    return html`<div class="totals">
+      <strong
+        >${formatHours(week.totals.worked_h + week.totals.credit_h)}</strong
+      >
+      <span class="meta"
+        >von ${formatHours(week.totals.target_h)}
+        h${
+          current
+            ? ` diese Woche · Saldo bis gestern ${formatDelta(week.balance_h)} h`
+            : ""
+        }</span
+      >
+    </div>`;
+  }
+  private _renderAxis(axis: Span) {
+    const hours = [];
+    for (let hour = 6; hour * 60 <= axis.to; hour += 6)
+      if (hour * 60 >= axis.from) hours.push(hour);
+    return html`<div class="axis" aria-hidden="true">
+      <span class="scale">
+        ${hours.map((hour) => {
+          const left = percent(hour * 60, axis);
+          const shift = left < 5 ? 0 : left > 95 ? 100 : 50;
+          return html`<span
+            style="left:${left.toFixed(2)}%;transform:translateX(-${shift}%)"
+            >${hour > 24 ? hour - 24 : hour}</span
+          >`;
+        })}
+      </span>
+    </div>`;
+  }
+  private _renderSession(s: SessionView) {
+    const open = this._openSession === s.id;
+    const days = s.end_date ? daysBetween(s.date, s.end_date) : 0;
+    const breaks = this._flag("show_breaks") ? s.breaks.length : 0;
+    const meta = [
+      `${KIND[s.kind]}${s.confirmed ? "" : " (unbestätigt)"}`,
+      breaks ? `${breaks} ${breaks === 1 ? "Pause" : "Pausen"}` : "",
+      s.note,
+    ];
+    return html`<button
+        type="button"
+        class="row ${s.kind}"
+        data-session=${s.id}
+        aria-expanded=${open}
+        @click=${() => this._toggleSession(s.id)}
+      >
+        <strong
+          >${s.start_time}–${s.end_time ?? "läuft"}${days ? ` (+${days} Tag${days > 1 ? "e" : ""})` : ""}</strong
+        >
+        <span class="meta">${meta.filter(Boolean).join(" · ")}</span>
+        <span class="end" aria-hidden="true">✎</span>
+      </button>
+      ${
+        open
+          ? html`<arbeitszeit-session-editor
+              data-editor=${s.id}
+              .hass=${this.hass}
+              .session=${s}
+              .showBreaks=${this._flag("show_breaks")}
+              @az-changed=${this._changed}
+              @az-done=${(e: CustomEvent<string>) => this._closeSession(e, s.id)}
+            ></arbeitszeit-session-editor>`
+          : nothing
+      }`;
+  }
+  private _renderDetail(day: DayView) {
+    return html`<div class="detail" data-detail=${day.date}>
+      ${day.carried.map(
+        (c) =>
+          html`<p class="meta" data-carried>
+            ${formatHours(c.hours)} h vom Einsatz am ${weekdayName(c.date)},
+            ${c.start_time} Uhr
+          </p>`,
+      )}
+      ${repeat(
+        day.sessions,
+        (s) => s.id,
+        (s) => this._renderSession(s),
+      )}
+      <arbeitszeit-day-entry
+        .hass=${this.hass}
+        .day=${day}
+        @az-done=${this._changed}
+      ></arbeitszeit-day-entry>
+    </div>`;
+  }
+  protected view(week: WeekData) {
+    const axis = axisFor(
+      week.days.flatMap((d) =>
+        d.sessions.map((s) => sessionSpan(s, week.today, week.now)),
+      ),
+    );
+    const breaks = this._flag("show_breaks");
+    return html`<div class="az">
+      ${this._renderNav(week)} ${this._renderTotals(week)}
+      ${this._renderAxis(axis)}
+      ${repeat(
+        week.days,
+        (d) => d.date,
+        (d) =>
+          html`${dayRow(d, week, axis, this._openDay === d.date, breaks, () => this._toggleDay(d.date))}
+          ${this._openDay === d.date ? this._renderDetail(d) : nothing}`,
+      )}
+      <div class="legend">
+        <span><span class="key work" aria-hidden="true"></span> Arbeit</span>
+        <span
+          ><span class="key einsatz" aria-hidden="true"></span> Einsatz</span
+        >
+        <span class="status" role="status">${this._message}</span>
+      </div>
+    </div>`;
+  }
+  static styles = [cardStyles, viewStyles];
+}

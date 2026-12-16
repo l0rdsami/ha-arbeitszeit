@@ -119,12 +119,10 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   private _subscribing = false;
   private _timer?: ReturnType<typeof setInterval>;
   private _started = false;
+  private _request = 0;
   protected abstract readonly defaultTitle: string;
   protected abstract message(): Record<string, unknown>;
   protected abstract body(data: Data): TemplateResult | typeof nothing;
-  protected busy(): boolean {
-    return false;
-  }
   setConfig(config: CardConfig) {
     this._config = { ...config };
     this._started = false;
@@ -148,7 +146,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     this._unsubscribe = undefined;
   }
   private _refresh = () => {
-    if (!this.busy()) void this._load();
+    void this._load();
   };
   private async _subscribe() {
     const hass = this.hass;
@@ -179,11 +177,14 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
       } catch {}
     }
     this._started = true;
+    const request = ++this._request;
     try {
-      this._data = await this.hass.callWS<Data>(this.message());
+      const data = await this.hass.callWS<Data>(this.message());
+      if (request !== this._request) return;
+      this._data = data;
       this._error = undefined;
     } catch (err) {
-      this._error = errorMessage(err);
+      if (request === this._request) this._error = errorMessage(err);
     }
   }
   protected _errorText(err: unknown): string {

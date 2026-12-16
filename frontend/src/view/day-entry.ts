@@ -1,0 +1,266 @@
+import { html, nothing } from "lit";
+import { endDate, parseTime } from "../logic/edit";
+import { formatHours, weekdayName } from "../logic/format";
+import type { DayView } from "../types";
+import { ABSENCE } from "./labels";
+import {
+  BAD_TIME,
+  FormElement,
+  button,
+  checkField,
+  errorBox,
+  textField,
+  timeField,
+} from "./form";
+const KINDS = {
+  work: "Arbeit",
+  einsatz: "Einsatz",
+  absence: "Urlaub oder krank",
+  booking: "Gebuchte Stunden",
+} as const;
+type Kind = keyof typeof KINDS;
+interface Entry {
+  start?: string;
+  end?: string;
+  note?: string;
+  kind?: string;
+  until?: string;
+  force?: boolean;
+  hours?: string;
+}
+export class DayEntry extends FormElement {
+  static properties = {
+    ...FormElement.properties,
+    day: { attribute: false },
+    _open: { state: true },
+    _kind: { state: true },
+    _entry: { state: true },
+    _removing: { state: true },
+  };
+  declare day: DayView;
+  declare private _open: boolean;
+  declare private _kind?: Kind;
+  declare private _entry: Entry;
+  declare private _removing: boolean;
+  constructor() {
+    super();
+    this._open = false;
+    this._entry = {};
+    this._removing = false;
+  }
+  private _set(change: Entry) {
+    this._entry = { ...this._entry, ...change };
+  }
+  private _choose(kind?: Kind) {
+    this._kind = kind;
+    this._entry = {};
+    this._removing = false;
+    this._error = undefined;
+  }
+  private async _submit(
+    service: string,
+    data: Record<string, unknown>,
+    message: string,
+  ) {
+    if (!(await this.send(() => this.service(service, data)))) return;
+    this._open = false;
+    this._choose();
+    this.emit("az-done", message);
+  }
+  private _saveSession(kind: "work" | "einsatz") {
+    const start = parseTime(this._entry.start ?? "");
+    const end = parseTime(this._entry.end ?? "");
+    if (!start || !end) return (this._error = BAD_TIME);
+    const date = this.day.date;
+    const last = endDate(date, start, end);
+    const note = this._entry.note;
+    return this._submit(
+      "add_session",
+      {
+        date,
+        start,
+        end,
+        kind,
+        ...(last !== date && { end_date: last }),
+        ...(note && { note }),
+      },
+      "Gespeichert",
+    );
+  }
+  private _saveAbsence() {
+    const { kind = "urlaub", until, note, force } = this._entry;
+    return this._submit(
+      "add_absence",
+      {
+        start_date: this.day.date,
+        end_date: until || this.day.date,
+        kind,
+        ...(note && { note }),
+        ...(force && { force }),
+      },
+      "Gespeichert",
+    );
+  }
+  private _saveBooking() {
+    return this._submit(
+      "set_booking",
+      {
+        date: this.day.date,
+        hours: this._hours(),
+        note: this._entry.note ?? this.day.booked_note ?? "",
+      },
+      "Gespeichert",
+    );
+  }
+  private _hours() {
+    const booked = this.day.booked_h;
+    return this._entry.hours ?? (booked === null ? "" : formatHours(booked));
+  }
+  private _renderSessionFields() {
+    const start = parseTime(this._entry.start ?? "");
+    const end = parseTime(this._entry.end ?? "");
+    return html`<div class="fields">
+        ${timeField("start", "Beginn", this._entry.start ?? "", (value) => this._set({ start: value }))}
+        ${timeField("end", "Ende", this._entry.end ?? "", (value) => this._set({ end: value }))}
+        ${textField("note", "Notiz", this._entry.note ?? "", (note) => this._set({ note }), { cls: "grow" })}
+      </div>
+      ${
+        start && end && end < start
+          ? html`<p class="meta">Ende am Folgetag</p>`
+          : nothing
+      }`;
+  }
+  private _renderRemove(current: string, service: string) {
+    const data = { date: this.day.date };
+    return html`<div class="line">
+      <span>${current}</span>
+      <span class="end">
+        ${
+          this._removing
+            ? html`${button("confirm-remove", "Wirklich entfernen", () => this._submit(service, data, "Entfernt"), "danger")}
+              ${button("cancel-remove", "Nein", () => (this._removing = false))}`
+            : button(
+                "remove",
+                "Entfernen",
+                () => (this._removing = true),
+                "danger-text",
+              )
+        }
+      </span>
+    </div>`;
+  }
+  private _renderAbsenceFields() {
+    const absence = this.day.absence;
+    return html`${
+        absence
+          ? this._renderRemove(
+              `Eingetragen: ${ABSENCE[absence] ?? absence}`,
+              "delete_absence",
+            )
+          : nothing
+      }
+      <div class="fields">
+        <label class="field"
+          >Art
+          <select
+            data-field="kind"
+            @change=${(e: Event) =>
+              this._set({ kind: (e.target as HTMLSelectElement).value })}
+          >
+            ${Object.entries(ABSENCE).map(
+              ([value, label]) =>
+                html`<option
+                  value=${value}
+                  ?selected=${value === (this._entry.kind ?? "urlaub")}
+                >
+                  ${label}
+                </option>`,
+            )}
+          </select></label
+        >
+        ${textField("until", "Bis", this._entry.until ?? this.day.date, (until) => this._set({ until }), { type: "date" })}
+        ${textField("note", "Notiz", this._entry.note ?? "", (note) => this._set({ note }), { cls: "grow" })}
+      </div>
+      ${checkField("force", "Trotzdem eintragen", this._entry.force ?? false, (force) => this._set({ force }))}`;
+  }
+  private _renderBookingFields() {
+    const booked = this.day.booked_h;
+    return html`${
+        booked === null
+          ? nothing
+          : this._renderRemove(
+              `Gebucht: ${formatHours(booked)}`,
+              "delete_booking",
+            )
+      }
+      <div class="fields">
+        ${textField("hours", "Stunden", this._hours(), (hours) => this._set({ hours }), { placeholder: "7:00" })}
+        ${textField("note", "Notiz", this._entry.note ?? this.day.booked_note ?? "", (note) => this._set({ note }), { cls: "grow" })}
+      </div>`;
+  }
+  private _renderForm(kind: Kind) {
+    const save = () => {
+      if (kind === "absence") return this._saveAbsence();
+      if (kind === "booking") return this._saveBooking();
+      return this._saveSession(kind);
+    };
+    return html`<form
+      class="editor"
+      aria-label="${KINDS[kind]} für ${weekdayName(this.day.date)}"
+      @submit=${(e: Event) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      ${
+        kind === "absence"
+          ? this._renderAbsenceFields()
+          : kind === "booking"
+            ? this._renderBookingFields()
+            : this._renderSessionFields()
+      }
+      ${errorBox(this._error)}
+      <div class="actions">
+        <button type="submit" class="primary" data-action="save">
+          Speichern
+        </button>
+        ${button("cancel", "Abbrechen", () => this._choose())}
+      </div>
+    </form>`;
+  }
+  render() {
+    return html`<button
+        type="button"
+        class="add"
+        data-action="add"
+        aria-expanded=${this._open}
+        @click=${() => {
+          this._open = !this._open;
+          this._choose();
+        }}
+      >
+        <span aria-hidden="true">+</span> Für ${weekdayName(this.day.date)}
+        eintragen
+      </button>
+      ${
+        this._open
+          ? html`<div class="actions">
+              ${Object.entries(KINDS).map(
+                ([kind, label]) =>
+                  html`<button
+                    type="button"
+                    data-action="add-${kind}"
+                    aria-pressed=${this._kind === kind}
+                    @click=${() => this._choose(kind as Kind)}
+                  >
+                    ${label}
+                  </button>`,
+              )}
+            </div>`
+          : nothing
+      }
+      ${this._kind ? this._renderForm(this._kind) : nothing}`;
+  }
+}
+if (!customElements.get("arbeitszeit-day-entry"))
+  customElements.define("arbeitszeit-day-entry", DayEntry);
