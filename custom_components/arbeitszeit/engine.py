@@ -312,6 +312,11 @@ class Engine:
     def _source(self, key: str) -> Any:
         return self._get(self.sources.get(key))
 
+    def _state_or(self, key: str, unconfigured: str) -> str | None:
+        if key not in self.sources:
+            return unconfigured
+        return getattr(self._source(key), "state", None)
+
     def _einsatz(self, key: str) -> bool | None:
         return _binary(self._get(self.einsatz.get(key)))
 
@@ -329,8 +334,8 @@ class Engine:
             agent_alive=_binary(self._source("pc_agent")),
             pc_online=_binary(self._source("pc_online")),
             power_w=_number(self._source("power")),
-            denon_state=getattr(self._source("amp"), "state", None),
-            denon_music_state=getattr(self._source("amp_music"), "state", None),
+            denon_state=self._state_or("amp", "off"),
+            denon_music_state=self._state_or("amp_music", "idle"),
             kvm=kvm,
             monitors=monitors,
             einsatz_alarm=self._einsatz("einsatz_alarm"),

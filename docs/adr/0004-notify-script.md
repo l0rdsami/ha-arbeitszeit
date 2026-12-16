@@ -4,7 +4,7 @@
 - Date: 2026-12-13 (recorded from inline comments)
 
 ## Decision
-- Notifications are sent only through the configured script (default `script.notify_people`), never through `notify.*`. It receives `persons`, `title`, `message` and `data`.
+- Notifications are sent only through the configured script (`script.notify_people` is only suggested and counts once the options page was submitted with a script), never through `notify.*`. It receives `persons`, `title`, `message` and `data`.
 - The script is called as its own service, `script.<config key>`, with `blocking=True`. The config key comes from the registry's `unique_id`, so a renamed entity still works. `script.turn_on` would return as soon as the run started, and a script in mode `single` silently drops a second run.
 - One lock serialises every send of the integration, with a timeout.
 - A clear is an entry task: an unload waits for it instead of cancelling it, which would leave an answered question on the phone.

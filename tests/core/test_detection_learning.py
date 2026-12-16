@@ -66,6 +66,8 @@ def cycle(n, values, state, start=NIGHT, lead=10):
     return out
 
 
+LEARNED = Calibration(base_w=42.0, sleep_delta_w=94.0)
+
 AWAY_DAY = datetime(2026, 12, 8, 9, 0, tzinfo=TZ)
 HOME_NIGHT = datetime(2026, 12, 9, 1, 30, tzinfo=TZ)
 
@@ -146,9 +148,9 @@ def test_three_nights_of_only_agent_sleep_keep_the_base():
 
 
 def test_three_nights_of_agent_sleep_after_a_new_device_move_the_base():
-    samples = cycle(180, [154.0, 155.0, 153.0], PcState.SLEEP)
-    calib, _, notices = feed(samples)
-    assert calib.base_w == pytest.approx(61.0)
+    samples = cycle(180, [156.0, 157.0, 155.0], PcState.SLEEP)
+    calib, _, notices = feed(samples, calib=LEARNED)
+    assert calib.base_w == pytest.approx(62.0)
     assert len(notices) == 1
 
 
@@ -260,8 +262,8 @@ def test_the_quiet_window_keeps_the_last_240_samples():
 
 
 def test_agent_sleep_samples_are_normalised_by_the_sleep_delta():
-    _, learner, _ = feed(quiet(3, w=134.0, state=PcState.SLEEP))
-    assert learner.quiet == pytest.approx((41.0, 41.0, 41.0))
+    _, learner, _ = feed(quiet(3, w=136.0, state=PcState.SLEEP), calib=LEARNED)
+    assert learner.quiet == pytest.approx((42.0, 42.0, 42.0))
 
 
 def two_state_samples(n_off, n_sleep, off_w=41.0, sleep_w=144.0, start=NIGHT, **over):
@@ -299,18 +301,18 @@ def test_sleep_delta_ignores_samples_older_than_30_days():
 
 def test_a_base_step_is_not_absorbed_by_sleep_delta_later():
     history = (
-        quiet(300, w=41.0, state=PcState.OFF)
-        + quiet(300, w=134.0, state=PcState.SLEEP, start=NIGHT + timedelta(hours=6))[
+        quiet(300, w=42.0, state=PcState.OFF)
+        + quiet(300, w=136.0, state=PcState.SLEEP, start=NIGHT + timedelta(hours=6))[
             10:
         ]
     )
-    after = quiet(400, w=154.0, state=PcState.SLEEP, start=NIGHT + timedelta(hours=12))[
+    after = quiet(400, w=156.0, state=PcState.SLEEP, start=NIGHT + timedelta(hours=12))[
         10:
     ]
-    calib, _, notices = feed(history + after)
-    assert calib.base_w == pytest.approx(61.0)
-    assert calib.sleep_delta_w == pytest.approx(93.0)
-    assert notices == ["Grundlast geändert: 41 → 61 W"]
+    calib, _, notices = feed(history + after, calib=LEARNED)
+    assert calib.base_w == pytest.approx(62.0)
+    assert calib.sleep_delta_w == pytest.approx(94.0)
+    assert notices == ["Grundlast geändert: 42 → 62 W"]
 
 
 def nights(*specs, per_night=90):
@@ -344,10 +346,10 @@ def test_a_new_device_then_alternating_nights_moves_only_the_base(first):
 
 
 def test_the_corrective_notice_names_the_restored_base():
-    _, _, notices = feed(nights((SLEEP, 154.0), (OFF, 41.0)))
+    _, _, notices = feed(nights((SLEEP, 156.0), (OFF, 42.0)), calib=LEARNED)
     assert notices == [
-        "Grundlast geändert: 41 → 61 W",
-        "Grundlast korrigiert: 61 → 41 W (Schlaf-Last +20 W)",
+        "Grundlast geändert: 42 → 62 W",
+        "Grundlast korrigiert: 62 → 42 W (Schlaf-Last +20 W)",
     ]
 
 
@@ -359,25 +361,34 @@ def test_a_sleep_draw_change_with_recent_off_samples_needs_no_provisional_step()
 
 
 def test_pc_hardware_relearn_does_not_leave_a_pending_provisional_step():
-    calib, learner, _ = feed(nights((SLEEP, 154.0)))
-    assert calib.base_w == pytest.approx(61.0)
+    calib, learner, _ = feed(nights((SLEEP, 156.0)), calib=LEARNED)
+    assert calib.base_w == pytest.approx(62.0)
     calib, learner = reset_learning(calib, learner, RelearnPart.PC_HARDWARE)
     assert learner.provisional_base is None
     assert learner.provisional_off == ()
 
 
 def test_a_pinned_sleep_delta_stays_when_a_provisional_step_is_taken_back():
-    calib, _, _ = feed(
-        nights((SLEEP, 154.0), (OFF, 41.0)), calib=Calibration(sleep_delta_pinned=True)
+    pinned = Calibration(base_w=42.0, sleep_delta_pinned=True)
+    calib, learner, _ = feed(nights((SLEEP, 155.0)), calib=pinned)
+    assert learner.provisional_base == pytest.approx(42.0)
+    calib, learner, _ = feed(
+        nights((SLEEP, 155.0), (OFF, 42.0))[-len(nights((OFF, 42.0))) :],
+        calib=calib,
+        learner=learner,
     )
-    assert calib.base_w == pytest.approx(41.0)
+    assert learner.provisional_base is None
+    assert learner.step_total == pytest.approx(0.0)
+    assert calib.base_w == pytest.approx(42.0)
     assert calib.sleep_delta_w == pytest.approx(93.0)
 
 
 def test_a_second_step_while_provisional_keeps_the_first_base_to_return_to():
-    calib, learner, notices = feed(nights((SLEEP, 154.0), (SLEEP, 174.0)))
-    assert calib.base_w == pytest.approx(81.0)
-    assert learner.provisional_base == pytest.approx(41.0)
+    calib, learner, notices = feed(
+        nights((SLEEP, 156.0), (SLEEP, 176.0)), calib=LEARNED
+    )
+    assert calib.base_w == pytest.approx(82.0)
+    assert learner.provisional_base == pytest.approx(42.0)
     assert len(notices) == 2
 
 
@@ -408,9 +419,9 @@ def test_pinned_sleep_delta_with_a_changed_sleep_draw_never_moves_the_base():
 
 
 def test_pinned_sleep_delta_starting_with_a_sleep_night_stays_within_two_notices():
-    specs = [(SLEEP, 154.0), (OFF, 41.0)] * 5
-    calib, _, notices = feed(nights(*specs), calib=PINNED)
-    assert calib.base_w == pytest.approx(41.0)
+    specs = [(SLEEP, 155.0), (OFF, 42.0)] * 5
+    calib, _, notices = feed(nights(*specs), calib=replace(PINNED, base_w=42.0))
+    assert calib.base_w == pytest.approx(42.0)
     assert calib.sleep_delta_w == pytest.approx(93.0)
     assert len(notices) <= 2
 
@@ -432,6 +443,15 @@ def test_pinned_sleep_delta_with_few_off_samples_warns_once_and_keeps_the_base()
     assert notices == [WARNING]
 
 
+def test_a_step_down_to_the_default_base_stays_there_with_a_fixed_sleep_load():
+    samples = (
+        quiet(200, w=61.0) + quiet(150, w=41.0, start=NIGHT + timedelta(hours=4))[10:]
+    )
+    calib, _, notices = feed(samples, calib=replace(PINNED, sleep_delta_w=20.0))
+    assert calib.base_w == pytest.approx(41.0)
+    assert notices == ["Grundlast geändert: 41 → 61 W", "Grundlast geändert: 61 → 41 W"]
+
+
 def labelled(n, w, state, start=NOON, **over):
     fields = {"at_desk": True, "laptop_online": True, "monitor_laptop": True}
     return [
@@ -445,12 +465,21 @@ def labelled(n, w, state, start=NOON, **over):
     ]
 
 
+FIXED = Calibration(base_pinned=True, sleep_delta_pinned=True)
+
+
 def test_monitor_draw_is_learned_from_agent_sleep_at_the_desk():
     samples = labelled(60, 249.0, PcState.SLEEP)
-    calib, _, _ = feed(samples[:-1])
+    calib, _, _ = feed(samples[:-1], calib=FIXED)
     assert calib.monitors_w is None
-    calib, _, _ = feed(samples)
+    calib, _, _ = feed(samples, calib=FIXED)
     assert calib.monitors_w == pytest.approx(115.0)
+
+
+def test_a_base_measured_as_the_default_is_known_once_the_sleep_load_is_learned():
+    measured = Calibration(base_w=41.0, sleep_delta_w=100.0)
+    calib, _, _ = feed(labelled(60, 240.0, PcState.SLEEP), calib=measured)
+    assert calib.monitors_w == pytest.approx(99.0)
 
 
 def test_monitor_samples_need_the_monitor_on_the_laptop_and_someone_there():
@@ -459,7 +488,9 @@ def test_monitor_samples_need_the_monitor_on_the_laptop_and_someone_there():
         {"at_desk": False},
         {"monitor_laptop": None},
     ):
-        calib, learner, _ = feed(labelled(80, 249.0, PcState.SLEEP, **over))
+        calib, learner, _ = feed(
+            labelled(80, 249.0, PcState.SLEEP, **over), calib=FIXED
+        )
         assert calib.monitors_w is None
         assert learner.monitors == ()
 
@@ -467,7 +498,7 @@ def test_monitor_samples_need_the_monitor_on_the_laptop_and_someone_there():
 def test_monitor_draw_uses_the_median_of_the_last_240():
     old = labelled(240, 249.0, PcState.SLEEP)
     new = labelled(240, 284.0, PcState.SLEEP, start=NOON + timedelta(hours=5))
-    calib, learner, _ = feed(old + new)
+    calib, learner, _ = feed(old + new, calib=FIXED)
     assert len(learner.monitors) == 240
     assert calib.monitors_w == pytest.approx(150.0)
 
@@ -514,7 +545,7 @@ def test_labelled_samples_older_than_30_days_drop_out():
 
 
 def test_relearn_monitors_keeps_the_old_value_until_60_new_samples():
-    calib = Calibration(monitors_w=115.0)
+    calib = replace(FIXED, monitors_w=115.0)
     _, learner, _ = feed(labelled(10, 249.0, PcState.SLEEP), calib=calib)
     calib, learner = reset_learning(calib, learner, RelearnPart.MONITORS)
     assert calib.monitors_w == pytest.approx(115.0)
@@ -527,7 +558,7 @@ def test_relearn_monitors_keeps_the_old_value_until_60_new_samples():
 
 
 def test_relearn_pc_hardware_drops_its_samples_and_keeps_the_rest():
-    calib = Calibration(pc_use_w=336.0, pc_use_p1_w=295.0, laptop_sleep_max_w=253.0)
+    calib = replace(FIXED, pc_use_w=336.0, pc_use_p1_w=295.0, laptop_sleep_max_w=253.0)
     mon = labelled(10, 249.0, PcState.SLEEP)
     use = labelled(
         10, 336.0, PcState.ACTIVE, start=NOON + timedelta(hours=1), monitor_laptop=False
@@ -536,6 +567,7 @@ def test_relearn_pc_hardware_drops_its_samples_and_keeps_the_rest():
     assert learner.pc_use
     assert learner.laptop_sleep
     monitors_before = learner.monitors
+    assert monitors_before == (115.0,) * 10
     calib2, learner2 = reset_learning(calib, learner, RelearnPart.PC_HARDWARE)
     assert learner2.pc_use == ()
     assert learner2.laptop_sleep == ()
