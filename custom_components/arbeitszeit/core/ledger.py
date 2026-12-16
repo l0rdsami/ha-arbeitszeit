@@ -1,4 +1,5 @@
 from calendar import monthrange
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING
@@ -7,7 +8,7 @@ from .model import AbsenceKind, BreakStatus, SessionKind
 from .schedule import target_minutes, week_start
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
     from zoneinfo import ZoneInfo
 
     from .model import (
@@ -97,6 +98,33 @@ class Ledger:
         self._adjustments = list(adjustments)
         self._bookings = {b.date: timedelta(minutes=b.minutes) for b in bookings}
         self._crediting = crediting
+        self._work_days: defaultdict[date, list[Session]] = defaultdict(list)
+        self._call_days: defaultdict[date, list[Session]] = defaultdict(list)
+        for s in self._sessions:
+            for day in self._touched(s):
+                (self._work_days if s.kind is SessionKind.WORK else self._call_days)[
+                    day
+                ].append(s)
+
+    def _local_date(self, moment: datetime) -> date:
+        return moment.astimezone(self._tz).date()
+
+    def _touched(self, s: Session) -> Iterator[date]:
+        first, last = s.start, max(self._end(s), s.start)
+        if s.kind is SessionKind.WORK:
+            for b in s.breaks:
+                first, last = min(first, b.start), max(last, b.end)
+            span = [self._local_date(first), self._local_date(last)]
+        else:
+            credit = self._local_date(s.start)
+            span = [
+                self._einsatz_day(s.start),
+                self._einsatz_day(max(self._last_instant(s), s.start)),
+                credit,
+                credit + timedelta(days=1),
+            ]
+        for i in range((max(span) - min(span)).days + 1):
+            yield min(span) + timedelta(days=i)
 
     @property
     def today(self) -> date:
@@ -123,9 +151,7 @@ class Ledger:
         total = breaks = ZERO
         begin = end = None
         running = False
-        for s in self._sessions:
-            if s.kind is not SessionKind.WORK:
-                continue
+        for s in self._work_days.get(day, ()):
             stop = self._end(s)
             part = _overlap(s.start, stop, lo, hi)
             if part > ZERO:
@@ -196,9 +222,7 @@ class Ledger:
     def _einsatz_sessions(self, day: date) -> list[tuple[Session, timedelta, bool]]:
         lo, hi = self._einsatz_window(day)
         found = []
-        for s in self._sessions:
-            if s.kind is not SessionKind.EINSATZ:
-                continue
+        for s in self._call_days.get(day, ()):
             if not self.crosses_cutoff(s):
                 part, creditable = _overlap(s.start, self._end(s), lo, hi), True
             elif s.credit_next_day is None or self.needs_manual(s):
