@@ -460,6 +460,12 @@ def test_monitor_draw_is_learned_from_agent_sleep_at_the_desk():
     assert calib.monitors_w == pytest.approx(115.0)
 
 
+def test_a_base_measured_as_the_default_is_known_once_the_sleep_load_is_learned():
+    measured = Calibration(base_w=41.0, sleep_delta_w=100.0)
+    calib, _, _ = feed(labelled(60, 240.0, PcState.SLEEP), calib=measured)
+    assert calib.monitors_w == pytest.approx(99.0)
+
+
 def test_monitor_samples_need_the_monitor_on_the_laptop_and_someone_there():
     for over in (
         {"monitor_laptop": False},
