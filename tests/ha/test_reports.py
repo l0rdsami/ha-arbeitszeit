@@ -396,7 +396,9 @@ async def test_updating_sends_no_report_for_past_days_or_months(
     seen = reports(hass)
     gone = reminders(hass)
     phone = phone_of(hass)
-    hass_storage[KEY] = file_of(populated())
+    data = populated()
+    data["sessions"][1]["end"] = "2026-12-01T19:30:00+00:00"
+    hass_storage[KEY] = file_of(data)
 
     await setup(hass, freezer, "2026-12-01 11:00", options=ON)
     await move_to(hass, freezer, "2026-12-01 11:30")
@@ -801,6 +803,7 @@ async def test_a_running_call_out_that_is_not_confirmed_holds_the_report_too(
 
     await move_to(hass, freezer, f"{MONDAY} 16:30")
     assert seen == []
+    await move_to(hass, freezer, f"{MONDAY} 17:00")
     await call(hass, "edit_session", session_id="e1", end=f"{MONDAY} 17:00:00")
     await move_to(hass, freezer, f"{MONDAY} 17:01")
 

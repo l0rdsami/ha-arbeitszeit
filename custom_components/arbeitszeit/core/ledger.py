@@ -246,25 +246,36 @@ class Ledger:
             self.days(day.replace(day=1), monthrange(day.year, day.month)[1])
         )
 
-    def balances(self) -> tuple[timedelta, timedelta]:
-        start, today = self._base.start_date, self.today
+    def _total(self, before: date, adjusted: date) -> timedelta:
+        start = self._base.start_date
         total = timedelta(minutes=self._base.start_minutes)
         total += sum(
-            (f.delta for f in self.days(start, (today - start).days) if not f.excluded),
-            ZERO,
-        )
-        total += sum(
             (
-                timedelta(minutes=a.minutes)
-                for a in self._adjustments
-                if start <= a.date <= today
+                f.delta
+                for f in self.days(start, (before - start).days)
+                if not f.excluded
             ),
             ZERO,
         )
-        if today < start:
+        return total + sum(
+            (
+                timedelta(minutes=a.minutes)
+                for a in self._adjustments
+                if start <= a.date <= adjusted
+            ),
+            ZERO,
+        )
+
+    def balances(self) -> tuple[timedelta, timedelta]:
+        today = self.today
+        total = self._total(today, today)
+        if today < self._base.start_date:
             return total, total
         now = self.day(today)
         return total, total + (ZERO if now.excluded else now.delta)
+
+    def closing_balance(self, last: date) -> timedelta:
+        return self._total(last + timedelta(days=1), last)
 
     def booked_diff(self, day: date) -> timedelta | None:
         return self.day(day).diff

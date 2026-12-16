@@ -99,13 +99,13 @@ class Reporter:
         return found
 
     def _daily_day(self, now, sent, ledger) -> date | None:
+        if any(s.end is None for s in self.runtime.data.sessions):
+            return None
         sessions = [
             s
             for s in self.runtime.data.sessions
             if s.kind is SessionKind.WORK or s.confirmed
         ]
-        if any(s.end is None for s in sessions):
-            return None
         tz, today = self.runtime.tz, now.date()
         at = self._time(OPT_DAILY_REPORT_TIME, DEFAULT_DAILY_REPORT_TIME)
         for day in (today - timedelta(days=1), today):
@@ -171,7 +171,9 @@ class Reporter:
             "tracked_h": hours(period.credited),
             "target_h": hours(period.target),
             "delta_h": hours(period.delta),
-            "balance_h": hours(ledger.balances()[0]),
+            "balance_h": hours(
+                ledger.closing_balance(ledger.today.replace(day=1) - timedelta(days=1))
+            ),
             "absences": dict(kinds),
         }
 
@@ -190,7 +192,7 @@ class Reporter:
                     "laeuft": running and f.day == today,
                 }
                 for f in summary.week_days
-                if f.day <= today and (f.target or f.worked)
+                if f.day <= today and (f.target or f.worked or f.credit)
             ],
             "week_h": hours(summary.week.credited),
             "week_target_h": hours(summary.week.target),

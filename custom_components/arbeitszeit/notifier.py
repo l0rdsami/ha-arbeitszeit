@@ -50,6 +50,7 @@ EINSATZ_TAG = "arbeitszeit_einsatz"
 EINSATZ_EVENTS = ("einsatz_started", "einsatz_ended", "einsatz_check")
 NOT_OPEN = "Die Frage ist nicht mehr offen."
 REPORT_TAG = "arbeitszeit_bericht"
+MONTHLY_TAG = "arbeitszeit_monatsbericht"
 REMINDER_TAG = "arbeitszeit_erinnerung"
 REPORT_EVENTS = ("report", "booking_reminder")
 BOOKING_PREFIX = "BOOKING_"
@@ -248,7 +249,7 @@ class Notifier:
 
     def _report(self, data: Any) -> None:
         if data.get("type") == "monthly":
-            self._push("report monthly", report_texts.monthly(data), REPORT_TAG)
+            self._push("report monthly", report_texts.monthly(data), MONTHLY_TAG)
             return
         today = dt_util.now().date()
         self._push(

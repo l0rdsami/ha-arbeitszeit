@@ -58,14 +58,13 @@ def monthly(data: dict) -> str:
 def _day(entry: dict) -> str:
     day = date.fromisoformat(entry["datum"])
     name = WEEKDAYS[day.weekday()]
+    ticked = " \N{CHECK MARK}" if entry["gebucht_h"] is not None else ""
     if entry["laeuft"]:
-        return f"{name} läuft"
+        return f"{name} läuft{ticked}"
     hours = clock(entry["erfasst_h"])
     if entry["buerotag"]:
-        return f"{name} (Bürotag) HO {hours}"
-    return f"{name} {hours}" + (
-        " \N{CHECK MARK}" if entry["gebucht_h"] is not None else ""
-    )
+        return f"{name} (Bürotag) HO {hours}{ticked}"
+    return f"{name} {hours}{ticked}"
 
 
 def reminder(data: dict) -> str:

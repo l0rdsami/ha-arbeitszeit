@@ -279,9 +279,7 @@ class Runtime:
         today = ledger.today
         week_days = ledger.week_days(today)
         missing = sum(
-            f.day <= today
-            and bool(f.target or (f.excluded and f.worked))
-            and f.booked is None
+            f.day <= today and bool(f.target or f.worked) and f.booked is None
             for f in week_days
         )
         balance, balance_incl_today = ledger.balances()
