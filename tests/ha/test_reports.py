@@ -411,7 +411,8 @@ async def test_updating_sends_no_report_for_past_days_or_months(
 async def test_the_reply_books_the_hours_for_the_day_of_the_report(
     hass, hass_storage, freezer
 ):
-    await setup(hass, freezer, f"{MONDAY} 08:00")
+    phone_of(hass)
+    await setup(hass, freezer, f"{MONDAY} 08:00", options=ON)
 
     await reply(hass, f"ARBEITSZEIT_BOOKING_{MONDAY}", "7,5")
 
@@ -423,7 +424,8 @@ async def test_the_reply_books_the_hours_for_the_day_of_the_report(
 async def test_a_reply_after_midnight_books_the_day_of_the_report_not_today(
     hass, hass_storage, freezer
 ):
-    await setup(hass, freezer, "2026-12-08 00:20")
+    phone_of(hass)
+    await setup(hass, freezer, "2026-12-08 00:20", options=ON)
 
     await reply(hass, f"ARBEITSZEIT_BOOKING_{MONDAY}", "7:30")
 
@@ -705,7 +707,7 @@ async def test_the_monthly_report_comes_on_the_1st_at_10_00(
     (report,) = [e for e in seen if e.data["type"] == "monthly"]
     assert report.data["month"] == "2026-11"
     assert report.data["tracked_h"] == pytest.approx(7.0)
-    assert report.data["target_h"] == pytest.approx(7.0 * 18)
+    assert report.data["target_h"] == pytest.approx(7.0 * 19)
     assert report.data["absences"] == {"urlaub": 2}
     assert any("November" in c.data["message"] for c in phone)
 
