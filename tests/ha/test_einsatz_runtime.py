@@ -161,7 +161,8 @@ async def test_the_tap_beendet_jetzt_on_an_unconfirmed_call_sends_the_end_messag
     await run_to(hass, freezer, "10:15")
     await restart(hass, entry, freezer, "10:30", einsatz_alarm="off")
     await run_to(hass, freezer, "10:35")
-    assert any("läuft noch" in v(c)["message"] for c in sent(phone))
+    (check,) = [c for c in sent(phone) if "läuft noch" in v(c)["message"]]
+    assert v(check)["data"]["sticky"] is True
 
     hass.bus.async_fire(
         "mobile_app_notification_action", {"action": "ARBEITSZEIT_EINSATZ_ENDED"}
