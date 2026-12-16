@@ -358,7 +358,10 @@ class _Run:
                     origin or deadline - cfg.start_debounce, SessionSource.DETECTED
                 )
         elif name == TimerName.DESK_RETURN:
-            self._confirm_return(origin or deadline - cfg.desk_return_debounce)
+            if self.hold_away is AwayCause.DESK:
+                self._end_desk_hold(deadline)
+            else:
+                self._confirm_return(origin or deadline - cfg.desk_return_debounce)
         elif name == TimerName.AWAY:
             if (
                 self.state is TrackerState.AWAY
@@ -432,11 +435,23 @@ class _Run:
         return sig.laptop_in_use is True and sig.at_desk is True
 
     def on_signals(self, sig: Signals) -> None:
+        self._end_due_hold(sig.at)
         self.last_laptop_in_use = sig.laptop_in_use
         self._einsatz_signals(sig)
         self._zone_signals(sig)
         self._pc_signals(sig)
         self._session_signals(sig)
+
+    def _end_due_hold(self, now: datetime) -> None:
+        due = self.timers.get(TimerName.DESK_RETURN)
+        if self.hold_away is AwayCause.DESK and due is not None and due <= now:
+            self.cancel_timer(TimerName.DESK_RETURN)
+            self._end_desk_hold(due)
+
+    def _end_desk_hold(self, at: datetime) -> None:
+        self.hold_away = None
+        if self.last_laptop_in_use is False:
+            self._go_away(AwayCause.IDLE, at)
 
     def _pc_signals(self, sig: Signals) -> None:
         if not self.has_session or sig.pc_active is None:
@@ -504,9 +519,7 @@ class _Run:
         self.fire_due(now, skip=READING_TIMERS)
 
     def _confirm_return(self, at: datetime) -> None:
-        if self.state is TrackerState.WORKING:
-            self.hold_away = None
-        elif self.state is TrackerState.AWAY:
+        if self.state is TrackerState.AWAY:
             self.cancel_timer(TimerName.AWAY)
             self._back_to_work()
         elif self.state is TrackerState.ASKING:

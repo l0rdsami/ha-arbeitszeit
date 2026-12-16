@@ -247,6 +247,7 @@ class Notifier:
                     "check",
                     "Einsatz läuft noch?",
                     [_button(f"{LIVE_PREFIX}EINSATZ_ENDED", "Beendet (jetzt)")],
+                    sticky=True,
                 )
             case "einsatz_ended":
                 self._einsatz_ended(data)
@@ -311,8 +312,10 @@ class Notifier:
         except HomeAssistantError:
             _LOGGER.warning("Could not save the booked hours")
 
-    def _einsatz(self, name: str, message: str, actions=None) -> None:
-        self._push(f"arbeitszeit einsatz {name}", message, EINSATZ_TAG, actions)
+    def _einsatz(self, name: str, message: str, actions=None, **extra: Any) -> None:
+        self._push(
+            f"arbeitszeit einsatz {name}", message, EINSATZ_TAG, actions, **extra
+        )
 
     def _einsatz_ended(self, data: Any) -> None:
         sid = data.get("session_id")
@@ -355,7 +358,9 @@ class Notifier:
 
     def _question(self, name: str, shows: str, message: str, actions: list) -> None:
         self._question_shows = shows
-        self._push(f"arbeitszeit ask {name}", message, QUESTION_TAG, actions)
+        self._push(
+            f"arbeitszeit ask {name}", message, QUESTION_TAG, actions, sticky=True
+        )
 
     def _ask_to_stop(self, since: datetime) -> None:
         when = self._local(since)
