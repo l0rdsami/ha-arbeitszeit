@@ -4,8 +4,6 @@ import {
   buildEinsatz,
   creditsNextDay,
   employerText,
-  endDate,
-  parseTime,
   validTime,
   type Draft,
 } from "../logic/edit";
@@ -83,16 +81,15 @@ export class SessionEditor extends FormElement {
   }
   private _renderEndHint() {
     const session = this.session;
-    const start = parseTime(this._draft.start ?? session.start_time);
-    const end = parseTime(this._draft.end ?? session.end_time ?? "");
-    if (!start || !end) return nothing;
-    const date = buildEditSession(session, this._draft)?.end;
+    const start = this._draft.start ?? session.start_time;
+    const end = this._draft.end ?? session.end_time ?? "";
+    if (!validTime(start) || !validTime(end)) return nothing;
+    const sent = buildEditSession(session, this._draft)?.end;
     const last =
-      typeof date === "string" ? date.slice(0, 10) : session.end_date;
+      typeof sent === "string" ? sent.slice(0, 10) : session.end_date;
     if (!last || last === session.date) return nothing;
-    const next = endDate(session.date, start, end) === addDays(session.date, 1);
     return html`<p class="meta">
-      ${next ? "Ende am Folgetag" : `Ende am ${formatDay(last)}`}
+      ${last === addDays(session.date, 1) ? "Ende am Folgetag" : `Ende am ${formatDay(last)}`}
     </p>`;
   }
   private _renderCreditDay() {

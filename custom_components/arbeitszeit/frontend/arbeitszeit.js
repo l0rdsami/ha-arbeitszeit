@@ -551,79 +551,79 @@ var je = [
 	"November",
 	"Dezember"
 ], Pe = (e) => String(e).padStart(2, "0");
-function P(e) {
+function Fe(e) {
 	return Math.round(e * 60);
 }
+function P(e) {
+	let t = Math.abs(Fe(e)), n = `${Math.floor(t / 60)}:${Pe(t % 60)}`;
+	return Fe(e) < 0 ? `−${n}` : n;
+}
 function F(e) {
-	let t = Math.abs(P(e)), n = `${Math.floor(t / 60)}:${Pe(t % 60)}`;
-	return P(e) < 0 ? `−${n}` : n;
+	let t = Fe(e);
+	return t === 0 ? "±0:00" : `${t > 0 ? "+" : ""}${P(e)}`;
 }
-function I(e) {
-	let t = P(e);
-	return t === 0 ? "±0:00" : `${t > 0 ? "+" : ""}${F(e)}`;
-}
-function Fe(e) {
+function Ie(e) {
 	return je[e] ?? "";
 }
-function L(e) {
+function I(e) {
 	let [, t, n] = e.split("-");
 	return `${n}.${t}.`;
 }
-function Ie(e) {
+function Le(e) {
 	let [t, n, r] = e.split("-").map(Number), i = new Date(Date.UTC(t, n - 1, r)), a = i.getUTCDay() || 7;
 	i.setUTCDate(i.getUTCDate() + 4 - a);
 	let o = Date.UTC(i.getUTCFullYear(), 0, 1);
 	return Math.ceil(((i.getTime() - o) / 864e5 + 1) / 7);
 }
-function Le(e, t) {
-	return `KW ${Ie(e)} · ${L(e)}–${L(t)}${t.slice(0, 4)}`;
+function Re(e, t) {
+	return `KW ${Le(e)} · ${I(e)}–${I(t)}${t.slice(0, 4)}`;
 }
-function R(e) {
+function L(e) {
 	let [t, n, r] = e.split("-").map(Number);
 	return (new Date(Date.UTC(t, n - 1, r)).getUTCDay() + 6) % 7;
 }
-function z(e) {
-	return Me[R(e)];
+function R(e) {
+	return Me[L(e)];
 }
-function Re(e, t, n) {
+function ze(e, t, n) {
 	let [r, i] = [e, t].map((e) => e.split("-").map(Number)), a = (e) => Ne[e[1] - 1], o = r[1] === i[1] ? `${r[2]}.` : `${r[2]}. ${a(r)}`, s = r[1] === i[1] ? "–" : " – ", c = t.slice(0, 4) === n.slice(0, 4) ? "" : ` ${i[0]}`;
 	return `${o}${s}${i[2]}. ${a(i)}${c}`;
 }
 // src/logic/week.ts
-var ze = 864e5, Be = (e) => {
+var Be = 864e5, Ve = (e) => {
 	let [t, n, r] = e.split("-").map(Number);
 	return Date.UTC(t, n - 1, r);
 };
-function B(e, t) {
-	return new Date(Be(e) + t * ze).toISOString().slice(0, 10);
-}
-function Ve(e, t) {
-	return Math.round((Be(t) - Be(e)) / ze);
+function z(e, t) {
+	return new Date(Ve(e) + t * Be).toISOString().slice(0, 10);
 }
 function He(e, t) {
-	return B(e, 7 * t);
+	return Math.round((Ve(t) - Ve(e)) / Be);
 }
 function Ue(e, t) {
-	return t >= e && t < He(e, 1);
+	return z(e, 7 * t);
+}
+function We(e, t) {
+	return t >= e && t < Ue(e, 1);
 }
 // src/logic/edit.ts
-var We = /^(\d{1,2})[:.]?(\d{2})$/;
-function V(e) {
-	let [, t, n] = We.exec(e.trim()) ?? [];
+var Ge = /^(\d{1,2})[:.]?(\d{2})$/;
+function B(e) {
+	let [, t, n] = Ge.exec(e.trim()) ?? [];
 	return !n || Number(t) > 23 || Number(n) > 59 ? null : `${t.padStart(2, "0")}:${n}`;
 }
-function Ge(e) {
-	return V(e) !== null;
+function V(e) {
+	return B(e) !== null;
 }
 function Ke(e, t, n) {
-	return n < t ? B(e, 1) : e;
+	return n < t ? z(e, 1) : e;
 }
 function qe(e, t, n) {
 	let r = e.end_date;
-	return r === e.date || r && Ve(e.date, r) > 1 ? r : Ke(e.date, t, n);
+	return r === e.date || r && He(e.date, r) > 1 ? r : Ke(e.date, t, n);
 }
 function Je(e, t) {
-	let n = { session_id: e.id }, r = (e, t) => e === void 0 ? t : V(e) ?? e, i = r(t.start, e.start_time), a = r(t.end, e.end_time ?? "");
+	let n = { session_id: e.id }, r = (e, t) => e === void 0 ? t : B(e) ?? e, i = r(t.start, e.start_time), a = r(t.end, e.end_time ?? "");
 	if (i !== e.start_time && (n.start = `${e.date} ${i}:00`), a !== "") {
 		let t = qe(e, i, a);
 		(a !== e.end_time || t !== e.end_date) && (n.end = `${t} ${a}:00`);
@@ -631,7 +631,7 @@ function Je(e, t) {
 	return t.note !== void 0 && t.note !== e.note && (n.note = t.note), Object.keys(n).length > 1 ? n : null;
 }
 function Ye(e) {
-	return e === null ? "" : F(e / 60);
+	return e === null ? "" : P(e / 60);
 }
 function Xe(e) {
 	return e.credit_date === null ? void 0 : e.credit_date !== e.date;
@@ -994,7 +994,7 @@ function Z(e) {
 	return t * 60 + n;
 }
 function _t(e, t, n) {
-	let r = Z(e.start_time), i = e.end_date === null || e.end_time === null, a = i ? t : e.end_date, o = i ? n : e.end_time, s = Ve(e.date, a) * X + Z(o);
+	let r = Z(e.start_time), i = e.end_date === null || e.end_time === null, a = i ? t : e.end_date, o = i ? n : e.end_time, s = He(e.date, a) * X + Z(o);
 	return {
 		from: r,
 		to: Math.max(r, s)
@@ -1058,10 +1058,13 @@ var St = {
 		this._kind = e, this._entry = {}, this._removing = !1, this._error = void 0;
 	}
 	async _submit(e, t, n) {
-		await this.send(() => this.service(e, t)) && (this._open = !1, this._choose(), this.emit("az-done", n));
+		await this.send(() => this.service(e, t)) && (this._open = !1, this._leave(), this.emit("az-done", n));
+	}
+	async _leave() {
+		this._choose(), await this.updateComplete, this.querySelector("[data-action=add]")?.focus();
 	}
 	_saveSession(e) {
-		let t = V(this._entry.start ?? ""), n = V(this._entry.end ?? "");
+		let t = B(this._entry.start ?? ""), n = B(this._entry.end ?? "");
 		if (!t || !n) return this._error = rt;
 		let r = this.day.date, i = Ke(r, t, n), a = this._entry.note;
 		return this._submit("add_session", {
@@ -1092,10 +1095,10 @@ var St = {
 	}
 	_hours() {
 		let e = this.day.booked_h;
-		return this._entry.hours ?? (e === null ? "" : F(e));
+		return this._entry.hours ?? (e === null ? "" : P(e));
 	}
 	_renderSessionFields() {
-		let e = V(this._entry.start ?? ""), t = V(this._entry.end ?? "");
+		let e = B(this._entry.start ?? ""), t = B(this._entry.end ?? "");
 		return T`<div class="fields">
         ${W("start", "Beginn", this._entry.start ?? "", (e) => this._set({ start: e }))}
         ${W("end", "Ende", this._entry.end ?? "", (e) => this._set({ end: e }))}
@@ -1138,7 +1141,7 @@ var St = {
 	}
 	_renderBookingFields() {
 		let e = this.day.booked_h;
-		return T`${e === null ? D : this._renderRemove(`Gebucht: ${F(e)}`, "delete_booking")}
+		return T`${e === null ? D : this._renderRemove(`Gebucht: ${P(e)}`, "delete_booking")}
       <div class="fields">
         ${U("hours", "Stunden", this._hours(), (e) => this._set({ hours: e }), { placeholder: "7:00" })}
         ${U("note", "Notiz", this._entry.note ?? this.day.booked_note ?? "", (e) => this._set({ note: e }), { cls: "grow" })}
@@ -1148,7 +1151,7 @@ var St = {
 		let t = () => e === "absence" ? this._saveAbsence() : e === "booking" ? this._saveBooking() : this._saveSession(e);
 		return T`<form
       class="editor"
-      aria-label="${wt[e]} für ${z(this.day.date)}"
+      aria-label="${wt[e]} für ${R(this.day.date)}"
       @submit=${(e) => {
 			e.preventDefault(), t();
 		}}
@@ -1159,7 +1162,7 @@ var St = {
         <button type="submit" class="primary" data-action="save">
           Speichern
         </button>
-        ${H("cancel", "Abbrechen", () => this._choose())}
+        ${H("cancel", "Abbrechen", () => this._leave())}
       </div>
     </form>`;
 	}
@@ -1173,7 +1176,7 @@ var St = {
 			this._open = !this._open, this._choose();
 		}}
       >
-        <span aria-hidden="true">+</span> Für ${z(this.day.date)}
+        <span aria-hidden="true">+</span> Für ${R(this.day.date)}
         eintragen
       </button>
       ${this._open ? T`<div class="actions">
@@ -1194,16 +1197,16 @@ customElements.get("arbeitszeit-day-entry") || customElements.define("arbeitszei
 var Et = (e) => e.crosses_cutoff && e.confirmed && !e.no_credit && !e.too_long && e.credit_date === null;
 function Dt(e, t) {
 	let n = e.worked_h + e.einsatz_credit_h;
-	if (e.date === t) return [F(n), "heute"];
+	if (e.date === t) return [P(n), "heute"];
 	if (!n && (e.date > t || !e.target_h)) return ["–", ""];
 	let r = e.absence === "buerotag";
-	return [F(n), r ? "" : I(n - e.target_h)];
+	return [P(n), r ? "" : F(n - e.target_h)];
 }
 function Ot(e) {
 	let t = [];
 	if (e.absence && t.push(St[e.absence] ?? e.absence), e.booked_h !== null) {
-		let n = e.diff_h === null ? "" : ` (${I(e.diff_h)})`;
-		t.push(`Gebucht ${F(e.booked_h)}${n}`);
+		let n = e.diff_h === null ? "" : ` (${F(e.diff_h)})`;
+		t.push(`Gebucht ${P(e.booked_h)}${n}`);
 	}
 	return e.sessions.some(Et) && t.push("Anrechnungstag fehlt"), e.sessions.some((e) => !e.confirmed) && t.push("Einsatz unbestätigt"), t;
 }
@@ -1230,16 +1233,16 @@ function kt(e, t, n, r) {
   </span>`;
 }
 function At(e, t, n, r, i, a) {
-	let o = R(e.date), [s, c] = Dt(e, t.today), l = Ot(e), u = o >= 5 && !e.sessions.length && !l.length && s === "–";
+	let o = L(e.date), [s, c] = Dt(e, t.today), l = Ot(e), u = o >= 5 && !e.sessions.length && !l.length && s === "–";
 	return T`<button
     type="button"
-    class="day ${r ? "open" : ""} ${e.date === t.today ? "today" : ""}"
+    class="day ${r ? "open" : ""} ${e.date === t.today ? "today" : ""} ${u ? "compact" : ""}"
     data-day=${e.date}
     aria-expanded=${r}
     @click=${a}
   >
     <span class="name"
-      >${Fe(o)} ${Number(e.date.slice(8))}.</span
+      >${Ie(o)} ${Number(e.date.slice(8))}.</span
     >
     ${u ? T`<span></span>` : kt(e, t, n, i)}
     <span class="sr">
@@ -1271,7 +1274,7 @@ var jt = class extends G {
 	}
 	async _save() {
 		let e = this.session, t = this._draft, n = t.start ?? e.start_time, r = t.end ?? e.end_time ?? "";
-		if (!Ge(n) || r !== "" && !Ge(r)) return this._error = rt;
+		if (!V(n) || r !== "" && !V(r)) return this._error = rt;
 		if (r === "" && !e.running) return this._error = "Bitte ein Ende eingeben.";
 		let i = Je(e, t), a = e.kind === "einsatz" ? Ze(e, t) : null;
 		if (!i && !a) return this._error = "Nichts geändert.";
@@ -1298,11 +1301,11 @@ var jt = class extends G {
 		await this.send(() => this.hass.callWS(t)) && this.emit("az-changed", "Gespeichert");
 	}
 	_renderEndHint() {
-		let e = this.session, t = V(this._draft.start ?? e.start_time), n = V(this._draft.end ?? e.end_time ?? "");
-		if (!t || !n) return D;
+		let e = this.session, t = this._draft.start ?? e.start_time, n = this._draft.end ?? e.end_time ?? "";
+		if (!V(t) || !V(n)) return D;
 		let r = Je(e, this._draft)?.end, i = typeof r == "string" ? r.slice(0, 10) : e.end_date;
 		return !i || i === e.date ? D : T`<p class="meta">
-      ${Ke(e.date, t, n) === B(e.date, 1) ? "Ende am Folgetag" : `Ende am ${L(i)}`}
+      ${i === z(e.date, 1) ? "Ende am Folgetag" : `Ende am ${I(i)}`}
     </p>`;
 	}
 	_renderCreditDay() {
@@ -1312,7 +1315,7 @@ var jt = class extends G {
       </p>`;
 		if (!e.crosses_cutoff) {
 			let t = e.credit_date, n = t === e.date ? "" : ", weil er nach 22 Uhr begann";
-			return T`<p class="meta">Zählt für ${z(t)}${n}.</p>`;
+			return T`<p class="meta">Zählt für ${R(t)}${n}.</p>`;
 		}
 		let t = this._draft.nextDay ?? Xe(e), n = (n, r) => T`<label class="check"
         ><input
@@ -1322,7 +1325,7 @@ var jt = class extends G {
           .checked=${t === r}
           @change=${() => this._set({ nextDay: r })}
         />
-        ${z(B(e.date, +!!r))}</label
+        ${R(z(e.date, +!!r))}</label
       >`;
 		return T`<fieldset>
         <legend>Anrechnungstag</legend>
@@ -1431,7 +1434,6 @@ var Mt = o`
     margin: 0;
   }
   .weeknav,
-  .totals,
   .legend,
   .line,
   .actions {
@@ -1450,7 +1452,6 @@ var Mt = o`
     margin-left: auto;
   }
   .totals {
-    align-items: baseline;
     padding: 0 12px 12px;
   }
   .totals strong {
@@ -1485,6 +1486,10 @@ var Mt = o`
     border-radius: 0;
     background: transparent;
     text-align: left;
+  }
+  .az .day.compact {
+    padding-top: 0;
+    padding-bottom: 0;
   }
   .az .day.open,
   .detail {
@@ -1611,7 +1616,7 @@ var Mt = o`
     color: var(--secondary-text-color);
   }
   .field.time input {
-    width: 8ch;
+    width: 9ch;
   }
   .field.grow {
     flex: 1;
@@ -1803,7 +1808,7 @@ var $ = class extends Y {
 		e.has("_data") && t && this._openDay === void 0 && (this._openDay = t.days.some((e) => e.date === t.today) ? t.today : null);
 	}
 	async _go(e) {
-		this._weekStart = e === "today" ? void 0 : He(this._data.week_start, e), this._openDay = void 0, this._openSession = void 0, this._message = "", await this._load();
+		this._weekStart = e === "today" ? void 0 : Ue(this._data.week_start, e), this._openDay = void 0, this._openSession = void 0, this._message = "", await this._load();
 	}
 	_toggleDay(e) {
 		this._openDay = this._openDay === e ? null : e, this._openSession = void 0, this._message = "";
@@ -1815,7 +1820,9 @@ var $ = class extends Y {
 		this._message = e.detail, this._load();
 	};
 	async _closeSession(e, t) {
-		this._openSession = void 0, this._changed(e), await this.updateComplete, this.renderRoot.querySelector(`[data-session="${t}"]`)?.focus();
+		this._openSession = void 0, this._message = e.detail, await this._load(), await this.updateComplete;
+		let n = this.renderRoot.querySelector(`[data-session="${t}"]`), r = `[data-day="${this._openDay}"]`;
+		(n ?? this.renderRoot.querySelector(r))?.focus();
 	}
 	_renderNav(e) {
 		return T`<nav class="weeknav">
@@ -1828,7 +1835,7 @@ var $ = class extends Y {
           ‹
         </button>
         <span class="label"
-          >${Re(e.week_start, e.week_end, e.today)}</span
+          >${ze(e.week_start, e.week_end, e.today)}</span
         >
         <button
           type="button"
@@ -1838,7 +1845,7 @@ var $ = class extends Y {
         >
           ›
         </button>
-        ${Ue(e.week_start, e.today) ? D : H("this-week", "Heute", () => this._go("today"))}
+        ${We(e.week_start, e.today) ? D : H("this-week", "Heute", () => this._go("today"))}
         <button
           type="button"
           class="end"
@@ -1859,14 +1866,14 @@ var $ = class extends Y {
             ></arbeitszeit-week-menu>` : D}`;
 	}
 	_renderTotals(e) {
-		let t = Ue(e.week_start, e.today);
+		let t = We(e.week_start, e.today);
 		return T`<div class="totals">
       <strong
-        >${F(e.totals.worked_h + e.totals.credit_h)}</strong
+        >${P(e.totals.worked_h + e.totals.credit_h)}</strong
       >
       <span class="meta"
-        >von ${F(e.totals.target_h)}
-        h${t ? ` diese Woche · Saldo bis gestern ${I(e.balance_h)} h` : ""}</span
+        >von ${P(e.totals.target_h)}
+        h${t ? ` diese Woche · Saldo bis gestern ${F(e.balance_h)} h` : ""}</span
       >
     </div>`;
 	}
@@ -1886,7 +1893,7 @@ var $ = class extends Y {
     </div>`;
 	}
 	_renderSession(e) {
-		let t = this._openSession === e.id, n = e.end_date ? Ve(e.date, e.end_date) : 0, r = this._flag("show_breaks") ? e.breaks.length : 0, i = [
+		let t = this._openSession === e.id, n = e.end_date ? He(e.date, e.end_date) : 0, r = this._flag("show_breaks") ? e.breaks.length : 0, i = [
 			`${Ct[e.kind]}${e.confirmed ? "" : " (unbestätigt)"}`,
 			r ? `${r} ${r === 1 ? "Pause" : "Pausen"}` : "",
 			e.note
@@ -1916,7 +1923,7 @@ var $ = class extends Y {
 	_renderDetail(e) {
 		return T`<div class="detail" data-detail=${e.date}>
       ${e.carried.map((e) => T`<p class="meta" data-carried>
-            ${F(e.hours)} h vom Einsatz am ${z(e.date)},
+            ${P(e.hours)} h vom Einsatz am ${R(e.date)},
             ${e.start_time} Uhr
           </p>`)}
       ${ht(e.sessions, (e) => e.id, (e) => this._renderSession(e))}
@@ -1971,7 +1978,7 @@ var $ = class extends Y {
       <h2>Offene Fragen</h2>
       ${e.pending_breaks.map((e) => T`<div class="line" data-break=${e.id}>
             <span
-              >Pause ${L(e.date)} ${e.start_time}–${e.end_time}
+              >Pause ${I(e.date)} ${e.start_time}–${e.end_time}
               abziehen?</span
             >
             <span class="actions end">
@@ -2217,9 +2224,9 @@ var Ht = class extends $ {
 	_period(e, t, n) {
 		return T`<div class="tile" data-tile=${e}>
       <small>${t}</small>
-      <strong>${F(n.worked_h + n.credit_h)}</strong>
+      <strong>${P(n.worked_h + n.credit_h)}</strong>
       <span class="meta"
-        >Soll ${F(n.target_h)} · ${I(n.delta_h)}</span
+        >Soll ${P(n.target_h)} · ${F(n.delta_h)}</span
       >
     </div>`;
 	}
@@ -2231,9 +2238,9 @@ var Ht = class extends $ {
         ${this._flag("show_week") ? this._period("week", "Woche", e.week) : D}
         ${this._flag("show_balance") ? T`<div class="tile" data-tile="balance">
                 <small>Saldo</small>
-                <strong>${I(e.balance_h)}</strong>
+                <strong>${F(e.balance_h)}</strong>
                 <span class="meta"
-                  >inkl. heute ${I(e.balance_incl_today_h)}</span
+                  >inkl. heute ${F(e.balance_incl_today_h)}</span
                 >
               </div>` : D}
       </div>
@@ -2295,11 +2302,11 @@ var Ht = class extends $ {
 		let t = this._flag("show_einsatz"), n = (e) => e.worked_h + (t ? e.einsatz_credit_h : 0), r = Math.max(1, ...e.days.map((e) => Math.max(e.target_h, n(e))));
 		return T`
       <div class="head">
-        <span>${Le(e.week_start, e.week_end)}</span>
+        <span>${Re(e.week_start, e.week_end)}</span>
         <span class="meta"
           >Ist
-          ${F(e.totals.worked_h + (t ? e.totals.credit_h : 0))}
-          · Soll ${F(e.totals.target_h)}</span
+          ${P(e.totals.worked_h + (t ? e.totals.credit_h : 0))}
+          · Soll ${P(e.totals.target_h)}</span
         >
       </div>
       <div class="days">
@@ -2308,13 +2315,13 @@ var Ht = class extends $ {
               data-day=${i.date}
             >
               ${this._bar(i, r)}
-              <strong>${F(n(i))}</strong>
+              <strong>${P(n(i))}</strong>
               ${t && i.einsatz_credit_h > 0 ? T`<small class="einsatz-text"
-                      >+${F(i.einsatz_credit_h)} Einsatz</small
+                      >+${P(i.einsatz_credit_h)} Einsatz</small
                     >` : D}
               <small
-                >${Fe(R(i.date))}
-                ${L(i.date)}</small
+                >${Ie(L(i.date))}
+                ${I(i.date)}</small
               >
             </div>`)}
       </div>

@@ -40,7 +40,6 @@ export const viewStyles = css`
     margin: 0;
   }
   .weeknav,
-  .totals,
   .legend,
   .line,
   .actions {
@@ -59,7 +58,6 @@ export const viewStyles = css`
     margin-left: auto;
   }
   .totals {
-    align-items: baseline;
     padding: 0 12px 12px;
   }
   .totals strong {
@@ -94,6 +92,10 @@ export const viewStyles = css`
     border-radius: 0;
     background: transparent;
     text-align: left;
+  }
+  .az .day.compact {
+    padding-top: 0;
+    padding-bottom: 0;
   }
   .az .day.open,
   .detail {
@@ -220,7 +222,7 @@ export const viewStyles = css`
     color: var(--secondary-text-color);
   }
   .field.time input {
-    width: 8ch;
+    width: 9ch;
   }
   .field.grow {
     flex: 1;

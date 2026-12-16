@@ -64,8 +64,13 @@ export class DayEntry extends FormElement {
   ) {
     if (!(await this.send(() => this.service(service, data)))) return;
     this._open = false;
-    this._choose();
+    void this._leave();
     this.emit("az-done", message);
+  }
+  private async _leave() {
+    this._choose();
+    await this.updateComplete;
+    this.querySelector<HTMLElement>("[data-action=add]")?.focus();
   }
   private _saveSession(kind: "work" | "einsatz") {
     const start = parseTime(this._entry.start ?? "");
@@ -224,7 +229,7 @@ export class DayEntry extends FormElement {
         <button type="submit" class="primary" data-action="save">
           Speichern
         </button>
-        ${button("cancel", "Abbrechen", () => this._choose())}
+        ${button("cancel", "Abbrechen", () => this._leave())}
       </div>
     </form>`;
   }

@@ -72,11 +72,14 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   };
   private async _closeSession(e: CustomEvent<string>, id: string) {
     this._openSession = undefined;
-    this._changed(e);
+    this._message = e.detail;
+    await this._load();
     await this.updateComplete;
-    this.renderRoot
-      .querySelector<HTMLElement>(`[data-session="${id}"]`)
-      ?.focus();
+    const row = this.renderRoot.querySelector<HTMLElement>(
+      `[data-session="${id}"]`,
+    );
+    const day = `[data-day="${this._openDay}"]`;
+    (row ?? this.renderRoot.querySelector<HTMLElement>(day))?.focus();
   }
   private _renderNav(week: WeekData) {
     return html`<nav class="weeknav">

@@ -91,7 +91,7 @@ export function dayRow(
     index >= 5 && !day.sessions.length && !meta.length && sum === "–";
   return html`<button
     type="button"
-    class="day ${open ? "open" : ""} ${day.date === week.today ? "today" : ""}"
+    class="day ${open ? "open" : ""} ${day.date === week.today ? "today" : ""} ${compact ? "compact" : ""}"
     data-day=${day.date}
     aria-expanded=${open}
     @click=${toggle}
