@@ -59,6 +59,16 @@ class Calibration:
     def sleep_w(self) -> float:
         return self.base_w + self.sleep_delta_w
 
+    @property
+    def base_known(self) -> bool:
+        return self.base_pinned or self.base_w != Calibration.base_w
+
+    @property
+    def sleep_delta_known(self) -> bool:
+        return (
+            self.sleep_delta_pinned or self.sleep_delta_w != Calibration.sleep_delta_w
+        )
+
 
 @dataclass(frozen=True)
 class DetectionState:
@@ -387,11 +397,14 @@ def _learn_quiet(
     calib: Calibration, learner: LearnerState, sample: LearnSample, w: float
 ) -> LearnResult:
     asleep = sample.pc_state is PcState.SLEEP
+    first = not calib.base_known
     base = calib.base_w
     delta = calib.sleep_delta_w
     notice = None
-    quiet = (*learner.quiet, w - (delta if asleep else 0.0))[-BASE_WINDOW:]
-    is_off = (*learner.quiet_off, not asleep)[-BASE_WINDOW:]
+    quiet, is_off = learner.quiet, learner.quiet_off
+    if not asleep or calib.sleep_delta_known:
+        quiet = (*quiet, w - (delta if asleep else 0.0))[-BASE_WINDOW:]
+        is_off = (*is_off, not asleep)[-BASE_WINDOW:]
     steps = learner.step_total
     off, slept = learner.off_samples, learner.sleep_samples
     if asleep:
@@ -432,7 +445,7 @@ def _learn_quiet(
             latest = statistics.median(offs)
             if _beyond(offs, base) >= STEP_CONFIRM:
                 notice = f"Grundlast geändert: {base:.0f} → {latest:.0f} W"
-                steps += latest - base
+                steps += 0.0 if first else latest - base
                 base = latest
                 quiet = tuple(offs)
                 is_off = (True,) * len(quiet)
@@ -464,11 +477,11 @@ def _learn_quiet(
                 off = slept = ()
             else:
                 notice = f"Grundlast geändert: {base:.0f} → {latest:.0f} W"
-                if len(offs) < MIN_OFF and prov is None:
-                    prov, prov_off = base, ()
-                elif len(offs) >= MIN_OFF:
+                if first or len(offs) >= MIN_OFF:
                     prov, prov_off = None, ()
-                steps += latest - base
+                elif prov is None:
+                    prov, prov_off = base, ()
+                steps += 0.0 if first else latest - base
                 base = latest
                 quiet, is_off = window, flags
         else:
@@ -497,14 +510,6 @@ def _learn_quiet(
     return LearnResult(calib, learner, notice)
 
 
-def _sleep_load_known(calib: Calibration, learner: LearnerState) -> bool:
-    base = calib.base_pinned or len(learner.quiet) >= MIN_SAMPLES
-    delta = calib.sleep_delta_pinned or (
-        min(len(learner.off_samples), len(learner.sleep_samples)) >= SLEEP_DELTA_MIN
-    )
-    return base and delta
-
-
 def _learn_labelled(
     calib: Calibration, learner: LearnerState, sample: LearnSample, w: float
 ) -> LearnResult:
@@ -512,7 +517,7 @@ def _learn_labelled(
     laptop_sleep = learner.laptop_sleep
     pc_use = learner.pc_use
     if sample.pc_state is PcState.SLEEP and sample.monitor_laptop is True:
-        if _sleep_load_known(calib, learner):
+        if calib.base_known and calib.sleep_delta_known:
             monitors = (*monitors, w - calib.sleep_w)[-BASE_WINDOW:]
         if sample.laptop_online is True:
             laptop_sleep = _recent(laptop_sleep, sample.at, w)
