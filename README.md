@@ -58,7 +58,7 @@ Zweiter Schritt. Alle Felder sind optional; dieselbe Seite gibt es in den Option
 | Leistung am Schreibtisch | `sensor` | Leistung in Watt |
 | Laptop (Gerätetracker) | `device_tracker` | `home`: der Laptop ist online |
 | Monitore (Eingänge) | `sensor` | Zustand als JSON, siehe unten |
-| Verstärker (an/aus) | `media_player` | Abzug von der Leistung: 0 W bei `off` oder `standby`, sonst 40 W |
+| Verstärker (an/aus) | `media_player` | Abzug von der Leistung: 0 W bei `off` oder `standby`, sonst 40 W; ist der Zustand unbekannt, wird die Leistung nicht ausgewertet |
 | Verstärker (Musik läuft) | `media_player` | `playing`: weitere 20 W Abzug |
 | Einsatz-Alarm | `binary_sensor` | `on`, solange der Einsatz läuft |
 | Einsatzende | `binary_sensor` | `on`: Ende eines Einsatzes, der einen Neustart überdauert hat |
@@ -119,7 +119,7 @@ Die Felder aus [Schritt 2](#2-sensoren).
 2. Einen Monitor auf den Laptop stellen und warten, bis der Sensor den neuen Eingang meldet.
 3. Auf Senden drücken.
 
-Gespeichert wird jeder Eingang, der sich seit dem Öffnen der Seite geändert hat. Es hat geklappt, wenn sich der Dialog ohne Fehler schließt und (bei PC-Agent `on`) unter den Gründen der Erkennung „Laptop-Eingang für Monitor … nicht eingelernt“ für diesen Monitor verschwindet. Ein Monitor, der dabei dunkel wird, gilt als nicht auswertbar.
+Gespeichert wird jeder geänderte Eingang der Monitore, die der Sensor schon beim Öffnen der Seite gemeldet hat. Es hat geklappt, wenn sich der Dialog ohne Fehler schließt und (bei PC-Agent `on`) unter den Gründen der Erkennung „Laptop-Eingang für Monitor … nicht eingelernt“ für diesen Monitor verschwindet. Ein Monitor, der dabei dunkel wird, gilt als nicht auswertbar.
 
 **Neu einlernen:** „Was hat sich geändert? (PC-Hardware oder Monitore)“ mit „PC-Hardware“ (Standard) oder „Monitore“. Die gelernten Messwerte des Teils werden vergessen; die bisherigen Werte gelten weiter, bis genug neue da sind (je Wert 60 bis 120 Messungen, höchstens eine je Minute in der passenden Lage). Den Fortschritt zeigen die Zähler unter `learner` in der [Diagnose](#diagnose). „Monitore“ betrifft nur die Leistungsmesswerte der Monitore; eingelernte Laptop-Eingänge bleiben.
 
@@ -205,8 +205,8 @@ notify_people:
 
 **Automatisch**, mit den Feldern aus [Schritt 3](#3-was-die-erkennung-braucht):
 
-- PC-Agent `on`: Zuerst den [Laptop-Eingang einlernen](#erkennung), außer der Monitor-Sensor meldet `kvm: laptop` (zählt nach 60 Sekunden). Dann am Schreibtisch den Monitor auf den Laptop stellen und zwei Minuten arbeiten.
-- PC-Agent `off`: Die Leistung abzüglich Verstärker muss zwei Minuten lang über Grundlast plus Schwelle und unter der Grenze für „PC aktiv“ liegen; erst dann beginnen die zwei Minuten vor dem Start.
+- PC-Agent `on`: Zuerst den [Laptop-Eingang einlernen](#erkennung), außer der Monitor-Sensor meldet `kvm: laptop`. Dann am Schreibtisch den Monitor auf den Laptop stellen und zwei Minuten arbeiten (nur mit `kvm` eine Minute länger).
+- PC-Agent `off`: Es zählt der niedrigste Wert der letzten zwei Minuten, abzüglich Verstärker. Er muss über Grundlast plus Schwelle und unter der Grenze für „PC aktiv“ liegen; erst dann beginnen die zwei Minuten vor dem Start.
 
 Der Sensor „Status“ zeigt dann „Arbeitet“.
 
@@ -264,7 +264,7 @@ Der Eintrag „Arbeitszeit“ ist für alle Benutzer sichtbar, auch in der Compa
 Eine erkannte Sitzung zählt sofort.
 
 - **Laufende Sitzung** (Tag `arbeitszeit_session`): Aktionen „Stoppen“ und „Stimmt nicht“ (verwirft die Sitzung). Unter Android bleibt die Meldung stehen und zeigt eine Stoppuhr.
-- **Weg vom Schreibtisch** oder Laptop nicht mehr in Benutzung (Tag `arbeitszeit_frage`): nach der Wartezeit „Als ich gegangen bin (10:05)“, „Jetzt“ oder „Weiterarbeiten“. Ohne Antwort endet die Sitzung zum Zeitpunkt des Weggehens. Nach „Weiterarbeiten“ wird erst wieder gefragt, wenn du einmal zurück warst.
+- **Weg vom Schreibtisch** oder Laptop nicht mehr in Benutzung (Tag `arbeitszeit_frage`): nach der Wartezeit „Als ich gegangen bin (10:05)“, „Jetzt“ oder „Weiterarbeiten“. Ohne Antwort endet die Sitzung zum Zeitpunkt des Weggehens. Nach „Weiterarbeiten“ wird erst wieder gefragt, wenn der Anlass einmal vorbei war (zurück am Schreibtisch oder Laptop wieder in Benutzung).
 - **Zurück während der Frage:** Die Pausenfrage „Pause 10:05–10:45 (40 min) abziehen?“ mit „Ja, abziehen“ und „Nein, war Arbeit“ ersetzt sie. Unbeantwortet zählt die Pause als Arbeit. Beantwortbar bleibt sie, bis die nächste Pause erkannt wird.
 - **Rückkehr an den Schreibtisch:** zählt nach zwei Minuten; die Pause endet beim ersten Signal der Rückkehr.
 - Erledigte Fragen verschwinden vom Handy. Eine zu späte Antwort meldet „Nicht übernommen: …“.
@@ -273,7 +273,7 @@ Außerdem kommen Meldungen zur Erkennung (z. B. „Grundlast geändert“), zu E
 
 ### Einsätze und Bürotage
 
-- **Einsatz:** Der Alarm legt eine unbestätigte Einsatz-Sitzung an, sie endet mit dem Alarm. War die Person beim Alarm zu Hause und verlässt innerhalb von 10 Minuten das Haus, wird der Einsatz bestätigt; eine laufende Arbeitssitzung endet dann zum Alarmzeitpunkt (oder früher, wenn du schon vorher weg warst). Nachträglich bestätigt `arbeitszeit.confirm_einsatz`; die Arbeitssitzung bleibt dabei unverändert. Unbestätigte Einsätze werden 24 Stunden nach ihrem Ende verworfen. Ist der Alarm nach einem Neustart nicht `on`, kommt „Einsatz läuft noch?“.
+- **Einsatz:** Der Alarm legt eine unbestätigte Einsatz-Sitzung an, sie endet mit dem Alarm. War die Person beim Alarm zu Hause und verlässt innerhalb von 10 Minuten, während der Alarm noch läuft, das Haus, wird der Einsatz bestätigt; eine laufende Arbeitssitzung endet dann zum Alarmzeitpunkt (oder früher, wenn du schon vorher weg warst). Nachträglich bestätigt `arbeitszeit.confirm_einsatz`; die Arbeitssitzung bleibt dabei unverändert. Unbestätigte Einsätze werden 24 Stunden nach ihrem Ende verworfen. Ist der Alarm nach einem Neustart nicht `on`, kommt „Einsatz läuft noch?“.
 - **Anrechnung:** Bestätigte Einsätze füllen den Tag höchstens bis zum Soll auf. Ausdrücklich eingetragene Stunden des Arbeitgebers zählen voll, auch über das Soll hinaus. Ein Einsatztag reicht von 22:00 des Vortags bis 22:00. Geht ein Einsatz über 22:00 hinweg, wird er erst angerechnet, wenn der Anrechnungstag gewählt ist; sehr lange Einsätze (mehr als zwei Kalendertage oder zweimal über 22:00) lassen sich keinem Tag zuordnen.
 - **Bürotag:** Ist die Person an einem Tag zusammen eine Stunde in der Büro-Zone, wird ein Bürotag eingetragen. Er hat kein Soll; seine Homeoffice-Stunden zählen nicht zum Saldo. Dafür muss außer Person und Büro-Zone mindestens ein Erkennungs- oder Einsatz-Sensor gewählt sein. Eine vorhandene Abwesenheit wird nicht überschrieben; entfernen lässt sich der Bürotag mit `arbeitszeit.delete_absence`.
 - **Abwesenheiten:** Urlaub, Krank und Sonstiges setzen das Soll auf 0. Ein Gleittag behält das Soll.
@@ -382,7 +382,7 @@ tap_action:
 Eine ganztägige Einladung mit dem Titel „Urlaub“ an ein eigenes Postfach weiterleiten, das als IMAP-Eintrag eingerichtet ist. Den Blueprint [`urlaub_mail_importieren.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/automation/urlaub_mail_importieren.yaml) importieren, eine Automatisierung anlegen und als „Urlaubs-Postfach“ diesen Eintrag wählen.
 
 - Die Einladung (UID) bucht Urlaub für ihre Tage. Eine höhere Versionsnummer ersetzt ihn, eine Absage entfernt ihn.
-- Tage mit Soll 0 (z. B. ein freies Wochenende) und Feiertage werden übersprungen.
+- Tage ohne Sollzeit im Arbeitszeitmodell (z. B. ein freies Wochenende) und Feiertage werden übersprungen.
 - Die Weiterleitung muss den Kalenderteil (`text/calendar`) enthalten; Mails ohne ihn werden ohne Meldung übergangen.
 - Unklare Art (anderer Titel, Termin mit Uhrzeit), Kollision mit Abwesenheit oder Sitzung, oder unbrauchbare Mail: Die Mail bleibt ungelesen, nichts wird gespeichert, eine Benachrichtigung sagt, was zu tun ist.
 - Daten der Teilnehmer werden nie gespeichert.
@@ -456,9 +456,11 @@ Alle heißen `arbeitszeit.<name>`. **Fett** ist Pflicht. `start_time`, `end_time
 | `import_absence_mail` | **`calendar`**, `content_transfer_encoding` | `result` (`imported`, `removed`, `ignored`, `asked`, `conflict`, `invalid`), `created`, `removed` |
 | `export` | **`period`** (`this_week`, `last_week`, `this_month`, `last_month`, `this_year`, `last_year`, `custom`), `from`, `to` (bei `custom` Pflicht) | `path` |
 
-Sitzungen derselben Art dürfen sich nicht überschneiden und nicht in der Zukunft enden. `force` ersetzt vorhandene Abwesenheiten und trägt auch an Tagen mit Sitzungen ein, die unverändert bleiben; Feiertage und Tage mit Soll 0 werden weiter übersprungen (außer bei `buerotag`).
+Sitzungen derselben Art dürfen sich nicht überschneiden und nicht in der Zukunft enden. `force` ersetzt vorhandene Abwesenheiten und trägt auch an Tagen mit Sitzungen ein, die unverändert bleiben; Feiertage und Tage ohne Sollzeit im Arbeitszeitmodell werden weiter übersprungen (außer bei `buerotag`).
 
-Bei `edit_einsatz` rechnet `no_credit: true` den Einsatz nicht an. `credit_next_day: false` rechnet am Starttag an, `true` am Folgetag. Ohne `employer_credit_hours` bleibt der Wert, ein leerer Wert entfernt ihn (im Formular: „Anrechnung des Arbeitgebers entfernen“). Beispiel:
+Bei `edit_einsatz` rechnet `no_credit: true` den Einsatz nicht an. `credit_next_day: false` rechnet am Starttag an, `true` am Folgetag. Ohne `employer_credit_hours` bleibt der Wert, ein leerer Wert entfernt ihn (im Formular: „Anrechnung des Arbeitgebers entfernen“).
+
+Beispiel für `add_session`:
 
 ```yaml
 action: arbeitszeit.add_session
