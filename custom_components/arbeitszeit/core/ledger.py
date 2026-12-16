@@ -44,6 +44,7 @@ class DayFigures(PeriodFigures):
     einsatz: timedelta
     excluded: bool
     booked: timedelta | None = None
+    flex: bool = False
 
     @property
     def diff(self) -> timedelta | None:
@@ -221,6 +222,7 @@ class Ledger:
             credit=self._credit(calls, target, worked),
             excluded=self._absences.get(day) is AbsenceKind.BUEROTAG,
             booked=self._bookings.get(day),
+            flex=self._absences.get(day) is AbsenceKind.GLEITTAG,
         )
 
     def days(self, first: date, count: int) -> list[DayFigures]:
@@ -241,30 +243,46 @@ class Ledger:
     def week(self, day: date) -> PeriodFigures:
         return self.period(self.week_days(day))
 
-    def month(self, day: date) -> PeriodFigures:
-        return self.period(
-            self.days(day.replace(day=1), monthrange(day.year, day.month)[1])
-        )
+    @property
+    def start_date(self) -> date:
+        return self._base.start_date
 
-    def balances(self) -> tuple[timedelta, timedelta]:
-        start, today = self._base.start_date, self.today
+    def month(self, day: date, counted_from: date | None = None) -> PeriodFigures:
+        first = day.replace(day=1)
+        begin = max(first, counted_from) if counted_from else first
+        length = monthrange(day.year, day.month)[1] - (begin - first).days
+        return self.period(self.days(begin, max(length, 0)))
+
+    def _total(self, before: date, adjusted: date) -> timedelta:
+        start = self._base.start_date
         total = timedelta(minutes=self._base.start_minutes)
         total += sum(
-            (f.delta for f in self.days(start, (today - start).days) if not f.excluded),
-            ZERO,
-        )
-        total += sum(
             (
-                timedelta(minutes=a.minutes)
-                for a in self._adjustments
-                if start <= a.date <= today
+                f.delta
+                for f in self.days(start, (before - start).days)
+                if not f.excluded
             ),
             ZERO,
         )
-        if today < start:
+        return total + sum(
+            (
+                timedelta(minutes=a.minutes)
+                for a in self._adjustments
+                if start <= a.date <= adjusted
+            ),
+            ZERO,
+        )
+
+    def balances(self) -> tuple[timedelta, timedelta]:
+        today = self.today
+        total = self._total(today, today)
+        if today < self._base.start_date:
             return total, total
         now = self.day(today)
         return total, total + (ZERO if now.excluded else now.delta)
+
+    def closing_balance(self, last: date) -> timedelta:
+        return self._total(last + timedelta(days=1), last)
 
     def booked_diff(self, day: date) -> timedelta | None:
         return self.day(day).diff

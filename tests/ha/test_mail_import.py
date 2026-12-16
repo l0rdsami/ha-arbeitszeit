@@ -192,7 +192,7 @@ async def a_work_day(hass):
 async def test_a_clash_stores_nothing_and_says_so(
     hass, hass_storage, freezer, toasts, clash, left
 ):
-    await setup(hass, freezer, "2026-12-07 16:00", options=ON)
+    await setup(hass, freezer, "2026-12-07 15:00", options=ON)
     await clash(hass)
 
     result = await send(hass, invite())

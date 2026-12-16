@@ -25,18 +25,23 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     TextSelector,
+    TimeSelector,
 )
 
 from .const import (
     DEFAULT_AUTO_STOP,
     DEFAULT_AWAY_DELAY,
+    DEFAULT_DAILY_REPORT_TIME,
     DEFAULT_NOTIFY_SCRIPT,
+    DEFAULT_REMINDER_TIME,
     DOMAIN,
     OPT_AUTO_STOP,
     OPT_AWAY_DELAY,
+    OPT_DAILY_REPORT_TIME,
     OPT_NOTIFY,
     OPT_NOTIFY_PERSONS,
     OPT_NOTIFY_SCRIPT,
+    OPT_REMINDER_TIME,
 )
 from .core.detection import RelearnPart
 from .core.model import BalanceBase, Schedule
@@ -380,6 +385,8 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                 calendar_view=user_input["calendar_view"],
                 away_delay=int(user_input[OPT_AWAY_DELAY]),
                 auto_stop=int(user_input[OPT_AUTO_STOP]),
+                daily_report_time=user_input[OPT_DAILY_REPORT_TIME],
+                reminder_time=user_input[OPT_REMINDER_TIME],
             )
         fields = {
             vol.Required(key, default=self._current.get(key, default)): selector
@@ -388,6 +395,8 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
                 ("calendar_view", True, BooleanSelector()),
                 (OPT_AWAY_DELAY, DEFAULT_AWAY_DELAY, _number(1, 120, 1, "min")),
                 (OPT_AUTO_STOP, DEFAULT_AUTO_STOP, _number(1, 480, 1, "min")),
+                (OPT_DAILY_REPORT_TIME, DEFAULT_DAILY_REPORT_TIME, TimeSelector()),
+                (OPT_REMINDER_TIME, DEFAULT_REMINDER_TIME, TimeSelector()),
             )
         }
         return self._form("behaviour", fields)

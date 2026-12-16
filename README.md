@@ -65,6 +65,17 @@ Eine erkannte Sitzung zählt sofort als echte Sitzung. Arbeitszeit fragt währen
 
 In den Optionen unter „Erkennung“: Einstellungen (fixierte Grundwerte), „Neu einlernen“ (PC-Hardware oder Monitore) und „Laptop-Eingang einlernen“. Die Wartezeiten stehen unter „Verhalten“.
 
+## Berichte und Buchungserinnerung
+
+Alle Zahlen stammen aus der Abrechnung (Ist, Soll, Saldo); gesendet wird über das Benachrichtigungs-Skript, und zu jedem Bericht gibt es ein Ereignis für eigene Automatisierungen. Die Texte sind fest eingebaut. Ohne Skript oder bei ausgeschalteten „Benachrichtigungen“ feuern nur die Ereignisse.
+
+- **Tagesbericht** (`arbeitszeit_report`, `type: daily`) um 16:00 oder 30 Minuten nach dem letzten Stopp, falls später: „Heute 7:12 h (+0:12), Saldo +3:40 h“. Läuft um 16:00 noch eine Sitzung oder ein Einsatz, kommt er 30 Minuten nach deren Ende; wer innerhalb der 30 Minuten weiterarbeitet, startet die Wartezeit neu. Fällig nach Mitternacht gehört er weiter zum Tag der Sitzung. Kein Bericht an einem Tag mit Soll 0 und ohne Arbeit (angerechnete Einsatzzeit zählt als Arbeit) und an einem Gleittag ohne Arbeit. Ein noch laufender, unbestätigter Einsatz hält nur den Bericht seines Starttags an.
+- **Antwort auf den Tagesbericht:** Die Aktion „Gebuchte Stunden eintragen“ (Texteingabe, Android) trägt die im Firmensystem gebuchten Stunden (höchstens 24:00) für den Tag des Berichts ein, auch nach Mitternacht: „7,5“ wird 7:30. Eine Eingabe, die nicht lesbar ist, speichert nichts und kommt mit einer kurzen Meldung samt derselben Antwortmöglichkeit zurück.
+- **Buchungserinnerung** (`arbeitszeit_booking_reminder`) am letzten Arbeitstag der Woche um 10:00 (Freitag; ist er frei, der letzte Arbeitstag davor; wurde dieser zu spät als frei eingetragen, trotzdem am Freitag; ein Gleittag ist dafür kein Arbeitstag), einmal pro Woche, keine in einer Woche ohne Arbeitstag. Sie listet die erfassten Stunden je Tag (gebuchte mit ✓), die Wochensumme gegen das Soll, den Saldo und die Differenz gebucht/erfasst mit der Zahl der Tage ohne Buchung. Aktionen: „Erledigt“ und „Öffnen“ (Seitenleiste). Es gibt keinen eigenen Wochenbericht.
+- **Monatsbericht** (`arbeitszeit_report`, `type: monthly`) am 1. um 10:00 für den Vormonat: Summen, Saldo, Abwesenheiten. Gezählt wird erst ab dem Saldo-Start, damit Summe, Soll und Differenz zum Saldo passen.
+- **Zeiten:** Tagesbericht und Erinnerung stehen unter **Optionen → Verhalten** (Standard 16:00 und 10:00); der Monatsbericht ist fest.
+- **Neustart:** Jeder Bericht und jede Erinnerung kommt höchstens einmal, auch über einen Neustart hinweg. War Home Assistant zur Fälligkeit aus, wird nach dem Start nachgeholt, solange es noch derselbe Kalendertag ist; sonst entfällt er. Ein Update schickt nichts für vergangene Tage oder Monate.
+
 ## Entwicklung
 
 ```bash

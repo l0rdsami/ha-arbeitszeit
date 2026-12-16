@@ -101,6 +101,9 @@
     "negative_hours": {
       "message": "„{value}“: Negative Stunden sind hier nicht erlaubt."
     },
+    "booking_too_long": {
+      "message": "„{value}“: Eine Buchung hat höchstens 24 Stunden."
+    },
     "booking_not_found": {
       "message": "An diesem Tag gibt es keine Buchung."
     },
@@ -600,11 +603,15 @@
           "crediting": "Einsätze anrechnen",
           "calendar_view": "Kalenderansicht",
           "away_delay": "Minuten weg bis zur Nachfrage",
-          "auto_stop": "Minuten bis eine unbeantwortete Nachfrage die Sitzung beendet"
+          "auto_stop": "Minuten bis eine unbeantwortete Nachfrage die Sitzung beendet",
+          "daily_report_time": "Tagesbericht um",
+          "reminder_time": "Buchungserinnerung um"
         },
         "data_description": {
           "away_delay": "Wie lange du vom Schreibtisch weg sein darfst, bevor nachgefragt wird.",
           "auto_stop": "Die Sitzung endet dann, als du gegangen bist.",
+          "daily_report_time": "Gesendet zu dieser Zeit, oder 30 Minuten nach dem letzten Stopp, falls später.",
+          "reminder_time": "Am letzten Arbeitstag der Woche. Der Monatsbericht kommt immer am 1. um 10:00.",
           "calendar_view": "Zeigt die Sitzungen als Termine in einem Kalender. Ausgeschaltet verschwindet der Kalender, die Daten bleiben."
         }
       },

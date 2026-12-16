@@ -24,6 +24,7 @@ from .core.model import (
     Booking,
     Break,
     MailImport,
+    ReportsSent,
     Schedule,
     Session,
     SessionKind,
@@ -36,7 +37,7 @@ from .core.validation import ValidationError
 from .engine import Engine, detection_signature, engine_wanted
 from .holidays import async_fetch_year
 from .notifier import async_send, spawn_send
-from .texts import fill, translations
+from .texts import ABSENCE_LABELS, WEEKDAYS, fill, translations
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -50,17 +51,9 @@ _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_SCHEDULE = Schedule(date(2000, 1, 1), (420, 420, 420, 420, 420, 0, 0))
 PICKER_DAYS = 14
-WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 NOTHING = {"created": 0, "removed": 0}
 RECEIPT_TAG = "arbeitszeit_beleg"
-ABSENCE_LABELS = {
-    AbsenceKind.URLAUB: "Urlaub",
-    AbsenceKind.KRANK: "Krank",
-    AbsenceKind.GLEITTAG: "Gleittag",
-    AbsenceKind.BUEROTAG: "Bürotag",
-    AbsenceKind.SONSTIGES: "Sonstiges",
-}
 
 
 def hours(value: timedelta | None) -> float | None:
@@ -221,6 +214,9 @@ class Runtime:
     async def set_schedules(self, schedules: list[Schedule]) -> None:
         await self._commit(schedules=schedules)
 
+    async def set_reports(self, reports: ReportsSent) -> None:
+        await self._commit(reports=reports)
+
     async def set_balance_base(self, base: BalanceBase) -> None:
         await self._commit(balance_base=base)
 
@@ -233,7 +229,7 @@ class Runtime:
         switches = self.entry.options.get("holidays")
         return resolve_holidays(self.data.holidays, switches)
 
-    def _ledger(self, now: datetime) -> Ledger:
+    def ledger(self, now: datetime) -> Ledger:
         data = self.data
         return Ledger(
             sessions=data.sessions,
@@ -270,7 +266,7 @@ class Runtime:
 
     def today_worked(self) -> timedelta:
         now = dt_util.now()
-        return self._ledger(now).day(now.date()).worked
+        return self.ledger(now).day(now.date()).worked
 
     def open_work(self) -> Session | None:
         return next(
@@ -279,12 +275,12 @@ class Runtime:
         )
 
     def _summarise(self) -> Summary:
-        ledger = self._ledger(dt_util.now())
+        ledger = self.ledger(dt_util.now())
         today = ledger.today
         week_days = ledger.week_days(today)
         missing = sum(
             f.day <= today
-            and bool(f.target or (f.excluded and f.worked))
+            and bool((f.target and not f.flex) or f.worked)
             and f.booked is None
             for f in week_days
         )
@@ -316,7 +312,7 @@ class Runtime:
 
     def week_view(self, any_day: date) -> dict[str, Any]:
         monday = week_start(any_day)
-        ledger = self._ledger(dt_util.now())
+        ledger = self.ledger(dt_util.now())
         absences = {a.date: a.kind.value for a in self.data.absences}
         sessions = sorted(self.data.sessions, key=lambda s: s.start)
         figures = ledger.week_days(monday)
@@ -756,7 +752,9 @@ class Runtime:
     async def set_booking(
         self, date: date, hours: str, note: str = ""
     ) -> dict[str, Any]:
-        booking = Booking(date, check.parse_hours(hours), note)
+        minutes = check.parse_hours(hours)
+        check.check_booking_minutes(minutes, hours)
+        booking = Booking(date, minutes, note)
         kept = [b for b in self.data.bookings if b.date != date]
         await self._commit(bookings=sorted([*kept, booking], key=lambda b: b.date))
         return {}
@@ -808,7 +806,7 @@ class Runtime:
         if credit_next_day is None and not changes:
             raise ValidationError("nothing_to_change")
         if credit_next_day is not None:
-            ledger = self._ledger(dt_util.now())
+            ledger = self.ledger(dt_util.now())
             check.check_credit_day(
                 ledger.crosses_cutoff(current), too_long=ledger.needs_manual(current)
             )

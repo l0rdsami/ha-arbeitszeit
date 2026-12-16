@@ -173,6 +173,13 @@ class DetectionLogEntry:
     signals: dict[str, bool | int | float | str | None] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class ReportsSent:
+    daily: date | None = None
+    monthly: str | None = None
+    reminder: str | None = None
+
+
 @dataclass
 class StoreData:
     sessions: list[Session] = field(default_factory=list)
@@ -186,3 +193,4 @@ class StoreData:
     holidays: dict[int, dict[str, dict[str, str]]] = field(default_factory=dict)
     holidays_fetched_at: datetime | None = None
     mail_imports: list[MailImport] = field(default_factory=list)
+    reports: ReportsSent | None = None

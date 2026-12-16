@@ -101,6 +101,9 @@
     "negative_hours": {
       "message": "\"{value}\": negative hours are not allowed here."
     },
+    "booking_too_long": {
+      "message": "\"{value}\": a booking has at most 24 hours."
+    },
     "booking_not_found": {
       "message": "There is no booking on this day."
     },
@@ -600,11 +603,15 @@
           "crediting": "Credit call-outs",
           "calendar_view": "Calendar view",
           "away_delay": "Minutes away until the question",
-          "auto_stop": "Minutes until an unanswered question ends the session"
+          "auto_stop": "Minutes until an unanswered question ends the session",
+          "daily_report_time": "Daily report at",
+          "reminder_time": "Booking reminder at"
         },
         "data_description": {
           "away_delay": "How long you may be away from the desk before you are asked.",
           "auto_stop": "The session then ends when you left.",
+          "daily_report_time": "Sent at this time, or 30 minutes after the last stop if that is later.",
+          "reminder_time": "On the last working day of the week. The monthly report always comes on the 1st at 10:00.",
           "calendar_view": "Shows the sessions as events in a calendar. Switching it off removes the calendar; the data stays."
         }
       },
