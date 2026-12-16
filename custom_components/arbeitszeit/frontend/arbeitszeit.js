@@ -253,7 +253,7 @@ var h = class extends HTMLElement {
 };
 h.elementStyles = [], h.shadowRootOptions = { mode: "open" }, h[p("elementProperties")] = /* @__PURE__ */ new Map(), h[p("finalized")] = /* @__PURE__ */ new Map(), ae?.({ ReactiveElement: h }), (f.reactiveElementVersions ??= []).push("2.1.2");
 // node_modules/lit-html/lit-html.js
-var g = globalThis, _ = (e) => e, v = g.trustedTypes, y = v ? v.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, b = "$lit$", x = `lit$${Math.random().toFixed(9).slice(2)}$`, ce = "?" + x, le = `<${ce}>`, S = document, C = () => S.createComment(""), w = (e) => e === null || typeof e != "object" && typeof e != "function", T = Array.isArray, ue = (e) => T(e) || typeof e?.[Symbol.iterator] == "function", E = "[ 	\n\f\r]", D = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, O = /-->/g, de = />/g, k = RegExp(`>|${E}(?:([^\\s"'>=/]+)(${E}*=${E}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), A = /'/g, fe = /"/g, pe = /^(?:script|style|textarea|title)$/i, j = ((e) => (t, ...n) => ({
+var g = globalThis, _ = (e) => e, v = g.trustedTypes, y = v ? v.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, b = "$lit$", x = `lit$${Math.random().toFixed(9).slice(2)}$`, ce = "?" + x, le = `<${ce}>`, S = document, C = () => S.createComment(""), w = (e) => e === null || typeof e != "object" && typeof e != "function", T = Array.isArray, ue = (e) => T(e) || typeof e?.[Symbol.iterator] == "function", E = "[ 	\n\f\r]", D = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, O = /-->/g, k = />/g, A = RegExp(`>|${E}(?:([^\\s"'>=/]+)(${E}*=${E}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), de = /'/g, fe = /"/g, pe = /^(?:script|style|textarea|title)$/i, j = ((e) => (t, ...n) => ({
 	_$litType$: e,
 	strings: t,
 	values: n
@@ -266,8 +266,8 @@ var he = (e, t) => {
 	let n = e.length - 1, r = [], i, a = t === 2 ? "<svg>" : t === 3 ? "<math>" : "", o = D;
 	for (let t = 0; t < n; t++) {
 		let n = e[t], s, c, l = -1, u = 0;
-		for (; u < n.length && (o.lastIndex = u, c = o.exec(n), c !== null);) u = o.lastIndex, o === D ? c[1] === "!--" ? o = O : c[1] === void 0 ? c[2] === void 0 ? c[3] !== void 0 && (o = k) : (pe.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = k) : o = de : o === k ? c[0] === ">" ? (o = i ?? D, l = -1) : c[1] === void 0 ? l = -2 : (l = o.lastIndex - c[2].length, s = c[1], o = c[3] === void 0 ? k : c[3] === "\"" ? fe : A) : o === fe || o === A ? o = k : o === O || o === de ? o = D : (o = k, i = void 0);
-		let d = o === k && e[t + 1].startsWith("/>") ? " " : "";
+		for (; u < n.length && (o.lastIndex = u, c = o.exec(n), c !== null);) u = o.lastIndex, o === D ? c[1] === "!--" ? o = O : c[1] === void 0 ? c[2] === void 0 ? c[3] !== void 0 && (o = A) : (pe.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = A) : o = k : o === A ? c[0] === ">" ? (o = i ?? D, l = -1) : c[1] === void 0 ? l = -2 : (l = o.lastIndex - c[2].length, s = c[1], o = c[3] === void 0 ? A : c[3] === "\"" ? fe : de) : o === fe || o === de ? o = A : o === O || o === k ? o = D : (o = A, i = void 0);
+		let d = o === A && e[t + 1].startsWith("/>") ? " " : "";
 		a += o === D ? n + le : l >= 0 ? (r.push(s), n.slice(0, l) + b + n.slice(l) + x + d) : n + x + (l === -2 ? t : d);
 	}
 	return [F(e, a + (e[n] || "<?>") + (t === 2 ? "</svg>" : t === 3 ? "</math>" : "")), r];
@@ -965,17 +965,28 @@ var Fe = o`
 	gleittag: "Gleittag",
 	sonstiges: "Sonstiges",
 	buerotag: "Bürotag"
-}, Be = class extends $ {
+}, Be = {
+	this_week: "Diese Woche",
+	last_week: "Letzte Woche",
+	this_month: "Dieser Monat",
+	last_month: "Letzter Monat",
+	this_year: "Dieses Jahr",
+	last_year: "Letztes Jahr",
+	custom: "Eigener Zeitraum"
+}, Ve = class extends $ {
 	static properties = {
 		...$.properties,
 		narrow: {
 			type: Boolean,
 			reflect: !0
-		}
+		},
+		_exportPeriod: { state: !0 },
+		_exportFrom: { state: !0 },
+		_exportTo: { state: !0 }
 	};
 	defaultTitle = "Arbeitszeit";
 	constructor() {
-		super(), this.narrow = !1, this._config = { type: "panel" };
+		super(), this.narrow = !1, this._exportPeriod = "this_month", this._exportFrom = "", this._exportTo = "", this._config = { type: "panel" };
 	}
 	body() {
 		throw Error("the panel renders itself");
@@ -986,6 +997,43 @@ var Fe = o`
 			bubbles: !0,
 			composed: !0
 		}));
+	}
+	async _export() {
+		this._actionError = void 0;
+		let e = this._exportPeriod === "custom";
+		try {
+			let t = await this.hass.callWS({
+				type: "arbeitszeit/export",
+				period: this._exportPeriod,
+				...e && {
+					from: this._exportFrom,
+					to: this._exportTo
+				}
+			}), n = document.createElement("a");
+			n.href = t.url, n.download = t.name, n.click();
+		} catch (e) {
+			this._actionError = this._errorText(e);
+		}
+	}
+	_renderExport() {
+		return j`<section class="forms">
+      <h2>CSV herunterladen</h2>
+      <div class="buttons">
+        <select
+          data-field="export-period"
+          @change=${(e) => this._exportPeriod = e.target.value}
+        >
+          ${Object.entries(Be).map(([e, t]) => j`<option
+                value=${e}
+                ?selected=${e === this._exportPeriod}
+              >
+                ${t}
+              </option>`)}
+        </select>
+        ${this._exportPeriod === "custom" ? j`${Q("export-from", "Von", this._exportFrom, (e) => this._exportFrom = e, "date")}${Q("export-to", "Bis", this._exportTo, (e) => this._exportTo = e, "date")}` : N}
+        ${Z("export", "Herunterladen", () => this._export())}
+      </div>
+    </section>`;
 	}
 	_renderDay(e, t) {
 		let n = X(e.date), r = e.worked_h + e.einsatz_credit_h, i = e.target_h > 0 ? Math.min(r / e.target_h, 1) : +(r > 0);
@@ -1070,7 +1118,7 @@ var Fe = o`
                 </div>
                 ${this._renderQuestions(e)}
                 ${e.days.map((t) => this._renderDay(t, e.today))}
-                ${this._renderForms(e)}
+                ${this._renderForms(e)} ${this._renderExport()}
               ` : this._error ? N : j`<p class="meta">Lädt …</p>`}
       </main>
     `;
@@ -1196,22 +1244,22 @@ var Fe = o`
       }
     `
 	];
-}, Ve = {
+}, He = {
 	arbeit: "Arbeit",
 	pc_aktiv: "PC aktiv",
 	unbekannt: "Unbekannt",
 	keine_arbeit: "Keine Arbeit"
-}, He = {
+}, Ue = {
 	at_desk: "Am Schreibtisch",
 	laptop_online: "Laptop online",
 	laptop_in_use: "Laptop in Benutzung",
 	pc_active: "PC aktiv",
 	start_ok: "Start erlaubt"
 };
-function Ue(e) {
+function We(e) {
 	return e === !0 ? "Ja" : e === !1 ? "Nein" : "Unbekannt";
 }
-var We = class extends W {
+var Ge = class extends W {
 	defaultTitle = "Erkennung";
 	message() {
 		return { type: "arbeitszeit/detection" };
@@ -1219,15 +1267,15 @@ var We = class extends W {
 	body(e) {
 		return j`
       <div class="verdict" data-verdict>
-        ${Ve[e.verdict] ?? e.verdict}
+        ${He[e.verdict] ?? e.verdict}
       </div>
       ${e.reasons.length ? j`<ul class="reasons">
               ${e.reasons.map((e) => j`<li>${e}</li>`)}
             </ul>` : N}
       ${this._flag("show_signals") ? j`<div class="signals">
-                ${Object.entries(He).map(([t, n]) => j`<div data-signal=${t}>
+                ${Object.entries(Ue).map(([t, n]) => j`<div data-signal=${t}>
                       <span class="meta">${n}</span>
-                      <strong>${Ue(e.signals[t])}</strong>
+                      <strong>${We(e.signals[t])}</strong>
                     </div>`)}
               </div>
               ${e.power_w === null ? N : j`<p class="meta">
@@ -1260,7 +1308,7 @@ var We = class extends W {
         flex-direction: column;
       }
     `];
-}, Ge = class extends V {
+}, Ke = class extends V {
 	static properties = { _config: { state: !0 } };
 	switches = {};
 	setConfig(e) {
@@ -1332,13 +1380,13 @@ var We = class extends W {
     }
   `;
 };
-function Ke(e) {
-	return class extends Ge {
+function qe(e) {
+	return class extends Ke {
 		switches = e;
 	};
 }
 // src/cards/sessions.ts
-var qe = class extends $ {
+var Je = class extends $ {
 	defaultTitle = "Sitzungen";
 	body(e) {
 		let t = e.days.filter((e) => e.sessions.length);
@@ -1356,13 +1404,13 @@ var qe = class extends $ {
     `;
 	}
 	static styles = [U, Fe];
-}, Je = {
+}, Ye = {
 	inaktiv: "Inaktiv",
 	arbeitet: "Arbeitet",
 	weg: "Weg",
 	nachfrage: "Nachfrage",
 	einsatz: "Einsatz"
-}, Ye = class extends W {
+}, Xe = class extends W {
 	defaultTitle = "Arbeitszeit";
 	message() {
 		return { type: "arbeitszeit/summary" };
@@ -1378,7 +1426,7 @@ var qe = class extends $ {
 	}
 	body(e) {
 		return j`
-      <div class="status" data-status>${Je[e.status]}</div>
+      <div class="status" data-status>${Ye[e.status]}</div>
       <div class="tiles">
         ${this._flag("show_today") ? this._period("today", "Heute", e.today) : N}
         ${this._flag("show_week") ? this._period("week", "Woche", e.week) : N}
@@ -1421,7 +1469,7 @@ var qe = class extends $ {
         }
       }
     `];
-}, Xe = class extends W {
+}, Ze = class extends W {
 	defaultTitle = "Woche";
 	message() {
 		return { type: "arbeitszeit/week" };
@@ -1538,10 +1586,10 @@ var qe = class extends $ {
         }
       }
     `];
-}, Ze = [
+}, Qe = [
 	{
 		tag: "arbeitszeit-summary",
-		card: Ye,
+		card: Xe,
 		name: "Arbeitszeit: Übersicht",
 		description: "Heute, Woche und Saldo auf einen Blick.",
 		switches: {
@@ -1552,36 +1600,36 @@ var qe = class extends $ {
 	},
 	{
 		tag: "arbeitszeit-week",
-		card: Xe,
+		card: Ze,
 		name: "Arbeitszeit: Woche",
 		description: "Balken je Tag mit Soll-Linie und Einsatz-Anrechnung.",
 		switches: { show_einsatz: "Einsatz-Anrechnung anzeigen" }
 	},
 	{
 		tag: "arbeitszeit-sessions",
-		card: qe,
+		card: Je,
 		name: "Arbeitszeit: Sitzungen",
 		description: "Sitzungen der Woche, bearbeiten und löschen.",
 		switches: { show_breaks: "Pausen anzeigen" }
 	},
 	{
 		tag: "arbeitszeit-detection",
-		card: We,
+		card: Ge,
 		name: "Arbeitszeit: Erkennung",
 		description: "Urteil, Gründe und Signale der Erkennung (aktualisiert sich alle 60 s).",
 		switches: { show_signals: "Signale anzeigen" }
 	}
-], Qe = window.customCards ??= [];
-for (let e of Ze) {
+], $e = window.customCards ??= [];
+for (let e of Qe) {
 	let t = `${e.tag}-editor`;
-	customElements.get(t) || customElements.define(t, Ke(e.switches)), customElements.get(e.tag) || (customElements.define(e.tag, class extends e.card {
+	customElements.get(t) || customElements.define(t, qe(e.switches)), customElements.get(e.tag) || (customElements.define(e.tag, class extends e.card {
 		static getConfigElement() {
 			return document.createElement(t);
 		}
 		static getStubConfig() {
 			return { type: `custom:${e.tag}` };
 		}
-	}), Qe.push({
+	}), $e.push({
 		type: e.tag,
 		name: e.name,
 		description: e.description,
@@ -1589,4 +1637,4 @@ for (let e of Ze) {
 	}));
 }
 // src/main.ts
-customElements.get("arbeitszeit-panel") || customElements.define("arbeitszeit-panel", Be);
+customElements.get("arbeitszeit-panel") || customElements.define("arbeitszeit-panel", Ve);

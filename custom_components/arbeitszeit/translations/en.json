@@ -139,6 +139,21 @@
     },
     "einsatz_no_match": {
       "message": "No call-out with an alarm at this time (±2 minutes)."
+    },
+    "export_range_missing": {
+      "message": "A custom range needs both “from” and “to”."
+    },
+    "export_from_after_to": {
+      "message": "The end date must not be before the start date."
+    },
+    "export_no_days": {
+      "message": "There are no days to export in this range: it is before the balance start or in the future."
+    },
+    "export_no_media_folder": {
+      "message": "Home Assistant has no local media folder. Nothing can be exported without it."
+    },
+    "export_write_failed": {
+      "message": "The CSV file could not be written. See the log for details."
     }
   },
   "entity": {
@@ -246,6 +261,17 @@
       "options": {
         "pc_hardware": "PC hardware",
         "monitors": "Monitors"
+      }
+    },
+    "export_period": {
+      "options": {
+        "this_week": "This week",
+        "last_week": "Last week",
+        "this_month": "This month",
+        "last_month": "Last month",
+        "this_year": "This year",
+        "last_year": "Last year",
+        "custom": "Custom range"
       }
     }
   },
@@ -481,6 +507,24 @@
         "content_transfer_encoding": {
           "name": "Transfer encoding",
           "description": "Content-Transfer-Encoding of the part; quoted-printable is decoded, otherwise leave empty."
+        }
+      }
+    },
+    "export": {
+      "name": "Export CSV",
+      "description": "Writes a CSV file with one row per day into the folder “arbeitszeit” of the local media directory and returns the path. The range starts at the balance start at the earliest and ends today at the latest.",
+      "fields": {
+        "period": {
+          "name": "Period",
+          "description": "Which days are exported."
+        },
+        "from": {
+          "name": "From",
+          "description": "First day, only for “Custom range”."
+        },
+        "to": {
+          "name": "To",
+          "description": "Last day, only for “Custom range”."
         }
       }
     }

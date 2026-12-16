@@ -35,6 +35,7 @@ from .core.schedule import resolve_holidays, scheduled_minutes, week_start
 from .core.tracker import ActionKind
 from .core.validation import ValidationError
 from .engine import Engine, detection_signature, engine_wanted
+from .export import async_export
 from .holidays import async_fetch_year
 from .notifier import async_send, spawn_send
 from .texts import ABSENCE_LABELS, WEEKDAYS, fill, translations
@@ -765,6 +766,11 @@ class Runtime:
             raise ValidationError("booking_not_found")
         await self._commit(bookings=[b for b in self.data.bookings if b.date != date])
         return {}
+
+    @_translated
+    async def export(self, period: str, **bounds: date) -> dict[str, Any]:
+        path = await async_export(self, period, bounds.get("from"), bounds.get("to"))
+        return {"path": str(path)}
 
     @_translated
     async def confirm_einsatz(self, alarm_time: datetime) -> dict[str, Any]:

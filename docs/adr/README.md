@@ -10,3 +10,4 @@ Decisions a future reader would otherwise undo. Code comments are not used for t
 - [0006. No code comments](0006-no-code-comments.md)
 - [0007. Tuning with live data](0007-tuning-with-live-data.md)
 - [0008. Reports and the booking reminder](0008-reports-and-reminder.md)
+- [0009. CSV export](0009-csv-export.md)

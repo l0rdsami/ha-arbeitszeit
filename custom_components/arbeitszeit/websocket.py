@@ -1,11 +1,12 @@
 import functools
 from datetime import date
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 from homeassistant.components import websocket_api
+from homeassistant.components.http.auth import async_sign_path
 from homeassistant.components.script import blueprint_in_script
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -13,7 +14,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL_UPDATED
 from .engine import signal_values
+from .export import PERIODS, SIGNED_FOR, URL
 from .sensor import h, iso, period, status_of
+from .texts import refusal
 
 if TYPE_CHECKING:
     from .runtime import Runtime
@@ -98,6 +101,24 @@ async def ws_answer_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> A
     return {}
 
 
+@_command(
+    {
+        vol.Required("type"): "arbeitszeit/export",
+        vol.Required("period"): vol.In(PERIODS),
+        vol.Optional("from"): cv.date,
+        vol.Optional("to"): cv.date,
+    }
+)
+async def ws_export(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
+    bounds = {k: msg[k] for k in ("from", "to") if k in msg}
+    try:
+        result = await runtime.export(msg["period"], **bounds)
+    except HomeAssistantError as err:
+        return ("export_failed", await refusal(hass, err) or "Export fehlgeschlagen.")
+    name = Path(result["path"]).name
+    return {"name": name, "url": async_sign_path(hass, f"{URL}/{name}", SIGNED_FOR)}
+
+
 @websocket_api.websocket_command({vol.Required("type"): "arbeitszeit/subscribe"})
 @callback
 def ws_subscribe(
@@ -148,5 +169,12 @@ async def ws_detection(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
 
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
-    for command in (ws_week, ws_answer_break, ws_subscribe, ws_summary, ws_detection):
+    for command in (
+        ws_week,
+        ws_answer_break,
+        ws_subscribe,
+        ws_summary,
+        ws_detection,
+        ws_export,
+    ):
         websocket_api.async_register_command(hass, command)

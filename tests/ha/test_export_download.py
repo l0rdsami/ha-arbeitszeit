@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from yarl import URL
 
-from ._export import http_up, month
+from ._export import admin_token, http_up, month
 from ._helpers import setup
 from ._store_data import KEY, file_of
 
@@ -13,7 +13,7 @@ BASE = "/api/arbeitszeit/export"
 
 
 async def ask(hass, hass_ws_client, **fields) -> dict:
-    ws = await hass_ws_client(hass)
+    ws = await hass_ws_client(hass, await admin_token(hass))
     await ws.send_json_auto_id({"type": "arbeitszeit/export", **fields})
     return await ws.receive_json()
 
@@ -57,7 +57,7 @@ async def test_a_logged_in_request_can_download_without_a_signature(
     hass, hass_storage, freezer, hass_ws_client, hass_client, media
 ):
     await prepared(hass, hass_storage, freezer, hass_ws_client)
-    client = await hass_client()
+    client = await hass_client(await admin_token(hass))
 
     response = await client.get(f"{BASE}/{NAME}")
 
@@ -97,7 +97,7 @@ async def test_only_export_files_of_the_folder_are_served(
     (media / "secret.csv").write_text("secret")
     (media / "arbeitszeit" / "notes.txt").write_text("secret")
     (media / "arbeitszeit" / f"{NAME}.bak").write_text("secret")
-    client = await hass_client()
+    client = await hass_client(await admin_token(hass))
 
     response = await client.get(URL(f"{BASE}/{path}", encoded=True))
 
@@ -110,7 +110,7 @@ async def test_a_deleted_file_is_not_found(
 ):
     await prepared(hass, hass_storage, freezer, hass_ws_client)
     (media / "arbeitszeit" / NAME).unlink()
-    client = await hass_client()
+    client = await hass_client(await admin_token(hass))
 
     response = await client.get(f"{BASE}/{NAME}")
 
@@ -156,6 +156,6 @@ async def test_the_view_works_when_the_integration_was_set_up_after_http(
     folder: Path = media / "arbeitszeit"
     folder.mkdir()
     (folder / NAME).write_bytes(b"x")
-    client = await hass_client()
+    client = await hass_client(await admin_token(hass))
 
     assert (await client.get(f"{BASE}/{NAME}")).status == 200

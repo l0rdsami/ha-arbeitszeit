@@ -7,6 +7,7 @@ from homeassistant.exceptions import ServiceValidationError
 
 from .const import DOMAIN
 from .core.model import AbsenceKind, SessionKind
+from .export import PERIODS
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -62,6 +63,11 @@ SERVICES: dict[str, dict] = {
     },
     "set_booking": {**DATE, Req("hours"): cv.string, **NOTE},
     "delete_booking": DATE,
+    "export": {
+        Req("period"): vol.In(PERIODS),
+        Opt("from"): cv.date,
+        Opt("to"): cv.date,
+    },
     "confirm_einsatz": {Req("alarm_time"): cv.datetime},
     "edit_einsatz": {
         **SESSION_ID,

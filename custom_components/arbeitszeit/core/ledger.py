@@ -53,6 +53,17 @@ class DayFigures(PeriodFigures):
         return self.booked - (self.worked if self.excluded else self.credited)
 
 
+@dataclass(frozen=True)
+class ExportDay:
+    figures: DayFigures
+    holiday: bool
+    absence: AbsenceKind | None
+    begin: datetime | None
+    end: datetime | None
+    breaks: timedelta | None
+    balance: timedelta
+
+
 def _overlap(
     a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime
 ) -> timedelta:
@@ -105,17 +116,28 @@ class Ledger:
             self._absences.get(day),
         )
 
-    def _worked(self, day: date) -> timedelta:
+    def _work(
+        self, day: date
+    ) -> tuple[timedelta, datetime | None, datetime | None, timedelta]:
         lo, hi = self._at(day), self._at(day + timedelta(days=1))
-        total = ZERO
+        total = breaks = ZERO
+        begin = end = None
         for s in self._sessions:
             if s.kind is not SessionKind.WORK:
                 continue
-            total += _overlap(s.start, self._end(s), lo, hi)
+            stop = self._end(s)
+            part = _overlap(s.start, stop, lo, hi)
+            if part > ZERO:
+                begin = min(begin or hi, max(s.start, lo))
+                end = max(end or lo, min(stop, hi))
+            total += part
             for b in s.breaks:
                 if b.status is BreakStatus.DEDUCTED:
-                    total -= _overlap(b.start, b.end, lo, hi)
-        return total
+                    breaks += _overlap(b.start, b.end, lo, hi)
+        return total - breaks, begin, end, breaks
+
+    def _worked(self, day: date) -> timedelta:
+        return self._work(day)[0]
 
     def _einsatz_window(self, day: date) -> tuple[datetime, datetime]:
         return (
@@ -283,6 +305,35 @@ class Ledger:
 
     def closing_balance(self, last: date) -> timedelta:
         return self._total(last + timedelta(days=1), last)
+
+    def export_days(self, first: date, last: date) -> list[ExportDay]:
+        balance = self.closing_balance(first - timedelta(days=1))
+        rows = []
+        for figures in self.days(first, (last - first).days + 1):
+            day = figures.day
+            if not figures.excluded:
+                balance += figures.delta
+            balance += sum(
+                (
+                    timedelta(minutes=a.minutes)
+                    for a in self._adjustments
+                    if a.date == day
+                ),
+                ZERO,
+            )
+            _, begin, end, breaks = self._work(day)
+            rows.append(
+                ExportDay(
+                    figures=figures,
+                    holiday=day in self._holidays,
+                    absence=self._absences.get(day),
+                    begin=begin,
+                    end=end,
+                    breaks=None if begin is None else breaks,
+                    balance=balance,
+                )
+            )
+        return rows
 
     def booked_diff(self, day: date) -> timedelta | None:
         return self.day(day).diff

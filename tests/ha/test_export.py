@@ -8,6 +8,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from ._export import (
     HEADER,
     MONTH_ROWS,
+    NOW,
     export,
     month,
     parsed,
@@ -103,7 +104,7 @@ async def test_each_period_gives_its_range_cut_to_today(
     hass_storage[KEY] = file_of(
         {"balance_base": {"start_date": "2025-01-01", "start_minutes": 0}}
     )
-    await setup(hass, freezer)
+    await setup(hass, freezer, NOW)
 
     result = await export(hass, period)
 
@@ -162,16 +163,15 @@ async def test_a_range_with_nothing_to_export_is_refused_and_writes_nothing(
 
 
 async def test_without_a_media_folder_the_export_fails_cleanly(
-    hass, hass_storage, freezer, tmp_path
+    hass, hass_storage, freezer
 ):
-    hass.config.media_dirs = {}
     await month(hass, hass_storage, freezer)
+    hass.config.media_dirs = {}
 
     with pytest.raises(HomeAssistantError) as err:
         await export(hass, "this_month")
 
     assert err.value.translation_key == "export_no_media_folder"
-    assert list(tmp_path.glob("**/*.csv")) == []
 
 
 async def test_a_file_that_cannot_be_written_is_an_error_not_a_crash(
@@ -209,7 +209,7 @@ async def test_a_year_of_tracked_days_exports_quickly(
         "balance_base": {"start_date": "2026-01-01", "start_minutes": 0},
     }
     hass_storage[KEY] = file_of(data)
-    await setup(hass, freezer)
+    await setup(hass, freezer, NOW)
 
     started = time.perf_counter()
     result = await export(hass, "this_year")

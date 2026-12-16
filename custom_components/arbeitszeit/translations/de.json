@@ -139,6 +139,21 @@
     },
     "einsatz_no_match": {
       "message": "Kein Einsatz mit Alarm zu dieser Zeit (±2 Minuten)."
+    },
+    "export_range_missing": {
+      "message": "Für einen eigenen Zeitraum bitte „von“ und „bis“ angeben."
+    },
+    "export_from_after_to": {
+      "message": "Das Enddatum darf nicht vor dem Startdatum liegen."
+    },
+    "export_no_days": {
+      "message": "In diesem Zeitraum gibt es keine Tage zum Exportieren: Er liegt vor dem Saldo-Start oder in der Zukunft."
+    },
+    "export_no_media_folder": {
+      "message": "Home Assistant hat keinen lokalen Medienordner. Ohne ihn lässt sich nichts exportieren."
+    },
+    "export_write_failed": {
+      "message": "Die CSV-Datei konnte nicht geschrieben werden. Details stehen im Protokoll."
     }
   },
   "entity": {
@@ -246,6 +261,17 @@
       "options": {
         "pc_hardware": "PC-Hardware",
         "monitors": "Monitore"
+      }
+    },
+    "export_period": {
+      "options": {
+        "this_week": "Diese Woche",
+        "last_week": "Letzte Woche",
+        "this_month": "Dieser Monat",
+        "last_month": "Letzter Monat",
+        "this_year": "Dieses Jahr",
+        "last_year": "Letztes Jahr",
+        "custom": "Eigener Zeitraum"
       }
     }
   },
@@ -481,6 +507,24 @@
         "content_transfer_encoding": {
           "name": "Übertragungskodierung",
           "description": "Content-Transfer-Encoding des Teils; quoted-printable wird dekodiert, sonst leer lassen."
+        }
+      }
+    },
+    "export": {
+      "name": "CSV exportieren",
+      "description": "Schreibt eine CSV-Datei mit einer Zeile pro Tag in den Ordner „arbeitszeit“ des lokalen Medienordners und gibt den Pfad zurück. Der Zeitraum beginnt frühestens am Saldo-Start und endet spätestens heute.",
+      "fields": {
+        "period": {
+          "name": "Zeitraum",
+          "description": "Welche Tage exportiert werden."
+        },
+        "from": {
+          "name": "Von",
+          "description": "Erster Tag, nur bei „Eigener Zeitraum“."
+        },
+        "to": {
+          "name": "Bis",
+          "description": "Letzter Tag, nur bei „Eigener Zeitraum“."
         }
       }
     }

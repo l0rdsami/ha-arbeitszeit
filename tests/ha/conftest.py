@@ -46,9 +46,9 @@ def wait_for_the_notify_sends(hass):
     hass.async_block_till_done = block
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def media(hass, tmp_path) -> Path:
-    folder = tmp_path / "media"
+    folder = tmp_path / "local-media"
     folder.mkdir()
     hass.config.media_dirs = {"local": str(folder)}
     return folder

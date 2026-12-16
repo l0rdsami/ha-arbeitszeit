@@ -142,3 +142,11 @@ async def export(hass, period: str, **more) -> dict:
 
 async def http_up(hass) -> None:
     assert await async_setup_component(hass, "http", {})
+
+
+async def admin_token(hass) -> str:
+    user = await hass.auth.async_create_user("Admin", group_ids=["system-admin"])
+    refresh = await hass.auth.async_create_refresh_token(
+        user, "https://example.com/app"
+    )
+    return hass.auth.async_create_access_token(refresh)

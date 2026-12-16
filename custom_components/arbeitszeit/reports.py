@@ -223,11 +223,19 @@ class Reporter:
             "days_without_booking": summary.days_without_booking,
         }
 
+    async def _attach_csv(self, payload: dict[str, Any]) -> None:
+        try:
+            payload["csv_path"] = (await self.runtime.export("last_month"))["path"]
+        except HomeAssistantError as err:
+            _LOGGER.warning("Could not write the CSV of %s: %s", payload["month"], err)
+
     async def _deliver(self, due: list[Due]) -> None:
         try:
             for field, key, event, payload in due:
                 sent = self.runtime.data.reports or ReportsSent()
                 await self.runtime.set_reports(replace(sent, **{field: key}))
+                if field == "monthly":
+                    await self._attach_csv(payload)
                 self.runtime.hass.bus.async_fire(event, payload)
         except HomeAssistantError:
             _LOGGER.warning("Could not save that a report was sent")
