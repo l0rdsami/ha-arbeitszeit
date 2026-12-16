@@ -1005,10 +1005,8 @@ var Fe = o`
 			let t = await this.hass.callWS({
 				type: "arbeitszeit/export",
 				period: this._exportPeriod,
-				...e && {
-					from: this._exportFrom,
-					to: this._exportTo
-				}
+				...e && this._exportFrom && { from: this._exportFrom },
+				...e && this._exportTo && { to: this._exportTo }
 			}), n = document.createElement("a");
 			n.href = t.url, n.download = t.name, n.click();
 		} catch (e) {

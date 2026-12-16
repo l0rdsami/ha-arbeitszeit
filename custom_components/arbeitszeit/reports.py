@@ -233,9 +233,9 @@ class Reporter:
         try:
             for field, key, event, payload in due:
                 sent = self.runtime.data.reports or ReportsSent()
-                await self.runtime.set_reports(replace(sent, **{field: key}))
                 if field == "monthly":
                     await self._attach_csv(payload)
+                await self.runtime.set_reports(replace(sent, **{field: key}))
                 self.runtime.hass.bus.async_fire(event, payload)
         except HomeAssistantError:
             _LOGGER.warning("Could not save that a report was sent")

@@ -122,6 +122,7 @@ class Ledger:
         lo, hi = self._at(day), self._at(day + timedelta(days=1))
         total = breaks = ZERO
         begin = end = None
+        running = False
         for s in self._sessions:
             if s.kind is not SessionKind.WORK:
                 continue
@@ -130,11 +131,12 @@ class Ledger:
             if part > ZERO:
                 begin = min(begin or hi, max(s.start, lo))
                 end = max(end or lo, min(stop, hi))
+                running = running or (s.end is None and stop < hi)
             total += part
             for b in s.breaks:
                 if b.status is BreakStatus.DEDUCTED:
                     breaks += _overlap(b.start, b.end, lo, hi)
-        return total - breaks, begin, end, breaks
+        return total - breaks, begin, None if running else end, breaks
 
     def _worked(self, day: date) -> timedelta:
         return self._work(day)[0]

@@ -78,7 +78,8 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
       const file = await this.hass!.callWS<{ url: string; name: string }>({
         type: "arbeitszeit/export",
         period: this._exportPeriod,
-        ...(custom && { from: this._exportFrom, to: this._exportTo }),
+        ...(custom && this._exportFrom && { from: this._exportFrom }),
+        ...(custom && this._exportTo && { to: this._exportTo }),
       });
       const link = document.createElement("a");
       link.href = file.url;
