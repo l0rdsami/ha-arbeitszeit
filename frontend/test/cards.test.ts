@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../src/main";
 import type { Hass } from "../src/types";
 import {
-  EMPTY_WEEK,
   SUMMARY,
   WEEK,
   session,
   click,
   fakeHass,
+  openSession,
+  press,
   q,
   qa,
   settle,
@@ -214,75 +215,65 @@ describe("arbeitszeit-week", () => {
   });
 });
 describe("arbeitszeit-sessions", () => {
-  it("lists the sessions of the week with times, kind and note", async () => {
+  it("shows all seven days and opens today", async () => {
     const el = await mount("arbeitszeit-sessions", fakeHass());
-    expect(qa(el, "[data-session]")).toHaveLength(3);
-    expect(t(q(el, "[data-session=s2]"))).toContain("08:30");
+    expect(qa(el, "[data-day]")).toHaveLength(7);
+    expect(
+      qa(el, '[data-day][aria-expanded="true"]').map((n) => n.dataset.day),
+    ).toEqual(["2026-12-09"]);
+  });
+  it("shows the sessions of a tapped day with times, kind and note", async () => {
+    const el = await mount("arbeitszeit-sessions", fakeHass());
+    await press(el, '[data-day="2026-12-08"]');
+    expect(qa(el, "[data-session]")).toHaveLength(2);
+    expect(t(q(el, "[data-session=s2]"))).toContain("08:30–12:00");
     expect(t(q(el, "[data-session=s2]"))).toContain("Plan");
     expect(t(q(el, "[data-session=s3]"))).toContain("Einsatz");
   });
-  it("marks an open call-out as unconfirmed and a confirmed one not", async () => {
-    const week = structuredClone(WEEK);
-    week.days[1].sessions.push(
-      session("s4", {
-        date: "2026-12-08",
-        kind: "einsatz",
-        confirmed: false,
-        start_time: "21:00",
-        end_time: "21:20",
-      }),
-    );
-    const el = await mount(
-      "arbeitszeit-sessions",
-      fakeHass({ "arbeitszeit/week": week }),
-    );
-    expect(t(q(el, "[data-session=s4]"))).toContain("unbestätigt");
-    expect(t(q(el, "[data-session=s3]"))).not.toContain("unbestätigt");
+  it("hides breaks when show_breaks is off", async () => {
+    const el = await mount("arbeitszeit-sessions", fakeHass(), {
+      show_breaks: false,
+    });
+    await openSession(el, "2026-12-07", "s1");
+    expect(q(el, "[data-gap]")).toBeNull();
+    expect(q(el, "[data-action=toggle-break]")).toBeNull();
+    expect(t(q(el, "[data-session=s1]"))).not.toContain("Pause");
   });
-  it("says so when there are none", async () => {
-    const el = await mount(
-      "arbeitszeit-sessions",
-      fakeHass({ "arbeitszeit/week": EMPTY_WEEK }),
-    );
-    expect(text(el)).toContain("Keine Sitzungen");
+  it("shows breaks when show_breaks is on", async () => {
+    const el = await mount("arbeitszeit-sessions", fakeHass());
+    await openSession(el, "2026-12-07", "s1");
+    expect(t(q(el, "[data-session=s1]"))).toContain("1 Pause");
+    expect(q(el, "[data-action=toggle-break]")).not.toBeNull();
   });
   it("edits through arbeitszeit.edit_session with exact times", async () => {
     const hass = fakeHass();
     const el = await mount("arbeitszeit-sessions", hass);
-    click(el, "[data-session=s1] [data-action=edit]");
-    await settle(el);
+    await openSession(el, "2026-12-07", "s1");
     type(el, "start", "8h");
-    click(el, "[data-action=save]");
-    await settle(el);
+    await press(el, "[data-action=save]");
     expect(hass.callService).not.toHaveBeenCalled();
     expect(q(el, "[data-error]")).not.toBeNull();
-    type(el, "start", "08:15");
-    click(el, "[data-action=save]");
-    await settle(el);
+    type(el, "start", "815");
+    await press(el, "[data-action=save]");
     expect(hass.callService).toHaveBeenCalledWith(
       "arbeitszeit",
       "edit_session",
-      {
-        session_id: "s1",
-        start: "2026-12-07 08:15:00",
-      },
+      { session_id: "s1", start: "2026-12-07 08:15:00" },
     );
+    expect(q(el, "[data-editor]")).toBeNull();
   });
   it("deletes only after a confirmation and reloads the week", async () => {
     const hass = fakeHass();
     const el = await mount("arbeitszeit-sessions", hass);
+    await openSession(el, "2026-12-08", "s2");
     const before = hass.callWS.mock.calls.length;
-    click(el, "[data-session=s2] [data-action=delete]");
-    await settle(el);
+    await press(el, "[data-action=delete]");
     expect(hass.callService).not.toHaveBeenCalled();
-    click(el, "[data-action=confirm-delete]");
-    await settle(el);
+    await press(el, "[data-action=confirm-delete]");
     expect(hass.callService).toHaveBeenCalledWith(
       "arbeitszeit",
       "delete_session",
-      {
-        session_id: "s2",
-      },
+      { session_id: "s2" },
     );
     expect(hass.callWS.mock.calls.length).toBeGreaterThan(before);
   });
@@ -377,8 +368,7 @@ describe("service errors in German", () => {
         "exceptions",
         "arbeitszeit",
       );
-      click(el, "[data-session=s1] [data-action=edit]");
-      await settle(el);
+      await openSession(el, "2026-12-07", "s1");
       type(el, "end", "07:00");
       click(el, "[data-action=save]");
       await settle(el);
@@ -420,16 +410,15 @@ describe("live refresh", () => {
     expect(q(el, "[data-tile=today]")).not.toBeNull();
     expect(q(el, "[data-unavailable]")).toBeNull();
   });
-  it("does not reload under an open edit form", async () => {
+  it("reloads under an open editor and keeps what is being typed", async () => {
     const hass = fakeHass();
     const el = await mount("arbeitszeit-sessions", hass);
-    click(el, "[data-session=s1] [data-action=edit]");
-    await settle(el);
+    await openSession(el, "2026-12-07", "s1");
     type(el, "end", "11:30");
     hass.callWS.mockClear();
     hass.changed();
     await settle(el);
-    expect(hass.callWS).not.toHaveBeenCalled();
+    expect(hass.callWS).toHaveBeenCalled();
     expect((q(el, "[data-field=end]") as HTMLInputElement).value).toBe("11:30");
   });
 });

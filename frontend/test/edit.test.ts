@@ -12,6 +12,11 @@ const session: SessionView = {
   source: "manual",
   running: false,
   confirmed: true,
+  no_credit: false,
+  employer_minutes: null,
+  crosses_cutoff: false,
+  too_long: false,
+  credit_date: null,
   breaks: [],
 };
 describe("validTime", () => {
@@ -49,6 +54,12 @@ describe("buildEditSession", () => {
     expect(
       buildEditSession(running, { start: "08:30", end: "", note: "" }),
     ).toEqual({ session_id: "abc", start: "2026-12-07 08:30:00" });
+  });
+  it("sends nothing for fields that were never touched", () => {
+    expect(buildEditSession(session, { note: "Plan" })).toEqual({
+      session_id: "abc",
+      note: "Plan",
+    });
   });
   it("lets an end before the start through: the integration judges that", () => {
     expect(
@@ -92,6 +103,25 @@ describe("overnight sessions", () => {
     expect(
       buildEditSession(night, { start: "23:15", end: "00:40", note: "" }),
     ).toEqual({ session_id: "abc", start: "2026-12-08 23:15:00" });
+  });
+  it("keeps the end on the start day when it no longer passes midnight", () => {
+    expect(buildEditSession(night, { end: "23:50" })).toEqual({
+      session_id: "abc",
+      end: "2026-12-08 23:50:00",
+    });
+  });
+  it("ends a running session on the next day when the end lies before the start", () => {
+    const running = {
+      ...session,
+      start_time: "22:00",
+      end_date: null,
+      end_time: null,
+      running: true,
+    };
+    expect(buildEditSession(running, { end: "00:30" })).toEqual({
+      session_id: "abc",
+      end: "2026-12-08 00:30:00",
+    });
   });
   it("keeps a running session's end alone", () => {
     const running = {

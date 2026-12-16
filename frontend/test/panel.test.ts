@@ -6,6 +6,8 @@ import {
   click,
   day,
   fakeHass,
+  openSession,
+  press,
   q,
   session,
   settle,
@@ -19,7 +21,6 @@ const PANEL_WEEK: WeekData = {
     day(0, { worked_h: 4, sessions: [session("s1")] }),
     ...[1, 2, 3, 4, 5, 6].map((i) => day(i)),
   ],
-  forms: { sitzung_nachtragen: "script.late" },
 };
 const GERMAN: Record<string, string> = {
   "component.arbeitszeit.exceptions.session_overlap.message":
@@ -59,16 +60,15 @@ beforeEach(() => {
   document.body.innerHTML = "";
 });
 describe("the panel", () => {
-  it("asks for the current week and shows its days with times and Soll/Ist", async () => {
+  it("asks for the current week and shows its figures", async () => {
     const hass = panelHass();
     const el = await mount(hass);
     expect(hass.callWS).toHaveBeenCalledWith({ type: "arbeitszeit/week" });
     const shown = text(el);
-    expect(shown).toContain("KW 50");
-    expect(shown).toContain("08:00");
-    expect(shown).toContain("12:00");
-    expect(shown).toContain("4:00");
-    expect(shown).toContain("7:00");
+    expect(shown).toContain("7.–13. Dezember");
+    expect(shown).toContain("7:30");
+    expect(shown).toContain("von 35:00 h diese Woche");
+    expect(shown).toContain("Saldo bis gestern +3:30 h");
   });
   it("navigates to the previous week", async () => {
     const hass = panelHass();
@@ -84,14 +84,10 @@ describe("the panel", () => {
     const hass = panelHass();
     hass.callService.mockRejectedValueOnce(validationError);
     const el = await mount(hass);
-    click(el, "[data-session=s1] [data-action=edit]");
-    await settle(el);
-    const start = field(el, "start");
+    await openSession(el, "2026-12-07", "s1");
     const save = async (value: string) => {
-      start.value = value;
-      start.dispatchEvent(new Event("input"));
-      click(el, "[data-action=save]");
-      await settle(el);
+      type(el, "start", value);
+      await press(el, "[data-action=save]");
     };
     await save("viertel nach");
     expect(hass.callService).not.toHaveBeenCalled();
@@ -100,30 +96,25 @@ describe("the panel", () => {
     expect(errorText(el)).toBe(
       "Die Sitzung überschneidet sich mit einer anderen Sitzung",
     );
+    expect(field(el, "start").value).toBe("07:00");
     await save("08:15");
     expect(hass.callService).toHaveBeenLastCalledWith(
       "arbeitszeit",
       "edit_session",
-      {
-        session_id: "s1",
-        start: "2026-12-07 08:15:00",
-      },
+      { session_id: "s1", start: "2026-12-07 08:15:00" },
     );
   });
   it("deletes a session after confirmation", async () => {
     const hass = panelHass();
     const el = await mount(hass);
-    click(el, "[data-session=s1] [data-action=delete]");
-    await settle(el);
+    await openSession(el, "2026-12-07", "s1");
+    await press(el, "[data-action=delete]");
     expect(hass.callService).not.toHaveBeenCalled();
-    click(el, "[data-action=confirm-delete]");
-    await settle(el);
+    await press(el, "[data-action=confirm-delete]");
     expect(hass.callService).toHaveBeenCalledWith(
       "arbeitszeit",
       "delete_session",
-      {
-        session_id: "s1",
-      },
+      { session_id: "s1" },
     );
   });
   it("answers a break question over the websocket", async () => {
@@ -136,16 +127,6 @@ describe("the panel", () => {
       break_id: "b1",
       deduct: true,
     });
-  });
-  it("opens a form script in the more-info dialog", async () => {
-    const hass = panelHass();
-    const el = await mount(hass);
-    const opened = vi.fn();
-    el.addEventListener("hass-more-info", (e) =>
-      opened((e as CustomEvent).detail),
-    );
-    click(el, "[data-form=sitzung_nachtragen]");
-    expect(opened).toHaveBeenCalledWith({ entityId: "script.late" });
   });
   it("says so when the data cannot be loaded", async () => {
     const hass = panelHass();
@@ -171,13 +152,9 @@ describe("edits and refresh", () => {
     ];
     const hass = panelHass(night);
     const el = await mount(hass);
-    click(el, "[data-session=n1] [data-action=edit]");
-    await settle(el);
-    const end = field(el, "end");
-    end.value = "00:50";
-    end.dispatchEvent(new Event("input"));
-    click(el, "[data-action=save]");
-    await settle(el);
+    await openSession(el, "2026-12-08", "n1");
+    type(el, "end", "00:50");
+    await press(el, "[data-action=save]");
     expect(hass.callService).toHaveBeenCalledWith(
       "arbeitszeit",
       "edit_session",
@@ -222,6 +199,9 @@ describe("edits and refresh", () => {
         failing,
         GERMAN,
       );
+    async function openMenu(el: Awaited<ReturnType<typeof mount>>) {
+      await press(el, "[data-action=menu]");
+    }
     function choose(el: HTMLElement, value: string) {
       const select = field(el, "export-period") as unknown as HTMLSelectElement;
       select.value = value;
@@ -230,6 +210,7 @@ describe("edits and refresh", () => {
     it("creates this month's export and downloads it through the signed path", async () => {
       const hass = exportHass();
       const el = await mount(hass);
+      await openMenu(el);
       expect(text(el)).toContain("CSV herunterladen");
       click(el, "[data-action=export]");
       await settle(el);
@@ -242,6 +223,7 @@ describe("edits and refresh", () => {
     it("sends the chosen period", async () => {
       const hass = exportHass();
       const el = await mount(hass);
+      await openMenu(el);
       choose(el, "last_year");
       await settle(el);
       click(el, "[data-action=export]");
@@ -254,6 +236,7 @@ describe("edits and refresh", () => {
     it("asks for the first and last day only for a custom period", async () => {
       const hass = exportHass();
       const el = await mount(hass);
+      await openMenu(el);
       expect(q(el, "[data-field=export-from]")).toBeNull();
       choose(el, "custom");
       await settle(el);
@@ -276,6 +259,7 @@ describe("edits and refresh", () => {
         },
       });
       const el = await mount(hass);
+      await openMenu(el);
       choose(el, "custom");
       await settle(el);
       type(el, "export-from", "2026-11-03");
@@ -297,6 +281,7 @@ describe("edits and refresh", () => {
         },
       });
       const el = await mount(hass);
+      await openMenu(el);
       click(el, "[data-action=export]");
       await settle(el);
       expect(errorText(el)).toContain("keine Tage");
