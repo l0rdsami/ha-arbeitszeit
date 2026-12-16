@@ -161,6 +161,7 @@ async def test_leaving_the_desk_asks_with_the_three_actions(
 
     (question,) = exactly(of_tag(phone, QUESTION_TAG), 1)
     assert v(question)["data"]["channel"] == "Arbeitszeit"
+    assert v(question)["data"]["sticky"] is True
     assert action_ids(question) == [
         ("ARBEITSZEIT_STOP_LEFT", "Als ich gegangen bin (09:00)"),
         ("ARBEITSZEIT_STOP_NOW", "Jetzt"),
@@ -281,6 +282,7 @@ async def test_the_break_question_replaces_the_stop_question(
     assert QUESTION_TAG not in cleared_tags(phone)
     _stop_question, break_question = exactly(of_tag(phone, QUESTION_TAG), 2)
     assert "09:00–09:20 (20 min)" in v(break_question)["message"]
+    assert v(break_question)["data"]["sticky"] is True
     (session,) = exactly(stored(hass_storage), 1)
     (brk,) = session["breaks"]
     assert action_ids(break_question) == [

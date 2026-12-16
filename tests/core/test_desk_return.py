@@ -407,6 +407,92 @@ def test_a_return_that_fell_due_during_a_restart_waits_for_a_reading():
     assert sim.snap.hold_away is None
 
 
+def back_at_the_desk_in_the_hold(**levels):
+    sim = continued()
+    sim.sig(t(11, 5), at_desk=True, **levels)
+    return sim
+
+
+def assert_a_late_callback_changes_nothing(sim):
+    snapshot = sim.snap
+    sim.fire(TimerName.DESK_RETURN, t(11, 30))
+    assert sim.last == ()
+    assert sim.snap == snapshot
+
+
+@pytest.mark.parametrize("moment", [t(11, 7), t(11, 7, 1)])
+def test_a_departure_processed_before_the_due_callback_is_a_new_away(moment):
+    sim = back_at_the_desk_in_the_hold()
+    sim.sig(moment, at_desk=False)
+    assert sim.snap.state is AWAY
+    assert sim.snap.hold_away is None
+    assert sim.snap.away_since == moment
+    assert sim.snap.timers == {TimerName.AWAY: moment + timedelta(minutes=5)}
+    assert_a_late_callback_changes_nothing(sim)
+
+
+def test_an_unknown_reading_after_the_deadline_ends_the_hold():
+    sim = back_at_the_desk_in_the_hold()
+    sim.sig(t(11, 7, 1), at_desk=None)
+    assert sim.snap.state is WORKING
+    assert sim.snap.hold_away is None
+    assert sim.snap.timers == {}
+    assert_a_late_callback_changes_nothing(sim)
+    sim.sig(t(11, 40), at_desk=False)
+    assert sim.snap.away_since == t(11, 40)
+
+
+@pytest.mark.parametrize("reading", [False, None])
+def test_a_reading_just_before_the_deadline_keeps_the_hold(reading):
+    sim = back_at_the_desk_in_the_hold()
+    sim.sig(t(11, 6, 59), at_desk=reading)
+    sim.advance(t(12, 0))
+    assert_held(sim)
+    assert sim.snap.timers == {}
+
+
+@pytest.mark.parametrize(
+    ("reading", "state", "since"),
+    [(False, AWAY, t(18, 0)), (None, WORKING, None)],
+)
+def test_the_first_reading_after_a_restart_past_the_deadline_ends_the_hold(
+    reading, state, since
+):
+    sim = back_at_the_desk_in_the_hold()
+    sim.restore(t(18, 0))
+    sim.sig(t(18, 0), at_desk=reading)
+    assert sim.snap.hold_away is None
+    assert (sim.snap.state, sim.snap.away_since) == (state, since)
+
+
+def test_a_laptop_that_goes_idle_with_the_late_departure_does_not_back_date_it():
+    sim = back_at_the_desk_in_the_hold()
+    sim.sig(t(18, 0), at_desk=False, laptop_in_use=False)
+    assert sim.snap.away_since == t(18, 0)
+    assert sim.snap.away_cause is AwayCause.DESK
+
+
+@pytest.mark.parametrize("tap", [t(11, 26, 10), t(11, 27, 59)])
+def test_a_laptop_idle_at_a_return_out_of_the_hold_is_idle_from_the_deadline(tap):
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True, laptop_in_use=False)
+    sim.act(ActionKind.CONTINUE, tap)
+    sim.advance(t(11, 28))
+    assert sim.snap.hold_away is None
+    assert sim.snap.state is AWAY
+    assert sim.snap.away_cause is AwayCause.IDLE
+    assert sim.snap.away_since == t(11, 28)
+    sim.advance(t(11, 33))
+    assert sim.snap.state is ASKING
+
+
+def test_a_late_reading_after_an_idle_return_also_counts_from_the_deadline():
+    sim = back_at_the_desk_in_the_hold(laptop_in_use=False)
+    sim.sig(t(11, 9), at_desk=False)
+    assert sim.snap.away_cause is AwayCause.IDLE
+    assert sim.snap.away_since == t(11, 7)
+
+
 def test_a_start_debounce_next_to_a_desk_return_is_not_affected():
     sim = asking_since_1053()
     sim.act(ActionKind.STOP_NOW, t(11, 1))
