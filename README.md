@@ -28,7 +28,17 @@ Sitzungen, Pausen, Einsätzen und Soll/Ist je Tag, mit Wochen-Navigation; Sitzun
 lassen sich direkt bearbeiten und löschen (dieselben Dienste und Prüfungen wie
 sonst, Fehler erscheinen an Ort und Stelle). Im Panel beantwortest du
 offene Pausenfragen; die Formular-Skripte (Blueprints oben) öffnen per Knopf, sobald
-sie als Skripte angelegt sind.
+sie als Skripte angelegt sind. Unten steht „CSV herunterladen“ (siehe nächster Abschnitt).
+
+## CSV-Export
+
+Der Dienst `arbeitszeit.export` schreibt eine Tabelle mit einer Zeile pro Kalendertag und gibt den Pfad als Antwort zurück: `period` ist `this_week`, `last_week`, `this_month`, `last_month`, `this_year`, `last_year` oder `custom` (dann `from` und `to`). Der Zeitraum beginnt frühestens am Saldo-Start und endet spätestens heute; bleibt nichts übrig oder liegt `from` nach `to`, kommt eine Fehlermeldung und nichts wird geschrieben.
+
+- **Ort:** `arbeitszeit/arbeitszeit_<von>_<bis>.csv` im lokalen Medienordner von Home Assistant (unter Home Assistant OS `/media`), nie unter `/config/www`. Derselbe Zeitraum überschreibt seine Datei.
+- **Format:** Trennzeichen `;`, UTF-8 mit BOM, damit deutsches Excel die Datei direkt öffnet; Datum `TT.MM.JJJJ`, Stunden als Dezimalzahl mit Komma und zwei Stellen. Leere Zellen heißen „kein Wert“ (z. B. keine Buchung), nicht 0.
+- **Spalten:** Datum, Wochentag, Art (Feiertag oder Art der Abwesenheit), Beginn und Ende (erster Start, letztes Ende der Arbeit), Pausen (abgezogen), Soll, Gearbeitet, Einsatz angerechnet, Ist, Differenz, Saldo (am Ende des Tages), Gebucht, Abweichung (gebucht minus erfasst). Alle Zahlen kommen aus der Abrechnung. Ein Bürotag zeigt seine Homeoffice-Stunden, trägt aber nichts zu Differenz und Saldo bei (Differenz leer). Notizen und Kennungen stehen nicht in der Datei.
+- **Herunterladen:** Die Mediensuche von Home Assistant zeigt nur Audio, Video und Bilder, eine CSV lässt sich dort nicht öffnen. Deshalb legt „CSV herunterladen“ in der Seitenleiste die Datei an und lädt sie über eine angemeldete Adresse der Integration mit einem kurz gültigen, signierten Pfad herunter. Ausgeliefert werden nur Exportdateien aus dem Ordner `arbeitszeit`. Die Dateien bleiben im Medienordner liegen, auch wenn die Integration entfernt wird; sie lassen sich dort von Hand löschen.
+- **Monatsbericht:** Er schreibt zusätzlich die Datei des Vormonats und nennt den Pfad im Ereignis als `csv_path`. Die Benachrichtigung hat die Aktion „CSV im Panel“, die die Seitenleiste öffnet. Schlägt das Schreiben fehl, steht eine Warnung im Protokoll, und der Bericht kommt trotzdem, ohne `csv_path`.
 
 ## Lovelace-Karten
 

@@ -10,6 +10,7 @@ import {
   session,
   settle,
   text,
+  type,
 } from "./fixtures";
 const PANEL_WEEK: WeekData = {
   ...WEEK,
@@ -197,5 +198,109 @@ describe("edits and refresh", () => {
     hass.changed();
     await settle(el);
     expect(hass.callWS).toHaveBeenCalledWith({ type: "arbeitszeit/week" });
+  });
+  describe("the CSV download", () => {
+    const EXPORT = {
+      url: "/api/arbeitszeit/export/arbeitszeit_2026-12-01_2026-12-09.csv?authSig=abc",
+      name: "arbeitszeit_2026-12-01_2026-12-09.csv",
+    };
+    const downloads: { href: string; download: string }[] = [];
+    beforeEach(() => {
+      downloads.length = 0;
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
+        function (this: HTMLAnchorElement) {
+          downloads.push({
+            href: this.getAttribute("href") ?? "",
+            download: this.download,
+          });
+        },
+      );
+    });
+    const exportHass = (failing: Record<string, unknown> = {}) =>
+      fakeHass(
+        { "arbeitszeit/week": PANEL_WEEK, "arbeitszeit/export": EXPORT },
+        failing,
+        GERMAN,
+      );
+    function choose(el: HTMLElement, value: string) {
+      const select = field(el, "export-period") as unknown as HTMLSelectElement;
+      select.value = value;
+      select.dispatchEvent(new Event("change"));
+    }
+    it("creates this month's export and downloads it through the signed path", async () => {
+      const hass = exportHass();
+      const el = await mount(hass);
+      expect(text(el)).toContain("CSV herunterladen");
+      click(el, "[data-action=export]");
+      await settle(el);
+      expect(hass.callWS).toHaveBeenCalledWith({
+        type: "arbeitszeit/export",
+        period: "this_month",
+      });
+      expect(downloads).toEqual([{ href: EXPORT.url, download: EXPORT.name }]);
+    });
+    it("sends the chosen period", async () => {
+      const hass = exportHass();
+      const el = await mount(hass);
+      choose(el, "last_year");
+      await settle(el);
+      click(el, "[data-action=export]");
+      await settle(el);
+      expect(hass.callWS).toHaveBeenCalledWith({
+        type: "arbeitszeit/export",
+        period: "last_year",
+      });
+    });
+    it("asks for the first and last day only for a custom period", async () => {
+      const hass = exportHass();
+      const el = await mount(hass);
+      expect(q(el, "[data-field=export-from]")).toBeNull();
+      choose(el, "custom");
+      await settle(el);
+      type(el, "export-from", "2026-11-03");
+      type(el, "export-to", "2026-11-20");
+      click(el, "[data-action=export]");
+      await settle(el);
+      expect(hass.callWS).toHaveBeenCalledWith({
+        type: "arbeitszeit/export",
+        period: "custom",
+        from: "2026-11-03",
+        to: "2026-11-20",
+      });
+    });
+    it("leaves empty dates out of the request and shows the German refusal", async () => {
+      const hass = exportHass({
+        "arbeitszeit/export": {
+          code: "export_failed",
+          message: "Für einen eigenen Zeitraum bitte „von“ und „bis“ angeben.",
+        },
+      });
+      const el = await mount(hass);
+      choose(el, "custom");
+      await settle(el);
+      type(el, "export-from", "2026-11-03");
+      click(el, "[data-action=export]");
+      await settle(el);
+      expect(hass.callWS).toHaveBeenCalledWith({
+        type: "arbeitszeit/export",
+        period: "custom",
+        from: "2026-11-03",
+      });
+      expect(errorText(el)).toContain("„von“ und „bis“");
+      expect(downloads).toEqual([]);
+    });
+    it("shows the refusal and downloads nothing", async () => {
+      const hass = exportHass({
+        "arbeitszeit/export": {
+          code: "export_failed",
+          message: "Für diesen Zeitraum gibt es keine Tage.",
+        },
+      });
+      const el = await mount(hass);
+      click(el, "[data-action=export]");
+      await settle(el);
+      expect(errorText(el)).toContain("keine Tage");
+      expect(downloads).toEqual([]);
+    });
   });
 });

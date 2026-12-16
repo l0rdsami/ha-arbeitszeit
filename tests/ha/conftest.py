@@ -1,5 +1,6 @@
 import asyncio
 import re
+from pathlib import Path
 
 import pytest
 
@@ -43,3 +44,11 @@ def wait_for_the_notify_sends(hass):
             await original(wait_background_tasks=wait_background_tasks)
 
     hass.async_block_till_done = block
+
+
+@pytest.fixture(autouse=True)
+def media(hass, tmp_path) -> Path:
+    folder = tmp_path / "local-media"
+    folder.mkdir()
+    hass.config.media_dirs = {"local": str(folder)}
+    return folder

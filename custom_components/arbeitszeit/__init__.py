@@ -14,6 +14,7 @@ from .const import (
     UPDATE_INTERVAL_SECONDS,
 )
 from .engine import detection_signature
+from .export import async_register_view
 from .notifier import Notifier
 from .panel import (
     async_register_cards,
@@ -38,6 +39,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_services(hass)
     async_register_commands(hass)
+    async_register_view(hass)
     await async_register_cards(hass)
     return True
 

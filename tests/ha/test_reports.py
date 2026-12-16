@@ -17,6 +17,7 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.arbeitszeit.runtime import Runtime
 from custom_components.arbeitszeit.store import ArbeitszeitStore
 
+from ._export import parsed
 from ._helpers import call, local, move_to, setup
 from ._store_data import KEY, file_of, populated, stored
 from .test_options_flow import open_step, submit
@@ -1256,3 +1257,164 @@ async def test_a_failed_first_save_neither_stops_the_reports_nor_sends_last_mont
     await move_to(hass, freezer, "2026-12-01 17:01")
 
     assert [e.data["type"] for e in seen] == ["daily"]
+
+
+def monthly_events(seen) -> list:
+    return [e for e in seen if e.data["type"] == "monthly"]
+
+
+async def last_month_with_work(hass, hass_storage, freezer):
+    seen = reports(hass)
+    phone = phone_of(hass)
+    seed(hass_storage, **base_from("2026-11-01"))
+    await setup(hass, freezer, "2026-11-30 15:30", options=ON)
+    await work(hass, freezer, "2026-11-30", "08:00", "15:00")
+    await move_to(hass, freezer, "2026-11-30 20:00")
+    seen.clear()
+    phone.clear()
+    return seen, phone
+
+
+async def test_the_monthly_report_writes_last_months_file_and_names_it_in_the_event(
+    hass, hass_storage, freezer, media
+):
+    seen, _ = await last_month_with_work(hass, hass_storage, freezer)
+
+    await move_to(hass, freezer, "2026-12-01 10:00")
+
+    (report,) = monthly_events(seen)
+    name = "arbeitszeit_2026-11-01_2026-11-30.csv"
+    assert report.data["csv_path"] == str(media / "arbeitszeit" / name)
+    rows = parsed(report.data["csv_path"])
+    assert len(rows) == 31
+    assert rows[-1][:9] == [
+        "30.11.2026",
+        "Mo",
+        "",
+        "08:00",
+        "15:00",
+        "0,00",
+        "7,00",
+        "7,00",
+        "0,00",
+    ]
+
+
+async def test_the_monthly_notification_has_an_action_that_opens_the_panel(
+    hass, hass_storage, freezer, media
+):
+    _, phone = await last_month_with_work(hass, hass_storage, freezer)
+
+    await move_to(hass, freezer, "2026-12-01 10:00")
+
+    (message,) = [c for c in phone if "November" in c.data["message"]]
+    actions = message.data["data"]["actions"]
+    assert any(a["action"] == "URI" and a["uri"] == "/arbeitszeit" for a in actions)
+
+
+async def test_a_failing_write_still_sends_the_monthly_report_once_without_a_path(
+    hass, hass_storage, freezer, tmp_path, caplog
+):
+    blocker = tmp_path / "blocked"
+    blocker.write_text("")
+    hass.config.media_dirs = {"local": str(blocker)}
+    seen, phone = await last_month_with_work(hass, hass_storage, freezer)
+
+    await move_to(hass, freezer, "2026-12-01 10:00")
+    await move_to(hass, freezer, "2026-12-01 14:00")
+    await move_to(hass, freezer, "2026-12-02 10:00")
+
+    (report,) = monthly_events(seen)
+    assert "csv_path" not in report.data
+    assert len([c for c in phone if "November" in c.data["message"]]) == 1
+    assert "CSV" in caplog.text
+    assert stored(hass_storage, "reports")["monthly"] == "2026-11"
+
+
+async def test_a_month_before_the_balance_start_sends_the_report_without_a_file(
+    hass, hass_storage, freezer, media
+):
+    seen = reports(hass)
+    seed(hass_storage, **base_from("2026-12-01"))
+    await setup(hass, freezer, "2026-11-30 20:00")
+
+    await move_to(hass, freezer, "2026-12-01 10:00")
+
+    (report,) = monthly_events(seen)
+    assert "csv_path" not in report.data
+    assert list(media.iterdir()) == []
+
+
+async def test_the_monthly_report_is_not_marked_sent_before_its_file_is_written(
+    hass, hass_storage, freezer, media
+):
+    seen, _ = await last_month_with_work(hass, hass_storage, freezer)
+    gate = asyncio.Event()
+    real = Runtime.export
+
+    async def slow(self, period, **bounds):
+        await gate.wait()
+        return await real(self, period, **bounds)
+
+    with patch.object(Runtime, "export", slow):
+        freezer.move_to(local("2026-12-01 10:00"))
+        async_fire_time_changed(hass, local("2026-12-01 10:00"))
+        for _ in range(10):
+            await asyncio.sleep(0)
+        assert monthly_events(seen) == []
+        assert not (hass_storage[KEY]["data"].get("reports") or {}).get("monthly")
+        gate.set()
+        await hass.async_block_till_done()
+
+    (report,) = monthly_events(seen)
+    assert report.data["csv_path"].endswith("arbeitszeit_2026-11-01_2026-11-30.csv")
+    assert stored(hass_storage, "reports")["monthly"] == "2026-11"
+
+
+async def test_a_reload_during_the_csv_write_sends_one_report_and_keeps_new_data(
+    hass, hass_storage, freezer, media
+):
+    seen, phone = await last_month_with_work(hass, hass_storage, freezer)
+    entry = hass.config_entries.async_entries("arbeitszeit")[0]
+    gate = asyncio.Event()
+    real = Runtime.export
+    calls = []
+
+    async def held_once(self, period, **bounds):
+        calls.append(period)
+        if len(calls) == 1:
+            await gate.wait()
+        return await real(self, period, **bounds)
+
+    real_wait = asyncio.wait
+
+    async def unload_wait_expires(fs, **kw):
+        if kw.get("timeout") == 10:
+            return set(), set(fs)
+        return await real_wait(fs, **kw)
+
+    async def spin():
+        for _ in range(20):
+            await asyncio.sleep(0)
+
+    with (
+        patch.object(Runtime, "export", held_once),
+        patch("asyncio.wait", unload_wait_expires),
+    ):
+        freezer.move_to(local("2026-12-01 10:00"))
+        async_fire_time_changed(hass, local("2026-12-01 10:00"))
+        await spin()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await spin()
+        await call(hass, "set_booking", date="2026-11-30", hours="7")
+        gate.set()
+        await spin()
+        await hass.async_block_till_done()
+
+    assert len(monthly_events(seen)) == 1
+    assert len([c for c in phone if "November" in c.data["message"]]) == 1
+    assert stored(hass_storage, "bookings") == [
+        {"date": "2026-11-30", "minutes": 420, "note": ""}
+    ]
+    assert stored(hass_storage, "reports")["monthly"] == "2026-11"

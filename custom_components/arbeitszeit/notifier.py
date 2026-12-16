@@ -250,7 +250,12 @@ class Notifier:
 
     def _report(self, data: Any) -> None:
         if data.get("type") == "monthly":
-            self._push("report monthly", report_texts.monthly(data), MONTHLY_TAG)
+            self._push(
+                "report monthly",
+                report_texts.monthly(data),
+                MONTHLY_TAG,
+                [_button("URI", "CSV im Panel", uri=f"/{PANEL_PATH}")],
+            )
             return
         today = dt_util.now().date()
         self._push(

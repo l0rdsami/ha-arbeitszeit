@@ -1,6 +1,11 @@
 import { css, html, nothing } from "lit";
 import { cardStyles } from "./cards/base";
-import { ArbeitszeitWeekCard, weekStyles } from "./cards/week-card";
+import {
+  ArbeitszeitWeekCard,
+  button,
+  field,
+  weekStyles,
+} from "./cards/week-card";
 import {
   formatDay,
   formatDelta,
@@ -24,16 +29,34 @@ const ABSENCE: Record<string, string> = {
   sonstiges: "Sonstiges",
   buerotag: "Bürotag",
 };
+const EXPORT_PERIODS: Record<string, string> = {
+  this_week: "Diese Woche",
+  last_week: "Letzte Woche",
+  this_month: "Dieser Monat",
+  last_month: "Letzter Monat",
+  this_year: "Dieses Jahr",
+  last_year: "Letztes Jahr",
+  custom: "Eigener Zeitraum",
+};
 export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
   static properties = {
     ...ArbeitszeitWeekCard.properties,
     narrow: { type: Boolean, reflect: true },
+    _exportPeriod: { state: true },
+    _exportFrom: { state: true },
+    _exportTo: { state: true },
   };
   declare narrow: boolean;
+  declare private _exportPeriod: string;
+  declare private _exportFrom: string;
+  declare private _exportTo: string;
   protected readonly defaultTitle = "Arbeitszeit";
   constructor() {
     super();
     this.narrow = false;
+    this._exportPeriod = "this_month";
+    this._exportFrom = "";
+    this._exportTo = "";
     this._config = { type: "panel" };
   }
   protected body(): never {
@@ -47,6 +70,64 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
         composed: true,
       }),
     );
+  }
+  private async _export() {
+    this._actionError = undefined;
+    const custom = this._exportPeriod === "custom";
+    try {
+      const file = await this.hass!.callWS<{ url: string; name: string }>({
+        type: "arbeitszeit/export",
+        period: this._exportPeriod,
+        ...(custom && this._exportFrom && { from: this._exportFrom }),
+        ...(custom && this._exportTo && { to: this._exportTo }),
+      });
+      const link = document.createElement("a");
+      link.href = file.url;
+      link.download = file.name;
+      link.click();
+    } catch (err) {
+      this._actionError = this._errorText(err);
+    }
+  }
+  private _renderExport() {
+    return html`<section class="forms">
+      <h2>CSV herunterladen</h2>
+      <div class="buttons">
+        <select
+          data-field="export-period"
+          @change=${(e: Event) =>
+            (this._exportPeriod = (e.target as HTMLSelectElement).value)}
+        >
+          ${Object.entries(EXPORT_PERIODS).map(
+            ([value, label]) =>
+              html`<option
+                value=${value}
+                ?selected=${value === this._exportPeriod}
+              >
+                ${label}
+              </option>`,
+          )}
+        </select>
+        ${
+          this._exportPeriod === "custom"
+            ? html`${field(
+                "export-from",
+                "Von",
+                this._exportFrom,
+                (v) => (this._exportFrom = v),
+                "date",
+              )}${field(
+                "export-to",
+                "Bis",
+                this._exportTo,
+                (v) => (this._exportTo = v),
+                "date",
+              )}`
+            : nothing
+        }
+        ${button("export", "Herunterladen", () => this._export())}
+      </div>
+    </section>`;
   }
   private _renderDay(day: DayView, today: string) {
     const index = weekdayIndex(day.date);
@@ -168,7 +249,7 @@ export class ArbeitszeitPanel extends ArbeitszeitWeekCard {
                 </div>
                 ${this._renderQuestions(week)}
                 ${week.days.map((d) => this._renderDay(d, week.today))}
-                ${this._renderForms(week)}
+                ${this._renderForms(week)} ${this._renderExport()}
               `
             : this._error
               ? nothing

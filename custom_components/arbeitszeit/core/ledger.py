@@ -1,4 +1,5 @@
 from calendar import monthrange
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING
@@ -7,7 +8,7 @@ from .model import AbsenceKind, BreakStatus, SessionKind
 from .schedule import target_minutes, week_start
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
     from zoneinfo import ZoneInfo
 
     from .model import (
@@ -53,6 +54,17 @@ class DayFigures(PeriodFigures):
         return self.booked - (self.worked if self.excluded else self.credited)
 
 
+@dataclass(frozen=True)
+class ExportDay:
+    figures: DayFigures
+    holiday: bool
+    absence: AbsenceKind | None
+    begin: datetime | None
+    end: datetime | None
+    breaks: timedelta | None
+    balance: timedelta
+
+
 def _overlap(
     a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime
 ) -> timedelta:
@@ -86,6 +98,31 @@ class Ledger:
         self._adjustments = list(adjustments)
         self._bookings = {b.date: timedelta(minutes=b.minutes) for b in bookings}
         self._crediting = crediting
+        self._work_days: defaultdict[date, list[Session]] = defaultdict(list)
+        self._call_days: defaultdict[date, list[Session]] = defaultdict(list)
+        for s in self._sessions:
+            for day in self._touched(s):
+                (self._work_days if s.kind is SessionKind.WORK else self._call_days)[
+                    day
+                ].append(s)
+
+    def _local_date(self, moment: datetime) -> date:
+        return moment.astimezone(self._tz).date()
+
+    def _touched(self, s: Session) -> Iterator[date]:
+        first, last = s.start, max(self._end(s), s.start)
+        if s.kind is SessionKind.WORK:
+            span = [self._local_date(first), self._local_date(last)]
+        else:
+            credit = self._local_date(s.start)
+            span = [
+                self._einsatz_day(s.start),
+                self._einsatz_day(max(self._last_instant(s), s.start)),
+                credit,
+                credit + timedelta(days=1),
+            ]
+        for i in range((max(span) - min(span)).days + 1):
+            yield min(span) + timedelta(days=i)
 
     @property
     def today(self) -> date:
@@ -105,17 +142,28 @@ class Ledger:
             self._absences.get(day),
         )
 
-    def _worked(self, day: date) -> timedelta:
+    def _work(
+        self, day: date
+    ) -> tuple[timedelta, datetime | None, datetime | None, timedelta]:
         lo, hi = self._at(day), self._at(day + timedelta(days=1))
-        total = ZERO
-        for s in self._sessions:
-            if s.kind is not SessionKind.WORK:
-                continue
-            total += _overlap(s.start, self._end(s), lo, hi)
+        total = breaks = ZERO
+        begin = end = None
+        running = False
+        for s in self._work_days.get(day, ()):
+            stop = self._end(s)
+            part = _overlap(s.start, stop, lo, hi)
+            if part > ZERO:
+                begin = min(begin or hi, max(s.start, lo))
+                end = max(end or lo, min(stop, hi))
+                running = running or (s.end is None and stop < hi)
+            total += part
             for b in s.breaks:
                 if b.status is BreakStatus.DEDUCTED:
-                    total -= _overlap(b.start, b.end, lo, hi)
-        return total
+                    breaks += _overlap(b.start, b.end, max(lo, s.start), min(hi, stop))
+        return total - breaks, begin, None if running else end, breaks
+
+    def _worked(self, day: date) -> timedelta:
+        return self._work(day)[0]
 
     def _einsatz_window(self, day: date) -> tuple[datetime, datetime]:
         return (
@@ -172,9 +220,7 @@ class Ledger:
     def _einsatz_sessions(self, day: date) -> list[tuple[Session, timedelta, bool]]:
         lo, hi = self._einsatz_window(day)
         found = []
-        for s in self._sessions:
-            if s.kind is not SessionKind.EINSATZ:
-                continue
+        for s in self._call_days.get(day, ()):
             if not self.crosses_cutoff(s):
                 part, creditable = _overlap(s.start, self._end(s), lo, hi), True
             elif s.credit_next_day is None or self.needs_manual(s):
@@ -283,6 +329,35 @@ class Ledger:
 
     def closing_balance(self, last: date) -> timedelta:
         return self._total(last + timedelta(days=1), last)
+
+    def export_days(self, first: date, last: date) -> list[ExportDay]:
+        balance = self.closing_balance(first - timedelta(days=1))
+        rows = []
+        for figures in self.days(first, (last - first).days + 1):
+            day = figures.day
+            if not figures.excluded:
+                balance += figures.delta
+            balance += sum(
+                (
+                    timedelta(minutes=a.minutes)
+                    for a in self._adjustments
+                    if a.date == day
+                ),
+                ZERO,
+            )
+            _, begin, end, breaks = self._work(day)
+            rows.append(
+                ExportDay(
+                    figures=figures,
+                    holiday=day in self._holidays,
+                    absence=self._absences.get(day),
+                    begin=begin,
+                    end=end,
+                    breaks=None if begin is None else breaks,
+                    balance=balance,
+                )
+            )
+        return rows
 
     def booked_diff(self, day: date) -> timedelta | None:
         return self.day(day).diff

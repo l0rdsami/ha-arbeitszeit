@@ -156,6 +156,29 @@ delete_booking:
       selector:
         date:
 
+export:
+  fields:
+    period:
+      required: true
+      default: last_month
+      selector:
+        select:
+          translation_key: export_period
+          options:
+            - this_week
+            - last_week
+            - this_month
+            - last_month
+            - this_year
+            - last_year
+            - custom
+    from:
+      selector:
+        date:
+    to:
+      selector:
+        date:
+
 confirm_einsatz:
   fields:
     alarm_time:
