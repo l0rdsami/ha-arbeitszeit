@@ -17,4 +17,4 @@ Two live days showed a desk presence sensor that drops out many times a day, bre
 - A quoted-printable calendar part is decoded only when the mail declares it (the `content_transfer_encoding` that `imap.fetch_part` returns, passed on by the blueprint). Sniffing the text cannot tell it from plain text with an equals sign, such as `VALUE=DATE`.
 
 ## Consequences
-Tests for these rules live in `tests/ha/test_desk_return.py`, `tests/core/test_live_days.py`, `tests/core/test_tracker.py` and `tests/core/test_desk_return.py`, `tests/ha/test_amp_optional.py`.
+Tests for these rules live in `tests/ha/test_desk_return.py`, `tests/core/test_live_days.py`, `tests/core/test_tracker.py`, `tests/core/test_desk_return.py` and `tests/ha/test_amp_optional.py`.
