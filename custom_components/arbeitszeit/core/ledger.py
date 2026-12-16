@@ -112,8 +112,6 @@ class Ledger:
     def _touched(self, s: Session) -> Iterator[date]:
         first, last = s.start, max(self._end(s), s.start)
         if s.kind is SessionKind.WORK:
-            for b in s.breaks:
-                first, last = min(first, b.start), max(last, b.end)
             span = [self._local_date(first), self._local_date(last)]
         else:
             credit = self._local_date(s.start)
@@ -161,7 +159,7 @@ class Ledger:
             total += part
             for b in s.breaks:
                 if b.status is BreakStatus.DEDUCTED:
-                    breaks += _overlap(b.start, b.end, lo, hi)
+                    breaks += _overlap(b.start, b.end, max(lo, s.start), min(hi, stop))
         return total - breaks, begin, None if running else end, breaks
 
     def _worked(self, day: date) -> timedelta:
