@@ -443,17 +443,6 @@ def test_pinned_sleep_delta_with_few_off_samples_warns_once_and_keeps_the_base()
     assert notices == [WARNING]
 
 
-def test_short_shutdowns_before_long_sleeps_teach_the_base_with_a_fixed_sleep_load():
-    samples = []
-    for night in range(3):
-        start = datetime(2026, 12, 8 + night, 0, 0, tzinfo=TZ)
-        asleep = start + timedelta(minutes=40)
-        samples += quiet(30, w=25.0, start=start)
-        samples += quiet(240, w=45.0, state=SLEEP, start=asleep, lead=0)
-    calib, _, _ = feed(samples, calib=replace(PINNED, sleep_delta_w=20.0))
-    assert calib.base_w == pytest.approx(25.0)
-
-
 def test_a_step_down_to_the_default_base_stays_there_with_a_fixed_sleep_load():
     samples = (
         quiet(200, w=61.0) + quiet(150, w=41.0, start=NIGHT + timedelta(hours=4))[10:]

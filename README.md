@@ -125,7 +125,7 @@ Gespeichert wird jeder geänderte Eingang der Monitore, die der Sensor schon bei
 
 Die **Grundlast** wird nur gelernt, wenn zugleich gilt: Schreibtisch seit 10 Minuten leer, Verstärker `off`, `standby` oder keiner gewählt, PC aus oder im Ruhezustand, Laptop offline oder Uhrzeit zwischen 01:00 und 05:00, Person zu Hause (falls gewählt).
 
-Solange die Schlaf-Last weder gelernt noch fixiert ist, wird die Grundlast nur bei ausgeschaltetem PC gelernt. Die Last der Monitore wird erst gelernt, wenn Grundlast und Schlaf-Last gelernt oder fixiert sind.
+Solange die Schlaf-Last weder gelernt noch fixiert ist, wird die Grundlast nur bei ausgeschaltetem PC gelernt. Ist nur die Schlaf-Last fixiert und der PC selten lange aus, auch die Grundlast fixieren. Die Last der Monitore wird erst gelernt, wenn Grundlast und Schlaf-Last gelernt oder fixiert sind.
 
 #### Benachrichtigungen
 

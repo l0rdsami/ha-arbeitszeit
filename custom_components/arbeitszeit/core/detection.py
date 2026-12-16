@@ -448,11 +448,7 @@ def _learn_quiet(
             prov, prov_off = None, ()
 
     if calib.sleep_delta_pinned and off and not calib.base_pinned:
-        all_offs = (
-            [x for _, x in off]
-            if first
-            else [x for x, f in zip(quiet, is_off, strict=True) if f]
-        )
+        all_offs = [x for x, f in zip(quiet, is_off, strict=True) if f]
         offs = all_offs[-STEP_WINDOW:]
         if len(offs) >= MIN_SAMPLES:
             latest = statistics.median(offs)
