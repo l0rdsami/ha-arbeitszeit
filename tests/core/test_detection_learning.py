@@ -445,11 +445,14 @@ def labelled(n, w, state, start=NOON, **over):
     ]
 
 
+FIXED = Calibration(base_pinned=True, sleep_delta_pinned=True)
+
+
 def test_monitor_draw_is_learned_from_agent_sleep_at_the_desk():
     samples = labelled(60, 249.0, PcState.SLEEP)
-    calib, _, _ = feed(samples[:-1])
+    calib, _, _ = feed(samples[:-1], calib=FIXED)
     assert calib.monitors_w is None
-    calib, _, _ = feed(samples)
+    calib, _, _ = feed(samples, calib=FIXED)
     assert calib.monitors_w == pytest.approx(115.0)
 
 
@@ -459,7 +462,9 @@ def test_monitor_samples_need_the_monitor_on_the_laptop_and_someone_there():
         {"at_desk": False},
         {"monitor_laptop": None},
     ):
-        calib, learner, _ = feed(labelled(80, 249.0, PcState.SLEEP, **over))
+        calib, learner, _ = feed(
+            labelled(80, 249.0, PcState.SLEEP, **over), calib=FIXED
+        )
         assert calib.monitors_w is None
         assert learner.monitors == ()
 
@@ -467,7 +472,7 @@ def test_monitor_samples_need_the_monitor_on_the_laptop_and_someone_there():
 def test_monitor_draw_uses_the_median_of_the_last_240():
     old = labelled(240, 249.0, PcState.SLEEP)
     new = labelled(240, 284.0, PcState.SLEEP, start=NOON + timedelta(hours=5))
-    calib, learner, _ = feed(old + new)
+    calib, learner, _ = feed(old + new, calib=FIXED)
     assert len(learner.monitors) == 240
     assert calib.monitors_w == pytest.approx(150.0)
 
@@ -514,7 +519,7 @@ def test_labelled_samples_older_than_30_days_drop_out():
 
 
 def test_relearn_monitors_keeps_the_old_value_until_60_new_samples():
-    calib = Calibration(monitors_w=115.0)
+    calib = replace(FIXED, monitors_w=115.0)
     _, learner, _ = feed(labelled(10, 249.0, PcState.SLEEP), calib=calib)
     calib, learner = reset_learning(calib, learner, RelearnPart.MONITORS)
     assert calib.monitors_w == pytest.approx(115.0)
