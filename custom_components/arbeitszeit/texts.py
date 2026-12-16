@@ -3,9 +3,19 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.helpers.translation import async_get_translations
 
 from .const import DOMAIN
+from .core.model import AbsenceKind
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
+
+WEEKDAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+ABSENCE_LABELS = {
+    AbsenceKind.URLAUB: "Urlaub",
+    AbsenceKind.KRANK: "Krank",
+    AbsenceKind.GLEITTAG: "Gleittag",
+    AbsenceKind.BUEROTAG: "Bürotag",
+    AbsenceKind.SONSTIGES: "Sonstiges",
+}
 
 
 async def translations(hass: HomeAssistant, category: str) -> dict[str, str]:

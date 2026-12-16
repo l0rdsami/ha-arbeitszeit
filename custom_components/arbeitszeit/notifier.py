@@ -1,15 +1,16 @@
 import asyncio
 import logging
 from collections.abc import Callable, Coroutine
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 
+from . import report_texts
 from .const import (
     DOMAIN,
     OPT_NOTIFY,
@@ -19,6 +20,7 @@ from .const import (
 )
 from .core.model import SessionKind, TrackerState
 from .core.tracker import ActionKind
+from .panel import PANEL_PATH
 
 if TYPE_CHECKING:
     from . import ArbeitszeitConfigEntry
@@ -47,6 +49,11 @@ LIVE_EVENTS = ("started", "left_desk", "resumed", "break_question")
 EINSATZ_TAG = "arbeitszeit_einsatz"
 EINSATZ_EVENTS = ("einsatz_started", "einsatz_ended", "einsatz_check")
 NOT_OPEN = "Die Frage ist nicht mehr offen."
+REPORT_TAG = "arbeitszeit_bericht"
+REMINDER_TAG = "arbeitszeit_erinnerung"
+REPORT_EVENTS = ("report", "booking_reminder")
+BOOKING_PREFIX = "BOOKING_"
+REMINDER_DONE = "REMINDER_DONE"
 
 
 def notify_script(entry: ArbeitszeitConfigEntry) -> str | None:
@@ -146,7 +153,7 @@ class Notifier:
             async_dispatcher_connect(self.hass, SIGNAL_UPDATED, self._clear_settled),
             *(
                 self.hass.bus.async_listen(f"arbeitszeit_{name}", self._on_live)
-                for name in (*LIVE_EVENTS, *EINSATZ_EVENTS)
+                for name in (*LIVE_EVENTS, *EINSATZ_EVENTS, *REPORT_EVENTS)
             ),
         ]
 
@@ -188,7 +195,9 @@ class Notifier:
     def _on_tap(self, event: Event) -> None:
         action = str(event.data.get("action", ""))
         if self.active and action.startswith(LIVE_PREFIX):
-            self._on_live_tap(action.removeprefix(LIVE_PREFIX))
+            self._on_live_tap(
+                action.removeprefix(LIVE_PREFIX), str(event.data.get("reply_text", ""))
+            )
 
     @staticmethod
     def _local(moment: datetime) -> str:
@@ -218,6 +227,10 @@ class Notifier:
                 )
                 if start is not None and end is not None:
                     self._ask_break(str(data["break_id"]), start, end)
+            case "report":
+                self._report(data)
+            case "booking_reminder":
+                self._remind(data)
             case "einsatz_started":
                 since = self._moment(data.get("alarm_at"))
                 self._einsatz_up = True
@@ -232,6 +245,52 @@ class Notifier:
                 )
             case "einsatz_ended":
                 self._einsatz_ended(data)
+
+    def _report(self, data: Any) -> None:
+        if data.get("type") == "monthly":
+            self._push("report monthly", report_texts.monthly(data), REPORT_TAG)
+            return
+        today = dt_util.now().date()
+        self._push(
+            "report daily",
+            report_texts.daily(data, today),
+            REPORT_TAG,
+            [self._reply_button(data["date"])],
+        )
+
+    @staticmethod
+    def _reply_button(day: str) -> dict[str, str]:
+        return _button(
+            f"{LIVE_PREFIX}{BOOKING_PREFIX}{day}",
+            "Gebuchte Stunden eintragen",
+            behavior="textInput",
+        )
+
+    def _remind(self, data: Any) -> None:
+        self._push(
+            "reminder",
+            report_texts.reminder(data),
+            REMINDER_TAG,
+            [
+                _button(f"{LIVE_PREFIX}{REMINDER_DONE}", "Erledigt"),
+                _button("URI", "Öffnen", uri=f"/{PANEL_PATH}"),
+            ],
+            sticky=True,
+        )
+
+    async def _book(self, day: str, text: str) -> None:
+        try:
+            await self.runtime.set_booking(date.fromisoformat(day), text)
+        except ServiceValidationError:
+            self._push(
+                "booking refused",
+                f"Nicht übernommen: \u201e{text}\u201c ist keine Stundenangabe"
+                " (z. B. 7:30 oder 7,5).",
+                REPORT_TAG,
+                [self._reply_button(day)],
+            )
+        except HomeAssistantError:
+            _LOGGER.warning("Could not save the booked hours")
 
     def _einsatz(self, name: str, message: str, actions=None) -> None:
         self._push(f"arbeitszeit einsatz {name}", message, EINSATZ_TAG, actions)
@@ -386,7 +445,16 @@ class Notifier:
             self._question_shows = None
             self._clear_tag(QUESTION_TAG)
 
-    def _on_live_tap(self, action: str) -> None:
+    def _on_live_tap(self, action: str, reply: str) -> None:
+        if action == REMINDER_DONE:
+            self._clear_tag(REMINDER_TAG)
+            return
+        if action.startswith(BOOKING_PREFIX):
+            day = action.removeprefix(BOOKING_PREFIX)
+            self.entry.async_create_task(
+                self.hass, self._book(day, reply), "arbeitszeit booking reply"
+            )
+            return
         kind, break_id = LIVE_ACTIONS.get(action), None
         for prefix, break_kind in BREAK_ACTIONS.items():
             if kind is None and action.startswith(prefix):

@@ -20,6 +20,7 @@ from .panel import (
     async_register_panel,
     async_remove_panel,
 )
+from .reports import Reporter
 from .runtime import Runtime, calendar_enabled
 from .services import async_register_services
 from .store import ArbeitszeitStore, StoreError, async_remove_files
@@ -59,6 +60,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     if runtime.engine is not None:
         await runtime.engine.async_start()
         notifier.resume_live()
+
+    reporter = Reporter(entry, runtime)
+    await reporter.async_start()
+    entry.async_on_unload(reporter.stop)
 
     @callback
     def _tick(_now: datetime) -> None:
