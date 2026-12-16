@@ -268,6 +268,20 @@ describe("edits and refresh", () => {
         to: "2026-11-20",
       });
     });
+    it("leaves empty dates of a custom period out of the request", async () => {
+      const hass = exportHass();
+      const el = await mount(hass);
+      choose(el, "custom");
+      await settle(el);
+      type(el, "export-from", "2026-11-03");
+      click(el, "[data-action=export]");
+      await settle(el);
+      expect(hass.callWS).toHaveBeenCalledWith({
+        type: "arbeitszeit/export",
+        period: "custom",
+        from: "2026-11-03",
+      });
+    });
     it("shows the refusal and downloads nothing", async () => {
       const hass = exportHass({
         "arbeitszeit/export": {

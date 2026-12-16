@@ -6,6 +6,8 @@ from custom_components.arbeitszeit.core.model import (
     BalanceBase,
     Break,
     BreakStatus,
+    Session,
+    SessionKind,
 )
 
 from .test_ledger import FRI, MON, THU, TUE, WED, absence, h, ledger, local, work
@@ -107,3 +109,25 @@ def test_a_year_of_days_is_one_row_per_day():
 
     assert len(rows) == 341
     assert rows[-1].figures.day == date(2026, 12, 7)
+
+
+def test_a_running_session_has_no_end_but_its_hours_so_far_count():
+    running = Session("run", SessionKind.WORK, local(MON, 13))
+    now = local(MON, 15)
+    book = ledger([work(MON, 8, 10), running], now=now)
+
+    (row,) = book.export_days(MON, MON)
+
+    assert row.begin == at(MON, 8)
+    assert row.end is None
+    assert row.figures.worked == h(4)
+
+
+def test_a_session_open_since_yesterday_still_ends_at_midnight_yesterday():
+    running = Session("run", SessionKind.WORK, local(MON, 22))
+    book = ledger([running], now=local(TUE, 1))
+
+    mon, tue = book.export_days(MON, TUE)
+
+    assert mon.end == at(TUE, 0)
+    assert tue.end is None

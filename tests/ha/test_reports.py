@@ -1343,3 +1343,29 @@ async def test_a_month_before_the_balance_start_sends_the_report_without_a_file(
     (report,) = monthly_events(seen)
     assert "csv_path" not in report.data
     assert list(media.iterdir()) == []
+
+
+async def test_the_monthly_report_is_not_marked_sent_before_its_file_is_written(
+    hass, hass_storage, freezer, media
+):
+    seen, _ = await last_month_with_work(hass, hass_storage, freezer)
+    gate = asyncio.Event()
+    real = Runtime.export
+
+    async def slow(self, period, **bounds):
+        await gate.wait()
+        return await real(self, period, **bounds)
+
+    with patch.object(Runtime, "export", slow):
+        freezer.move_to(local("2026-12-01 10:00"))
+        async_fire_time_changed(hass, local("2026-12-01 10:00"))
+        for _ in range(10):
+            await asyncio.sleep(0)
+        assert monthly_events(seen) == []
+        assert not (hass_storage[KEY]["data"].get("reports") or {}).get("monthly")
+        gate.set()
+        await hass.async_block_till_done()
+
+    (report,) = monthly_events(seen)
+    assert report.data["csv_path"].endswith("arbeitszeit_2026-11-01_2026-11-30.csv")
+    assert stored(hass_storage, "reports")["monthly"] == "2026-11"

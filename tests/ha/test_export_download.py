@@ -39,6 +39,7 @@ async def test_the_panel_gets_a_signed_path_and_the_file_downloads_without_login
     assert response.content_type == "text/csv"
     assert NAME in response.headers["Content-Disposition"]
     assert "attachment" in response.headers["Content-Disposition"]
+    assert response.headers["Cache-Control"] == "no-store"
     assert await response.read() == (media / "arbeitszeit" / NAME).read_bytes()
 
 

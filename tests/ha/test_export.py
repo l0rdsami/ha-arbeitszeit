@@ -1,6 +1,9 @@
+import asyncio
+import threading
 import time
 from datetime import date, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -11,6 +14,7 @@ from ._export import (
     NOW,
     export,
     month,
+    month_data,
     parsed,
     session,
 )
@@ -218,3 +222,56 @@ async def test_a_year_of_tracked_days_exports_quickly(
     rows = parsed(result["path"])
     assert len(rows) == 1 + 345
     assert took < 5
+
+
+async def test_two_overlapping_exports_of_one_period_both_succeed_with_a_complete_file(
+    hass, hass_storage, freezer, media
+):
+    await month(hass, hass_storage, freezer)
+    barrier = threading.Barrier(2, timeout=5)
+    original = Path.replace
+
+    def meeting(self, target):
+        barrier.wait()
+        return original(self, target)
+
+    with patch.object(Path, "replace", meeting):
+        first, second = await asyncio.gather(
+            export(hass, "this_month"), export(hass, "this_month")
+        )
+
+    assert first == second
+    assert len(parsed(first["path"])) == 1 + len(MONTH_ROWS)
+    assert [p.name for p in (media / "arbeitszeit").iterdir()] == [
+        "arbeitszeit_2026-12-03_2026-12-11.csv"
+    ]
+
+
+async def test_a_failed_write_leaves_no_temporary_file_behind(
+    hass, hass_storage, freezer, media
+):
+    await month(hass, hass_storage, freezer)
+
+    def refuse(self, target):
+        raise PermissionError
+
+    with patch.object(Path, "replace", refuse), pytest.raises(HomeAssistantError):
+        await export(hass, "this_month")
+
+    assert list((media / "arbeitszeit").iterdir()) == []
+
+
+async def test_today_with_a_running_session_has_no_end(
+    hass, hass_storage, freezer, media
+):
+    running = session("s9", "work", "2026-12-11T11:00:00+00:00", None)
+    data = month_data()
+    data["sessions"] = [*data["sessions"][:-1], running]
+    hass_storage[KEY] = file_of(data)
+    await setup(hass, freezer, NOW)
+
+    last = parsed((await export(hass, "this_month"))["path"])[-1]
+
+    assert last[0] == "11.12.2026"
+    assert last[3:5] == ["12:00", ""]
+    assert last[7] == "1,00"
