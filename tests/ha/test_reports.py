@@ -1,7 +1,10 @@
 from datetime import UTC, datetime
 
 import pytest
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import CoreState
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ServiceValidationError
 from pytest_homeassistant_custom_component.common import (
     async_capture_events,
     async_fire_time_changed,
@@ -966,3 +969,228 @@ async def test_booked_office_days_and_a_booked_running_day_are_ticked(
     message = phone[-1].data["message"]
     assert "läuft" in message
     assert message.count("\N{CHECK MARK}") == 2
+
+
+MONDAY_WORK = {
+    "id": "w1",
+    "kind": "work",
+    "start": "2026-12-07T07:00:00+00:00",
+    "end": "2026-12-07T11:00:00+00:00",
+}
+
+
+async def test_nothing_is_sent_or_recorded_while_ha_is_still_starting(
+    hass, hass_storage, freezer
+):
+    seen = reports(hass)
+    seed(hass_storage, sessions=[MONDAY_WORK])
+    hass.set_state(CoreState.starting)
+    await setup(hass, freezer, f"{MONDAY} 17:00")
+
+    assert seen == []
+    assert hass_storage[KEY]["data"].get("reports") is None
+
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+
+    assert len(seen) == 1
+
+
+async def test_a_reload_in_a_running_ha_still_reports(hass, hass_storage, freezer):
+    seen = reports(hass)
+    seed(hass_storage, sessions=[MONDAY_WORK])
+    entry = await setup(hass, freezer, f"{MONDAY} 15:00")
+    assert seen == []
+
+    await restart_at(hass, freezer, entry, f"{MONDAY} 17:00")
+
+    assert len(seen) == 1
+
+
+async def test_an_unconfirmed_call_left_open_holds_only_the_report_of_its_own_day(
+    hass, hass_storage, freezer
+):
+    seen = reports(hass)
+    seed(
+        hass_storage,
+        sessions=[
+            MONDAY_WORK,
+            {
+                "id": "e1",
+                "kind": "einsatz",
+                "start": "2026-12-06T10:00:00+00:00",
+                "end": None,
+                "confirmed": False,
+            },
+        ],
+    )
+    await setup(hass, freezer, f"{MONDAY} 15:45")
+
+    await move_to(hass, freezer, f"{MONDAY} 16:00")
+
+    assert [e.data["date"] for e in seen] == [MONDAY]
+
+
+async def test_a_call_that_ended_unconfirmed_still_starts_the_30_minutes(
+    hass, hass_storage, freezer
+):
+    seen = reports(hass)
+    seed(
+        hass_storage,
+        sessions=[
+            MONDAY_WORK,
+            {
+                "id": "e1",
+                "kind": "einsatz",
+                "start": "2026-12-07T13:00:00+00:00",
+                "end": "2026-12-07T16:00:00+00:00",
+                "confirmed": False,
+            },
+        ],
+    )
+    await setup(hass, freezer, f"{MONDAY} 17:01")
+    assert seen == []
+
+    await move_to(hass, freezer, f"{MONDAY} 17:29")
+    assert seen == []
+    await move_to(hass, freezer, f"{MONDAY} 17:30")
+
+    (report,) = seen
+    assert report.data["tracked_h"] == pytest.approx(4.0)
+
+
+async def test_the_daily_balance_is_the_one_at_the_end_of_the_reported_day(
+    hass, hass_storage, freezer
+):
+    seen = reports(hass)
+    seed(hass_storage, **base_from(MONDAY))
+    await setup(hass, freezer, f"{MONDAY} 14:00")
+    await call(hass, "start")
+    await move_to(hass, freezer, "2026-12-08 00:10")
+    await call(hass, "stop")
+    await call(hass, "adjust_balance", hours="2", reason="test", date="2026-12-08")
+
+    await move_to(hass, freezer, "2026-12-08 00:40")
+
+    (report,) = seen
+    assert report.data["date"] == MONDAY
+    assert report.data["balance_h"] == pytest.approx(3.0)
+
+
+async def test_a_week_of_flex_days_has_no_reminder(hass, hass_storage, freezer):
+    seen = reminders(hass)
+    await setup(hass, freezer, "2026-12-07 09:00")
+    await call(hass, "add_absence", start_date=MONDAY, end_date=FRIDAY, kind="gleittag")
+
+    for day in ("08", "09", "10", "11", "12"):
+        await move_to(hass, freezer, f"2026-12-{day} 12:00")
+
+    assert seen == []
+
+
+async def test_a_flex_friday_moves_the_reminder_to_thursday(
+    hass, hass_storage, freezer
+):
+    seen = reminders(hass)
+    await setup(hass, freezer, "2026-12-09 09:00")
+    await call(hass, "add_absence", start_date=FRIDAY, end_date=FRIDAY, kind="gleittag")
+
+    await move_to(hass, freezer, "2026-12-10 10:00")
+
+    assert len(seen) == 1
+
+
+async def test_an_unused_flex_day_has_no_report_no_row_and_no_missing_booking(
+    hass, hass_storage, freezer
+):
+    daily = reports(hass)
+    seen = reminders(hass)
+    seed(hass_storage, **base_from(MONDAY))
+    await setup(hass, freezer, "2026-12-09 09:00")
+    await call(
+        hass,
+        "add_absence",
+        start_date="2026-12-09",
+        end_date="2026-12-09",
+        kind="gleittag",
+    )
+    for day in (MONDAY, "2026-12-08", "2026-12-10"):
+        await call(hass, "set_booking", date=day, hours="7")
+
+    await move_to(hass, freezer, "2026-12-09 17:00")
+    await move_to(hass, freezer, f"{FRIDAY} 10:00")
+
+    assert [e.data["date"] for e in daily if e.data["date"] == "2026-12-09"] == []
+    (reminder,) = seen
+    assert "2026-12-09" not in [d["datum"] for d in reminder.data["days"]]
+    assert reminder.data["days_without_booking"] == 1
+
+
+async def test_a_flex_day_with_work_is_reported_like_a_worked_day_off(
+    hass, hass_storage, freezer
+):
+    seen = reports(hass)
+    await setup(hass, freezer, "2026-12-09 09:00")
+    await call(
+        hass,
+        "add_absence",
+        start_date="2026-12-09",
+        end_date="2026-12-09",
+        kind="gleittag",
+    )
+    await run_day(hass, freezer, "09:00", "11:00", "2026-12-09")
+
+    await move_to(hass, freezer, "2026-12-09 16:00")
+
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize("text", ["25", "30:00", "9999999999999"])
+async def test_more_than_24_hours_are_refused_before_saving(
+    hass, hass_storage, freezer, text
+):
+    phone = phone_of(hass)
+    await setup(hass, freezer, f"{MONDAY} 08:00", options=ON)
+    phone.clear()
+
+    await reply(hass, f"ARBEITSZEIT_BOOKING_{MONDAY}", text)
+
+    assert stored(hass_storage, "bookings") == []
+    (error,) = phone
+    assert "07.12." in error.data["message"]
+    assert booking_actions(error) == [f"ARBEITSZEIT_BOOKING_{MONDAY}"]
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "set_booking", date=MONDAY, hours=text)
+
+
+async def test_exactly_24_hours_can_be_booked(hass, hass_storage, freezer):
+    phone_of(hass)
+    await setup(hass, freezer, f"{MONDAY} 08:00", options=ON)
+
+    await reply(hass, f"ARBEITSZEIT_BOOKING_{MONDAY}", "24:00")
+
+    assert [b["minutes"] for b in stored(hass_storage, "bookings")] == [1440]
+
+
+async def test_the_monthly_report_counts_only_from_the_balance_start(
+    hass, hass_storage, freezer
+):
+    seen = reports(hass)
+    seed(hass_storage, **base_from("2026-11-13"))
+    await setup(hass, freezer, "2026-11-30 20:00")
+    await call(
+        hass,
+        "add_absence",
+        start_date="2026-11-09",
+        end_date="2026-11-09",
+        kind="urlaub",
+    )
+
+    await move_to(hass, freezer, "2026-12-01 10:00")
+
+    (report,) = [e for e in seen if e.data["type"] == "monthly"]
+    assert report.data["target_h"] == pytest.approx(84.0)
+    assert report.data["delta_h"] == pytest.approx(-84.0)
+    assert report.data["balance_h"] == pytest.approx(-84.0)
+    assert report.data["absences"] == {}
