@@ -189,6 +189,25 @@ class Ledger:
         last = self._last_instant(s)
         return self._einsatz_day(s.start) != self._einsatz_day(last)
 
+    def credit_date(self, s: Session) -> date | None:
+        if not self.crosses_cutoff(s):
+            return self._einsatz_day(s.start)
+        if s.credit_next_day is None or self.needs_manual(s):
+            return None
+        return self._credit_day(s)
+
+    def carried(self, day: date) -> list[tuple[Session, timedelta]]:
+        found = []
+        for s, part, creditable in self._einsatz_sessions(day):
+            if self._local_date(s.start) == day or not creditable:
+                continue
+            if s.confirmed and not s.no_credit:
+                minutes = s.employer_credit_minutes
+                if minutes is not None:
+                    part = timedelta(minutes=minutes)
+                found.append((s, part))
+        return sorted(found, key=lambda item: item[0].start)
+
     def needs_manual(self, s: Session) -> bool:
         last = self._last_instant(s)
         calendar = (

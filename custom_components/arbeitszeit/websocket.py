@@ -1,13 +1,12 @@
 import functools
 from datetime import date
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.components.http.auth import async_sign_path
-from homeassistant.components.script import blueprint_in_script
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -21,30 +20,10 @@ from .texts import refusal
 if TYPE_CHECKING:
     from .runtime import Runtime
 
-FORM_BLUEPRINTS = frozenset(
-    {
-        "abwesenheit_eintragen",
-        "sitzung_nachtragen",
-        "sitzung_korrigieren",
-        "saldo_korrektur",
-        "gebuchte_stunden",
-        "einsatz_bearbeiten",
-    }
-)
-
 
 def _runtime(hass: HomeAssistant) -> Runtime | None:
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     return entries[0].runtime_data if entries else None
-
-
-def form_scripts(hass: HomeAssistant) -> dict[str, str]:
-    found: dict[str, str] = {}
-    for entity_id in sorted(hass.states.async_entity_ids("script")):
-        path = blueprint_in_script(hass, entity_id)
-        if path and (stem := PurePosixPath(path).stem) in FORM_BLUEPRINTS:
-            found.setdefault(stem, entity_id)
-    return found
 
 
 def _command(schema: dict):
@@ -77,7 +56,7 @@ def _command(schema: dict):
 )
 async def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     day: date = msg.get("week_start") or runtime.today
-    return {**runtime.week_view(day), "forms": form_scripts(hass)}
+    return runtime.week_view(day)
 
 
 @_command(
@@ -98,6 +77,18 @@ async def ws_answer_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> A
         return ("save_failed", "Die Antwort konnte nicht gespeichert werden.")
     if not answered:
         return ("not_found", "Diese Frage ist nicht mehr offen.")
+    return {}
+
+
+@_command(
+    {
+        vol.Required("type"): "arbeitszeit/set_break",
+        vol.Required("break_id"): cv.string,
+        vol.Required("deduct"): cv.boolean,
+    }
+)
+async def ws_set_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+    await runtime.set_break(msg["break_id"], msg["deduct"])
     return {}
 
 
@@ -172,6 +163,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     for command in (
         ws_week,
         ws_answer_break,
+        ws_set_break,
         ws_subscribe,
         ws_summary,
         ws_detection,

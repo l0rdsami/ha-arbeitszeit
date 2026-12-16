@@ -77,6 +77,9 @@
     "no_open_session": {
       "message": "Es läuft keine Sitzung."
     },
+    "break_not_found": {
+      "message": "Diese Pause gibt es nicht mehr."
+    },
     "session_not_found": {
       "message": "Diese Sitzung gibt es nicht."
     },

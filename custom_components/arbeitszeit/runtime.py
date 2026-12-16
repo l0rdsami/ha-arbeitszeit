@@ -23,6 +23,7 @@ from .core.model import (
     BalanceBase,
     Booking,
     Break,
+    BreakStatus,
     MailImport,
     ReportsSent,
     Schedule,
@@ -316,6 +317,7 @@ class Runtime:
         ledger = self.ledger(dt_util.now())
         absences = {a.date: a.kind.value for a in self.data.absences}
         sessions = sorted(self.data.sessions, key=lambda s: s.start)
+        notes = {b.date: b.note for b in self.data.bookings}
         figures = ledger.week_days(monday)
         days = [
             {
@@ -326,8 +328,17 @@ class Runtime:
                 "booked_h": hours(fig.booked),
                 "diff_h": hours(fig.diff),
                 "absence": absences.get(fig.day),
+                "booked_note": notes.get(fig.day),
+                "carried": [
+                    {
+                        "date": self._day_of(s.start),
+                        "start_time": self._clock(s.start),
+                        "hours": hours(part),
+                    }
+                    for s, part in ledger.carried(fig.day)
+                ],
                 "sessions": [
-                    self._session_view(s)
+                    self._session_view(s, ledger)
                     for s in sessions
                     if self._local(s.start).date() == fig.day
                 ],
@@ -339,6 +350,8 @@ class Runtime:
             "week_start": monday.isoformat(),
             "week_end": (monday + timedelta(days=6)).isoformat(),
             "today": self.today.isoformat(),
+            "now": self._clock(dt_util.now()),
+            "balance_h": hours(ledger.balances()[0]),
             "totals": {
                 "worked_h": hours(total.worked),
                 "credit_h": hours(total.credit),
@@ -349,7 +362,9 @@ class Runtime:
             "pending_breaks": self.pending_breaks(),
         }
 
-    def _session_view(self, s: Session) -> dict[str, Any]:
+    def _session_view(self, s: Session, ledger: Ledger) -> dict[str, Any]:
+        call = s.kind is SessionKind.EINSATZ
+        credit = ledger.credit_date(s) if call else None
         return {
             "id": s.id,
             "kind": s.kind.value,
@@ -361,6 +376,11 @@ class Runtime:
             "source": s.source.value,
             "confirmed": s.confirmed,
             "running": s.end is None,
+            "no_credit": s.no_credit,
+            "employer_minutes": s.employer_credit_minutes,
+            "crosses_cutoff": call and ledger.crosses_cutoff(s),
+            "too_long": call and ledger.needs_manual(s),
+            "credit_date": credit and credit.isoformat(),
             "breaks": [
                 {
                     "id": b.id,
@@ -590,6 +610,25 @@ class Runtime:
         label = self.label_of(edited.id)
         self._receipt(receipt, f"Geändert: {label}")
         return {"session": label}
+
+    @_translated
+    async def set_break(self, break_id: str, deduct: bool) -> None:
+        engine = self.engine
+        if engine is not None and break_id in engine.snapshot.pending_breaks:
+            await self.run_action(lambda e: e.answer_break(break_id, deduct))
+            return
+        session = next(
+            (s for s in self.data.sessions if any(b.id == break_id for b in s.breaks)),
+            None,
+        )
+        if session is None:
+            raise ValidationError("break_not_found")
+        status = BreakStatus.DEDUCTED if deduct else BreakStatus.KEPT
+        breaks = [
+            replace(b, status=status) if b.id == break_id else b for b in session.breaks
+        ]
+        changed = replace(session, breaks=breaks)
+        await self._commit(sessions=self._replaced(changed))
 
     def _split(self, first: date, last: date, kind: AbsenceKind):
         return check.split_absence_days(

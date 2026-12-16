@@ -77,6 +77,9 @@
     "no_open_session": {
       "message": "No session is running."
     },
+    "break_not_found": {
+      "message": "This break no longer exists."
+    },
     "session_not_found": {
       "message": "This session does not exist."
     },
