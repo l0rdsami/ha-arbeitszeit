@@ -54,12 +54,12 @@ Zweiter Schritt. Alle Felder sind optional; dieselbe Seite gibt es in den Option
 | --- | --- | --- |
 | Anwesenheit am Schreibtisch | `binary_sensor` | `on`: jemand sitzt am Schreibtisch |
 | PC online | `binary_sensor` | `on`: der PC ist wach (nicht im Ruhezustand) |
-| PC-Agent erreichbar (aus oder Ruhezustand) | `binary_sensor` | `on`: der Agent auf dem PC meldet sich, auch im Ruhezustand; `off`: PC aus |
+| PC-Agent erreichbar (aus oder Ruhezustand) | `binary_sensor` | `on`: der Agent auf dem PC meldet sich, auch im Ruhezustand; `off`: PC aus (`unavailable` zählt nicht als aus) |
 | Leistung am Schreibtisch | `sensor` | Leistung in Watt |
 | Laptop (Gerätetracker) | `device_tracker` | `home`: der Laptop ist online |
 | Monitore (Eingänge) | `sensor` | Zustand als JSON, siehe unten |
-| Verstärker (an/aus) | `media_player` | wird von der Leistung abgezogen |
-| Verstärker (Musik läuft) | `media_player` | `playing`: zusätzlicher Abzug |
+| Verstärker (an/aus) | `media_player` | Abzug von der Leistung: 0 W bei `off` oder `standby`, sonst 40 W |
+| Verstärker (Musik läuft) | `media_player` | `playing`: weitere 20 W Abzug |
 | Einsatz-Alarm | `binary_sensor` | `on`, solange der Einsatz läuft |
 | Einsatzende | `binary_sensor` | `on`: Ende eines Einsatzes, der einen Neustart überdauert hat |
 | Person | `person` | Anwesenheit zu Hause; Standard-Empfänger der Benachrichtigungen |
@@ -84,7 +84,7 @@ Eine Sitzung beginnt, wenn zwei Minuten lang alles zutrifft: am Schreibtisch, La
 
 Ohne das Feld „PC-Agent“ wird nichts erkannt. Ohne die Entität „Verstärker (an/aus)“ wertet die Erkennung die Leistung nicht aus und lernt keine Messwerte ein.
 
-Eine erkannte Sitzung endet, wenn du gehst und nicht zurückkommst (siehe [Nachfragen am Handy](#nachfragen-am-handy)) oder wenn der PC 30 Sekunden lang aktiv ist. Ein PC gilt als aktiv, wenn er wach ist und der Monitor nicht am Laptop liegt, bei PC-Agent `off` bei hoher Leistung.
+Eine erkannte Sitzung endet, wenn du gehst und nicht zurückkommst (siehe [Nachfragen am Handy](#nachfragen-am-handy)) oder wenn der PC 30 Sekunden lang aktiv ist. Ein PC gilt als aktiv, wenn er wach ist und der Monitor nicht am Laptop liegt, bei PC-Agent `off` bei hoher Leistung. Auch beim Aufwachen mit noch unbekanntem Monitor-Eingang kann er als aktiv gelten.
 
 ### 4. Optionen
 
@@ -119,19 +119,21 @@ Die Felder aus [Schritt 2](#2-sensoren).
 2. Einen Monitor auf den Laptop stellen und warten, bis der Sensor den neuen Eingang meldet.
 3. Auf Senden drücken.
 
-Es hat geklappt, wenn sich der Dialog ohne Fehler schließt und (bei PC-Agent `on`) unter den Gründen der Erkennung „Laptop-Eingang für Monitor … nicht eingelernt“ für diesen Monitor verschwindet. Ein Monitor, der dabei dunkel wird, gilt als nicht auswertbar.
+Gespeichert wird jeder Eingang, der sich seit dem Öffnen der Seite geändert hat. Es hat geklappt, wenn sich der Dialog ohne Fehler schließt und (bei PC-Agent `on`) unter den Gründen der Erkennung „Laptop-Eingang für Monitor … nicht eingelernt“ für diesen Monitor verschwindet. Ein Monitor, der dabei dunkel wird, gilt als nicht auswertbar.
 
-**Neu einlernen:** „Was hat sich geändert? (PC-Hardware oder Monitore)“ mit „PC-Hardware“ (Standard) oder „Monitore“. Die gelernten Messwerte des Teils werden vergessen; die bisherigen Werte gelten weiter, bis genug neue da sind (je Wert 60 bis 120 Messungen, höchstens eine je Minute in der passenden Lage). Den Fortschritt zeigen die Zähler unter `learner` in der [Diagnose](#diagnose).
+**Neu einlernen:** „Was hat sich geändert? (PC-Hardware oder Monitore)“ mit „PC-Hardware“ (Standard) oder „Monitore“. Die gelernten Messwerte des Teils werden vergessen; die bisherigen Werte gelten weiter, bis genug neue da sind (je Wert 60 bis 120 Messungen, höchstens eine je Minute in der passenden Lage). Den Fortschritt zeigen die Zähler unter `learner` in der [Diagnose](#diagnose). „Monitore“ betrifft nur die Leistungsmesswerte der Monitore; eingelernte Laptop-Eingänge bleiben.
+
+Die **Grundlast** wird nur gelernt, wenn zugleich gilt: Schreibtisch seit 10 Minuten leer, Verstärker genau `off`, PC aus oder im Ruhezustand, Laptop offline oder Uhrzeit zwischen 01:00 und 05:00, Person zu Hause (falls gewählt).
 
 #### Benachrichtigungen
 
 | Feld | Standard | Wirkung |
 | --- | --- | --- |
-| Benachrichtigungs-Skript | `script.notify_people`, falls vorhanden, als Vorschlag | optional; ohne Skript wird nichts gesendet |
-| Personen | die Person aus den Sensoren | optional |
+| Benachrichtigungs-Skript | `script.notify_people`, falls vorhanden, als Vorschlag | ohne Skript wird nichts gesendet |
+| Personen | die Person aus den Sensoren | ohne beides bekommt niemand etwas |
 | Benachrichtigungen | an | aus: es wird nichts gesendet |
 
-**Diese Seite einmal öffnen und absenden**, auch wenn der Vorschlag passt: Erst dann ist das Skript gespeichert.
+**Diese Seite einmal mit ausgefülltem Skriptfeld absenden**, auch wenn der Vorschlag passt: Erst dann ist das Skript gespeichert; ein leeres Feld speichert keines. Einen Ersatz durch persistente Benachrichtigungen gibt es nicht.
 
 #### Verhalten
 
@@ -153,11 +155,11 @@ Ein Schalter je regional geltendem Feiertag. Augsburger Friedensfest und Buß- u
 | Menüpunkt | Felder | Wirkung |
 | --- | --- | --- |
 | Start und Anfangssaldo | Startdatum (Standard: Tag der Einrichtung), Anfangssaldo (Stunden) (Standard 0:00; z. B. `7:15`, `-2,5`) | der Saldo zählt ab dem Startdatum |
-| Saldo zurücksetzen | „Ja, Saldo zurücksetzen“ | Saldo 0 ab heute; Sitzungen bleiben |
+| Saldo zurücksetzen | „Ja, Saldo zurücksetzen“ | Saldo 0 und Startdatum heute; Sitzungen bleiben |
 
 ### Benachrichtigungs-Skript
 
-Alle Benachrichtigungen laufen über dieses Skript; es bekommt `persons` (Liste), `title`, `message` und `data`. Beispiel für `scripts.yaml` (im Editor der Oberfläche ohne die erste Zeile), mit deinen Personen und Geräten:
+Alle Benachrichtigungen laufen über dieses Skript; es bekommt `persons` (Liste), `title`, `message` und `data`. Beispiel für `scripts.yaml` (im Editor der Oberfläche ohne die erste Zeile). `person.alex` und `notify.mobile_app_telefon_alex` sind Platzhalter: Trage unter `ziele` deine Person und die `notify.mobile_app_…`-Aktion deines Handys ein.
 
 ```yaml
 notify_people:
@@ -199,7 +201,14 @@ notify_people:
 
 ### Die erste Sitzung
 
-Von Hand: den Schalter „Tracking“ einschalten oder `arbeitszeit.start` aufrufen. Automatisch: Laptop an den Schreibtisch stellen und zwei Minuten arbeiten. Der Sensor „Status“ zeigt dann „Arbeitet“.
+**Von Hand:** Die Seite „Sensoren“ kann leer abgeschickt werden. Den Schalter „Tracking“ einschalten (oder `arbeitszeit.start`); ausschalten beendet die Sitzung.
+
+**Automatisch**, mit den Feldern aus [Schritt 3](#3-was-die-erkennung-braucht):
+
+- PC-Agent `on`: Zuerst den [Laptop-Eingang einlernen](#erkennung), außer der Monitor-Sensor meldet `kvm: laptop` (zählt nach 60 Sekunden). Dann am Schreibtisch den Monitor auf den Laptop stellen und zwei Minuten arbeiten.
+- PC-Agent `off`: Die Leistung abzüglich Verstärker muss zwei Minuten lang über Grundlast plus Schwelle und unter der Grenze für „PC aktiv“ liegen; erst dann beginnen die zwei Minuten vor dem Start.
+
+Der Sensor „Status“ zeigt dann „Arbeitet“.
 
 ## Wenn etwas nicht klappt
 
@@ -254,27 +263,28 @@ Der Eintrag „Arbeitszeit“ ist für alle Benutzer sichtbar, auch in der Compa
 
 Eine erkannte Sitzung zählt sofort.
 
-- **Laufende Sitzung:** bleibt am Handy stehen, mit Stoppuhr. Aktionen „Stoppen“ und „Stimmt nicht“ (verwirft die Sitzung).
-- **Weg vom Schreibtisch** (oder Laptop nicht mehr in Benutzung): nach der Wartezeit „Als ich gegangen bin (10:05)“, „Jetzt“ oder „Weiterarbeiten“. Ohne Antwort endet die Sitzung zum Zeitpunkt des Weggehens.
+- **Laufende Sitzung** (Tag `arbeitszeit_session`): Aktionen „Stoppen“ und „Stimmt nicht“ (verwirft die Sitzung). Unter Android bleibt die Meldung stehen und zeigt eine Stoppuhr.
+- **Weg vom Schreibtisch** oder Laptop nicht mehr in Benutzung (Tag `arbeitszeit_frage`): nach der Wartezeit „Als ich gegangen bin (10:05)“, „Jetzt“ oder „Weiterarbeiten“. Ohne Antwort endet die Sitzung zum Zeitpunkt des Weggehens. Nach „Weiterarbeiten“ wird erst wieder gefragt, wenn du einmal zurück warst.
 - **Zurück während der Frage:** Die Pausenfrage „Pause 10:05–10:45 (40 min) abziehen?“ mit „Ja, abziehen“ und „Nein, war Arbeit“ ersetzt sie. Unbeantwortet zählt die Pause als Arbeit. Beantwortbar bleibt sie, bis die nächste Pause erkannt wird.
+- **Rückkehr an den Schreibtisch:** zählt nach zwei Minuten; die Pause endet beim ersten Signal der Rückkehr.
 - Erledigte Fragen verschwinden vom Handy. Eine zu späte Antwort meldet „Nicht übernommen: …“.
 
 Außerdem kommen Meldungen zur Erkennung (z. B. „Grundlast geändert“), zu Einsätzen, Bürotagen, Urlaubsmails, Belege der Formulare und die Berichte.
 
 ### Einsätze und Bürotage
 
-- **Einsatz:** Der Alarm legt eine unbestätigte Einsatz-Sitzung an, sie endet mit dem Alarm. War die Person beim Alarm zu Hause und verlässt danach das Haus, wird der Einsatz bestätigt; eine laufende Arbeitssitzung endet dann zum Alarmzeitpunkt (oder früher, wenn du schon vorher weg warst). Nachträglich bestätigt `arbeitszeit.confirm_einsatz`. Unbestätigte Einsätze werden 24 Stunden nach ihrem Ende verworfen. Ist der Alarm nach einem Neustart nicht `on`, kommt „Einsatz läuft noch?“.
-- **Anrechnung:** Bestätigte Einsätze füllen den Tag höchstens bis zum Soll auf. Vom Arbeitgeber angerechnete Stunden zählen genau so. Ein Einsatztag reicht von 22:00 des Vortags bis 22:00. Geht ein Einsatz über 22:00 hinweg, wird er erst angerechnet, wenn der Anrechnungstag gewählt ist; sehr lange Einsätze (mehr als zwei Kalendertage oder zweimal über 22:00) lassen sich keinem Tag zuordnen.
-- **Bürotag:** Ist die Person an einem Tag zusammen eine Stunde in der Büro-Zone, wird ein Bürotag eingetragen. Er hat kein Soll; seine Homeoffice-Stunden zählen nicht zum Saldo. Dafür muss außer Person und Büro-Zone mindestens ein Erkennungs- oder Einsatz-Sensor gewählt sein.
+- **Einsatz:** Der Alarm legt eine unbestätigte Einsatz-Sitzung an, sie endet mit dem Alarm. War die Person beim Alarm zu Hause und verlässt innerhalb von 10 Minuten das Haus, wird der Einsatz bestätigt; eine laufende Arbeitssitzung endet dann zum Alarmzeitpunkt (oder früher, wenn du schon vorher weg warst). Nachträglich bestätigt `arbeitszeit.confirm_einsatz`; die Arbeitssitzung bleibt dabei unverändert. Unbestätigte Einsätze werden 24 Stunden nach ihrem Ende verworfen. Ist der Alarm nach einem Neustart nicht `on`, kommt „Einsatz läuft noch?“.
+- **Anrechnung:** Bestätigte Einsätze füllen den Tag höchstens bis zum Soll auf. Ausdrücklich eingetragene Stunden des Arbeitgebers zählen voll, auch über das Soll hinaus. Ein Einsatztag reicht von 22:00 des Vortags bis 22:00. Geht ein Einsatz über 22:00 hinweg, wird er erst angerechnet, wenn der Anrechnungstag gewählt ist; sehr lange Einsätze (mehr als zwei Kalendertage oder zweimal über 22:00) lassen sich keinem Tag zuordnen.
+- **Bürotag:** Ist die Person an einem Tag zusammen eine Stunde in der Büro-Zone, wird ein Bürotag eingetragen. Er hat kein Soll; seine Homeoffice-Stunden zählen nicht zum Saldo. Dafür muss außer Person und Büro-Zone mindestens ein Erkennungs- oder Einsatz-Sensor gewählt sein. Eine vorhandene Abwesenheit wird nicht überschrieben; entfernen lässt sich der Bürotag mit `arbeitszeit.delete_absence`.
 - **Abwesenheiten:** Urlaub, Krank und Sonstiges setzen das Soll auf 0. Ein Gleittag behält das Soll.
 
 ### Berichte und Buchungserinnerung
 
 Alle Zahlen stammen aus der Abrechnung. Zu jedem Bericht gibt es ein [Ereignis](#ereignisse); ohne Skript oder bei ausgeschalteten Benachrichtigungen gibt es nur das Ereignis. Die Texte sind fest eingebaut.
 
-- **Tagesbericht** zur eingestellten Zeit oder 30 Minuten nach dem letzten Stopp, falls später: „Heute 7:12 h (+0:12), Saldo +3:40 h“. Eine laufende Arbeitssitzung oder ein bestätigter Einsatz verschiebt ihn. Kein Bericht an einem Tag mit Soll 0 und ohne Arbeit oder an einem Gleittag ohne Arbeit.
+- **Tagesbericht** zur eingestellten Zeit oder 30 Minuten nach dem letzten Stopp, falls später: „Heute 7:12 h (+0:12), Saldo +3:40 h“. Eine laufende Arbeitssitzung oder ein bestätigter Einsatz verschiebt ihn; ein laufender unbestätigter Einsatz hält nur den Bericht seines Starttags an. Nach Mitternacht gehört er noch zum Tag der Sitzung. Kein Bericht an einem Tag mit Soll 0 und ohne Arbeit oder an einem Gleittag ohne Arbeit; angerechnete Einsatzzeit zählt als Arbeit.
 - **Antwort darauf:** „Gebuchte Stunden eintragen“ (Texteingabe) bucht die Stunden für den Tag des Berichts (höchstens 24:00; „7,5“ wird 7:30). Unlesbare Eingaben werden mit neuer Antwortmöglichkeit zurückgemeldet.
-- **Buchungserinnerung** am letzten Arbeitstag der Woche (Montag bis Freitag; wird dieser erst nachträglich frei, trotzdem am Freitag), einmal je Woche. Sie listet die Stunden je Tag (gebuchte mit ✓), Wochensumme gegen Soll, Saldo und gebucht gegen erfasst. Aktionen „Erledigt“ und „Öffnen“.
+- **Buchungserinnerung** am letzten Arbeitstag der Woche (Montag bis Freitag; wird dieser erst nachträglich frei, trotzdem am Freitag), einmal je Woche. Ein Gleittag ist dafür kein Arbeitstag; ohne Arbeitstag kommt keine. Sie listet die Stunden je Tag (gebuchte mit ✓), Wochensumme gegen Soll, Saldo und gebucht gegen erfasst. Aktionen „Erledigt“ und „Öffnen“. Einen Wochenbericht gibt es nicht.
 - **Monatsbericht** am 1. um 10:00 (fest) für den Vormonat: Summen, Saldo, Abwesenheiten, gezählt ab dem Saldo-Start. Er schreibt auch die [CSV-Datei](#csv-export) des Vormonats; die Aktion „CSV im Panel“ öffnet die Seitenleiste.
 - **Neustart:** Jeder Bericht kommt höchstens einmal. War Home Assistant zur Fälligkeit aus, wird er nur am selben Kalendertag nachgeholt.
 
@@ -343,33 +353,43 @@ type: custom:arbeitszeit-detection
 
 ## Formulare
 
-Sechs Skript-Blueprints unter `blueprints/script/`. Import: **Einstellungen → Automatisierungen & Szenen → Blueprints → Blueprint importieren** mit der GitHub-URL der Datei, dann je Blueprint ein Skript anlegen und als Button ins Dashboard setzen. Der Blueprint Updater hält sie über ihre `source_url` aktuell.
+Sechs Skript-Blueprints. Import: **Einstellungen → Automatisierungen & Szenen → Blueprints → Blueprint importieren** mit dem Link aus der Tabelle, dann je Blueprint ein Skript anlegen. Der Blueprint Updater hält sie über ihre `source_url` aktuell.
 
 | Datei | Formular | Beleg |
 | --- | --- | --- |
-| `abwesenheit_eintragen.yaml` | Abwesenheit eintragen | ja |
-| `sitzung_nachtragen.yaml` | Sitzung nachtragen (Ende vor Beginn: nächster Tag) | nein |
-| `sitzung_korrigieren.yaml` | Sitzung ändern oder löschen | ja |
-| `saldo_korrektur.yaml` | Saldo-Korrektur | nein |
-| `gebuchte_stunden.yaml` | Gebuchte Stunden | nein |
-| `einsatz_bearbeiten.yaml` | Einsatz bearbeiten | ja |
+| [`abwesenheit_eintragen.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/abwesenheit_eintragen.yaml) | Abwesenheit eintragen | ja |
+| [`sitzung_nachtragen.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/sitzung_nachtragen.yaml) | Sitzung nachtragen (Ende vor Beginn: nächster Tag) | nein |
+| [`sitzung_korrigieren.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/sitzung_korrigieren.yaml) | Sitzung ändern oder löschen | ja |
+| [`saldo_korrektur.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/saldo_korrektur.yaml) | Saldo-Korrektur | nein |
+| [`gebuchte_stunden.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/gebuchte_stunden.yaml) | Gebuchte Stunden | nein |
+| [`einsatz_bearbeiten.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/einsatz_bearbeiten.yaml) | Einsatz bearbeiten | ja |
 
-„Beleg“: Eine Benachrichtigung nennt, was eingetragen, geändert oder gelöscht wurde.
+„Beleg“: Eine Benachrichtigung nennt, was eingetragen, geändert oder gelöscht wurde. Früher importierte Blueprints dafür aktualisieren.
+
+Der Button im Dashboard muss den Dialog des Skripts öffnen, sonst lassen sich die Felder nicht ausfüllen (Entität durch deine ersetzen):
+
+```yaml
+type: button
+entity: script.arbeitszeit_sitzung_nachtragen
+tap_action:
+  action: more-info
+```
 
 „Sitzung korrigieren“ und „Einsatz bearbeiten“ wirken auf die in „Sitzung auswählen“ gewählte Sitzung (die letzten 14 Tage, neueste zuerst). Die Auswahl am besten als Entitäten-Karte neben die beiden Buttons setzen.
 
 ## Urlaub per Mail
 
-Eine ganztägige Einladung mit dem Titel „Urlaub“ an ein eigenes Postfach weiterleiten, das als IMAP-Eintrag eingerichtet ist. Den Blueprint `blueprints/automation/urlaub_mail_importieren.yaml` importieren, eine Automatisierung anlegen und als „Urlaubs-Postfach“ diesen Eintrag wählen.
+Eine ganztägige Einladung mit dem Titel „Urlaub“ an ein eigenes Postfach weiterleiten, das als IMAP-Eintrag eingerichtet ist. Den Blueprint [`urlaub_mail_importieren.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/automation/urlaub_mail_importieren.yaml) importieren, eine Automatisierung anlegen und als „Urlaubs-Postfach“ diesen Eintrag wählen.
 
 - Die Einladung (UID) bucht Urlaub für ihre Tage. Eine höhere Versionsnummer ersetzt ihn, eine Absage entfernt ihn.
-- Wochenenden, freie Tage und Feiertage werden übersprungen.
+- Tage mit Soll 0 (z. B. ein freies Wochenende) und Feiertage werden übersprungen.
+- Die Weiterleitung muss den Kalenderteil (`text/calendar`) enthalten; Mails ohne ihn werden ohne Meldung übergangen.
 - Unklare Art (anderer Titel, Termin mit Uhrzeit), Kollision mit Abwesenheit oder Sitzung, oder unbrauchbare Mail: Die Mail bleibt ungelesen, nichts wird gespeichert, eine Benachrichtigung sagt, was zu tun ist.
 - Daten der Teilnehmer werden nie gespeichert.
 
 ## Kalender
 
-Mit der Option „Kalenderansicht“ erscheinen die Sitzungen im Kalender der Integration. Dort lassen sich Arbeitssitzungen anlegen sowie Sitzungen verschieben und löschen; Titel sind fest, ganztägige und wiederkehrende Termine werden abgelehnt.
+Mit der Option „Kalenderansicht“ erscheinen die Sitzungen im Kalender der Integration. Dort lassen sich Arbeitssitzungen anlegen sowie Sitzungen verschieben und löschen; Titel sind fest, ganztägige und wiederkehrende Termine werden abgelehnt. Eine laufende Sitzung lässt sich dort nicht beenden.
 
 Der Kalender-Trigger `end` erkennt das Ende der Arbeit nicht; baue darauf keine Automatisierungen. Nimm das Ereignis `arbeitszeit_stopped`. Ohne Erkennung löst ein Stopp kein Ereignis aus.
 
@@ -380,6 +400,7 @@ Der Kalender-Trigger `end` erkennt das Ende der Arbeit nicht; baue darauf keine 
 - **Ort:** `arbeitszeit/arbeitszeit_<von>_<bis>.csv` im lokalen Medienordner (unter Home Assistant OS `/media`). Derselbe Zeitraum überschreibt seine Datei.
 - **Format:** Trennzeichen `;`, UTF-8 mit BOM, Datum `TT.MM.JJJJ`, Stunden dezimal mit Komma und zwei Stellen. Leere Zellen heißen „kein Wert“.
 - **Spalten:** Datum, Wochentag, Art, Beginn, Ende, Pausen, Soll, Gearbeitet, Einsatz angerechnet, Ist, Differenz, Saldo, Gebucht, Abweichung (gebucht minus erfasst). Ein Bürotag zeigt seine Stunden, aber keine Differenz. Notizen und Kennungen fehlen.
+- **Inhalt:** Art ist „Feiertag“ oder die Abwesenheit. Beginn und Ende sind erster Start und letztes Ende der Arbeit an dem Tag (über Mitternacht: `24:00`); Ende ist leer, solange heute eine Sitzung läuft. Pausen sind die abgezogenen. Saldo ist der Stand am Tagesende.
 - **Herunterladen:** Die Mediensuche von Home Assistant öffnet keine CSV. Die Seitenleiste lädt sie über eine signierte, kurz gültige Adresse.
 - Die Dateien bleiben liegen, auch wenn die Integration entfernt wird.
 - Schlägt das Schreiben beim Monatsbericht fehl, steht eine Warnung im Protokoll, und der Bericht kommt ohne `csv_path`.
@@ -398,9 +419,9 @@ Die Entitäts-IDs hängen von der Sprache des Systems ab.
 | Heute, Woche, Monat | `sensor` | Ist in Stunden; Attribute `worked`, `credit`, `target`, `delta` |
 | Soll heute | `sensor` | Sollstunden heute |
 | Einsatz heute | `sensor` | Einsatzstunden heute |
-| Einsatz angerechnet heute | `sensor` | Attribute `anrechnungstag_fehlt`, `manuell_zu_behandeln` |
+| Einsatz angerechnet heute | `sensor` | angerechnete Stunden; Attribute `anrechnungstag_fehlt`, `manuell_zu_behandeln` |
 | Saldo, Saldo inkl. heute | `sensor` | Stunden |
-| Wochenübersicht | `sensor` | Ist der Woche; Attribut `tage` |
+| Wochenübersicht | `sensor` | Ist der Woche; Attribut `tage` mit `datum`, `gearbeitet_h`, `einsatz_angerechnet_h`, `soll_h`, `gebucht_h`, `abweichung_h` |
 | Abweichung Woche | `sensor` | gebucht minus erfasst; Attribut `tage_ohne_buchung` |
 | Abweichung gesamt | `sensor` | gebucht minus erfasst seit Saldo-Start |
 | Tracking | `switch` | an, solange eine Arbeitssitzung läuft; schaltet Start und Stopp |
@@ -409,20 +430,20 @@ Die Entitäts-IDs hängen von der Sprache des Systems ab.
 | Arbeitszeit | `calendar` | nur mit [Kalenderansicht](#kalender) |
 | Erkennung | `sensor` (Diagnose) | Arbeit, PC aktiv, Unbekannt, Keine Arbeit; Attribute `gruende`, `signale`, `leistung_w`, `grundlast_w` |
 | Grundlast, Schlaf-Last des PCs | `sensor` (Diagnose) | gelernte oder fixierte Werte in Watt |
-| Laptop-Arbeit erkannt, Startbedingung erfüllt | `binary_sensor` (Diagnose) | Signale der Erkennung |
+| Laptop-Arbeit erkannt, Startbedingung erfüllt | `binary_sensor` (Diagnose) | Signale der Erkennung; „Startbedingung erfüllt“ kann schon während der Wartezeit oder bei gesperrtem Start an sein |
 
 Die Diagnose-Entitäten gibt es nur mit Erkennung.
 
 ### Dienste
 
-Alle heißen `arbeitszeit.<name>`. **Fett** ist Pflicht. Zeiten ohne Zeitzone sind Ortszeit. `session_id` fehlt: die in „Sitzung auswählen“ gewählte Sitzung. `receipt` (Standard `false`) sendet einen Beleg.
+Alle heißen `arbeitszeit.<name>`. **Fett** ist Pflicht. `start_time`, `end_time`, `alarm_time` sowie `start` und `end` bei `edit_session` brauchen Datum und Uhrzeit; `start` und `end` bei `add_session` nur eine Uhrzeit. Zeiten ohne Zeitzone sind Ortszeit. `session_id` fehlt: die in „Sitzung auswählen“ gewählte Sitzung. `receipt` (Standard `false`) sendet einen Beleg.
 
 | Dienst | Felder | Antwort |
 | --- | --- | --- |
 | `start` | `start_time` (jetzt) | `session_id` |
 | `stop` | `end_time` (jetzt) | – |
 | `discard_current` | – | – |
-| `add_session` | **`date`**, **`start`**, **`end`**, `end_date` (= `date`), `kind` (`work`, `einsatz`; Standard `work`), `note` | `session_id` |
+| `add_session` | **`date`**, **`start`**, **`end`**, `end_date` (= `date`; über Mitternacht nötig), `kind` (`work`, `einsatz`; Standard `work`), `note` | `session_id` |
 | `edit_session` | `session_id`, `start`, `end`, `note`, `receipt`; mindestens eines von `start`, `end`, `note` | `session` |
 | `delete_session` | `session_id`, `receipt` | `session` |
 | `add_absence` | **`start_date`**, **`end_date`**, **`kind`** (`urlaub`, `krank`, `gleittag`, `sonstiges`, `buerotag`), `note`, `force` (`false`), `receipt` | `created`, `skipped`, `holidays` |
@@ -430,12 +451,14 @@ Alle heißen `arbeitszeit.<name>`. **Fett** ist Pflicht. Zeiten ohne Zeitzone si
 | `adjust_balance` | **`hours`** (auch negativ), **`reason`**, `date` (heute) | – |
 | `set_booking` | **`date`**, **`hours`** (0 bis 24), `note` | – |
 | `delete_booking` | **`date`** | – |
-| `edit_einsatz` | `session_id`, `no_credit`, `employer_credit_hours` (leer entfernt), `credit_next_day`, `clear_employer_credit` (`false`), `receipt`; mindestens eine Änderung, `credit_next_day` nur bei Einsätzen über 22:00 | `session` |
+| `edit_einsatz` | `session_id`, `no_credit`, `employer_credit_hours`, `credit_next_day`, `clear_employer_credit` (`false`), `receipt`; mindestens eine Änderung, `credit_next_day` nur bei Einsätzen über 22:00 | `session` |
 | `confirm_einsatz` | **`alarm_time`** (±2 Minuten; braucht Erkennung) | – |
-| `import_absence_mail` | **`calendar`**, `content_transfer_encoding` | `result`, `created`, `removed` |
+| `import_absence_mail` | **`calendar`**, `content_transfer_encoding` | `result` (`imported`, `removed`, `ignored`, `asked`, `conflict`, `invalid`), `created`, `removed` |
 | `export` | **`period`** (`this_week`, `last_week`, `this_month`, `last_month`, `this_year`, `last_year`, `custom`), `from`, `to` (bei `custom` Pflicht) | `path` |
 
-Sitzungen derselben Art dürfen sich nicht überschneiden und nicht in der Zukunft enden. `force` trägt eine Abwesenheit auch über vorhandene Sitzungen oder Abwesenheiten ein. Beispiel:
+Sitzungen derselben Art dürfen sich nicht überschneiden und nicht in der Zukunft enden. `force` ersetzt vorhandene Abwesenheiten und trägt auch an Tagen mit Sitzungen ein, die unverändert bleiben; Feiertage und Tage mit Soll 0 werden weiter übersprungen (außer bei `buerotag`).
+
+Bei `edit_einsatz` rechnet `no_credit: true` den Einsatz nicht an. `credit_next_day: false` rechnet am Starttag an, `true` am Folgetag. Ohne `employer_credit_hours` bleibt der Wert, ein leerer Wert entfernt ihn (im Formular: „Anrechnung des Arbeitgebers entfernen“). Beispiel:
 
 ```yaml
 action: arbeitszeit.add_session
@@ -447,7 +470,7 @@ data:
 
 ### Ereignisse
 
-Die Sitzungs-, Einsatz- und Bürotag-Ereignisse gibt es nur mit Erkennung. Zeitpunkte sind ISO-8601 in UTC.
+Die Sitzungs-, Einsatz- und Bürotag-Ereignisse gibt es nur mit Erkennung. Zeitpunkte sind ISO-8601 in UTC; `date`, `day` und `datum` haben die Form `JJJJ-MM-TT`, `month` `JJJJ-MM`, `week` `JJJJ-Www`. `null` sein können `delta_h` (Tagesbericht) und `gebucht_h`.
 
 | Ereignis | Daten |
 | --- | --- |
@@ -455,14 +478,14 @@ Die Sitzungs-, Einsatz- und Bürotag-Ereignisse gibt es nur mit Erkennung. Zeitp
 | `arbeitszeit_left_desk` | `since`, `cause` (`desk`, `idle`) |
 | `arbeitszeit_resumed` | – |
 | `arbeitszeit_break_question` | `break_id`, `start`, `end` |
-| `arbeitszeit_break_answered` | `break_id`, `status` (`deducted`, `kept`) |
+| `arbeitszeit_break_answered` | `break_id`, `status` (`deducted`, `kept`; `kept` auch, wenn eine neue Frage die alte ersetzt) |
 | `arbeitszeit_stopped` | `session_id`, `end`, `reason` (`left`, `now`, `auto`, `pc`, `manual`, `einsatz`) |
 | `arbeitszeit_discarded` | `session_id` |
 | `arbeitszeit_einsatz_started` | `session_id`, `alarm_at` (bei Bestätigung durch Verlassen) |
 | `arbeitszeit_einsatz_ended` | `session_id`, `end` |
 | `arbeitszeit_einsatz_check` | `alarm_at` |
 | `arbeitszeit_buerotag_detected` | `day` |
-| `arbeitszeit_report` (`type: daily`) | `type`, `date`, `tracked_h`, `target_h`, `delta_h` (leer am Bürotag), `balance_h` |
+| `arbeitszeit_report` (`type: daily`) | `type`, `date`, `tracked_h`, `target_h`, `delta_h` (`null` am Bürotag), `balance_h` |
 | `arbeitszeit_report` (`type: monthly`) | `type`, `month`, `tracked_h`, `target_h`, `delta_h`, `balance_h`, `absences`, `csv_path` (falls geschrieben) |
 | `arbeitszeit_booking_reminder` | `week`, `days` (`datum`, `erfasst_h`, `gebucht_h`, `buerotag`, `laeuft`), `week_h`, `week_target_h`, `balance_h`, `booked_diff_h`, `days_without_booking` |
 

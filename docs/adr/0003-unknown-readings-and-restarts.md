@@ -7,7 +7,7 @@
 Sensors drop out, and Home Assistant restarts while a session runs. Neither may start, stop or move a session.
 
 ## Decision
-- An unknown reading is never a "no". Only a known "not at the desk" lifts the re-arm block after a stop. An unknown KVM holds its wait instead of restarting it. A monitor poll that is unavailable or empty counts as unknown, whatever is stored.
+- An unknown reading is never a "no". The re-arm block after a stop is lifted by any known reading that rules out a start (not at the desk, laptop not in use, or PC active); an unknown reading never lifts it. An unknown KVM holds its wait instead of restarting it. A monitor poll that is unavailable or empty counts as unknown, whatever is stored.
 - A configured person whose state stays unknown stops the base-load learning and shows up in the reasons.
 - Timers that fell due during downtime fire with their original deadline, earliest first. A stop is back-dated to when it really happened, not to the boot.
 - A start debounce or a desk return that fell due during downtime is decided only by its own callback or by the next reading, never by another timer firing first.
