@@ -14,7 +14,7 @@ from ._detect import (
     setup_detection,
     utc,
 )
-from ._helpers import local, state
+from ._helpers import state
 from ._store_data import stored
 
 NO_AMP = {"amp": "", "amp_music": ""}
@@ -105,41 +105,31 @@ async def test_idle_power_starts_nothing_while_the_sleep_load_is_still_a_default
     assert len(stored(hass_storage)) == 1
 
 
-def learned(hass_storage, calib: Calibration, learner: LearnerState) -> None:
+def learned(hass_storage, calib: Calibration) -> None:
     hass_storage[LEARNER_KEY] = {
         "version": LEARNER_VERSION,
         "minor_version": 1,
         "key": LEARNER_KEY,
-        "data": learner_codec.encode(calib, learner),
+        "data": learner_codec.encode(calib, LearnerState()),
     }
 
 
-def loads(base: bool, sleep: bool) -> LearnerState:
-    at = local("2026-12-06 03:00")
-    return LearnerState(
-        quiet=(25.0,) * 60 if base else (),
-        quiet_off=(True,) * 60 if base else (),
-        off_samples=((at, 25.0),) * 120 if sleep else (),
-        sleep_samples=((at, 45.0),) * 120 if sleep else (),
-    )
-
-
 @pytest.mark.parametrize(
-    ("calib", "learner", "pins", "sessions"),
+    ("calib", "pins", "sessions"),
     [
-        (Calibration(base_w=25.0, sleep_delta_w=20.0), loads(True, True), {}, 1),
-        (Calibration(), loads(False, False), {"base_w": 25, "sleep_delta_w": 20}, 1),
-        (Calibration(base_w=25.0), loads(True, False), {}, 0),
-        (Calibration(), loads(False, False), {"base_w": 25}, 0),
-        (Calibration(sleep_delta_w=20.0), loads(False, True), {}, 0),
-        (Calibration(), loads(False, False), {"sleep_delta_w": 20}, 0),
+        (Calibration(base_w=25.0, sleep_delta_w=20.0), {}, 1),
+        (Calibration(), {"base_w": 25, "sleep_delta_w": 20}, 1),
+        (Calibration(base_w=25.0), {}, 0),
+        (Calibration(), {"base_w": 25}, 0),
+        (Calibration(sleep_delta_w=20.0), {}, 0),
+        (Calibration(), {"sleep_delta_w": 20}, 0),
     ],
     ids=["learned", "fixed", "no-sleep", "fixed-base", "no-base", "fixed-sleep"],
 )
 async def test_the_monitor_load_is_learned_once_base_and_sleep_load_are_known(
-    hass, hass_storage, freezer, calib, learner, pins, sessions
+    hass, hass_storage, freezer, calib, pins, sessions
 ):
-    learned(hass_storage, calib, learner)
+    learned(hass_storage, calib)
     await setup_detection(
         hass,
         freezer,
@@ -156,6 +146,87 @@ async def test_the_monitor_load_is_learned_once_base_and_sleep_load_are_known(
     await run_to(hass, freezer, "09:20")
 
     assert len(stored(hass_storage)) == sessions
+
+
+async def quiet_night(hass, freezer, until: str, options, **states) -> None:
+    await setup_detection(
+        hass,
+        freezer,
+        "2026-12-07 07:00",
+        options=options,
+        laptop="not_home",
+        **states,
+    )
+    await run_to(hass, freezer, until)
+
+
+async def monitors_on_the_laptop(hass, freezer, start: str, until: str, **states):
+    await at(
+        hass,
+        freezer,
+        start,
+        presence="on",
+        monitors=monitors('{"S1": "0x11"}', "laptop"),
+        **states,
+    )
+    await run_to(hass, freezer, until)
+
+
+async def morning(hass, freezer, start: str, until: str, power: str) -> None:
+    await at(
+        hass,
+        freezer,
+        start,
+        presence="on",
+        pc_agent="off",
+        laptop="home",
+        power=power,
+    )
+    await run_to(hass, freezer, until)
+
+
+async def test_a_night_asleep_does_not_turn_the_default_sleep_load_into_a_base(
+    hass, hass_storage, freezer
+):
+    await quiet_night(hass, freezer, "09:00", NO_AMP, pc_agent="on", power="46.0")
+
+    await morning(hass, freezer, "09:00", "09:10", "41.0")
+    assert stored(hass_storage) == []
+
+    await morning(hass, freezer, "09:10", "09:20", "131.0")
+    assert len(stored(hass_storage)) == 1
+
+
+async def test_the_first_learned_base_is_not_taken_for_new_hardware(
+    hass, hass_storage, freezer
+):
+    await quiet_night(hass, freezer, "09:30", NO_AMP, power="120.0")
+    await at(hass, freezer, "09:30", pc_agent="on", power="160.0")
+    await run_to(hass, freezer, "11:40")
+    await monitors_on_the_laptop(hass, freezer, "11:40", "12:50", power="210.0")
+
+    await morning(hass, freezer, "12:50", "13:00", "150.0")
+    assert stored(hass_storage) == []
+
+    await morning(hass, freezer, "13:00", "13:10", "160.0")
+    assert len(stored(hass_storage)) == 1
+
+
+async def test_a_default_base_is_not_known_because_the_sleep_load_is_fixed(
+    hass, hass_storage, freezer
+):
+    await quiet_night(
+        hass, freezer, "07:20", {**NO_AMP, "sleep_delta_w": 20}, power="75.0"
+    )
+    await at(hass, freezer, "07:20", pc_agent="on", power="95.0")
+    await run_to(hass, freezer, "09:00")
+    await monitors_on_the_laptop(hass, freezer, "09:00", "10:10", power="125.0")
+
+    await morning(hass, freezer, "10:10", "10:20", "90.0")
+    assert stored(hass_storage) == []
+
+    await morning(hass, freezer, "10:20", "10:30", "125.0")
+    assert len(stored(hass_storage)) == 1
 
 
 @pytest.mark.parametrize("music", ["unavailable", "unknown", None])

@@ -532,7 +532,7 @@ def test_relearn_monitors_keeps_the_old_value_until_60_new_samples():
 
 
 def test_relearn_pc_hardware_drops_its_samples_and_keeps_the_rest():
-    calib = Calibration(pc_use_w=336.0, pc_use_p1_w=295.0, laptop_sleep_max_w=253.0)
+    calib = replace(FIXED, pc_use_w=336.0, pc_use_p1_w=295.0, laptop_sleep_max_w=253.0)
     mon = labelled(10, 249.0, PcState.SLEEP)
     use = labelled(
         10, 336.0, PcState.ACTIVE, start=NOON + timedelta(hours=1), monitor_laptop=False
@@ -541,6 +541,7 @@ def test_relearn_pc_hardware_drops_its_samples_and_keeps_the_rest():
     assert learner.pc_use
     assert learner.laptop_sleep
     monitors_before = learner.monitors
+    assert monitors_before == (115.0,) * 10
     calib2, learner2 = reset_learning(calib, learner, RelearnPart.PC_HARDWARE)
     assert learner2.pc_use == ()
     assert learner2.laptop_sleep == ()
