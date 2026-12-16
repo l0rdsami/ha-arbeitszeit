@@ -263,10 +263,10 @@ Der Eintrag „Arbeitszeit“ ist für alle Benutzer sichtbar, auch in der Compa
 
 ### Nachfragen am Handy
 
-Eine erkannte Sitzung zählt sofort.
+Eine erkannte Sitzung zählt sofort. Ein Tipp auf eine Benachrichtigung öffnet das Panel „Arbeitszeit“.
 
 - **Laufende Sitzung** (Tag `arbeitszeit_session`): Aktionen „Stoppen“ und „Stimmt nicht“ (verwirft die Sitzung). Unter Android bleibt die Meldung stehen und zeigt eine Stoppuhr.
-- **Weg vom Schreibtisch** oder Laptop nicht mehr in Benutzung (Tag `arbeitszeit_frage`): nach der Wartezeit „Als ich gegangen bin (10:05)“, „Jetzt“ oder „Weiterarbeiten“. Ohne Antwort endet die Sitzung zum Zeitpunkt des Weggehens. Nach „Weiterarbeiten“ wird erst wieder gefragt, wenn der Anlass einmal vorbei war (zurück am Schreibtisch oder Laptop wieder in Benutzung).
+- **Weg vom Schreibtisch** oder Laptop nicht mehr in Benutzung (Tag `arbeitszeit_frage`): nach der Wartezeit „Als ich gegangen bin (10:05)“, „Jetzt“ oder „Weiterarbeiten“. Ohne Antwort endet die Sitzung zum Zeitpunkt des Weggehens. Nach „Weiterarbeiten“ wird erst wieder gefragt, wenn der Anlass einmal vorbei war: zwei Minuten ununterbrochen zurück am Schreibtisch (kurz vorbeigehen zählt nicht) oder der Laptop wieder in Benutzung.
 - **Zurück während der Frage:** Die Pausenfrage „Pause 10:05–10:45 (40 min) abziehen?“ mit „Ja, abziehen“ und „Nein, war Arbeit“ ersetzt sie. Unbeantwortet zählt die Pause als Arbeit. Beantwortbar bleibt sie, bis die nächste Pause erkannt wird.
 - **Rückkehr an den Schreibtisch:** zählt nach zwei Minuten; die Pause endet beim ersten Signal der Rückkehr.
 - Erledigte Fragen verschwinden vom Handy. Eine zu späte Antwort meldet „Nicht übernommen: …“.

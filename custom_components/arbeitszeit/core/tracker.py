@@ -428,10 +428,8 @@ class _Run:
         self.set_timer(TimerName.AWAY, since + self.cfg.away_delay)
 
     @staticmethod
-    def _cleared(cause: AwayCause | None, sig: Signals) -> bool:
-        if cause is AwayCause.IDLE:
-            return sig.laptop_in_use is True and sig.at_desk is True
-        return sig.at_desk is True
+    def _cleared(sig: Signals) -> bool:
+        return sig.laptop_in_use is True and sig.at_desk is True
 
     def on_signals(self, sig: Signals) -> None:
         self.last_laptop_in_use = sig.laptop_in_use
@@ -457,15 +455,18 @@ class _Run:
             return
         self.cancel_timer(TimerName.START_DEBOUNCE)
         if self.state is TrackerState.WORKING:
+            if self.hold_away is AwayCause.DESK:
+                self._desk_return_signals(sig)
+                return
             if self.hold_away is not None:
-                if not self._cleared(self.hold_away, sig):
+                if not self._cleared(sig):
                     return
                 self.hold_away = None
             self._check_away(sig)
         elif self.state in (TrackerState.AWAY, TrackerState.ASKING):
             if self.away_cause is AwayCause.DESK:
                 self._desk_return_signals(sig)
-            elif self._cleared(self.away_cause, sig):
+            elif self._cleared(sig):
                 self._confirm_return(sig.at)
                 self._check_away(sig)
 
@@ -503,7 +504,9 @@ class _Run:
         self.fire_due(now, skip=READING_TIMERS)
 
     def _confirm_return(self, at: datetime) -> None:
-        if self.state is TrackerState.AWAY:
+        if self.state is TrackerState.WORKING:
+            self.hold_away = None
+        elif self.state is TrackerState.AWAY:
             self.cancel_timer(TimerName.AWAY)
             self._back_to_work()
         elif self.state is TrackerState.ASKING:
@@ -522,7 +525,6 @@ class _Run:
             self._go_away(AwayCause.IDLE, sig.at)
 
     def _back_to_work(self) -> None:
-        self.cancel_timer(TimerName.DESK_RETURN)
         self.state = TrackerState.WORKING
         self.away_since = self.away_cause = self.asked_at = None
 

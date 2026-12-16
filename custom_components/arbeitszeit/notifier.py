@@ -92,6 +92,9 @@ async def async_send(
     script = notify_script(entry)
     if script is None:
         return False
+    if message != "clear_notification":
+        panel = f"/{PANEL_PATH}"
+        data = {**(data or {}), "clickAction": panel, "url": panel}
     lock = hass.data.setdefault(_LOCK, asyncio.Lock())
     try:
         async with lock, asyncio.timeout(SEND_TIMEOUT):
