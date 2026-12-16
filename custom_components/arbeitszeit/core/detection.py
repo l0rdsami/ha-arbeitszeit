@@ -35,6 +35,7 @@ class DetectionConfig:
     tz: ZoneInfo
     pc_active_w: float = 275.0
     excess_threshold_w: float = 80.0
+    excess_floor_w: float = 40.0
     amp_w: float = 40.0
     music_w: float = 20.0
     power_window: timedelta = timedelta(minutes=2)
@@ -85,7 +86,7 @@ UNKNOWN_STATES = (None, "unknown", "unavailable")
 def laptop_threshold_w(calib: Calibration, cfg: DetectionConfig) -> float:
     if calib.monitors_w is None:
         return cfg.excess_threshold_w
-    return LAPTOP_THRESHOLD_FACTOR * calib.monitors_w
+    return max(cfg.excess_floor_w, LAPTOP_THRESHOLD_FACTOR * calib.monitors_w)
 
 
 def pc_active_threshold_w(calib: Calibration, cfg: DetectionConfig) -> float:

@@ -32,7 +32,7 @@
           "office_zone": "Office zone"
         },
         "data_description": {
-          "monitors": "State as a JSON object with one input per monitor, “aus” for a dark monitor; optionally “kvm” (pc or laptop, also as an attribute)."
+          "monitors": "State as a JSON object: each monitor’s name as a key and its selected input as the value, “aus” for a dark monitor; optionally “kvm” (pc or laptop, also as an attribute)."
         }
       }
     },
@@ -615,7 +615,7 @@
           "office_zone": "Office zone"
         },
         "data_description": {
-          "monitors": "State as a JSON object with one input per monitor, “aus” for a dark monitor; optionally “kvm” (pc or laptop, also as an attribute)."
+          "monitors": "State as a JSON object: each monitor’s name as a key and its selected input as the value, “aus” for a dark monitor; optionally “kvm” (pc or laptop, also as an attribute)."
         }
       },
       "detection": {

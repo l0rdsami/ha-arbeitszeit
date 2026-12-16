@@ -32,7 +32,7 @@
           "office_zone": "Büro-Zone"
         },
         "data_description": {
-          "monitors": "Zustand als JSON-Objekt mit einem Eingang je Monitor, „aus“ für einen dunklen Monitor; optional „kvm“ (pc oder laptop, auch als Attribut)."
+          "monitors": "Zustand als JSON-Objekt: je Monitor sein Name als Schlüssel und der gewählte Eingang als Wert, „aus“ für einen dunklen Monitor; optional „kvm“ (pc oder laptop, auch als Attribut)."
         }
       }
     },
@@ -615,7 +615,7 @@
           "office_zone": "Büro-Zone"
         },
         "data_description": {
-          "monitors": "Zustand als JSON-Objekt mit einem Eingang je Monitor, „aus“ für einen dunklen Monitor; optional „kvm“ (pc oder laptop, auch als Attribut)."
+          "monitors": "Zustand als JSON-Objekt: je Monitor sein Name als Schlüssel und der gewählte Eingang als Wert, „aus“ für einen dunklen Monitor; optional „kvm“ (pc oder laptop, auch als Attribut)."
         }
       },
       "detection": {

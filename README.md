@@ -59,7 +59,7 @@ Zweiter Schritt. Alle Felder sind optional; dieselbe Seite gibt es in den Option
 | Laptop (Gerätetracker) | `device_tracker` | `home`: der Laptop ist online |
 | Monitore (Eingänge) | `sensor` | Zustand als JSON, siehe unten |
 | Verstärker (an/aus) | `media_player` | Abzug von der Leistung: 0 W bei `off`, `standby` oder ohne Auswahl, sonst 40 W; fehlt die gewählte Entität oder ist ihr Zustand unbekannt, wird die Leistung nicht ausgewertet |
-| Verstärker (Musik läuft) | `media_player` | `playing`: weitere 20 W Abzug; ohne Auswahl keiner |
+| Verstärker (Musik läuft) | `media_player` | `playing`: bei gewähltem, eingeschaltetem Verstärker weitere 20 W Abzug |
 | Einsatz-Alarm | `binary_sensor` | `on`, solange der Einsatz läuft |
 | Einsatzende | `binary_sensor` | `on`: Ende eines Einsatzes, der einen Neustart überdauert hat |
 | Person | `person` | Anwesenheit zu Hause; Standard-Empfänger der Benachrichtigungen |
@@ -82,7 +82,7 @@ Eine Sitzung beginnt, wenn zwei Minuten lang alles zutrifft: am Schreibtisch, La
 | PC-Agent `on` (Monitor liegt am Laptop) | Anwesenheit, Laptop, PC-Agent, Monitore; für „PC aktiv“ und das Einlernen auch PC online |
 | PC-Agent `off` (Leistung liegt über der Grundlast) | Anwesenheit, Laptop, PC-Agent, Leistung; die Verstärker-Felder, wenn ein Verstärker mitgemessen wird |
 
-Ohne das Feld „PC-Agent“ wird nichts erkannt. Die Verstärker-Felder sind optional. Ist ein gewählter Verstärker (oder bei eingeschaltetem Verstärker „Musik läuft“) unbekannt oder fehlt er, wertet die Erkennung die Leistung nicht aus und lernt keine Messwerte ein.
+Ohne das Feld „PC-Agent“ wird nichts erkannt. Die Verstärker-Felder sind optional, aber ein Verstärker an der Messsteckdose muss ausgewählt sein, sonst zählt sein Verbrauch als Arbeit oder wird als Grundlast gelernt. Ist ein gewählter Verstärker (oder bei eingeschaltetem Verstärker „Musik läuft“) unbekannt oder fehlt er, wertet die Erkennung die Leistung nicht aus und lernt keine Messwerte ein.
 
 Eine erkannte Sitzung endet, wenn du gehst und nicht zurückkommst (siehe [Nachfragen am Handy](#nachfragen-am-handy)) oder wenn der PC 30 Sekunden lang aktiv ist. Ein PC gilt als aktiv, wenn er wach ist und der Monitor nicht am Laptop liegt, bei PC-Agent `off` bei hoher Leistung. Auch beim Aufwachen mit noch unbekanntem Monitor-Eingang kann er als aktiv gelten.
 
@@ -384,7 +384,7 @@ Eine ganztägige Einladung mit dem Titel „Urlaub“ an ein eigenes Postfach we
 - Die Einladung (UID) bucht Urlaub für ihre Tage. Eine höhere Versionsnummer ersetzt ihn, eine Absage entfernt ihn.
 - Tage ohne Sollzeit im Arbeitszeitmodell (z. B. ein freies Wochenende) und Feiertage werden übersprungen.
 - Die Weiterleitung muss den Kalenderteil (`text/calendar`) enthalten; Mails ohne ihn werden ohne Meldung übergangen.
-- Unklare Art (anderer Titel, Termin mit Uhrzeit), Kollision mit Abwesenheit oder Sitzung, oder unbrauchbare Mail: Die Mail bleibt ungelesen, nichts wird gespeichert, eine Benachrichtigung sagt, was zu tun ist.
+- Unklare Art (anderer Titel, Termin mit Uhrzeit), Kollision mit Abwesenheit oder Sitzung, oder unbrauchbare Mail: Die Mail bleibt ungelesen, nichts wird gespeichert, eine Benachrichtigung sagt, was zu tun ist (nur mit Skript und eingeschalteten Benachrichtigungen).
 - Daten der Teilnehmer werden nie gespeichert.
 
 ## Kalender
