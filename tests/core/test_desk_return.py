@@ -347,6 +347,7 @@ def test_leaving_right_after_continuing_at_the_desk_asks_nothing():
     sim = asking_since_1053()
     sim.sig(t(11, 26), at_desk=True)
     sim.act(ActionKind.CONTINUE, t(11, 26, 30))
+    assert sim.snap.timers == {TimerName.DESK_RETURN: t(11, 28)}
     sim.sig(t(11, 27), at_desk=False)
     sim.advance(t(12, 0))
     assert_held(sim)
