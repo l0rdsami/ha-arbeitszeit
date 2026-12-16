@@ -406,7 +406,7 @@ def _learn_quiet(
     calib: Calibration, learner: LearnerState, sample: LearnSample, w: float
 ) -> LearnResult:
     asleep = sample.pc_state is PcState.SLEEP
-    first = not calib.base_known
+    first = not calib.base_known and not learner.step_total
     base = calib.base_w
     delta = calib.sleep_delta_w
     notice = None
