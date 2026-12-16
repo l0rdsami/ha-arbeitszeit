@@ -18,6 +18,8 @@ from ._helpers import state
 from ._store_data import stored
 
 NO_AMP = {"amp": "", "amp_music": ""}
+OFF = {"pc_agent": "off", "power": "120.0"}
+ASLEEP = {"pc_agent": "on", "power": "160.0"}
 QUIET = {"presence": "off", "laptop": "not_home", "power": "61.0"}
 
 
@@ -196,13 +198,17 @@ async def test_a_night_asleep_does_not_turn_the_default_sleep_load_into_a_base(
     assert len(stored(hass_storage)) == 1
 
 
+@pytest.mark.parametrize("phases", [(OFF, ASLEEP), (ASLEEP, OFF)], ids=["off", "sleep"])
 async def test_the_first_learned_base_is_not_taken_for_new_hardware(
-    hass, hass_storage, freezer
+    hass, hass_storage, freezer, phases
 ):
-    await quiet_night(hass, freezer, "09:30", NO_AMP, power="120.0")
-    await at(hass, freezer, "09:30", pc_agent="on", power="160.0")
+    first, second = phases
+    await quiet_night(hass, freezer, "09:30", NO_AMP, **first)
+    await at(hass, freezer, "09:30", **second)
     await run_to(hass, freezer, "11:40")
-    await monitors_on_the_laptop(hass, freezer, "11:40", "12:50", power="210.0")
+    await monitors_on_the_laptop(
+        hass, freezer, "11:40", "12:50", **{**ASLEEP, "power": "210.0"}
+    )
 
     await morning(hass, freezer, "12:50", "13:00", "150.0")
     assert stored(hass_storage) == []

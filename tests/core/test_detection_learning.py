@@ -369,10 +369,16 @@ def test_pc_hardware_relearn_does_not_leave_a_pending_provisional_step():
 
 
 def test_a_pinned_sleep_delta_stays_when_a_provisional_step_is_taken_back():
-    calib, _, _ = feed(
-        nights((SLEEP, 154.0), (OFF, 41.0)), calib=Calibration(sleep_delta_pinned=True)
+    pinned = Calibration(base_w=42.0, sleep_delta_pinned=True)
+    calib, learner, _ = feed(nights((SLEEP, 155.0)), calib=pinned)
+    assert learner.provisional_base == pytest.approx(42.0)
+    calib, learner, _ = feed(
+        nights((SLEEP, 155.0), (OFF, 42.0))[-len(nights((OFF, 42.0))) :],
+        calib=calib,
+        learner=learner,
     )
-    assert calib.base_w == pytest.approx(41.0)
+    assert learner.provisional_base is None
+    assert calib.base_w == pytest.approx(42.0)
     assert calib.sleep_delta_w == pytest.approx(93.0)
 
 
@@ -434,6 +440,17 @@ def test_pinned_sleep_delta_with_few_off_samples_warns_once_and_keeps_the_base()
     calib, _, notices = feed(samples, calib=PINNED)
     assert calib.base_w == pytest.approx(41.0)
     assert notices == [WARNING]
+
+
+def test_short_shutdowns_before_long_sleeps_teach_the_base_with_a_fixed_sleep_load():
+    samples = []
+    for night in range(3):
+        start = datetime(2026, 12, 8 + night, 0, 0, tzinfo=TZ)
+        asleep = start + timedelta(minutes=40)
+        samples += quiet(30, w=25.0, start=start)
+        samples += quiet(240, w=45.0, state=SLEEP, start=asleep, lead=0)
+    calib, _, _ = feed(samples, calib=replace(PINNED, sleep_delta_w=20.0))
+    assert calib.base_w == pytest.approx(25.0)
 
 
 def labelled(n, w, state, start=NOON, **over):
