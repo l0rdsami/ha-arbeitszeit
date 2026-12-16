@@ -35,7 +35,6 @@ class DetectionConfig:
     tz: ZoneInfo
     pc_active_w: float = 275.0
     excess_threshold_w: float = 80.0
-    excess_floor_w: float = 40.0
     amp_w: float = 40.0
     music_w: float = 20.0
     power_window: timedelta = timedelta(minutes=2)
@@ -86,7 +85,7 @@ UNKNOWN_STATES = (None, "unknown", "unavailable")
 def laptop_threshold_w(calib: Calibration, cfg: DetectionConfig) -> float:
     if calib.monitors_w is None:
         return cfg.excess_threshold_w
-    return max(cfg.excess_floor_w, LAPTOP_THRESHOLD_FACTOR * calib.monitors_w)
+    return LAPTOP_THRESHOLD_FACTOR * calib.monitors_w
 
 
 def pc_active_threshold_w(calib: Calibration, cfg: DetectionConfig) -> float:
@@ -498,6 +497,14 @@ def _learn_quiet(
     return LearnResult(calib, learner, notice)
 
 
+def _sleep_load_known(calib: Calibration, learner: LearnerState) -> bool:
+    base = calib.base_pinned or len(learner.quiet) >= MIN_SAMPLES
+    delta = calib.sleep_delta_pinned or (
+        min(len(learner.off_samples), len(learner.sleep_samples)) >= SLEEP_DELTA_MIN
+    )
+    return base and delta
+
+
 def _learn_labelled(
     calib: Calibration, learner: LearnerState, sample: LearnSample, w: float
 ) -> LearnResult:
@@ -505,7 +512,8 @@ def _learn_labelled(
     laptop_sleep = learner.laptop_sleep
     pc_use = learner.pc_use
     if sample.pc_state is PcState.SLEEP and sample.monitor_laptop is True:
-        monitors = (*monitors, w - calib.sleep_w)[-BASE_WINDOW:]
+        if _sleep_load_known(calib, learner):
+            monitors = (*monitors, w - calib.sleep_w)[-BASE_WINDOW:]
         if sample.laptop_online is True:
             laptop_sleep = _recent(laptop_sleep, sample.at, w)
     elif sample.pc_state is PcState.ACTIVE:
