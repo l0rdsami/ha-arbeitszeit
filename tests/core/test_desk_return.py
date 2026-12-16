@@ -1,10 +1,14 @@
 from datetime import timedelta
 
+import pytest
+
+from custom_components.arbeitszeit.core.model import AwayCause
 from custom_components.arbeitszeit.core.tracker import (
     AddBreak,
     CloseReason,
     CloseSession,
     EventName,
+    SetTimer,
     TimerName,
 )
 
@@ -255,7 +259,8 @@ def test_an_auto_stop_that_fell_into_the_downtime_waits_for_the_first_reading():
 def test_continuing_works_without_debounce_after_the_cause_cleared_once():
     sim = asking_since_1053()
     sim.act(ActionKind.CONTINUE, t(11, 0))
-    sim.sig(t(11, 5), at_desk=True)
+    sim.sig(t(11, 3), at_desk=True)
+    sim.advance(t(11, 5))
     sim.sig(t(11, 6), at_desk=False)
     assert sim.snap.state is AWAY
     assert sim.snap.away_since == t(11, 6)
@@ -267,6 +272,138 @@ def test_continuing_holds_while_the_desk_stays_empty():
     sim.advance(t(13, 0))
     assert sim.snap.state is WORKING
     assert sim.all_of(CloseSession) == []
+
+
+def continued():
+    sim = asking_since_1053()
+    sim.act(ActionKind.CONTINUE, t(11, 0))
+    return sim
+
+
+def assert_held(sim):
+    assert sim.snap.state is WORKING
+    assert sim.snap.hold_away is AwayCause.DESK
+    assert sim.snap.away_since is None
+    assert len(sim.emitted(EventName.LEFT_DESK, sim.effects)) == 1
+
+
+def test_walking_past_during_the_hold_asks_nothing_again():
+    sim = continued()
+    for minute in (5, 20, 40):
+        sim.sig(t(11, minute), at_desk=True)
+        sim.sig(t(11, minute, 1), at_desk=False)
+        sim.advance(t(11, minute + 10))
+    assert_held(sim)
+    assert sim.snap.timers == {}
+
+
+def test_the_hold_needs_two_unbroken_minutes_at_the_desk():
+    sim = continued()
+    sim.sig(t(11, 5), at_desk=True)
+    sim.advance(t(11, 6, 59))
+    assert_held(sim)
+    sim.advance(t(11, 7))
+    assert sim.snap.hold_away is None
+    assert sim.snap.timers == {}
+    assert sim.all_of(AddBreak) == []
+
+
+def test_leaving_after_a_real_return_asks_from_the_new_departure():
+    sim = continued()
+    sim.sig(t(11, 5), at_desk=True)
+    assert sim.snap.hold_away is AwayCause.DESK
+    sim.advance(t(11, 7))
+    sim.sig(t(11, 30), at_desk=False)
+    assert sim.snap.state is AWAY
+    assert sim.snap.away_since == t(11, 30)
+    sim.advance(t(11, 35))
+    assert sim.snap.state is ASKING
+    assert sim.emitted(EventName.LEFT_DESK)[0]["since"] == t(11, 30)
+
+
+def test_a_reading_after_two_minutes_ends_the_hold_without_the_timer():
+    sim = continued()
+    sim.sig(t(11, 5), at_desk=True)
+    sim.sig(t(11, 6), at_desk=True)
+    assert_held(sim)
+    sim.sig(t(11, 7), at_desk=True)
+    assert sim.snap.hold_away is None
+    assert sim.snap.timers == {}
+
+
+def test_time_at_the_desk_before_continuing_counts():
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True)
+    sim.act(ActionKind.CONTINUE, t(11, 27))
+    assert_held(sim)
+    assert sim.snap.timers == {TimerName.DESK_RETURN: t(11, 28)}
+    sim.advance(t(11, 28))
+    assert sim.snap.hold_away is None
+    sim.sig(t(11, 30), at_desk=False)
+    assert sim.snap.away_since == t(11, 30)
+
+
+def test_leaving_right_after_continuing_at_the_desk_asks_nothing():
+    sim = asking_since_1053()
+    sim.sig(t(11, 26), at_desk=True)
+    sim.act(ActionKind.CONTINUE, t(11, 26, 30))
+    sim.sig(t(11, 27), at_desk=False)
+    sim.advance(t(12, 0))
+    assert_held(sim)
+    assert sim.snap.timers == {}
+
+
+def test_an_unknown_reading_neither_ends_the_hold_nor_counts_as_leaving():
+    sim = continued()
+    sim.sig(t(11, 5), at_desk=True)
+    sim.sig(t(11, 6), at_desk=None)
+    sim.advance(t(11, 20))
+    assert_held(sim)
+    assert sim.snap.timers == {}
+    sim.sig(t(11, 21), at_desk=True)
+    sim.advance(t(11, 22, 59))
+    assert_held(sim)
+    sim.advance(t(11, 23))
+    assert sim.snap.hold_away is None
+
+
+@pytest.mark.parametrize("cause", [ActionKind.STOP, ActionKind.DISCARD])
+def test_ending_the_session_drops_a_return_pending_in_the_hold(cause):
+    sim = continued()
+    sim.sig(t(11, 5), at_desk=True)
+    assert sim.snap.timers == {TimerName.DESK_RETURN: t(11, 7)}
+    sim.act(cause, t(11, 6))
+    assert sim.snap.hold_away is None
+    assert sim.snap.timers == {}
+
+
+def test_a_restart_in_a_hold_without_a_return_keeps_it():
+    sim = continued()
+    sim.restore(t(11, 10))
+    sim.sig(t(11, 11), at_desk=True)
+    sim.sig(t(11, 11, 1), at_desk=False)
+    sim.advance(t(12, 0))
+    assert_held(sim)
+
+
+def test_a_restart_during_the_return_keeps_its_first_moment():
+    sim = continued()
+    sim.sig(t(11, 5), at_desk=True)
+    sim.restore(t(11, 6))
+    assert SetTimer(TimerName.DESK_RETURN, t(11, 7)) in sim.last
+    assert_held(sim)
+    sim.advance(t(11, 7))
+    assert sim.snap.hold_away is None
+
+
+def test_a_return_that_fell_due_during_a_restart_waits_for_a_reading():
+    sim = continued()
+    sim.sig(t(11, 5), at_desk=True)
+    sim.restore(t(11, 10))
+    assert sim.of(SetTimer) == []
+    assert_held(sim)
+    sim.sig(t(11, 10), at_desk=True)
+    assert sim.snap.hold_away is None
 
 
 def test_a_start_debounce_next_to_a_desk_return_is_not_affected():

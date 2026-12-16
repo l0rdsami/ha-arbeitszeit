@@ -11,6 +11,7 @@ from ._detect import (
     LIVE_EVENTS,
     at,
     exactly,
+    put,
     run_to,
     setup_detection,
     span,
@@ -132,6 +133,8 @@ async def test_the_session_notification_runs_a_stopwatch_and_follows_the_desk(
         "channel": "Arbeitszeit",
         "importance": "low",
         "actions": v(note)["data"]["actions"],
+        "clickAction": "/arbeitszeit",
+        "url": "/arbeitszeit",
     }
     assert action_ids(note) == [
         ("ARBEITSZEIT_STOP", "Stoppen"),
@@ -229,6 +232,37 @@ async def test_weiterarbeiten_keeps_the_session_and_takes_the_question_away(
     assert status(hass, entry) == "arbeitet"
     assert cleared_tags(phone) == [QUESTION_TAG]
     assert exactly(of_tag(phone, QUESTION_TAG), 1)
+
+
+async def walk_past(hass, freezer, moment: str) -> None:
+    await at(hass, freezer, moment, presence="on")
+    freezer.tick(1)
+    put(hass, presence="off")
+    await hass.async_block_till_done()
+
+
+async def test_walking_past_after_weiterarbeiten_asks_again_only_after_a_return(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    entry = await asked(hass, freezer)
+    await tap(hass, "ARBEITSZEIT_CONTINUE")
+
+    for moment in ("09:10", "09:20"):
+        await walk_past(hass, freezer, moment)
+    await run_to(hass, freezer, "09:30")
+
+    assert status(hass, entry) == "arbeitet"
+    exactly(of_tag(phone, QUESTION_TAG), 1)
+
+    await at(hass, freezer, "09:40", presence="on")
+    await run_to(hass, freezer, "09:43")
+    await at(hass, freezer, "09:50", presence="off")
+    await run_to(hass, freezer, "09:57")
+
+    assert status(hass, entry) == "nachfrage"
+    (_, again) = exactly(of_tag(phone, QUESTION_TAG), 2)
+    assert v(again)["message"] == "Weg seit 09:50. Arbeitszeit beenden?"
 
 
 async def break_asked(hass, freezer):

@@ -760,6 +760,7 @@ def test_after_continue_leaving_the_desk_again_follows_the_normal_flow():
     sim.act(ActionKind.CONTINUE, t(10, 20))
     sim.sig(t(10, 30), pc_active=False)
     sim.sig(t(10, 40), at_desk=True)
+    sim.advance(t(10, 42))
     sim.sig(t(11, 0), at_desk=False)
     assert sim.snap.state is AWAY
     assert sim.snap.away_since == t(11, 0)
