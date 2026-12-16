@@ -453,6 +453,15 @@ def test_short_shutdowns_before_long_sleeps_teach_the_base_with_a_fixed_sleep_lo
     assert calib.base_w == pytest.approx(25.0)
 
 
+def test_a_step_down_to_the_default_base_stays_there_with_a_fixed_sleep_load():
+    samples = (
+        quiet(200, w=61.0) + quiet(150, w=41.0, start=NIGHT + timedelta(hours=4))[10:]
+    )
+    calib, _, notices = feed(samples, calib=replace(PINNED, sleep_delta_w=20.0))
+    assert calib.base_w == pytest.approx(41.0)
+    assert notices == ["Grundlast geändert: 41 → 61 W", "Grundlast geändert: 61 → 41 W"]
+
+
 def labelled(n, w, state, start=NOON, **over):
     fields = {"at_desk": True, "laptop_online": True, "monitor_laptop": True}
     return [
