@@ -526,3 +526,41 @@ describe("loading out of order", () => {
     expect(text(el)).toContain("7.–13. Dezember");
   });
 });
+describe("keyboard use", () => {
+  const focused = (el: HTMLElement) =>
+    el.shadowRoot!.activeElement as HTMLElement | null;
+  const enter = async (el: Panel) => {
+    (q(el, "form") as HTMLFormElement).requestSubmit();
+    await settle(el);
+  };
+  it("saves with Enter and goes back to the session's row", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    type(el, "note", "Plan");
+    await enter(el);
+    expect(calls(hass)).toEqual([
+      ["edit_session", { session_id: "s1", note: "Plan" }],
+    ]);
+    expect(focused(el)?.dataset.session).toBe("s1");
+  });
+  it("goes back to the day when the session is gone", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    await press(el, "[data-action=delete]");
+    const gone = weekWith({});
+    hass.callWS.mockResolvedValueOnce(gone);
+    await press(el, "[data-action=confirm-delete]");
+    expect(focused(el)?.dataset.day).toBe("2026-12-07");
+  });
+  it.each(["save", "cancel"])(
+    "returns to the add button after %s",
+    async (action) => {
+      const { el } = await mount(weekWith({}));
+      await press(el, "[data-action=add]");
+      await press(el, "[data-action=add-booking]");
+      type(el, "hours", "7:00");
+      await press(el, `[data-action=${action}]`);
+      expect(focused(el)?.dataset.action).toBe("add");
+    },
+  );
+});
