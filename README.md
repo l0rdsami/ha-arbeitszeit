@@ -80,7 +80,7 @@ Eine Sitzung beginnt, wenn zwei Minuten lang alles zutrifft: am Schreibtisch, La
 | Fall | Nötige Felder |
 | --- | --- |
 | PC-Agent `on` (Monitor liegt am Laptop) | Anwesenheit, Laptop, PC-Agent, Monitore; für „PC aktiv“ und das Einlernen auch PC online |
-| PC-Agent `off` (Leistung liegt über der Grundlast) | Anwesenheit, Laptop, PC-Agent, Leistung; die Verstärker-Felder, wenn ein Verstärker mitgemessen wird |
+| PC-Agent `off` (Leistung liegt über Grundlast plus Schwelle) | Anwesenheit, Laptop, PC-Agent, Leistung; die Verstärker-Felder, wenn ein Verstärker mitgemessen wird |
 
 Ohne das Feld „PC-Agent“ wird nichts erkannt. Die Verstärker-Felder sind optional, aber ein Verstärker an der Messsteckdose muss ausgewählt sein, sonst kann sein Verbrauch als Arbeit zählen oder als Grundlast gelernt werden. Ist ein gewählter Verstärker (oder bei eingeschaltetem Verstärker „Musik läuft“) unbekannt oder fehlt er, wertet die Erkennung die Leistung nicht aus und lernt keine Messwerte ein.
 
@@ -125,7 +125,7 @@ Gespeichert wird jeder geänderte Eingang der Monitore, die der Sensor schon bei
 
 Die **Grundlast** wird nur gelernt, wenn zugleich gilt: Schreibtisch seit 10 Minuten leer, Verstärker `off`, `standby` oder keiner gewählt, PC aus oder im Ruhezustand, Laptop offline oder Uhrzeit zwischen 01:00 und 05:00, Person zu Hause (falls gewählt).
 
-Die Last der Monitore wird erst gelernt, wenn Grundlast und Schlaf-Last gelernt oder fixiert sind.
+Solange die Schlaf-Last weder gelernt noch fixiert ist, wird die Grundlast nur bei ausgeschaltetem PC gelernt. Die Last der Monitore wird erst gelernt, wenn Grundlast und Schlaf-Last gelernt oder fixiert sind.
 
 #### Benachrichtigungen
 
