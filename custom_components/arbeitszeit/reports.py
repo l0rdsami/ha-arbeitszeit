@@ -232,9 +232,11 @@ class Reporter:
     async def _deliver(self, due: list[Due]) -> None:
         try:
             for field, key, event, payload in due:
-                sent = self.runtime.data.reports or ReportsSent()
                 if field == "monthly":
                     await self._attach_csv(payload)
+                    if self._stopped:
+                        return
+                sent = self.runtime.data.reports or ReportsSent()
                 await self.runtime.set_reports(replace(sent, **{field: key}))
                 self.runtime.hass.bus.async_fire(event, payload)
         except HomeAssistantError:
