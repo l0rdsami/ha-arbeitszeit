@@ -30,6 +30,9 @@
           "einsatz_end": "Call-out end",
           "person": "Person",
           "office_zone": "Office zone"
+        },
+        "data_description": {
+          "monitors": "State as a JSON object with one input per monitor, “aus” for a dark monitor; optionally “kvm” (pc or laptop, also as an attribute)."
         }
       }
     },
@@ -610,6 +613,9 @@
           "einsatz_end": "Call-out end",
           "person": "Person",
           "office_zone": "Office zone"
+        },
+        "data_description": {
+          "monitors": "State as a JSON object with one input per monitor, “aus” for a dark monitor; optionally “kvm” (pc or laptop, also as an attribute)."
         }
       },
       "detection": {
@@ -687,7 +693,7 @@
       },
       "notifications": {
         "title": "Notifications",
-        "description": "All notifications go through your notify script (default: script.notify_people), so you change devices in one place. It receives the variables persons, title, message and data. Without a script, or with notifications switched off, nothing is sent.",
+        "description": "All notifications go through your notify script (script.notify_people is only suggested), so you change devices in one place. Nothing is sent until this page has been submitted with a script. It receives the variables persons, title, message and data. Without a script, or with notifications switched off, nothing is sent.",
         "data": {
           "notify_script": "Notification script",
           "notify_persons": "Persons",

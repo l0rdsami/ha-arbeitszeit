@@ -30,6 +30,9 @@
           "einsatz_end": "Einsatzende",
           "person": "Person",
           "office_zone": "Büro-Zone"
+        },
+        "data_description": {
+          "monitors": "Zustand als JSON-Objekt mit einem Eingang je Monitor, „aus“ für einen dunklen Monitor; optional „kvm“ (pc oder laptop, auch als Attribut)."
         }
       }
     },
@@ -610,6 +613,9 @@
           "einsatz_end": "Einsatzende",
           "person": "Person",
           "office_zone": "Büro-Zone"
+        },
+        "data_description": {
+          "monitors": "Zustand als JSON-Objekt mit einem Eingang je Monitor, „aus“ für einen dunklen Monitor; optional „kvm“ (pc oder laptop, auch als Attribut)."
         }
       },
       "detection": {
@@ -687,7 +693,7 @@
       },
       "notifications": {
         "title": "Benachrichtigungen",
-        "description": "Alle Benachrichtigungen laufen über dein Benachrichtigungs-Skript (Standard: script.notify_people); so änderst du Geräte an einer Stelle. Es bekommt die Variablen persons, title, message und data. Ohne Skript oder mit ausgeschalteten Benachrichtigungen wird nichts gesendet.",
+        "description": "Alle Benachrichtigungen laufen über dein Benachrichtigungs-Skript (vorgeschlagen wird script.notify_people); so änderst du Geräte an einer Stelle. Gesendet wird erst, wenn diese Seite mit ausgefülltem Skript abgesendet wurde. Es bekommt die Variablen persons, title, message und data. Ohne Skript oder mit ausgeschalteten Benachrichtigungen wird nichts gesendet.",
         "data": {
           "notify_script": "Benachrichtigungs-Skript",
           "notify_persons": "Personen",

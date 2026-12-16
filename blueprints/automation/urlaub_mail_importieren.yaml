@@ -8,8 +8,9 @@ blueprint:
     Einladung mit höherer Versionsnummer ersetzt den Eintrag, eine Absage
     entfernt ihn. Ist die Art der Abwesenheit unklar (anderer Titel, Termin mit
     Uhrzeit) oder kollidiert der Urlaub mit einem anderen Eintrag, bleibt die
-    Mail ungelesen, nichts wird gespeichert und eine Mitteilung in Home
-    Assistant erklärt, was zu tun ist. Nach einem erfolgreichen Import wird die
+    Mail ungelesen, nichts wird gespeichert und eine Benachrichtigung über das
+    in Arbeitszeit eingestellte Benachrichtigungs-Skript erklärt, was zu tun
+    ist; ohne Skript kommt keine. Nach einem erfolgreichen Import wird die
     Mail als gelesen markiert (imap.seen). Daten der Teilnehmer werden nie
     gespeichert.
   domain: automation

@@ -58,8 +58,8 @@ Zweiter Schritt. Alle Felder sind optional; dieselbe Seite gibt es in den Option
 | Leistung am Schreibtisch | `sensor` | Leistung in Watt |
 | Laptop (Gerätetracker) | `device_tracker` | `home`: der Laptop ist online |
 | Monitore (Eingänge) | `sensor` | Zustand als JSON, siehe unten |
-| Verstärker (an/aus) | `media_player` | Abzug von der Leistung: 0 W bei `off` oder `standby`, sonst 40 W; ist der Zustand unbekannt, wird die Leistung nicht ausgewertet |
-| Verstärker (Musik läuft) | `media_player` | `playing`: weitere 20 W Abzug |
+| Verstärker (an/aus) | `media_player` | Abzug von der Leistung: 0 W bei `off`, `standby` oder ohne Auswahl, sonst 40 W; fehlt die gewählte Entität oder ist ihr Zustand unbekannt, wird die Leistung nicht ausgewertet |
+| Verstärker (Musik läuft) | `media_player` | `playing`: weitere 20 W Abzug; ohne Auswahl keiner |
 | Einsatz-Alarm | `binary_sensor` | `on`, solange der Einsatz läuft |
 | Einsatzende | `binary_sensor` | `on`: Ende eines Einsatzes, der einen Neustart überdauert hat |
 | Person | `person` | Anwesenheit zu Hause; Standard-Empfänger der Benachrichtigungen |
@@ -80,9 +80,9 @@ Eine Sitzung beginnt, wenn zwei Minuten lang alles zutrifft: am Schreibtisch, La
 | Fall | Nötige Felder |
 | --- | --- |
 | PC-Agent `on` (Monitor liegt am Laptop) | Anwesenheit, Laptop, PC-Agent, Monitore; für „PC aktiv“ und das Einlernen auch PC online |
-| PC-Agent `off` (Leistung liegt über der Grundlast) | Anwesenheit, Laptop, PC-Agent, Leistung, Verstärker (an/aus); bei eingeschaltetem Verstärker auch „Musik läuft“ |
+| PC-Agent `off` (Leistung liegt über der Grundlast) | Anwesenheit, Laptop, PC-Agent, Leistung; die Verstärker-Felder, wenn ein Verstärker mitgemessen wird |
 
-Ohne das Feld „PC-Agent“ wird nichts erkannt. Ohne die Entität „Verstärker (an/aus)“ wertet die Erkennung die Leistung nicht aus und lernt keine Messwerte ein.
+Ohne das Feld „PC-Agent“ wird nichts erkannt. Die Verstärker-Felder sind optional. Ist ein gewählter Verstärker (oder bei eingeschaltetem Verstärker „Musik läuft“) unbekannt oder fehlt er, wertet die Erkennung die Leistung nicht aus und lernt keine Messwerte ein.
 
 Eine erkannte Sitzung endet, wenn du gehst und nicht zurückkommst (siehe [Nachfragen am Handy](#nachfragen-am-handy)) oder wenn der PC 30 Sekunden lang aktiv ist. Ein PC gilt als aktiv, wenn er wach ist und der Monitor nicht am Laptop liegt, bei PC-Agent `off` bei hoher Leistung. Auch beim Aufwachen mit noch unbekanntem Monitor-Eingang kann er als aktiv gelten.
 
@@ -123,7 +123,7 @@ Gespeichert wird jeder geänderte Eingang der Monitore, die der Sensor schon bei
 
 **Neu einlernen:** „Was hat sich geändert? (PC-Hardware oder Monitore)“ mit „PC-Hardware“ (Standard) oder „Monitore“. Die gelernten Messwerte des Teils werden vergessen; die bisherigen Werte gelten weiter, bis genug neue da sind (je Wert 60 bis 120 Messungen, höchstens eine je Minute in der passenden Lage). Den Fortschritt zeigen die Zähler unter `learner` in der [Diagnose](#diagnose). „Monitore“ betrifft nur die Leistungsmesswerte der Monitore; eingelernte Laptop-Eingänge bleiben.
 
-Die **Grundlast** wird nur gelernt, wenn zugleich gilt: Schreibtisch seit 10 Minuten leer, Verstärker genau `off`, PC aus oder im Ruhezustand, Laptop offline oder Uhrzeit zwischen 01:00 und 05:00, Person zu Hause (falls gewählt).
+Die **Grundlast** wird nur gelernt, wenn zugleich gilt: Schreibtisch seit 10 Minuten leer, Verstärker `off`, `standby` oder keiner gewählt, PC aus oder im Ruhezustand, Laptop offline oder Uhrzeit zwischen 01:00 und 05:00, Person zu Hause (falls gewählt).
 
 #### Benachrichtigungen
 
@@ -222,7 +222,7 @@ Den Sensor „Erkennung“ (Attribut `gruende`) oder die [Erkennungs-Karte](#arb
 | Laptop offline, Laptop-Status unbekannt | Gerätetracker |
 | PC-Agent unbekannt | Feld „PC-Agent“ |
 | Monitor nicht am Laptop, Monitor-Eingang unbekannt, nicht eingelernt, nicht auswertbar | Monitor-Sensor, [Laptop-Eingang einlernen](#erkennung) |
-| Leistung unbekannt | Leistungssensor und beide Verstärker-Felder; nach einem Neustart zwei Minuten warten |
+| Leistung unbekannt | Leistungssensor und die gewählten Verstärker-Entitäten; nach einem Neustart zwei Minuten warten |
 | Leistung … W < Schwelle … W | Grundlast unter [Erkennung](#erkennung) |
 | PC aktiv | PC ist wach und der Monitor liegt nicht am Laptop, oder die Leistung ist sehr hoch |
 | Person unbekannt – Grundlast lernt nicht | Person-Entität |

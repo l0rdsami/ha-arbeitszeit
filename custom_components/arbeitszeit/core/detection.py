@@ -539,7 +539,11 @@ def make_sample(raw: RawSignals, ev: Evaluation) -> LearnSample:
         pc_state = None
     else:
         pc_state = PcState.ACTIVE if raw.pc_online else PcState.SLEEP
-    denon_off = None if raw.denon_state in UNKNOWN_STATES else raw.denon_state == "off"
+    denon_off = (
+        None
+        if raw.denon_state in UNKNOWN_STATES
+        else raw.denon_state in ("off", "standby")
+    )
     return LearnSample(
         at=raw.at,
         adjusted_w=ev.adjusted_w,
