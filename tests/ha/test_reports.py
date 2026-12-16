@@ -778,3 +778,188 @@ async def test_the_times_are_options_under_behaviour_and_default_to_16_00_and_10
     assert gone == []
     await move_to(hass, freezer, f"{FRIDAY} 08:30")
     assert len(gone) == 1
+
+
+async def test_a_running_call_out_that_is_not_confirmed_holds_the_report_too(
+    hass, hass_storage, freezer
+):
+    seen = reports(hass)
+    seed(
+        hass_storage,
+        sessions=[
+            {
+                "id": "e1",
+                "kind": "einsatz",
+                "start": "2026-12-07T14:55:00+00:00",
+                "end": None,
+                "confirmed": False,
+            }
+        ],
+    )
+    await setup(hass, freezer, f"{MONDAY} 15:45")
+    await work(hass, freezer, MONDAY, "08:00", "14:00")
+
+    await move_to(hass, freezer, f"{MONDAY} 16:30")
+    assert seen == []
+    await call(hass, "edit_session", session_id="e1", end=f"{MONDAY} 17:00:00")
+    await move_to(hass, freezer, f"{MONDAY} 17:01")
+
+    assert len(seen) == 1
+
+
+async def test_the_monthly_balance_is_the_one_at_the_end_of_the_month(
+    hass, hass_storage, freezer
+):
+    seen = reports(hass)
+    seed(
+        hass_storage,
+        **base_from("2026-11-30"),
+        adjustments=[
+            {"id": "j1", "date": "2026-12-01", "minutes": 120, "reason": "test"}
+        ],
+    )
+    await setup(hass, freezer, "2026-11-30 20:00")
+
+    await move_to(hass, freezer, "2026-12-01 10:00")
+
+    (report,) = [e for e in seen if e.data["type"] == "monthly"]
+    assert report.data["balance_h"] == pytest.approx(-7.0)
+
+
+async def test_a_session_across_midnight_counts_to_the_month_only_up_to_midnight(
+    hass, hass_storage, freezer
+):
+    seen = reports(hass)
+    seed(hass_storage, **base_from("2026-11-30"))
+    await setup(hass, freezer, "2026-12-01 01:30")
+    await call(
+        hass,
+        "add_session",
+        date="2026-11-30",
+        start="22:00:00",
+        end="01:00:00",
+        end_date="2026-12-01",
+        kind="work",
+    )
+
+    await move_to(hass, freezer, "2026-12-01 10:00")
+
+    (report,) = [e for e in seen if e.data["type"] == "monthly"]
+    assert report.data["balance_h"] == pytest.approx(2.0 - 7.0)
+
+
+async def test_the_monthly_report_has_its_own_notification_tag(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    seed(hass_storage, **base_from("2026-11-30"))
+    await setup(hass, freezer, "2026-11-30 20:00", options=ON)
+    await move_to(hass, freezer, "2026-12-01 10:00")
+    await work(hass, freezer, "2026-12-01", "08:00", "09:00")
+    await move_to(hass, freezer, "2026-12-01 16:00")
+
+    tags = [c.data["data"]["tag"] for c in phone if "Saldo" in c.data["message"]]
+
+    assert len(tags) >= 2
+    assert tags[-1] != tags[-2]
+
+
+async def test_a_credited_call_out_on_a_day_with_no_target_has_a_row(
+    hass, hass_storage, freezer
+):
+    seen = reminders(hass)
+    seed(hass_storage, **base_from(MONDAY))
+    await setup(hass, freezer, "2026-12-11 09:00")
+    await call(
+        hass,
+        "add_absence",
+        start_date="2026-12-09",
+        end_date="2026-12-09",
+        kind="urlaub",
+    )
+    made = await call(
+        hass,
+        "add_session",
+        date="2026-12-09",
+        start="08:00:00",
+        end="09:00:00",
+        kind="einsatz",
+    )
+    await call(
+        hass,
+        "edit_einsatz",
+        session_id=made["session_id"],
+        employer_credit_hours="1",
+    )
+
+    await move_to(hass, freezer, f"{FRIDAY} 10:00")
+
+    (reminder,) = seen
+    day = next(d for d in reminder.data["days"] if d["datum"] == "2026-12-09")
+    assert day["erfasst_h"] == pytest.approx(1.0)
+
+
+async def test_work_on_a_day_with_no_target_is_a_day_without_a_booking(
+    hass, hass_storage, freezer
+):
+    seen = reminders(hass)
+    seed(hass_storage, **base_from(MONDAY))
+    await setup(hass, freezer, "2026-12-11 09:00")
+    await call(
+        hass,
+        "add_absence",
+        start_date="2026-12-09",
+        end_date="2026-12-10",
+        kind="urlaub",
+    )
+    await work(hass, freezer, "2026-12-10", "08:00", "10:00")
+    made = await call(
+        hass,
+        "add_session",
+        date="2026-12-09",
+        start="08:00:00",
+        end="09:00:00",
+        kind="einsatz",
+    )
+    await call(
+        hass,
+        "edit_einsatz",
+        session_id=made["session_id"],
+        employer_credit_hours="1",
+    )
+    for day in (MONDAY, "2026-12-08"):
+        await call(hass, "set_booking", date=day, hours="7")
+
+    await move_to(hass, freezer, f"{FRIDAY} 10:00")
+
+    (reminder,) = seen
+    assert reminder.data["days_without_booking"] == 2
+
+
+async def test_booked_office_days_and_a_booked_running_day_are_ticked(
+    hass, hass_storage, freezer
+):
+    seen = reminders(hass)
+    phone = phone_of(hass)
+    seed(hass_storage, **base_from(MONDAY))
+    await setup(hass, freezer, "2026-12-11 09:00", options=ON)
+    await call(
+        hass,
+        "add_absence",
+        start_date="2026-12-09",
+        end_date="2026-12-09",
+        kind="buerotag",
+    )
+    await work(hass, freezer, "2026-12-09", "09:00", "13:00")
+    await call(hass, "set_booking", date="2026-12-09", hours="4")
+    await move_to(hass, freezer, f"{FRIDAY} 09:30")
+    await call(hass, "start")
+    await call(hass, "set_booking", date=FRIDAY, hours="5")
+    phone.clear()
+
+    await move_to(hass, freezer, f"{FRIDAY} 10:00")
+
+    assert len(seen) == 1
+    message = phone[-1].data["message"]
+    assert "läuft" in message
+    assert message.count("\N{CHECK MARK}") == 2
