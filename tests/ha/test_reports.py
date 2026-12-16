@@ -1369,3 +1369,52 @@ async def test_the_monthly_report_is_not_marked_sent_before_its_file_is_written(
     (report,) = monthly_events(seen)
     assert report.data["csv_path"].endswith("arbeitszeit_2026-11-01_2026-11-30.csv")
     assert stored(hass_storage, "reports")["monthly"] == "2026-11"
+
+
+async def test_a_reload_during_the_csv_write_sends_one_report_and_keeps_new_data(
+    hass, hass_storage, freezer, media
+):
+    seen, phone = await last_month_with_work(hass, hass_storage, freezer)
+    entry = hass.config_entries.async_entries("arbeitszeit")[0]
+    gate = asyncio.Event()
+    real = Runtime.export
+    calls = []
+
+    async def held_once(self, period, **bounds):
+        calls.append(period)
+        if len(calls) == 1:
+            await gate.wait()
+        return await real(self, period, **bounds)
+
+    real_wait = asyncio.wait
+
+    async def unload_wait_expires(fs, **kw):
+        if kw.get("timeout") == 10:
+            return set(), set(fs)
+        return await real_wait(fs, **kw)
+
+    async def spin():
+        for _ in range(20):
+            await asyncio.sleep(0)
+
+    with (
+        patch.object(Runtime, "export", held_once),
+        patch("asyncio.wait", unload_wait_expires),
+    ):
+        freezer.move_to(local("2026-12-01 10:00"))
+        async_fire_time_changed(hass, local("2026-12-01 10:00"))
+        await spin()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await spin()
+        await call(hass, "set_booking", date="2026-11-30", hours="7")
+        gate.set()
+        await spin()
+        await hass.async_block_till_done()
+
+    assert len(monthly_events(seen)) == 1
+    assert len([c for c in phone if "November" in c.data["message"]]) == 1
+    assert stored(hass_storage, "bookings") == [
+        {"date": "2026-11-30", "minutes": 420, "note": ""}
+    ]
+    assert stored(hass_storage, "reports")["monthly"] == "2026-11"

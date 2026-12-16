@@ -268,8 +268,13 @@ describe("edits and refresh", () => {
         to: "2026-11-20",
       });
     });
-    it("leaves empty dates of a custom period out of the request", async () => {
-      const hass = exportHass();
+    it("leaves empty dates out of the request and shows the German refusal", async () => {
+      const hass = exportHass({
+        "arbeitszeit/export": {
+          code: "export_failed",
+          message: "Für einen eigenen Zeitraum bitte „von“ und „bis“ angeben.",
+        },
+      });
       const el = await mount(hass);
       choose(el, "custom");
       await settle(el);
@@ -281,6 +286,8 @@ describe("edits and refresh", () => {
         period: "custom",
         from: "2026-11-03",
       });
+      expect(errorText(el)).toContain("„von“ und „bis“");
+      expect(downloads).toEqual([]);
     });
     it("shows the refusal and downloads nothing", async () => {
       const hass = exportHass({

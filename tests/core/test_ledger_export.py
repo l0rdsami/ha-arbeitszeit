@@ -10,7 +10,19 @@ from custom_components.arbeitszeit.core.model import (
     SessionKind,
 )
 
-from .test_ledger import FRI, MON, THU, TUE, WED, absence, h, ledger, local, work
+from .test_ledger import (
+    FRI,
+    MON,
+    THU,
+    TUE,
+    WED,
+    absence,
+    einsatz,
+    h,
+    ledger,
+    local,
+    work,
+)
 
 
 def at(day, hour, minute=0):
@@ -131,3 +143,50 @@ def test_a_session_open_since_yesterday_still_ends_at_midnight_yesterday():
 
     assert mon.end == at(TUE, 0)
     assert tue.end is None
+
+
+def deducted(start, end):
+    return Break("b", start, end, BreakStatus.DEDUCTED)
+
+
+def test_a_deducted_break_outside_a_shortened_session_deducts_nothing():
+    session = work(MON, 8, 11, breaks=[deducted(local(MON, 12), local(MON, 13))])
+
+    (row,) = ledger([session]).export_days(MON, MON)
+
+    assert row.figures.worked == h(3)
+    assert row.breaks == h()
+
+
+def test_a_deducted_break_partly_outside_its_session_deducts_only_the_inside():
+    session = work(
+        MON, 8, 12, breaks=[deducted(local(MON, 11, 30), local(MON, 12, 30))]
+    )
+
+    (row,) = ledger([session]).export_days(MON, MON)
+
+    assert row.figures.worked == h(3, 30)
+    assert row.breaks == h(minutes=30)
+
+
+def test_a_break_past_the_end_of_an_overnight_session_never_gives_negative_work():
+    session = work(
+        MON,
+        22,
+        2,
+        end_day=TUE,
+        breaks=[deducted(local(MON, 23), local(TUE, 4))],
+    )
+
+    mon, tue = ledger([session]).export_days(MON, TUE)
+
+    assert (mon.figures.worked, mon.breaks) == (h(1), h(1))
+    assert (tue.figures.worked, tue.breaks) == (h(), h(2))
+
+
+def test_a_call_lasting_several_days_shows_its_hours_on_every_day_it_covers():
+    call = einsatz(MON, 20, 10, end_day=FRI)
+
+    days = ledger([call]).days(MON, 5)
+
+    assert [d.einsatz for d in days] == [h(2), h(24), h(24), h(24), h(12)]
