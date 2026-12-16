@@ -60,13 +60,22 @@ class Calibration:
         return self.base_w + self.sleep_delta_w
 
     @property
-    def base_known(self) -> bool:
-        return self.base_pinned or self.base_w != Calibration.base_w
+    def sleep_delta_learned(self) -> bool:
+        return (
+            not self.sleep_delta_pinned
+            and self.sleep_delta_w != Calibration.sleep_delta_w
+        )
 
     @property
     def sleep_delta_known(self) -> bool:
+        return self.sleep_delta_pinned or self.sleep_delta_learned
+
+    @property
+    def base_known(self) -> bool:
         return (
-            self.sleep_delta_pinned or self.sleep_delta_w != Calibration.sleep_delta_w
+            self.base_pinned
+            or self.base_w != Calibration.base_w
+            or self.sleep_delta_learned
         )
 
 
