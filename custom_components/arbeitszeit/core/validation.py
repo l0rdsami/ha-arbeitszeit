@@ -25,6 +25,9 @@ class ValidationError(Exception):
         self.placeholders = placeholders
 
 
+MAX_BOOKING_MINUTES = 24 * 60
+
+
 def parse_hours(text: str, *, allow_negative: bool = False) -> int:
     value = text.strip()
     if clock := _CLOCK.fullmatch(value):
@@ -43,6 +46,11 @@ def parse_hours(text: str, *, allow_negative: bool = False) -> int:
             raise ValidationError("negative_hours", value=text)
         return -minutes
     return minutes
+
+
+def check_booking_minutes(minutes: int, text: str) -> None:
+    if minutes > MAX_BOOKING_MINUTES:
+        raise ValidationError("booking_too_long", value=text)
 
 
 def check_times(start: datetime, end: datetime | None) -> None:

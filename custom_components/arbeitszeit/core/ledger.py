@@ -44,6 +44,7 @@ class DayFigures(PeriodFigures):
     einsatz: timedelta
     excluded: bool
     booked: timedelta | None = None
+    flex: bool = False
 
     @property
     def diff(self) -> timedelta | None:
@@ -221,6 +222,7 @@ class Ledger:
             credit=self._credit(calls, target, worked),
             excluded=self._absences.get(day) is AbsenceKind.BUEROTAG,
             booked=self._bookings.get(day),
+            flex=self._absences.get(day) is AbsenceKind.GLEITTAG,
         )
 
     def days(self, first: date, count: int) -> list[DayFigures]:
@@ -241,10 +243,15 @@ class Ledger:
     def week(self, day: date) -> PeriodFigures:
         return self.period(self.week_days(day))
 
-    def month(self, day: date) -> PeriodFigures:
-        return self.period(
-            self.days(day.replace(day=1), monthrange(day.year, day.month)[1])
-        )
+    @property
+    def start_date(self) -> date:
+        return self._base.start_date
+
+    def month(self, day: date, counted_from: date | None = None) -> PeriodFigures:
+        first = day.replace(day=1)
+        begin = max(first, counted_from) if counted_from else first
+        length = monthrange(day.year, day.month)[1] - (begin - first).days
+        return self.period(self.days(begin, max(length, 0)))
 
     def _total(self, before: date, adjusted: date) -> timedelta:
         start = self._base.start_date

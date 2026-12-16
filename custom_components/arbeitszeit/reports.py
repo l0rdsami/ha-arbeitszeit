@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -47,8 +48,16 @@ class Reporter:
         self.entry, self.runtime = entry, runtime
         self._busy = False
         self._unsub: Callable[[], None] | None = None
+        self._stopped = False
+        self._unstart: Callable[[], None] | None = None
 
-    async def async_start(self) -> None:
+    @callback
+    def start(self) -> None:
+        self._unstart = async_at_started(self.runtime.hass, self.async_start)
+
+    async def async_start(self, _hass=None) -> None:
+        if self._stopped:
+            return
         now = dt_util.now()
         if (
             self.runtime.data.reports is None
@@ -63,6 +72,9 @@ class Reporter:
         self._check()
 
     def stop(self) -> None:
+        self._stopped = True
+        if self._unstart is not None:
+            self._unstart()
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
@@ -99,17 +111,21 @@ class Reporter:
         return found
 
     def _daily_day(self, now, sent, ledger) -> date | None:
-        if any(s.end is None for s in self.runtime.data.sessions):
-            return None
-        sessions = [
-            s
-            for s in self.runtime.data.sessions
-            if s.kind is SessionKind.WORK or s.confirmed
-        ]
+        sessions = self.runtime.data.sessions
         tz, today = self.runtime.tz, now.date()
         at = self._time(OPT_DAILY_REPORT_TIME, DEFAULT_DAILY_REPORT_TIME)
         for day in (today - timedelta(days=1), today):
             if sent.daily is not None and sent.daily >= day:
+                continue
+            if any(
+                s.end is None
+                and (
+                    s.kind is SessionKind.WORK
+                    or s.confirmed
+                    or s.start.astimezone(tz).date() == day
+                )
+                for s in sessions
+            ):
                 continue
             due = datetime.combine(day, at, tzinfo=tz).astimezone(UTC)
             ends = [
@@ -121,7 +137,7 @@ class Reporter:
                 due = max(due, max(ends) + timedelta(minutes=QUIET_MINUTES))
             if due <= now and due.astimezone(tz).date() == today:
                 figures = ledger.day(day)
-                if figures.target or figures.credited:
+                if (figures.target and not figures.flex) or figures.credited:
                     return day
         return None
 
@@ -136,7 +152,7 @@ class Reporter:
         working = [
             d
             for d in (monday + timedelta(days=i) for i in range(WORKDAYS))
-            if ledger.day(d).target
+            if (f := ledger.day(d)).target and not f.flex
         ]
         if not working:
             return None
@@ -147,23 +163,22 @@ class Reporter:
 
     def _daily(self, day: date, ledger) -> dict[str, Any]:
         figures = ledger.day(day)
-        closed, including = ledger.balances()
         return {
             "type": "daily",
             "date": day.isoformat(),
             "tracked_h": hours(figures.credited),
             "target_h": hours(figures.target),
             "delta_h": None if figures.excluded else hours(figures.delta),
-            "balance_h": hours(including if day == ledger.today else closed),
+            "balance_h": hours(ledger.closing_balance(day)),
         }
 
     def _monthly(self, ledger) -> dict[str, Any]:
         first = _last_month(ledger.today)
-        period = ledger.month(first)
+        period = ledger.month(first, ledger.start_date)
         kinds = Counter(
             a.kind.value
             for a in self.runtime.data.absences
-            if _month(a.date) == _month(first)
+            if _month(a.date) == _month(first) and a.date >= ledger.start_date
         )
         return {
             "type": "monthly",
@@ -192,7 +207,8 @@ class Reporter:
                     "laeuft": running and f.day == today,
                 }
                 for f in summary.week_days
-                if f.day <= today and (f.target or f.worked or f.credit)
+                if f.day <= today
+                and ((f.target and not f.flex) or f.worked or f.credit)
             ],
             "week_h": hours(summary.week.credited),
             "week_target_h": hours(summary.week.target),

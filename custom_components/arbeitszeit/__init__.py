@@ -62,7 +62,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
         notifier.resume_live()
 
     reporter = Reporter(entry, runtime)
-    await reporter.async_start()
+    reporter.start()
     entry.async_on_unload(reporter.stop)
 
     @callback

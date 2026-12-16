@@ -279,7 +279,9 @@ class Runtime:
         today = ledger.today
         week_days = ledger.week_days(today)
         missing = sum(
-            f.day <= today and bool(f.target or f.worked) and f.booked is None
+            f.day <= today
+            and bool((f.target and not f.flex) or f.worked)
+            and f.booked is None
             for f in week_days
         )
         balance, balance_incl_today = ledger.balances()
@@ -750,7 +752,9 @@ class Runtime:
     async def set_booking(
         self, date: date, hours: str, note: str = ""
     ) -> dict[str, Any]:
-        booking = Booking(date, check.parse_hours(hours), note)
+        minutes = check.parse_hours(hours)
+        check.check_booking_minutes(minutes, hours)
+        booking = Booking(date, minutes, note)
         kept = [b for b in self.data.bookings if b.date != date]
         await self._commit(bookings=sorted([*kept, booking], key=lambda b: b.date))
         return {}

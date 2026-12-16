@@ -21,6 +21,7 @@ from .const import (
 from .core.model import SessionKind, TrackerState
 from .core.tracker import ActionKind
 from .panel import PANEL_PATH
+from .texts import WEEKDAYS
 
 if TYPE_CHECKING:
     from . import ArbeitszeitConfigEntry
@@ -279,14 +280,23 @@ class Notifier:
             sticky=True,
         )
 
+    @staticmethod
+    def _label(day: str) -> str:
+        moment = date.fromisoformat(day)
+        return f"{WEEKDAYS[moment.weekday()]} {moment:%d.%m.}"
+
     async def _book(self, day: str, text: str) -> None:
         try:
-            await self.runtime.set_booking(date.fromisoformat(day), text)
+            moment = date.fromisoformat(day)
+        except ValueError:
+            return
+        try:
+            await self.runtime.set_booking(moment, text)
         except ServiceValidationError:
             self._push(
                 "booking refused",
-                f"Nicht übernommen: \u201e{text}\u201c ist keine Stundenangabe"
-                " (z. B. 7:30 oder 7,5).",
+                f"Nicht übernommen für {self._label(day)}: \u201e{text}\u201c ist keine"
+                " Stundenangabe (z. B. 7:30 oder 7,5, höchstens 24:00).",
                 REPORT_TAG,
                 [self._reply_button(day)],
             )

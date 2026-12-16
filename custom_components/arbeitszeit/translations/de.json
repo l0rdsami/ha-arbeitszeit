@@ -101,6 +101,9 @@
     "negative_hours": {
       "message": "„{value}“: Negative Stunden sind hier nicht erlaubt."
     },
+    "booking_too_long": {
+      "message": "„{value}“: Eine Buchung hat höchstens 24 Stunden."
+    },
     "booking_not_found": {
       "message": "An diesem Tag gibt es keine Buchung."
     },

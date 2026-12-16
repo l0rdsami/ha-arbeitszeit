@@ -101,6 +101,9 @@
     "negative_hours": {
       "message": "\"{value}\": negative hours are not allowed here."
     },
+    "booking_too_long": {
+      "message": "\"{value}\": a booking has at most 24 hours."
+    },
     "booking_not_found": {
       "message": "There is no booking on this day."
     },
