@@ -17,4 +17,4 @@
 - Known and accepted, not to be "fixed": a failed disk write that Home Assistant only logs, a tick that sees an edit whose save is still pending, no retry after a failed notify call, the first monthly catch-up before any report was recorded, the quiet period when work resumes after midnight, a report due in the last minute before midnight, an overnight session whose next-day report goes out first and so drops the first day's, sessions across two midnights, an update shortly after midnight that still reports the day before, a reminder at startup before the holidays of that year were loaded, and a failed save of a booking reply that is only logged. The Friday fallback also covers downtime on purpose (§5.7 rule 3).
 
 ## Consequences
-A day with a target and no tracked work still gets a report (0:00 h and the missing hours). Only a day with target 0 and nothing worked or credited gets none.
+A day with a target and no tracked work still gets a report (0:00 h and the missing hours). Only a day with target 0 and nothing worked or credited gets none, and an unused Gleittag gets none either.

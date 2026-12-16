@@ -65,7 +65,13 @@ class Reporter:
             and now.time() >= MONTHLY_AT
         ):
             seeded = ReportsSent(monthly=_month(_last_month(now.date())))
-            await self.runtime.set_reports(seeded)
+            try:
+                await self.runtime.set_reports(seeded)
+            except HomeAssistantError:
+                _LOGGER.warning("Could not save the report state")
+                self.runtime.data.reports = seeded
+            if self._stopped:
+                return
         self._unsub = async_dispatcher_connect(
             self.runtime.hass, SIGNAL_UPDATED, self._check
         )
