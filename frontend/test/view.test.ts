@@ -391,8 +391,8 @@ describe("entering something for a day", () => {
     const { el, hass } = await entry("einsatz");
     type(el, "start", "23:30");
     type(el, "end", "00:15");
-    expect(text(el)).toContain("Ende am Folgetag");
     await settle(el);
+    expect(text(el)).toContain("Ende am Folgetag");
     await press(el, "[data-action=save]");
     expect(calls(hass)).toEqual([
       [

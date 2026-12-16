@@ -4,7 +4,6 @@ import type { Hass } from "../src/types";
 import {
   SUMMARY,
   WEEK,
-  session,
   click,
   fakeHass,
   openSession,

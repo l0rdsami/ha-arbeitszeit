@@ -48,7 +48,10 @@ export const session = (id: string, over: Record<string, unknown> = {}) => ({
   employer_minutes: null,
   crosses_cutoff: false,
   too_long: false,
-  credit_date: null,
+  credit_date:
+    over.kind === "einsatz" && !over.crosses_cutoff
+      ? ((over.date ?? "2026-12-07") as string)
+      : null,
   breaks: [],
   ...over,
   end_date: (over.end_date ?? over.date ?? "2026-12-07") as string | null,
