@@ -378,6 +378,7 @@ def test_a_pinned_sleep_delta_stays_when_a_provisional_step_is_taken_back():
         learner=learner,
     )
     assert learner.provisional_base is None
+    assert learner.step_total == pytest.approx(0.0)
     assert calib.base_w == pytest.approx(42.0)
     assert calib.sleep_delta_w == pytest.approx(93.0)
 
