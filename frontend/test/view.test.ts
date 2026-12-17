@@ -547,6 +547,23 @@ describe("keyboard use", () => {
     await press(el, "[data-action=confirm-delete]");
     expect(focused(el)?.dataset.day).toBe("2026-12-07");
   });
+  it("goes back to the day when a push overtakes the deleting reload", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    await press(el, "[data-action=delete]");
+    const held: (() => void)[] = [];
+    hass.callWS.mockImplementation(
+      () => new Promise((resolve) => held.push(() => resolve(weekWith({})))),
+    );
+    await press(el, "[data-action=confirm-delete]");
+    hass.changed();
+    await settle(el);
+    held[0]();
+    await settle(el);
+    held[1]();
+    await settle(el);
+    expect(focused(el)?.dataset.day).toBe("2026-12-07");
+  });
   it.each(["save", "cancel"])(
     "returns to the add button after %s",
     async (action) => {

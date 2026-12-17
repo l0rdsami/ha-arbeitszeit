@@ -18,7 +18,7 @@ type El = HTMLElement & {
   setConfig?(config: Record<string, unknown>): void;
   updateComplete: Promise<boolean>;
 };
-type State = Pick<SummaryData, "status" | "running">;
+type State = Pick<SummaryData, "status" | "running" | "token">;
 async function mount(tag: string, hass: Hass) {
   const el = document.createElement(tag) as El;
   el.setConfig?.({ type: `custom:${tag}` });
@@ -31,8 +31,12 @@ const answers = (state: State) => ({
   "arbeitszeit/week": { ...WEEK, ...state },
   "arbeitszeit/summary": { ...SUMMARY, ...state },
 });
-const IDLE: State = { status: "inaktiv", running: null };
-const WORKING: State = { status: "arbeitet", running: RUNNING };
+const IDLE: State = { status: "inaktiv", running: null, token: "t0" };
+const WORKING: State = {
+  status: "arbeitet",
+  running: RUNNING,
+  token: "t1",
+};
 const bar = (el: El) => t(q(el, "arbeitszeit-status-bar"));
 const barButton = (el: El) =>
   q(el, "arbeitszeit-status-bar button") as HTMLButtonElement | null;
@@ -90,23 +94,25 @@ describe.each(["arbeitszeit-panel", "arbeitszeit-summary"])(
       expect(bar(el)).not.toContain("seit");
       expect(t(barButton(el))).toContain("Starten");
       await press(el, "arbeitszeit-status-bar button");
-      expect(taps(hass)).toEqual([["start", null]]);
+      expect(taps(hass)).toEqual([["start", "t0"]]);
     });
     it.each(["arbeitet", "weg", "nachfrage"] as const)(
       "offers to stop a work session in state %s",
       async (status) => {
-        const hass = fakeHass(answers({ status, running: RUNNING }));
+        const hass = fakeHass(
+          answers({ status, running: RUNNING, token: "t1" }),
+        );
         const el = await mount(tag, hass);
         expect(bar(el)).toContain("seit 08:30 · 0:45 h");
         expect(t(barButton(el))).toContain("Stoppen");
         await press(el, "arbeitszeit-status-bar button");
-        expect(taps(hass)).toEqual([["stop", "r1"]]);
+        expect(taps(hass)).toEqual([["stop", "t1"]]);
       },
     );
     it("shows a running Einsatz without a button", async () => {
       const el = await mount(
         tag,
-        fakeHass(answers({ status: "einsatz", running: RUNNING })),
+        fakeHass(answers({ status: "einsatz", running: RUNNING, token: "t1" })),
       );
       expect(bar(el)).toContain("Einsatz seit 08:30 · 0:45 h");
       expect(barButton(el)).toBeNull();
@@ -120,7 +126,7 @@ describe.each(["arbeitszeit-panel", "arbeitszeit-summary"])(
       };
       const el = await mount(
         tag,
-        fakeHass(answers({ status: "arbeitet", running })),
+        fakeHass(answers({ status: "arbeitet", running, token: "t1" })),
       );
       expect(bar(el)).toContain("seit Dienstag, 22:00");
     });
@@ -188,7 +194,7 @@ describe.each(["arbeitszeit-panel", "arbeitszeit-summary"])(
       expect(taps(hass)).toEqual([]);
       later(1001);
       await press(el, "arbeitszeit-status-bar button");
-      expect(taps(hass)).toEqual([["stop", "r1"]]);
+      expect(taps(hass)).toEqual([["stop", "t1"]]);
     });
     it("ignores a key that repeats while held", async () => {
       const el = await mount(tag, fakeHass(answers(IDLE)));
@@ -296,7 +302,7 @@ describe.each(["arbeitszeit-panel", "arbeitszeit-summary"])(
       translated.reverse().forEach((done) => done());
       await settle(el);
       await press(el, "arbeitszeit-status-bar button");
-      expect(taps(hass)).toEqual([["start", null]]);
+      expect(taps(hass)).toEqual([["start", "t0"]]);
     });
     it("drops the refusal at the second change, even while reloading", async () => {
       const el = await mount(tag, fakeHass(answers(IDLE)));

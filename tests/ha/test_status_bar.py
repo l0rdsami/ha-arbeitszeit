@@ -10,7 +10,7 @@ from custom_components.arbeitszeit.core.model import (
     SessionKind,
 )
 
-from ._detect import at, run_to
+from ._detect import at, run_to, setup_detection
 from ._helpers import call, local, setup
 from ._store_data import stored
 from .test_einsatz_runtime import calls_of, working
@@ -109,7 +109,13 @@ async def test_a_week_can_be_asked_for_relative_to_today(
     assert (await ok_week(client, week_offset=offset))["week_start"] == monday
 
 
-async def press(client, action: str, shown: str | None) -> dict:
+async def token(client) -> str:
+    both = (await summary(client), await ok_week(client))
+    assert both[0]["token"] == both[1]["token"]
+    return both[0]["token"]
+
+
+async def press(client, action: str, shown: str) -> dict:
     await client.send_json_auto_id(
         {"type": "arbeitszeit/start_stop", "action": action, "shown": shown}
     )
@@ -122,30 +128,70 @@ async def test_the_bar_starts_and_stops_what_it_shows(
     await setup(hass, freezer, NOW)
     client = await non_admin_client(hass, hass_ws_client)
 
-    assert (await press(client, "start", None))["success"]
-    (made,) = stored(hass_storage)
+    assert (await press(client, "start", await token(client)))["success"]
     freezer.move_to(local("2026-12-11 16:10"))
-    assert (await press(client, "stop", made["id"]))["success"]
+    assert (await press(client, "stop", await token(client)))["success"]
 
     (made,) = stored(hass_storage)
     assert made["start"] == "2026-12-11T15:00:00+00:00"
     assert made["end"] == "2026-12-11T15:10:00+00:00"
 
 
-@pytest.mark.parametrize("action", ["start", "stop"])
-async def test_an_outdated_bar_changes_nothing(
-    hass, hass_ws_client, hass_storage, freezer, action
+@pytest.mark.parametrize("detection", [False, True])
+async def test_a_late_start_is_refused_after_a_session_elsewhere(
+    hass, hass_ws_client, hass_storage, freezer, detection
 ):
-    await setup(hass, freezer, NOW)
-    await call(hass, "start", start_time="2026-12-11 14:30:00")
+    if detection:
+        await setup_detection(hass, freezer)
+    else:
+        await setup(hass, freezer, NOW)
     client = await non_admin_client(hass, hass_ws_client)
+    shown = await token(client)
+    await call(hass, "start")
+    await call(hass, "stop")
     before = [dict(s) for s in stored(hass_storage)]
 
-    msg = await press(client, action, None if action == "start" else "gone")
+    msg = await press(client, "start", shown)
 
-    assert msg["success"] is False
     assert msg["error"]["translation_key"] == "state_changed"
     assert stored(hass_storage) == before
+
+
+@pytest.mark.parametrize("detection", [False, True])
+async def test_a_late_stop_leaves_a_newer_session_running(
+    hass, hass_ws_client, hass_storage, freezer, detection
+):
+    if detection:
+        await setup_detection(hass, freezer)
+    else:
+        await setup(hass, freezer, NOW)
+    client = await non_admin_client(hass, hass_ws_client)
+    await call(hass, "start")
+    shown = await token(client)
+    await call(hass, "stop")
+    await call(hass, "start")
+    before = [dict(s) for s in stored(hass_storage)]
+
+    msg = await press(client, "stop", shown)
+
+    assert msg["error"]["translation_key"] == "state_changed"
+    assert stored(hass_storage) == before
+
+
+async def test_the_token_changes_when_an_einsatz_starts_and_ends(
+    hass, hass_ws_client, freezer
+):
+    await working(hass, freezer)
+    client = await non_admin_client(hass, hass_ws_client)
+    tokens = [await token(client)]
+    await at(hass, freezer, "10:00", einsatz_alarm="on")
+    await run_to(hass, freezer, "10:15")
+    tokens.append(await token(client))
+    await at(hass, freezer, "11:00", einsatz_alarm="off")
+    await run_to(hass, freezer, "11:10")
+    tokens.append(await token(client))
+
+    assert len(set(tokens)) == 3
 
 
 async def test_start_is_refused_once_an_einsatz_runs(
@@ -158,7 +204,7 @@ async def test_start_is_refused_once_an_einsatz_runs(
     await entry.runtime_data.store.async_save()
     client = await non_admin_client(hass, hass_ws_client)
 
-    msg = await press(client, "start", None)
+    msg = await press(client, "start", await token(client))
 
     assert msg["error"]["translation_key"] == "state_changed"
     assert [s["id"] for s in stored(hass_storage)] == ["e"]
@@ -211,8 +257,9 @@ async def test_nothing_is_started_or_stopped_while_an_einsatz_runs(
     client = await non_admin_client(hass, hass_ws_client)
     before = [dict(s) for s in stored(hass_storage)]
 
+    shown = await token(client)
     for action in ("start", "stop"):
-        msg = await press(client, action, "e")
+        msg = await press(client, action, shown)
         assert msg["error"]["translation_key"] == "state_changed"
     assert stored(hass_storage) == before
 
@@ -239,7 +286,7 @@ async def test_a_bar_read_during_a_save_cannot_stop_the_work_behind_an_einsatz(
     await asyncio.wait_for(entered.wait(), 5)
 
     shown = await summary(client)
-    msg = await asyncio.wait_for(press(client, "stop", shown["running"]["id"]), 5)
+    msg = await asyncio.wait_for(press(client, "stop", shown["token"]), 5)
     gate.set()
     await confirming
 
