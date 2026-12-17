@@ -5,6 +5,7 @@ import uuid
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
+from hashlib import sha256
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -120,7 +121,7 @@ class Runtime:
         self.selected_session_id: str | None = None
         self.engine: Engine | None = None
         self.detection_signature = detection_signature(entry.options)
-        self.summary = self._summarise()
+        self.summary = self.summarise()
         if engine_wanted(entry.options):
             self.engine = Engine(self)
 
@@ -155,7 +156,7 @@ class Runtime:
         return value.replace(tzinfo=self.tz)
 
     def refresh(self) -> None:
-        self.summary = self._summarise()
+        self.summary = self.summarise()
         async_dispatcher_send(self.hass, SIGNAL_UPDATED)
 
     async def _commit(self, **changes: Any) -> None:
@@ -285,7 +286,30 @@ class Runtime:
             None,
         )
 
-    def _summarise(self) -> Summary:
+    def _running_session(self) -> Session | None:
+        call = next(
+            (
+                s
+                for s in self.data.sessions
+                if s.kind is SessionKind.EINSATZ and s.end is None and s.confirmed
+            ),
+            None,
+        )
+        return call or self.open_work()
+
+    def running(self) -> dict[str, Any] | None:
+        if (session := self._running_session()) is None:
+            return None
+        now = dt_util.now()
+        return {
+            "id": session.id,
+            "date": self._day_of(session.start),
+            "start_time": self._clock(session.start),
+            "started_today": self._local(session.start).date() == now.date(),
+            "worked_h": hours(self.ledger(now).session_worked(session)),
+        }
+
+    def summarise(self) -> Summary:
         ledger = self.ledger(dt_util.now())
         today = ledger.today
         week_days = ledger.week_days(today)
@@ -558,6 +582,20 @@ class Runtime:
         else:
             await self._commit(sessions=self._replaced(replace(current, end=finish)))
         return {}
+
+    def token(self) -> str:
+        sessions = sorted(
+            (s.id, s.end is None, s.confirmed) for s in self.data.sessions
+        )
+        return sha256(repr(sessions).encode()).hexdigest()[:16]
+
+    @_translated
+    async def start_stop(self, action: str, shown: str) -> None:
+        current = self._running_session()
+        einsatz = current is not None and current.kind is SessionKind.EINSATZ
+        if einsatz or self.token() != shown:
+            raise ValidationError("state_changed")
+        await (self.start() if action == "start" else self.stop())
 
     async def _drop(self, current: Session) -> None:
         if self._tracker_runs(current):

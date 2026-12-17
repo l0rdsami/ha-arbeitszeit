@@ -547,6 +547,23 @@ describe("keyboard use", () => {
     await press(el, "[data-action=confirm-delete]");
     expect(focused(el)?.dataset.day).toBe("2026-12-07");
   });
+  it("goes back to the day when a push overtakes the deleting reload", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    await press(el, "[data-action=delete]");
+    const held: (() => void)[] = [];
+    hass.callWS.mockImplementation(
+      () => new Promise((resolve) => held.push(() => resolve(weekWith({})))),
+    );
+    await press(el, "[data-action=confirm-delete]");
+    hass.changed();
+    await settle(el);
+    held[0]();
+    await settle(el);
+    held[1]();
+    await settle(el);
+    expect(focused(el)?.dataset.day).toBe("2026-12-07");
+  });
   it.each(["save", "cancel"])(
     "returns to the add button after %s",
     async (action) => {
@@ -844,7 +861,9 @@ describe("a reload that crosses midnight while typing starts", () => {
     answer({ ...weekWith({}), week_start: "2026-12-14" });
     await settle(el);
     expect(input(el, "note").value).toBe("halb");
-    expect(hass.callWS).not.toHaveBeenCalled();
+    expect(hass.callWS.mock.calls).toEqual([
+      [{ type: "arbeitszeit/week", week_start: "2026-12-07" }],
+    ]);
     hass.changed();
     await settle(el);
     expect(hass.callWS).toHaveBeenLastCalledWith({
@@ -936,16 +955,25 @@ describe("the selected week", () => {
       days: dates.map((date, i) => ({ ...day(i), date })),
     };
   };
-  type Pending = { start?: string; answer(): void; fail(): void };
+  type Pending = {
+    start?: string;
+    offset?: number;
+    answer(): void;
+    fail(): void;
+  };
   let pending: Pending[];
   async function held() {
     const mounted = await mount();
     pending = [];
     mounted.hass.callWS.mockImplementation((msg: unknown) => {
-      const { week_start: start } = msg as { week_start?: string };
+      const { week_start: start, week_offset: offset } = msg as {
+        week_start?: string;
+        week_offset?: number;
+      };
       return new Promise((resolve, reject) =>
         pending.push({
           start,
+          offset,
           answer: () => resolve(start ? weekOf(start) : WEEK),
           fail: () => reject(REFUSED),
         }),
@@ -1018,7 +1046,8 @@ describe("the selected week", () => {
     await reply(el, "answer", 0);
     await tap(el, "this-week");
     await tap(el, "next-week");
-    expect(asked()).toEqual(["2026-11-30", undefined, "2026-12-14"]);
+    expect(asked()).toEqual(["2026-11-30", undefined, undefined]);
+    expect(pending[2].offset).toBe(1);
     await reply(el, "fail", 2);
     expect(shown(el)).toBe("2026-11-30");
   });
@@ -1042,6 +1071,105 @@ describe("the selected week", () => {
       await tap(el, action);
       if (action === "save") await reply(el, "answer", 1);
       expect(asked().slice(1)).not.toContain("2026-12-14");
+    },
+  );
+  it("counts from the real week after Heute, also after midnight", async () => {
+    const { el } = await held();
+    await tap(el, "prev-week");
+    await reply(el, "answer", 0);
+    await tap(el, "this-week");
+    await tap(el, "prev-week");
+    await tap(el, "next-week");
+    await tap(el, "next-week");
+    expect(pending.slice(1).map((p) => [p.start, p.offset])).toEqual([
+      [undefined, undefined],
+      [undefined, -1],
+      [undefined, undefined],
+      [undefined, 1],
+    ]);
+  });
+  it.each(["save", "cancel"])(
+    "drops a pending change once something is typed, also after %s",
+    async (action) => {
+      const { el } = await held();
+      await tap(el, "next-week");
+      await openSession(el, "2026-12-07", "s1");
+      type(el, "note", "halb");
+      await tap(el, action);
+      await reply(el, "answer", 0);
+      expect(shown(el)).toBe("2026-12-07");
+    },
+  );
+  it.each(["save", "cancel"])(
+    "drops a pending change for a new entry, also after %s",
+    async (action) => {
+      const { el } = await held();
+      await tap(el, "next-week");
+      await press(el, '[data-day="2026-12-07"]');
+      await press(el, "[data-action=add]");
+      await press(el, "[data-action=add-work]");
+      type(el, "start", "08:00");
+      type(el, "end", "09:00");
+      await tap(el, action);
+      await reply(el, "answer", 0);
+      expect(shown(el)).toBe("2026-12-07");
+    },
+  );
+  it("loads the shown week at once when typing drops a change", async () => {
+    const { el } = await held();
+    await tap(el, "next-week");
+    await openSession(el, "2026-12-07", "s1");
+    type(el, "note", "halb");
+    type(el, "note", "halb so");
+    await settle(el);
+    expect(asked()).toEqual(["2026-12-14", "2026-12-07"]);
+  });
+  async function correcting() {
+    const mounted = await held();
+    await tap(mounted.el, "menu");
+    return mounted;
+  }
+  it("drops a change once a correction is typed", async () => {
+    const { el } = await correcting();
+    await tap(el, "next-week");
+    type(el, "amount", "1:00");
+    await settle(el);
+    await reply(el, "answer", 0);
+    expect(shown(el)).toBe("2026-12-07");
+  });
+  it("keeps a typed correction's week when a late reload crosses over", async () => {
+    const { el, hass } = await correcting();
+    type(el, "reason", "Ausgleich");
+    hass.changed();
+    await settle(el);
+    expect(asked()).toEqual(["2026-12-07"]);
+  });
+  it("still follows a tap made after typing a correction", async () => {
+    const { el } = await correcting();
+    type(el, "amount", "1:00");
+    await tap(el, "next-week");
+    expect(asked()).toEqual(["2026-12-14"]);
+    await reply(el, "answer", 0);
+    expect(shown(el)).toBe("2026-12-14");
+  });
+  it.each(["export-period", "export-from"])(
+    "keeps the change while %s is used",
+    async (field) => {
+      const { el } = await correcting();
+      const set = (name: string, value: string) => {
+        const control = input(el, name);
+        control.value = value;
+        for (const kind of ["input", "change"])
+          control.dispatchEvent(new Event(kind, { bubbles: true }));
+      };
+      set("export-period", "custom");
+      await settle(el);
+      await tap(el, "next-week");
+      set(field, field === "export-period" ? "custom" : "2026-12-01");
+      await settle(el);
+      expect(asked()).toEqual(["2026-12-14"]);
+      await reply(el, "answer", 0);
+      expect(shown(el)).toBe("2026-12-14");
     },
   );
 });

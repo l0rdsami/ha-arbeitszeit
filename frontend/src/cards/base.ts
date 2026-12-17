@@ -7,7 +7,9 @@ import {
   type TemplateResult,
 } from "lit";
 import { errorMessage } from "../logic/edit";
+import { canOpen, openPanel } from "../logic/open";
 import type { Hass } from "../types";
+import type { BarLock } from "../view/status-bar";
 export interface CardConfig {
   type: string;
   title?: string;
@@ -31,6 +33,14 @@ export const cardStyles = css`
       var(--ha-card-border-color, var(--divider-color));
     padding: 12px 16px 16px;
     box-sizing: border-box;
+  }
+  .card.linked {
+    cursor: pointer;
+  }
+  a.open {
+    display: block;
+    color: inherit;
+    text-decoration: none;
   }
   .title {
     font-size: 16px;
@@ -127,6 +137,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     return true;
   }
   protected failed() {}
+  protected readonly opensPanel: boolean = false;
   protected abstract body(data: Data): TemplateResult | typeof nothing;
   setConfig(config: CardConfig) {
     this._config = { ...config };
@@ -195,6 +206,17 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
       this._error = errorMessage(err);
     }
   }
+  protected _link(content: TemplateResult) {
+    return canOpen(this.hass!)
+      ? html`<a class="open" href="/arbeitszeit">${content}</a>`
+      : content;
+  }
+
+  protected _barLock: BarLock = { until: 0 };
+  protected _reload = () => {
+    void this._load();
+  };
+
   protected _errorText(err: unknown): string {
     return errorMessage(err, (key, values) => this.hass!.localize(key, values));
   }
@@ -229,7 +251,12 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     } else {
       content = html`${this._renderError(this._error)}${this._renderError(this._actionError)}${this.body(this._data)}`;
     }
-    return html`<div class="card">
+    const linked =
+      this.opensPanel && this._data !== undefined && canOpen(this.hass!);
+    return html`<div
+      class="card ${linked ? "linked" : ""}"
+      @click=${linked ? openPanel : nothing}
+    >
       ${title ? html`<h2 class="title">${title}</h2>` : nothing}${content}
     </div>`;
   }

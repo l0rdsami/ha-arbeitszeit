@@ -1,7 +1,16 @@
 import { expect, vi } from "vitest";
 import type { DetectionData, Hass, SummaryData, WeekData } from "../src/types";
+export const RUNNING = {
+  id: "r1",
+  date: "2026-12-09",
+  start_time: "08:30",
+  started_today: true,
+  worked_h: 0.75,
+};
 export const SUMMARY: SummaryData = {
   status: "arbeitet",
+  running: RUNNING,
+  token: "t1",
   running_since: "2026-12-09T07:30:00+00:00",
   today: { worked_h: 4, credit_h: 0, target_h: 7, delta_h: -3 },
   week: { worked_h: 7.5, credit_h: 0.75, target_h: 35, delta_h: -26.75 },
@@ -64,6 +73,9 @@ export const WEEK: WeekData = {
   week_end: "2026-12-13",
   today: "2026-12-09",
   crediting: true,
+  status: "inaktiv",
+  running: null,
+  token: "t0",
   balance_h: 3.5,
   totals: { worked_h: 7.5, credit_h: 0.75, target_h: 35, delta_h: -26.75 },
   days: [

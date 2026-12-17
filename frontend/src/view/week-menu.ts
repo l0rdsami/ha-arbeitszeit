@@ -29,6 +29,10 @@ export class WeekMenu extends FormElement {
     super();
     this._fields = {};
   }
+  get dirty() {
+    const { amount, reason, date } = this._fields;
+    return [amount, reason, date].some((value) => value !== undefined);
+  }
   private _set(change: Fields) {
     this._fields = { ...this._fields, ...change };
   }
@@ -62,7 +66,10 @@ export class WeekMenu extends FormElement {
     const { period = "this_month" } = this._fields;
     return html`<div class="menu">
       ${errorBox(this._error)}
-      <section>
+      <section
+        @input=${(e: Event) => e.stopPropagation()}
+        @change=${(e: Event) => e.stopPropagation()}
+      >
         <h3>CSV herunterladen</h3>
         <div class="fields">
           <label class="field"

@@ -5,16 +5,15 @@ import {
   formatDelta,
   formatHours,
   rangeLabel,
-  weekdayIndex,
   weekdayName,
 } from "../logic/format";
 import { axisFor, percent, type Span } from "../logic/timeline";
-import { addDays, daysBetween, isCurrentWeek, shiftWeek } from "../logic/week";
+import { daysBetween, isCurrentWeek, shiftWeek } from "../logic/week";
 import type { DayView, SessionView, WeekData } from "../types";
 import "./day-entry";
 import { dayRow, openBreak } from "./day-row";
 import { button, type FormElement } from "./form";
-import { KIND } from "./labels";
+import { DELETED, KIND } from "./labels";
 import "./session-editor";
 import { viewStyles } from "./styles";
 import "./week-menu";
@@ -34,7 +33,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   declare private _gone: boolean;
   protected readonly keepsData = true;
   private _weekStart?: string;
-  private _target?: { start?: string };
+  private _target?: { start: string } | { offset: number };
   constructor() {
     super();
     this._menu = false;
@@ -42,30 +41,39 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._gone = false;
   }
   private _typing() {
-    if (this._openDay === undefined) return false;
     const forms = this.renderRoot?.querySelectorAll<FormElement>(
-      "arbeitszeit-session-editor, arbeitszeit-day-entry",
+      "arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-menu",
     );
     return [...(forms ?? [])].some((form) => form.dirty);
   }
   protected message() {
-    if (this._typing()) this._target = undefined;
-    const selected = this._target ? this._target.start : this._weekStart;
-    const weekStart = this._typing() ? this._data!.week_start : selected;
-    return {
-      type: "arbeitszeit/week",
-      ...(weekStart && { week_start: weekStart }),
-    };
+    const type = "arbeitszeit/week";
+    const target = this._target;
+    if (!target && this._typing())
+      return { type, week_start: this._data!.week_start };
+    if (target && "offset" in target)
+      return { type, ...(target.offset && { week_offset: target.offset }) };
+    const start = target ? target.start : this._weekStart;
+    return { type, ...(start && { week_start: start }) };
   }
+
   protected accepts(week: WeekData) {
-    if (this._typing() && week.week_start !== this._data!.week_start) {
-      this._target = undefined;
+    const target = this._target;
+    if (
+      !target &&
+      this._typing() &&
+      week.week_start !== this._data!.week_start
+    ) {
+      void this._load();
       return false;
     }
-    if (this._target) this._weekStart = this._target.start;
+    if (target)
+      this._weekStart =
+        "offset" in target && !target.offset ? undefined : week.week_start;
     this._target = undefined;
     return true;
   }
+
   protected failed() {
     this._target = undefined;
   }
@@ -90,13 +98,22 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       }
     }
   }
+  private _typed = () => {
+    if (!this._target) return;
+    this._target = undefined;
+    void this._load();
+  };
+
+  private _next(weeks: number | "today") {
+    if (weeks === "today") return { offset: 0 };
+    const target = this._target;
+    if (target && "offset" in target) return { offset: target.offset + weeks };
+    const from = target?.start ?? this._data!.week_start;
+    return { start: shiftWeek(from, weeks) };
+  }
+
   private async _go(weeks: number | "today") {
-    const { week_start, today } = this._data!;
-    const current = addDays(today, -weekdayIndex(today));
-    const from = this._target ? (this._target.start ?? current) : week_start;
-    this._target = {
-      start: weeks === "today" ? undefined : shiftWeek(from, weeks),
-    };
+    this._target = this._next(weeks);
     this._openDay = undefined;
     this._openSession = undefined;
     this._message = "";
@@ -124,11 +141,11 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     await this._load();
     this._gone = false;
     await this.updateComplete;
-    const row = this.renderRoot.querySelector<HTMLElement>(
-      `[data-session="${id}"]`,
-    );
+    const row =
+      e.detail !== DELETED &&
+      this.renderRoot.querySelector<HTMLElement>(`[data-session="${id}"]`);
     const day = `[data-day="${this._openDay}"]`;
-    (row ?? this.renderRoot.querySelector<HTMLElement>(day))?.focus();
+    (row || this.renderRoot.querySelector<HTMLElement>(day))?.focus();
   }
   private _renderNav(week: WeekData) {
     return html`<nav class="weeknav">
@@ -170,6 +187,8 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       ${
         this._menu
           ? html`<arbeitszeit-week-menu
+              @input=${this._typed}
+              @change=${this._typed}
               .hass=${this.hass}
               .today=${week.today}
               @az-done=${async (e: CustomEvent<string>) => {
@@ -258,7 +277,12 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       }`;
   }
   private _renderDetail(day: DayView) {
-    return html`<div class="detail" data-detail=${day.date}>
+    return html`<div
+      class="detail"
+      data-detail=${day.date}
+      @input=${this._typed}
+      @change=${this._typed}
+    >
       ${day.carried.map(
         (c) =>
           html`<p class="meta" data-carried>

@@ -6,3 +6,4 @@ export const ABSENCE: Record<string, string> = {
   sonstiges: "Sonstiges",
 };
 export const KIND = { work: "Arbeit", einsatz: "Einsatz" } as const;
+export const DELETED = "Gelöscht";

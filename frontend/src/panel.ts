@@ -2,6 +2,8 @@ import { css, html, nothing } from "lit";
 import { formatDay } from "./logic/format";
 import type { PendingBreak, WeekData } from "./types";
 import { button } from "./view/form";
+import "./view/status-bar";
+import { barStyles } from "./view/status-bar";
 import { ArbeitszeitView } from "./view/week-view";
 export class ArbeitszeitPanel extends ArbeitszeitView {
   static properties = {
@@ -61,7 +63,15 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
         ${this._renderError(this._actionError)}
         ${
           week
-            ? html`${this._renderQuestions(week)}
+            ? html`<section class="box current">
+                  <arbeitszeit-status-bar
+                    .hass=${this.hass}
+                    .current=${week}
+                    .reload=${this._reload}
+                    .lock=${this._barLock}
+                  ></arbeitszeit-status-bar>
+                </section>
+                ${this._renderQuestions(week)}
                 <section class="box">${this.view(week)}</section>`
             : this._error
               ? nothing
@@ -72,6 +82,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
   }
   static styles = [
     ...ArbeitszeitView.styles,
+    barStyles,
     css`
       :host {
         min-height: 100%;
@@ -113,6 +124,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
         margin-bottom: 12px;
         overflow: hidden;
       }
+      .current,
       .questions {
         padding: 12px;
       }

@@ -162,6 +162,18 @@ class Ledger:
                     breaks += _overlap(b.start, b.end, max(lo, s.start), min(hi, stop))
         return total - breaks, begin, None if running else end, breaks
 
+    def session_worked(self, s: Session) -> timedelta:
+        end = self._end(s)
+        breaks = sum(
+            (
+                _overlap(b.start, b.end, s.start, end)
+                for b in s.breaks
+                if b.status is BreakStatus.DEDUCTED
+            ),
+            ZERO,
+        )
+        return _overlap(s.start, end, s.start, end) - breaks
+
     def _worked(self, day: date) -> timedelta:
         return self._work(day)[0]
 

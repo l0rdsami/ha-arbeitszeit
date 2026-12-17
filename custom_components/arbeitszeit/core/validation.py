@@ -54,7 +54,7 @@ def check_booking_minutes(minutes: int, text: str) -> None:
 
 
 def check_times(start: datetime, end: datetime | None) -> None:
-    if end is not None and end <= start:
+    if end is not None and end.astimezone(UTC) <= start.astimezone(UTC):
         raise ValidationError("end_before_start")
 
 

@@ -64,7 +64,20 @@ export interface PendingBreak {
   start_time: string;
   end_time: string;
 }
-export interface WeekData {
+export type Status = "inaktiv" | "arbeitet" | "weg" | "nachfrage" | "einsatz";
+export interface Running {
+  id: string;
+  date: string;
+  start_time: string;
+  started_today: boolean;
+  worked_h: number;
+}
+export interface Current {
+  status: Status;
+  running: Running | null;
+  token: string;
+}
+export interface WeekData extends Current {
   week_start: string;
   week_end: string;
   today: string;
@@ -75,6 +88,7 @@ export interface WeekData {
   pending_breaks: PendingBreak[];
 }
 export interface Hass {
+  panels?: Record<string, unknown>;
   localize(key: string, values?: Record<string, unknown>): string;
   loadBackendTranslation(
     category: string,
@@ -99,8 +113,7 @@ export interface Figures {
   target_h: number;
   delta_h: number;
 }
-export interface SummaryData {
-  status: "inaktiv" | "arbeitet" | "weg" | "nachfrage" | "einsatz";
+export interface SummaryData extends Current {
   running_since: string | null;
   today: Figures;
   week: Figures;

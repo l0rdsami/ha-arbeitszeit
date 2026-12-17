@@ -1,5 +1,5 @@
 import functools
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -27,6 +27,12 @@ def _runtime(hass: HomeAssistant) -> Runtime | None:
     return entries[0].runtime_data if entries else None
 
 
+def _whole(value: Any) -> int:
+    if type(value) is not int:
+        raise vol.Invalid("expected a whole number")
+    return value
+
+
 def _command(schema: dict):
     def wrap(handler):
         @websocket_api.websocket_command(schema)
@@ -52,12 +58,41 @@ def _command(schema: dict):
     return wrap
 
 
+def _state(runtime: Runtime) -> dict[str, Any]:
+    return {
+        "status": status_of(runtime.summarise()),
+        "running": runtime.running(),
+        "token": runtime.token(),
+    }
+
+
 @_command(
-    {vol.Required("type"): "arbeitszeit/week", vol.Optional("week_start"): cv.date}
+    {
+        vol.Required("type"): "arbeitszeit/week",
+        vol.Exclusive("week_start", "week"): vol.All(
+            cv.date, vol.Range(min=date(1900, 1, 1), max=date(2999, 12, 31))
+        ),
+        vol.Exclusive("week_offset", "week"): vol.All(
+            _whole, vol.Range(min=-5200, max=5200)
+        ),
+    }
 )
 async def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     day: date = msg.get("week_start") or runtime.today
-    return runtime.week_view(day)
+    day += timedelta(weeks=msg.get("week_offset", 0))
+    return {**runtime.week_view(day), **_state(runtime)}
+
+
+@_command(
+    {
+        vol.Required("type"): "arbeitszeit/start_stop",
+        vol.Required("action"): vol.In(["start", "stop"]),
+        vol.Required("shown"): cv.string,
+    }
+)
+async def ws_start_stop(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+    await runtime.start_stop(msg["action"], msg["shown"])
+    return {}
 
 
 @_command(
@@ -166,7 +201,7 @@ async def ws_summary(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     s = runtime.summary
     session = s.open_session
     return {
-        "status": status_of(s),
+        **_state(runtime),
         "running_since": iso(session and session.start),
         "today": _figures(s.today),
         "week": _figures(s.week),
@@ -194,6 +229,7 @@ async def ws_detection(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
 def async_register_commands(hass: HomeAssistant) -> None:
     for command in (
         ws_week,
+        ws_start_stop,
         ws_answer_break,
         ws_set_break,
         ws_save_session,

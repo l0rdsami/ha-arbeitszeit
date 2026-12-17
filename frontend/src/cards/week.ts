@@ -10,6 +10,7 @@ import type { DayView, WeekData } from "../types";
 import { ArbeitszeitCard, cardStyles } from "./base";
 export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
   protected readonly defaultTitle = "Woche";
+  protected readonly opensPanel = true;
   protected message() {
     return { type: "arbeitszeit/week" };
   }
@@ -44,7 +45,7 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
       1,
       ...week.days.map((d) => Math.max(d.target_h, credited(d))),
     );
-    return html`
+    return this._link(html`
       <div class="head">
         <span>${weekLabel(week.week_start, week.week_end)}</span>
         <span class="meta"
@@ -76,7 +77,7 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
             </div>`,
         )}
       </div>
-    `;
+    `);
   }
   static styles = [
     cardStyles,
