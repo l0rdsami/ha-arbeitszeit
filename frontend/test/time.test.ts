@@ -123,7 +123,6 @@ describe("typing a time on the number keypad", () => {
     write(el, "end", "1630").focus();
     await press(el, "[data-action=save]");
     await press(el, "[data-action=add]");
-    await press(el, "[data-action=add]");
     await press(el, "[data-action=add-work]");
     expect([input(el, "start").value, input(el, "end").value]).toEqual([
       "",

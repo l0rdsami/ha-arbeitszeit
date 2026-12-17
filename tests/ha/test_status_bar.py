@@ -148,6 +148,7 @@ async def test_a_late_start_is_refused_after_a_session_elsewhere(
     client = await non_admin_client(hass, hass_ws_client)
     shown = await token(client)
     await call(hass, "start")
+    freezer.tick(60)
     await call(hass, "stop")
     before = [dict(s) for s in stored(hass_storage)]
 
@@ -168,6 +169,7 @@ async def test_a_late_stop_leaves_a_newer_session_running(
     client = await non_admin_client(hass, hass_ws_client)
     await call(hass, "start")
     shown = await token(client)
+    freezer.tick(60)
     await call(hass, "stop")
     await call(hass, "start")
     before = [dict(s) for s in stored(hass_storage)]
@@ -182,14 +184,17 @@ async def test_the_token_changes_when_an_einsatz_starts_and_ends(
     hass, hass_ws_client, freezer
 ):
     await working(hass, freezer)
-    client = await non_admin_client(hass, hass_ws_client)
-    tokens = [await token(client)]
+
+    async def fresh() -> str:
+        return await token(await non_admin_client(hass, hass_ws_client))
+
+    tokens = [await fresh()]
     await at(hass, freezer, "10:00", einsatz_alarm="on")
     await run_to(hass, freezer, "10:15")
-    tokens.append(await token(client))
+    tokens.append(await fresh())
     await at(hass, freezer, "11:00", einsatz_alarm="off")
     await run_to(hass, freezer, "11:10")
-    tokens.append(await token(client))
+    tokens.append(await fresh())
 
     assert len(set(tokens)) == 3
 
