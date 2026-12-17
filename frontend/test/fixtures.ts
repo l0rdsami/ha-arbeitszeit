@@ -192,7 +192,7 @@ export function type(el: HTMLElement, name: string, value: string) {
   const node = q(el, `[data-field=${name}]`) as HTMLInputElement | null;
   expect(node, `no field ${name}`).not.toBeNull();
   node!.value = value;
-  node!.dispatchEvent(new Event("input"));
+  node!.dispatchEvent(new Event("input", { bubbles: true }));
 }
 export async function openSession(
   el: HTMLElement & { updateComplete: Promise<boolean> },
@@ -218,7 +218,7 @@ export function check(el: HTMLElement, name: string, value: boolean) {
   const node = input(el, name);
   expect(node, `no field ${name}`).not.toBeNull();
   node.checked = value;
-  node.dispatchEvent(new Event("change"));
+  node.dispatchEvent(new Event("change", { bubbles: true }));
 }
 export const saves = (hass: FakeHass) =>
   hass.callWS.mock.calls

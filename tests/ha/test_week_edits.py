@@ -508,3 +508,37 @@ async def test_an_alarm_that_ended_during_a_restart_waits_for_the_answer(
     assert (view["ends_with_alarm"], view["alarm_unanswered"]) == (True, True)
     assert msg["error"]["translation_key"] == "alarm_unanswered"
     assert calls_of(stored(hass_storage), "einsatz") == [made]
+
+
+async def test_the_second_half_past_two_counts_as_another_time(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    entry = await setup(hass, freezer, NOW)
+    entry.runtime_data.data.sessions = [
+        Session(
+            "s",
+            SessionKind.EINSATZ,
+            local("2026-10-24 21:00"),
+            local("2026-10-25 02:30").replace(fold=1),
+        )
+    ]
+    client = await admin_client(hass, hass_ws_client)
+    await ok_week(client)
+    before = [dict(s) for s in hass_storage_sessions(hass_storage)]
+
+    msg = await send(
+        client,
+        "save_session",
+        session_id="s",
+        end="2026-10-25 02:30:00",
+        credit_next_day=True,
+    )
+
+    assert msg["success"] is False
+    assert msg["error"]["translation_key"] == "credit_day_after_save"
+    assert hass_storage_sessions(hass_storage) == before
+    assert entry.runtime_data.data.sessions[0].credit_next_day is None
+
+
+def hass_storage_sessions(hass_storage) -> list[dict]:
+    return hass_storage.get("arbeitszeit", {}).get("data", {}).get("sessions", [])

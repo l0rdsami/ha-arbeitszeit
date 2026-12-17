@@ -576,7 +576,7 @@ describe("the day of a time", () => {
     q(el, `[data-field=${name}]`) as HTMLSelectElement;
   async function choose(el: Panel, name: string, value: string) {
     select(el, name).value = value;
-    select(el, name).dispatchEvent(new Event("change"));
+    select(el, name).dispatchEvent(new Event("change", { bubbles: true }));
     await settle(el);
   }
   it("is offered for a night and lets the start move past midnight", async () => {
@@ -923,4 +923,125 @@ describe("an unanswered alarm", () => {
     expect(editor).not.toContain("Endet mit dem Alarm");
     expect(q(el, "[data-field=end]")).toBeNull();
   });
+});
+describe("the selected week", () => {
+  const weekOf = (start: string): WeekData => {
+    const dates = [0, 1, 2, 3, 4, 5, 6].map((i) =>
+      new Date(Date.parse(start) + i * 86400000).toISOString().slice(0, 10),
+    );
+    return {
+      ...weekWith({}),
+      week_start: start,
+      week_end: dates[6],
+      days: dates.map((date, i) => ({ ...day(i), date })),
+    };
+  };
+  type Pending = { start?: string; answer(): void; fail(): void };
+  let pending: Pending[];
+  async function held() {
+    const mounted = await mount();
+    pending = [];
+    mounted.hass.callWS.mockImplementation((msg: unknown) => {
+      const { week_start: start } = msg as { week_start?: string };
+      return new Promise((resolve, reject) =>
+        pending.push({
+          start,
+          answer: () => resolve(start ? weekOf(start) : WEEK),
+          fail: () => reject(REFUSED),
+        }),
+      );
+    });
+    return mounted;
+  }
+  const shown = (el: Panel) => (q(el, "[data-day]") as HTMLElement).dataset.day;
+  const asked = () => pending.map((p) => p.start);
+  async function reply(el: Panel, how: "answer" | "fail", index: number) {
+    pending[index][how]();
+    await settle(el);
+  }
+  async function tap(el: Panel, action: string) {
+    await press(el, `[data-action=${action}]`);
+  }
+  it("changes only when the answer arrives", async () => {
+    const { el } = await held();
+    await tap(el, "next-week");
+    expect(shown(el)).toBe("2026-12-07");
+    await reply(el, "answer", 0);
+    expect(shown(el)).toBe("2026-12-14");
+  });
+  it("counts every quick tap", async () => {
+    const { el } = await held();
+    await tap(el, "next-week");
+    await tap(el, "next-week");
+    expect(asked()).toEqual(["2026-12-14", "2026-12-21"]);
+    await reply(el, "answer", 0);
+    expect(shown(el)).toBe("2026-12-07");
+    await reply(el, "answer", 1);
+    expect(shown(el)).toBe("2026-12-21");
+  });
+  it("follows two quick taps after a failed change", async () => {
+    const { el } = await held();
+    await tap(el, "next-week");
+    await reply(el, "fail", 0);
+    await tap(el, "next-week");
+    await tap(el, "next-week");
+    await reply(el, "answer", 1);
+    await reply(el, "answer", 2);
+    expect(shown(el)).toBe("2026-12-21");
+    expect(q(el, "[data-error]")).toBeNull();
+  });
+  it("stays when a reload overtakes a slow change and both fail", async () => {
+    const { el, hass } = await held();
+    await tap(el, "next-week");
+    hass.changed();
+    await settle(el);
+    await reply(el, "fail", 0);
+    await reply(el, "fail", 1);
+    hass.changed();
+    await settle(el);
+    expect(asked()).toEqual(["2026-12-14", "2026-12-14", undefined]);
+    expect(shown(el)).toBe("2026-12-07");
+  });
+  it("is reached by the reload that overtakes a slow change", async () => {
+    const { el, hass } = await held();
+    await tap(el, "next-week");
+    hass.changed();
+    await settle(el);
+    await reply(el, "answer", 1);
+    await reply(el, "fail", 0);
+    expect(shown(el)).toBe("2026-12-14");
+    expect(q(el, "[data-error]")).toBeNull();
+  });
+  it("goes back with Heute, also from a pending week", async () => {
+    const { el } = await held();
+    await tap(el, "prev-week");
+    await reply(el, "answer", 0);
+    await tap(el, "this-week");
+    await tap(el, "next-week");
+    expect(asked()).toEqual(["2026-11-30", undefined, "2026-12-14"]);
+    await reply(el, "fail", 2);
+    expect(shown(el)).toBe("2026-11-30");
+  });
+  it("leaves what was typed before the tap", async () => {
+    const { el } = await held();
+    await openSession(el, "2026-12-07", "s1");
+    type(el, "note", "halb");
+    await tap(el, "next-week");
+    expect(asked()).toEqual(["2026-12-14"]);
+    await reply(el, "answer", 0);
+    expect(shown(el)).toBe("2026-12-14");
+  });
+  it.each(["save", "cancel"])(
+    "does not jump to a failed week after %s",
+    async (action) => {
+      const { el } = await held();
+      await tap(el, "next-week");
+      await openSession(el, "2026-12-07", "s1");
+      type(el, "note", "halb");
+      await reply(el, "fail", 0);
+      await tap(el, action);
+      if (action === "save") await reply(el, "answer", 1);
+      expect(asked().slice(1)).not.toContain("2026-12-14");
+    },
+  );
 });
