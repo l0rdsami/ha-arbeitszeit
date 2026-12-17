@@ -92,6 +92,9 @@
     "credit_day_after_save": {
       "message": "Den Anrechnungstag bitte erst wählen, wenn die Zeiten gespeichert sind."
     },
+    "state_changed": {
+      "message": "Der Stand hat sich inzwischen geändert."
+    },
     "session_not_found": {
       "message": "Diese Sitzung gibt es nicht."
     },

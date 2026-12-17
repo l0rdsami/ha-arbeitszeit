@@ -29,6 +29,9 @@ export class WeekMenu extends FormElement {
     super();
     this._fields = {};
   }
+  get dirty() {
+    return Object.keys(this._fields).length > 0;
+  }
   private _set(change: Fields) {
     this._fields = { ...this._fields, ...change };
   }

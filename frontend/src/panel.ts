@@ -67,7 +67,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
                   <arbeitszeit-status-bar
                     .hass=${this.hass}
                     .current=${week}
-                    .reload=${() => this._load()}
+                    .reload=${this._shown}
                   ></arbeitszeit-status-bar>
                 </section>
                 ${this._renderQuestions(week)}

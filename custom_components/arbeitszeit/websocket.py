@@ -27,6 +27,12 @@ def _runtime(hass: HomeAssistant) -> Runtime | None:
     return entries[0].runtime_data if entries else None
 
 
+def _whole(value: Any) -> int:
+    if type(value) is not int:
+        raise vol.Invalid("expected a whole number")
+    return value
+
+
 def _command(schema: dict):
     def wrap(handler):
         @websocket_api.websocket_command(schema)
@@ -59,14 +65,30 @@ def _state(runtime: Runtime) -> dict[str, Any]:
 @_command(
     {
         vol.Required("type"): "arbeitszeit/week",
-        vol.Optional("week_start"): cv.date,
-        vol.Optional("week_offset"): vol.All(int, vol.Range(min=-5200, max=5200)),
+        vol.Exclusive("week_start", "week"): vol.All(
+            cv.date, vol.Range(min=date(2000, 1, 1), max=date(2999, 12, 31))
+        ),
+        vol.Exclusive("week_offset", "week"): vol.All(
+            _whole, vol.Range(min=-5200, max=5200)
+        ),
     }
 )
 async def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     day: date = msg.get("week_start") or runtime.today
     day += timedelta(weeks=msg.get("week_offset", 0))
     return {**runtime.week_view(day), **_state(runtime)}
+
+
+@_command(
+    {
+        vol.Required("type"): "arbeitszeit/start_stop",
+        vol.Required("action"): vol.In(["start", "stop"]),
+        vol.Required("shown"): vol.Any(None, cv.string),
+    }
+)
+async def ws_start_stop(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+    await runtime.start_stop(msg["action"], msg["shown"])
+    return {}
 
 
 @_command(
@@ -203,6 +225,7 @@ async def ws_detection(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
 def async_register_commands(hass: HomeAssistant) -> None:
     for command in (
         ws_week,
+        ws_start_stop,
         ws_answer_break,
         ws_set_break,
         ws_save_session,

@@ -263,7 +263,7 @@ Der Eintrag „Arbeitszeit“ ist für alle Benutzer sichtbar, auch in der Compa
 
 ### Start-Stopp-Leiste
 
-Status, bei laufender Sitzung „seit 09:00 · 0:45 h“ (abgezogene Pausen zählen nicht; bei einem Beginn vor heute mit Wochentag) und ein Knopf: „Starten“ oder „Stoppen“, auch während du weg bist oder eine Frage offen ist. Während eines Einsatzes gibt es keinen Knopf. Der Knopf macht dasselbe wie `arbeitszeit.start` und `arbeitszeit.stop`. Die Leiste steht in der Seitenleiste und in der Karte „Übersicht“.
+Status, bei laufender Sitzung „seit 09:00 · 0:45 h“ (abgezogene Pausen zählen nicht; bei einem Beginn vor heute mit Wochentag) und ein Knopf: „Starten“ oder „Stoppen“, auch während du weg bist oder eine Frage offen ist. Während eines Einsatzes gibt es keinen Knopf. Der Knopf macht dasselbe wie `arbeitszeit.start` und `arbeitszeit.stop`, aber nur, wenn der angezeigte Stand noch stimmt; sonst kommt „Der Stand hat sich inzwischen geändert.“ und die Leiste lädt neu. Nach einem Tipp und nach jedem Wechsel zwischen „Starten“ und „Stoppen“ nimmt er eine Sekunde lang nichts an. Die Leiste steht in der Seitenleiste und in der Karte „Übersicht“.
 
 ### Nachfragen am Handy
 

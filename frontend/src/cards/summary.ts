@@ -1,4 +1,5 @@
 import { css, html, nothing } from "lit";
+import { canOpen } from "../logic/open";
 import "../view/status-bar";
 import { barStyles } from "../view/status-bar";
 import { formatDelta, formatHours } from "../logic/format";
@@ -19,6 +20,11 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
         >Soll ${formatHours(f.target_h)} · ${formatDelta(f.delta_h)}</span
       >
     </div>`;
+  }
+  private _openLink() {
+    return canOpen(this.hass!)
+      ? this._link(html`<span class="meta">Arbeitszeit öffnen</span>`)
+      : nothing;
   }
   protected body(data: SummaryData) {
     const tiles = html`
@@ -41,9 +47,15 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
     return html`<arbeitszeit-status-bar
         .hass=${this.hass}
         .current=${data}
-        .reload=${() => this._load()}
+        .reload=${this._shown}
       ></arbeitszeit-status-bar>
-      ${this._link(tiles)}`;
+      ${
+        this._flag("show_today") ||
+        this._flag("show_week") ||
+        this._flag("show_balance")
+          ? this._link(tiles)
+          : this._openLink()
+      }`;
   }
   static styles = [
     cardStyles,

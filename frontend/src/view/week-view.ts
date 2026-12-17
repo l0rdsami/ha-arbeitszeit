@@ -41,16 +41,16 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._gone = false;
   }
   private _typing() {
-    if (this._openDay === undefined) return false;
     const forms = this.renderRoot?.querySelectorAll<FormElement>(
-      "arbeitszeit-session-editor, arbeitszeit-day-entry",
+      "arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-menu",
     );
     return [...(forms ?? [])].some((form) => form.dirty);
   }
   protected message() {
     const type = "arbeitszeit/week";
-    if (this._typing()) return { type, week_start: this._data!.week_start };
     const target = this._target;
+    if (!target && this._typing())
+      return { type, week_start: this._data!.week_start };
     if (target && "offset" in target)
       return { type, ...(target.offset && { week_offset: target.offset }) };
     const start = target ? target.start : this._weekStart;
@@ -58,9 +58,9 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   }
 
   protected accepts(week: WeekData) {
-    if (this._typing() && week.week_start !== this._data!.week_start)
-      return false;
     const target = this._target;
+    if (!target && this._typing() && week.week_start !== this._data!.week_start)
+      return false;
     if (target)
       this._weekStart =
         "offset" in target && !target.offset ? undefined : week.week_start;
@@ -95,7 +95,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   private _typed = () => {
     if (!this._target) return;
     this._target = undefined;
-    this._dropPending();
+    void this._load();
   };
 
   private _next(weeks: number | "today") {
@@ -181,6 +181,8 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       ${
         this._menu
           ? html`<arbeitszeit-week-menu
+              @input=${this._typed}
+              @change=${this._typed}
               .hass=${this.hass}
               .today=${week.today}
               @az-done=${async (e: CustomEvent<string>) => {

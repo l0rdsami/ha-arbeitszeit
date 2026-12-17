@@ -285,7 +285,7 @@ class Runtime:
             None,
         )
 
-    def running(self) -> dict[str, Any] | None:
+    def _running_session(self) -> Session | None:
         call = next(
             (
                 s
@@ -294,10 +294,14 @@ class Runtime:
             ),
             None,
         )
-        if (session := call or self.open_work()) is None:
+        return call or self.open_work()
+
+    def running(self) -> dict[str, Any] | None:
+        if (session := self._running_session()) is None:
             return None
         now = dt_util.now()
         return {
+            "id": session.id,
             "date": self._day_of(session.start),
             "start_time": self._clock(session.start),
             "started_today": self._local(session.start).date() == now.date(),
@@ -577,6 +581,13 @@ class Runtime:
         else:
             await self._commit(sessions=self._replaced(replace(current, end=finish)))
         return {}
+
+    @_translated
+    async def start_stop(self, action: str, shown: str | None) -> None:
+        current = self._running_session()
+        if (current and current.id) != shown:
+            raise ValidationError("state_changed")
+        await (self.start() if action == "start" else self.stop())
 
     async def _drop(self, current: Session) -> None:
         if self._tracker_runs(current):

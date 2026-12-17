@@ -66,6 +66,7 @@ export interface PendingBreak {
 }
 export type Status = "inaktiv" | "arbeitet" | "weg" | "nachfrage" | "einsatz";
 export interface Running {
+  id: string;
   date: string;
   start_time: string;
   started_today: boolean;

@@ -129,6 +129,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   private _timer?: ReturnType<typeof setInterval>;
   private _started = false;
   private _request = 0;
+  private _latest?: Promise<void>;
   protected abstract readonly defaultTitle: string;
   protected readonly keepsData: boolean = false;
   protected abstract message(): Record<string, unknown>;
@@ -184,7 +185,12 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
       if (!this._started) void this._load();
     }
   }
-  protected async _load() {
+  protected _load(): Promise<void> {
+    this._latest = this._fetch();
+    return this._latest;
+  }
+
+  private async _fetch(): Promise<void> {
     if (!this.hass || !this._config) return;
     if (!this._started) {
       try {
@@ -195,25 +201,26 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     const request = ++this._request;
     try {
       const data = await this.hass.callWS<Data>(this.message());
-      if (request !== this._request) return;
+      if (request !== this._request) return this._latest;
       if (!this.accepts(data)) return;
       this._data = data;
       this._error = undefined;
     } catch (err) {
-      if (request !== this._request) return;
+      if (request !== this._request) return this._latest;
       this.failed();
       this._error = errorMessage(err);
     }
   }
-  protected _dropPending() {
-    this._request++;
-  }
-
   protected _link(content: TemplateResult) {
     return canOpen(this.hass!)
       ? html`<a class="open" href="/arbeitszeit">${content}</a>`
       : content;
   }
+
+  protected _shown = async () => {
+    await this._load();
+    await this.updateComplete;
+  };
 
   protected _errorText(err: unknown): string {
     return errorMessage(err, (key, values) => this.hass!.localize(key, values));

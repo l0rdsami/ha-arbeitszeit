@@ -3,6 +3,8 @@ import { formatHours, weekdayName } from "../logic/format";
 import type { Current, Running, Status } from "../types";
 import { FormElement, errorBox } from "./form";
 
+const LOCK_MS = 1000;
+
 const STATUS: Record<Status, string> = {
   inaktiv: "Inaktiv",
   arbeitet: "Arbeitet",
@@ -21,18 +23,39 @@ export class StatusBar extends FormElement {
   declare current: Current;
   declare reload: () => Promise<void>;
   declare private _busy: boolean;
+  private _lockedUntil = 0;
 
   constructor() {
     super();
     this._busy = false;
   }
 
-  private async _tap(service: "start" | "stop") {
-    if (this._busy) return;
+  willUpdate(changed: Map<string, unknown>) {
+    const before = changed.get("current") as Current | undefined;
+    if (!before) return;
+    const now = this.current;
+    const switched = before.running?.id !== now.running?.id;
+    if (switched) this._lock();
+    if (!this._busy && (switched || before.status !== now.status))
+      this._error = undefined;
+  }
+
+  private _lock() {
+    this._lockedUntil = Date.now() + LOCK_MS;
+  }
+
+  private async _tap(action: "start" | "stop", shown: string | null) {
+    if (this._busy || Date.now() < this._lockedUntil) return;
     this._busy = true;
-    await this.send(() => this.service(service, {}));
+    const message = { type: "arbeitszeit/start_stop", action, shown };
+    await this.send(() => this.hass!.callWS(message));
     await this.reload();
+    this._lock();
     this._busy = false;
+  }
+
+  private _held(e: KeyboardEvent) {
+    if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
   }
 
   private _since(running: Running) {
@@ -41,13 +64,14 @@ export class StatusBar extends FormElement {
   }
 
   private _button(running: Running | null) {
-    const service = running ? "stop" : "start";
+    const action = running ? "stop" : "start";
     return html`<button
       type="button"
       class=${running ? "" : "primary"}
-      data-action=${service}
+      data-action=${action}
       aria-disabled=${this._busy}
-      @click=${() => this._tap(service)}
+      @click=${() => this._tap(action, running?.id ?? null)}
+      @keydown=${this._held}
     >
       ${running ? "Stoppen" : "Starten"}
     </button>`;
@@ -81,6 +105,10 @@ export const barStyles = css`
     margin-left: auto;
     min-width: 112px;
     min-height: 44px;
+  }
+  .status-bar button[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: default;
   }
   .status-bar .error {
     flex-basis: 100%;

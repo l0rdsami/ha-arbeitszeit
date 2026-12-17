@@ -92,6 +92,9 @@
     "credit_day_after_save": {
       "message": "Choose the credit day after the times are saved."
     },
+    "state_changed": {
+      "message": "The state has changed in the meantime."
+    },
     "session_not_found": {
       "message": "This session does not exist."
     },
