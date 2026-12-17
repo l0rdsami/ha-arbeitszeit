@@ -186,7 +186,7 @@ async def test_a_call_that_is_not_credited_is_not_carried(
     assert days[1]["carried"] == []
 
 
-async def test_the_week_carries_the_balance_the_clock_and_the_booking_note(
+async def test_the_week_carries_the_balance_and_the_booking_note(
     hass, hass_ws_client, freezer
 ):
     entry = await setup(hass, freezer, NOW)
@@ -196,7 +196,7 @@ async def test_the_week_carries_the_balance_the_clock_and_the_booking_note(
     result = await ok_week(client)
 
     assert result["balance_h"] == float(state(hass, entry, "balance").state)
-    assert result["now"] == "16:00"
+    assert result["crediting"] is True
     assert result["days"][0]["booked_note"] == "Portal"
     assert result["days"][1]["booked_note"] is None
     assert "forms" not in result
