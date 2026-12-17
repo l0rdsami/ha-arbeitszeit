@@ -14,6 +14,7 @@ export interface SessionView {
   note: string;
   source: string;
   running: boolean;
+  ends_with_alarm: boolean;
   confirmed: boolean;
   no_credit: boolean;
   employer_minutes: number | null;
@@ -27,6 +28,21 @@ export interface CarriedCall {
   start_time: string;
   hours: number;
 }
+export interface GapView {
+  break_id: string;
+  from: number;
+  to: number;
+}
+export interface BlockView {
+  session_id: string;
+  kind: "work" | "einsatz";
+  confirmed: boolean;
+  date: string;
+  start_time: string;
+  from: number;
+  to: number;
+  gaps: GapView[];
+}
 export interface DayView {
   date: string;
   target_h: number;
@@ -37,6 +53,7 @@ export interface DayView {
   booked_note: string | null;
   absence: string | null;
   carried: CarriedCall[];
+  blocks: BlockView[];
   sessions: SessionView[];
 }
 export interface PendingBreak {
@@ -50,7 +67,7 @@ export interface WeekData {
   week_start: string;
   week_end: string;
   today: string;
-  now: string;
+  crediting: boolean;
   balance_h: number;
   totals: Figures;
   days: DayView[];

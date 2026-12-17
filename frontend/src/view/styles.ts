@@ -119,8 +119,7 @@ export const viewStyles = css`
     background: var(--az-surface);
   }
   .block,
-  .gap,
-  .midnight {
+  .gap {
     position: absolute;
     top: 0;
     bottom: 0;
@@ -140,9 +139,6 @@ export const viewStyles = css`
     top: 5px;
     bottom: 5px;
     background: var(--az-surface);
-  }
-  .midnight {
-    border-left: 1px dashed var(--primary-text-color);
   }
   .figures {
     grid-column: 3;

@@ -121,6 +121,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   private _started = false;
   private _request = 0;
   protected abstract readonly defaultTitle: string;
+  protected readonly keepsData: boolean = false;
   protected abstract message(): Record<string, unknown>;
   protected abstract body(data: Data): TemplateResult | typeof nothing;
   setConfig(config: CardConfig) {
@@ -200,9 +201,6 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     }
     await this._load();
   }
-  protected _service(service: string, data: Record<string, unknown>) {
-    return this.hass!.callService("arbeitszeit", service, data);
-  }
   protected _flag(name: string): boolean {
     return this._config?.[name] !== false;
   }
@@ -214,14 +212,15 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   render(): TemplateResult | typeof nothing {
     const title = this._config?.title ?? this.defaultTitle;
     let content;
-    if (this._error || !this.hass) {
+    const stale = this.keepsData && this._data !== undefined;
+    if (!this.hass || (this._error && !stale)) {
       content = html`<div class="unavailable" data-unavailable>
         ${this._error || "Warte auf Home Assistant …"}
       </div>`;
     } else if (!this._data) {
       content = html`<p class="meta">Lädt …</p>`;
     } else {
-      content = html`${this._renderError(this._actionError)}${this.body(this._data)}`;
+      content = html`${this._renderError(this._error)}${this._renderError(this._actionError)}${this.body(this._data)}`;
     }
     return html`<div class="card">
       ${title ? html`<h2 class="title">${title}</h2>` : nothing}${content}

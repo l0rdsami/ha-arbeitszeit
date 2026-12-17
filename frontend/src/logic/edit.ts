@@ -3,7 +3,9 @@ import { formatHours } from "./format";
 import { addDays, daysBetween } from "./week";
 export interface Draft {
   start?: string;
+  startDay?: number;
   end?: string;
+  endDay?: number;
   note?: string;
   hours?: string;
   credit?: boolean;
@@ -21,26 +23,40 @@ export function validTime(text: string): boolean {
 export function endDate(date: string, start: string, end: string): string {
   return end < start ? addDays(date, 1) : date;
 }
-function sessionEndDate(session: SessionView, start: string, end: string) {
-  const last = session.end_date;
-  if (last === session.date) return last;
-  if (last && daysBetween(session.date, last) > 1) return last;
-  return endDate(session.date, start, end);
+const read = (text: string | undefined, stored: string) =>
+  text === undefined ? stored : (parseTime(text) ?? text);
+export function chosenDays(session: SessionView, draft: Draft) {
+  const stored =
+    session.end_date === null
+      ? undefined
+      : daysBetween(session.date, session.end_date);
+  const start = draft.startDay ?? 0;
+  const before =
+    draft.end !== undefined &&
+    validTime(draft.end) &&
+    read(draft.end, "") < read(draft.start, session.start_time);
+  const following = before && (stored === undefined || stored === start);
+  const end = draft.endDay ?? (following ? start + 1 : (stored ?? start));
+  return { start, end, stored: stored ?? 0, before };
 }
 export function buildEditSession(
   session: SessionView,
   draft: Draft,
 ): Record<string, unknown> | null {
   const data: Record<string, unknown> = { session_id: session.id };
-  const read = (text: string | undefined, stored: string) =>
-    text === undefined ? stored : (parseTime(text) ?? text);
-  const start = read(draft.start, session.start_time);
-  const end = read(draft.end, session.end_time ?? "");
-  if (start !== session.start_time) data.start = `${session.date} ${start}:00`;
-  if (end !== "") {
-    const date = sessionEndDate(session, start, end);
-    if (end !== session.end_time || date !== session.end_date)
-      data.end = `${date} ${end}:00`;
+  const days = chosenDays(session, draft);
+  const stamp = (day: number, time: string) =>
+    `${addDays(session.date, day)} ${time}:00`;
+  if (draft.start !== undefined || draft.startDay !== undefined) {
+    const value = stamp(days.start, read(draft.start, session.start_time));
+    if (value !== stamp(0, session.start_time)) data.start = value;
+  }
+  if (draft.end !== undefined || draft.endDay !== undefined) {
+    const time = read(draft.end, session.end_time ?? "");
+    const value = stamp(days.end, time);
+    const stored =
+      session.end_time === null ? "" : stamp(days.stored, session.end_time);
+    if (time !== "" && value !== stored) data.end = value;
   }
   if (draft.note !== undefined && draft.note !== session.note)
     data.note = draft.note;

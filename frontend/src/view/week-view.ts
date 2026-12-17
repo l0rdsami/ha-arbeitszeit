@@ -7,12 +7,12 @@ import {
   rangeLabel,
   weekdayName,
 } from "../logic/format";
-import { axisFor, percent, sessionSpan, type Span } from "../logic/timeline";
+import { axisFor, percent, type Span } from "../logic/timeline";
 import { daysBetween, isCurrentWeek, shiftWeek } from "../logic/week";
 import type { DayView, SessionView, WeekData } from "../types";
 import "./day-entry";
-import { dayRow } from "./day-row";
-import { button } from "./form";
+import { dayRow, openBreak } from "./day-row";
+import { button, type FormElement } from "./form";
 import { KIND } from "./labels";
 import "./session-editor";
 import { viewStyles } from "./styles";
@@ -24,21 +24,34 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     _openSession: { state: true },
     _menu: { state: true },
     _message: { state: true },
+    _gone: { state: true },
   };
   declare private _openDay?: string | null;
   declare private _openSession?: string;
   declare private _menu: boolean;
   declare private _message: string;
+  declare private _gone: boolean;
+  protected readonly keepsData = true;
   private _weekStart?: string;
   constructor() {
     super();
     this._menu = false;
     this._message = "";
+    this._gone = false;
+  }
+  private _typing() {
+    if (this._openDay === undefined) return false;
+    const forms = this.renderRoot?.querySelectorAll<FormElement>(
+      "arbeitszeit-session-editor, arbeitszeit-day-entry",
+    );
+    return [...(forms ?? [])].some((form) => form.dirty);
   }
   protected message() {
+    const shown = this._typing() ? this._data?.week_start : undefined;
+    const weekStart = this._weekStart ?? shown;
     return {
       type: "arbeitszeit/week",
-      ...(this._weekStart && { week_start: this._weekStart }),
+      ...(weekStart && { week_start: weekStart }),
     };
   }
   willUpdate(changed: Map<string, unknown>) {
@@ -48,6 +61,13 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       this._openDay = week.days.some((d) => d.date === week.today)
         ? week.today
         : null;
+    if (changed.has("_data") && week && this._openSession) {
+      const day = week.days.find((d) => d.date === this._openDay);
+      if (!day?.sessions.some((s) => s.id === this._openSession)) {
+        this._openSession = undefined;
+        this._gone = true;
+      }
+    }
   }
   private async _go(weeks: number | "today") {
     this._weekStart =
@@ -55,16 +75,19 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._openDay = undefined;
     this._openSession = undefined;
     this._message = "";
+    this._gone = false;
     await this._load();
   }
   private _toggleDay(date: string) {
     this._openDay = this._openDay === date ? null : date;
     this._openSession = undefined;
     this._message = "";
+    this._gone = false;
   }
   private _toggleSession(id: string) {
     this._openSession = this._openSession === id ? undefined : id;
     this._message = "";
+    this._gone = false;
   }
   private _changed = (e: CustomEvent<string>) => {
     this._message = e.detail;
@@ -74,6 +97,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._openSession = undefined;
     this._message = e.detail;
     await this._load();
+    this._gone = false;
     await this.updateComplete;
     const row = this.renderRoot.querySelector<HTMLElement>(
       `[data-session="${id}"]`,
@@ -123,9 +147,13 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
           ? html`<arbeitszeit-week-menu
               .hass=${this.hass}
               .today=${week.today}
-              @az-done=${(e: CustomEvent<string>) => {
+              @az-done=${async (e: CustomEvent<string>) => {
                 this._menu = false;
                 this._changed(e);
+                await this.updateComplete;
+                this.renderRoot
+                  .querySelector<HTMLElement>("[data-action=menu]")
+                  ?.focus();
               }}
             ></arbeitszeit-week-menu>`
           : nothing
@@ -168,9 +196,12 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     const open = this._openSession === s.id;
     const days = s.end_date ? daysBetween(s.date, s.end_date) : 0;
     const breaks = this._flag("show_breaks") ? s.breaks.length : 0;
+    const unanswered = openBreak(s) ? " (offen)" : "";
     const meta = [
       `${KIND[s.kind]}${s.confirmed ? "" : " (unbestätigt)"}`,
-      breaks ? `${breaks} ${breaks === 1 ? "Pause" : "Pausen"}` : "",
+      breaks
+        ? `${breaks} ${breaks === 1 ? "Pause" : "Pausen"}${unanswered}`
+        : "",
       s.note,
     ];
     return html`<button
@@ -193,6 +224,8 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
               .hass=${this.hass}
               .session=${s}
               .showBreaks=${this._flag("show_breaks")}
+              .crediting=${this._data!.crediting}
+              .today=${this._data!.today}
               @az-changed=${this._changed}
               @az-done=${(e: CustomEvent<string>) => this._closeSession(e, s.id)}
             ></arbeitszeit-session-editor>`
@@ -208,6 +241,13 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
             ${c.start_time} Uhr
           </p>`,
       )}
+      ${
+        this._gone
+          ? html`<p class="warn" role="alert" data-gone>
+              Diese Sitzung wurde inzwischen gelöscht oder verschoben.
+            </p>`
+          : nothing
+      }
       ${repeat(
         day.sessions,
         (s) => s.id,
@@ -221,11 +261,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     </div>`;
   }
   protected view(week: WeekData) {
-    const axis = axisFor(
-      week.days.flatMap((d) =>
-        d.sessions.map((s) => sessionSpan(s, week.today, week.now)),
-      ),
-    );
+    const axis = axisFor(week.days.flatMap((d) => d.blocks));
     const breaks = this._flag("show_breaks");
     return html`<div class="az">
       ${this._renderNav(week)} ${this._renderTotals(week)}

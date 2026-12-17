@@ -52,6 +52,7 @@ export class WeekMenu extends FormElement {
     const { amount = "", reason = "", date = this.today } = this._fields;
     if (!amount.trim() || !reason.trim())
       return (this._error = "Bitte Stunden und Grund eingeben.");
+    if (!date) return (this._error = "Bitte ein Datum eingeben.");
     const hours = amount.trim().replace("−", "-");
     const data = { hours, reason, date };
     if (await this.send(() => this.service("adjust_balance", data)))

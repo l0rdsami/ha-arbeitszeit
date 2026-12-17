@@ -377,7 +377,9 @@ describe("service errors in German", () => {
     "shows the translated text of a refused edit, else its message",
     async (over, shown) => {
       const { hass, loadBackendTranslation } = germanHass();
-      const answer = hass.callWS.getMockImplementation()!;
+      const answer = hass.callWS.getMockImplementation() as (
+        msg: Record<string, unknown>,
+      ) => Promise<unknown>;
       hass.callWS.mockImplementation(async (msg) => {
         if (msg.type === "arbeitszeit/save_session")
           throw { ...failure, ...over };

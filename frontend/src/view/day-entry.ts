@@ -48,6 +48,15 @@ export class DayEntry extends FormElement {
     this._entry = {};
     this._removing = false;
   }
+  get dirty() {
+    return Object.keys(this._entry).length > 0;
+  }
+  private async _ask(removing: boolean) {
+    this._removing = removing;
+    await this.focusOn(
+      `[data-action=${removing ? "cancel-remove" : "remove"}]`,
+    );
+  }
   private _set(change: Entry) {
     this._entry = { ...this._entry, ...change };
   }
@@ -69,8 +78,7 @@ export class DayEntry extends FormElement {
   }
   private async _leave() {
     this._choose();
-    await this.updateComplete;
-    this.querySelector<HTMLElement>("[data-action=add]")?.focus();
+    await this.focusOn("[data-action=add]");
   }
   private _saveSession(kind: "work" | "einsatz") {
     const start = parseTime(this._entry.start ?? "");
@@ -143,11 +151,11 @@ export class DayEntry extends FormElement {
         ${
           this._removing
             ? html`${button("confirm-remove", "Wirklich entfernen", () => this._submit(service, data, "Entfernt"), "danger")}
-              ${button("cancel-remove", "Nein", () => (this._removing = false))}`
+              ${button("cancel-remove", "Nein", () => this._ask(false))}`
             : button(
                 "remove",
                 "Entfernen",
-                () => (this._removing = true),
+                () => this._ask(true),
                 "danger-text",
               )
         }

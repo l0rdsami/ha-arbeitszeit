@@ -2,12 +2,13 @@ import { html, nothing } from "lit";
 import {
   buildEditSession,
   buildEinsatz,
+  chosenDays,
   creditsNextDay,
   employerText,
   validTime,
   type Draft,
 } from "../logic/edit";
-import { formatDay, weekdayName } from "../logic/format";
+import { weekdayName } from "../logic/format";
 import { addDays } from "../logic/week";
 import type { BreakView, SessionView } from "../types";
 import {
@@ -24,17 +25,24 @@ export class SessionEditor extends FormElement {
     ...FormElement.properties,
     session: { attribute: false },
     showBreaks: { attribute: false },
+    crediting: { attribute: false },
+    today: { attribute: false },
     _draft: { state: true },
     _confirming: { state: true },
   };
   declare session: SessionView;
   declare showBreaks: boolean;
+  declare crediting: boolean;
+  declare today: string;
   declare private _draft: Draft;
   declare private _confirming: boolean;
   constructor() {
     super();
     this._draft = {};
     this._confirming = false;
+  }
+  get dirty() {
+    return Object.keys(this._draft).length > 0;
   }
   private _set(change: Draft) {
     this._draft = { ...this._draft, ...change };
@@ -48,15 +56,21 @@ export class SessionEditor extends FormElement {
       return (this._error = BAD_TIME);
     if (end === "" && !session.running)
       return (this._error = "Bitte ein Ende eingeben.");
-    const times = buildEditSession(session, draft);
-    const einsatz =
-      session.kind === "einsatz" ? buildEinsatz(session, draft) : null;
-    if (!times && !einsatz) return (this._error = "Nichts geändert.");
-    const saved = await this.send(async () => {
-      if (times) await this.service("edit_session", times);
-      if (einsatz) await this.service("edit_einsatz", einsatz);
-    });
-    this.emit(saved ? "az-done" : "az-changed", saved ? "Gespeichert" : "");
+    const data = {
+      ...buildEditSession(session, draft),
+      ...(session.kind === "einsatz" && buildEinsatz(session, draft)),
+    };
+    if (!("session_id" in data)) return (this._error = "Nichts geändert.");
+    const message = { type: "arbeitszeit/save_session", ...data };
+    if (await this.send(() => this.hass!.callWS(message)))
+      this.emit("az-done", "Gespeichert");
+    else this.emit("az-changed");
+  }
+  private async _ask(confirming: boolean) {
+    this._confirming = confirming;
+    await this.focusOn(
+      `[data-action=${confirming ? "cancel-delete" : "delete"}]`,
+    );
   }
   private async _delete() {
     this._confirming = false;
@@ -65,40 +79,77 @@ export class SessionEditor extends FormElement {
       this.emit("az-done", "Gelöscht");
   }
   private async _confirmCall() {
-    const { date, start_time } = this.session;
-    const data = { alarm_time: `${date} ${start_time}:00` };
-    if (await this.send(() => this.service("confirm_einsatz", data)))
-      this.emit("az-changed", "Bestätigt");
+    const message = {
+      type: "arbeitszeit/confirm_session",
+      session_id: this.session.id,
+    };
+    if (!(await this.send(() => this.hass!.callWS(message)))) return;
+    this.emit("az-changed", "Bestätigt");
+    await this.focusOn("[data-action=save]");
   }
-  private async _toggle(brk: BreakView) {
+  private async _setBreak(brk: BreakView, deduct: boolean) {
     const message = {
       type: "arbeitszeit/set_break",
       break_id: brk.id,
-      deduct: brk.status !== "deducted",
+      deduct,
     };
-    if (await this.send(() => this.hass!.callWS(message)))
-      this.emit("az-changed", "Gespeichert");
+    if (!(await this.send(() => this.hass!.callWS(message)))) return;
+    this.emit("az-changed", "Gespeichert");
+    await this.focusOn(`[data-pause="${brk.id}"] button`);
   }
-  private _renderEndHint() {
+  private _renderDay(which: "start" | "end") {
+    const days = chosenDays(this.session, this._draft);
+    const chosen = days[which];
+    const options = [...new Set([0, 1, chosen])].sort((a, b) => a - b);
+    const set = (value: number) =>
+      this._set(which === "start" ? { startDay: value } : { endDay: value });
+    return html`<label class="field"
+      >${which === "start" ? "Tag des Beginns" : "Tag des Endes"}
+      <select
+        data-field="${which}-day"
+        @change=${(e: Event) => set(Number((e.target as HTMLSelectElement).value))}
+      >
+        ${options.map(
+          (day) =>
+            html`<option value=${day} .selected=${day === chosen}>
+              ${weekdayName(addDays(this.session.date, day))}
+            </option>`,
+        )}
+      </select></label
+    >`;
+  }
+  private _renderTimes() {
     const session = this.session;
-    const start = this._draft.start ?? session.start_time;
-    const end = this._draft.end ?? session.end_time ?? "";
-    if (!validTime(start) || !validTime(end)) return nothing;
-    const sent = buildEditSession(session, this._draft)?.end;
-    const last =
-      typeof sent === "string" ? sent.slice(0, 10) : session.end_date;
-    if (!last || last === session.date) return nothing;
-    return html`<p class="meta">
-      ${last === addDays(session.date, 1) ? "Ende am Folgetag" : `Ende am ${formatDay(last)}`}
-    </p>`;
+    const draft = this._draft;
+    const days = chosenDays(session, draft);
+    const overnight =
+      days.stored > 0 ||
+      days.before ||
+      draft.startDay !== undefined ||
+      draft.endDay !== undefined ||
+      (session.running && this.today > session.date);
+    return html`<div class="fields">
+        ${timeField("start", "Beginn", draft.start ?? session.start_time, (start) => this._set({ start }))}
+        ${overnight ? this._renderDay("start") : nothing}
+      </div>
+      <div class="fields">
+        ${
+          session.ends_with_alarm
+            ? html`<p class="meta">Endet mit dem Alarm</p>`
+            : html`${timeField("end", "Ende", draft.end ?? session.end_time ?? "", (end) => this._set({ end }))}
+              ${overnight ? this._renderDay("end") : nothing}`
+        }
+      </div>`;
   }
   private _renderCreditDay() {
     const session = this.session;
+    if (!this.crediting) return nothing;
     if (session.too_long)
       return html`<p class="warn">
         Zu lang für einen Anrechnungstag: Dieser Einsatz wird nicht angerechnet.
       </p>`;
     if (!session.crosses_cutoff) {
+      if (!session.confirmed) return nothing;
       const date = session.credit_date!;
       const reason =
         date === session.date ? "" : ", weil er nach 22 Uhr begann";
@@ -153,17 +204,30 @@ export class SessionEditor extends FormElement {
   }
   private _renderBreak(brk: BreakView) {
     const times = `Pause ${brk.start_time}–${brk.end_time}`;
-    const state = brk.status === "deducted" ? "Abgezogen" : "Zählt als Arbeit";
-    return html`<div class="line">
-      <span>${times}</span>
-      <button
+    const answer = (
+      action: string,
+      label: string,
+      deduct: boolean,
+      describe: string,
+    ) =>
+      html`<button
         type="button"
-        data-action="toggle-break"
-        aria-label="${times}: ${state}, umschalten"
-        @click=${() => this._toggle(brk)}
+        data-action=${action}
+        aria-label="${times}: ${describe}"
+        @click=${() => this._setBreak(brk, deduct)}
       >
-        ${state} <span aria-hidden="true">⇄</span>
-      </button>
+        ${label}
+      </button>`;
+    const state = brk.status === "deducted" ? "Abgezogen" : "Zählt als Arbeit";
+    return html`<div class="line" data-pause=${brk.id}>
+      ${
+        brk.status === "pending"
+          ? html`<span>${times} · offen</span>
+              ${answer("deduct-break", "Abziehen", true, "abziehen")}
+              ${answer("keep-break", "War Arbeit", false, "war Arbeit")}`
+          : html`<span>${times}</span>
+              ${answer("toggle-break", `${state} ⇄`, brk.status !== "deducted", `${state}, umschalten`)}`
+      }
     </div>`;
   }
   render() {
@@ -176,12 +240,10 @@ export class SessionEditor extends FormElement {
         void this._save();
       }}
     >
+      ${this._renderTimes()}
       <div class="fields">
-        ${timeField("start", "Beginn", draft.start ?? session.start_time, (start) => this._set({ start }))}
-        ${timeField("end", "Ende", draft.end ?? session.end_time ?? "", (end) => this._set({ end }))}
         ${textField("note", "Notiz", draft.note ?? session.note, (note) => this._set({ note }), { cls: "grow" })}
       </div>
-      ${this._renderEndHint()}
       ${session.kind === "einsatz" ? this._renderEinsatz() : nothing}
       ${this.showBreaks ? session.breaks.map((b) => this._renderBreak(b)) : nothing}
       ${errorBox(this._error)}
@@ -194,11 +256,11 @@ export class SessionEditor extends FormElement {
           ${
             this._confirming
               ? html`${button("confirm-delete", "Wirklich löschen", () => this._delete(), "danger")}
-                ${button("cancel-delete", "Nein", () => (this._confirming = false))}`
+                ${button("cancel-delete", "Nein", () => this._ask(false))}`
               : button(
                   "delete",
                   "Löschen",
-                  () => (this._confirming = true),
+                  () => this._ask(true),
                   "danger-text",
                 )
           }

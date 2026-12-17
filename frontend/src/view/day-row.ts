@@ -3,17 +3,14 @@ import {
   formatDelta,
   formatHours,
   weekdayIndex,
+  weekdayName,
   weekdayShort,
 } from "../logic/format";
-import {
-  breakSpan,
-  percent,
-  place,
-  sessionSpan,
-  type Span,
-} from "../logic/timeline";
+import { clock, place, type Span } from "../logic/timeline";
 import type { DayView, SessionView, WeekData } from "../types";
 import { ABSENCE, KIND } from "./labels";
+export const openBreak = (s: SessionView) =>
+  s.breaks.some((b) => b.status === "pending");
 const missingCreditDay = (s: SessionView) =>
   s.crosses_cutoff &&
   s.confirmed &&
@@ -30,50 +27,44 @@ function figures(day: DayView, today: string): [string, string] {
     excluded ? "" : formatDelta(credited - day.target_h),
   ];
 }
-function notes(day: DayView): string[] {
+function notes(day: DayView, crediting: boolean, breaks: boolean): string[] {
   const found: string[] = [];
   if (day.absence) found.push(ABSENCE[day.absence] ?? day.absence);
   if (day.booked_h !== null) {
     const diff = day.diff_h === null ? "" : ` (${formatDelta(day.diff_h)})`;
     found.push(`Gebucht ${formatHours(day.booked_h)}${diff}`);
   }
-  if (day.sessions.some(missingCreditDay)) found.push("Anrechnungstag fehlt");
+  for (const b of day.blocks.filter((b) => b.date !== day.date))
+    found.push(
+      `${KIND[b.kind]} von ${weekdayName(b.date)}, ${b.start_time} Uhr`,
+    );
+  if (crediting && day.sessions.some(missingCreditDay))
+    found.push("Anrechnungstag fehlt");
   if (day.sessions.some((s) => !s.confirmed)) found.push("Einsatz unbestätigt");
+  if (breaks && day.sessions.some(openBreak)) found.push("Pause offen");
   return found;
 }
-function track(day: DayView, week: WeekData, axis: Span, breaks: boolean) {
-  const sessions = [...day.sessions].sort((a, b) =>
+function track(day: DayView, axis: Span, breaks: boolean) {
+  const blocks = [...day.blocks].sort((a, b) =>
     a.kind === b.kind ? 0 : a.kind === "work" ? -1 : 1,
   );
   return html`<span class="track" aria-hidden="true">
-    ${sessions.map((s) => {
-      const span = sessionSpan(s, week.today, week.now);
-      const gaps = breaks
-        ? s.breaks.filter((b) => b.status === "deducted")
-        : [];
-      return html`<span
-          class="block ${s.kind} ${s.confirmed ? "" : "unconfirmed"}"
-          data-block=${s.id}
-          style=${place(span, axis)}
-        ></span
-        >${gaps.map(
-          (b) =>
-            html`<span
-              class="gap"
-              data-gap=${b.id}
-              style=${place(breakSpan(span, b), axis)}
-            ></span>`,
-        )}`;
-    })}
-    ${
-      axis.to > 1440
-        ? html`<span
-            class="midnight"
-            data-midnight
-            style="left:${percent(1440, axis).toFixed(2)}%"
-          ></span>`
-        : nothing
-    }
+    ${blocks.map(
+      (block) =>
+        html`<span
+            class="block ${block.kind} ${block.confirmed ? "" : "unconfirmed"}"
+            data-block=${block.session_id}
+            style=${place(block, axis)}
+          ></span
+          >${(breaks ? block.gaps : []).map(
+            (gap) =>
+              html`<span
+                class="gap"
+                data-gap=${gap.break_id}
+                style=${place(gap, axis)}
+              ></span>`,
+          )}`,
+    )}
   </span>`;
 }
 export function dayRow(
@@ -86,9 +77,9 @@ export function dayRow(
 ) {
   const index = weekdayIndex(day.date);
   const [sum, diff] = figures(day, week.today);
-  const meta = notes(day);
+  const meta = notes(day, week.crediting, breaks);
   const compact =
-    index >= 5 && !day.sessions.length && !meta.length && sum === "–";
+    index >= 5 && !day.blocks.length && !meta.length && sum === "–";
   return html`<button
     type="button"
     class="day ${open ? "open" : ""} ${day.date === week.today ? "today" : ""} ${compact ? "compact" : ""}"
@@ -99,10 +90,10 @@ export function dayRow(
     <span class="name"
       >${weekdayShort(index)} ${Number(day.date.slice(8))}.</span
     >
-    ${compact ? html`<span></span>` : track(day, week, axis, breaks)}
+    ${compact ? html`<span></span>` : track(day, axis, breaks)}
     <span class="sr">
-      ${day.sessions.map(
-        (s) => `${KIND[s.kind]} ${s.start_time} bis ${s.end_time ?? "jetzt"}, `,
+      ${day.blocks.map(
+        (b) => `${KIND[b.kind]} ${clock(b.from)} bis ${clock(b.to)}, `,
       )}
     </span>
     <span class="figures"

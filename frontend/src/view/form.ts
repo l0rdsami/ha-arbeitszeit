@@ -90,6 +90,13 @@ export abstract class FormElement extends LitElement {
   protected service(name: string, data: Record<string, unknown>) {
     return this.hass!.callService("arbeitszeit", name, data);
   }
+  get dirty(): boolean {
+    return false;
+  }
+  protected async focusOn(selector: string) {
+    await this.updateComplete;
+    this.querySelector<HTMLElement>(selector)?.focus();
+  }
   protected emit(name: "az-changed" | "az-done", message = "") {
     this.dispatchEvent(new CustomEvent(name, { detail: message }));
   }

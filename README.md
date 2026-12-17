@@ -253,13 +253,13 @@ Der Saldo ist Anfangssaldo plus Ist minus Soll aller Tage ab dem Startdatum bis 
 
 ### Seitenleiste
 
-Der Eintrag „Arbeitszeit“ ist für alle Benutzer sichtbar, auch in der Companion-App. Oben stehen offene Pausenfragen, darunter die Woche: angerechnete Zeit vom Soll, in der laufenden Woche der Saldo bis gestern, und je Tag eine Zeitleiste (Arbeit, Einsatz, abgezogene Pausen als Lücken) mit Zeit und Differenz. Die Leiste reicht von 6 bis 24 Uhr und wird bei Bedarf breiter; die gestrichelte Linie ist Mitternacht.
+Der Eintrag „Arbeitszeit“ ist für alle Benutzer sichtbar, auch in der Companion-App. Oben stehen offene Pausenfragen, darunter die Woche: angerechnete Zeit vom Soll, in der laufenden Woche der Saldo bis gestern, und je Tag eine Zeitleiste (Arbeit, Einsatz, abgezogene Pausen als Lücken) mit Zeit und Differenz. Die Leiste reicht von 6 bis 24 Uhr und beginnt bei Bedarf früher; was über Mitternacht geht, wird am Folgetag weitergezeichnet.
 
-- **Tag antippen**, dann eine Sitzung: Beginn, Ende (24-Stunden-Format, auch `800`), Notiz, speichern oder löschen. Endet eine Zeit vor dem Beginn bei einem Nachtrag, zählt das Ende für den Folgetag.
+- **Tag antippen**, dann eine Sitzung: Beginn, Ende (24-Stunden-Format, auch `800`), Notiz, speichern oder löschen. Gehen die Zeiten über Mitternacht, wählst du für Beginn und Ende den Tag. Ein laufender erkannter Einsatz endet mit dem Alarm.
 - **Pausen** lassen sich jederzeit zwischen „Abgezogen“ und „Zählt als Arbeit“ umschalten.
 - **Einsatz:** bestätigen, „Als Arbeitszeit anrechnen“, Stunden laut Arbeitgeber (leer entfernt sie) und, wenn er über 22:00 geht, der Anrechnungstag.
-- **Für \<Tag> eintragen:** Arbeit, Einsatz, Abwesenheit (auch entfernen) und gebuchte Stunden (setzen, ändern, entfernen).
-- **⋯:** „CSV herunterladen“ (siehe [CSV-Export](#csv-export)) und Saldo-Korrektur.
+- **Für \<Tag> eintragen:** Arbeit, Einsatz (endet die Zeit vor dem Beginn, zählt das Ende für den Folgetag), Abwesenheit (auch entfernen) und gebuchte Stunden (setzen, ändern, entfernen).
+- **⋯:** „CSV herunterladen“ (siehe [CSV-Export](#csv-export)) und Saldo-Korrektur. Eine Korrektur mit heutigem Datum ist im angezeigten Saldo schon enthalten.
 
 ### Nachfragen am Handy
 
