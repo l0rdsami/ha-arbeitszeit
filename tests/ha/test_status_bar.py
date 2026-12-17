@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 
 from custom_components.arbeitszeit.core.model import (
@@ -8,6 +10,7 @@ from custom_components.arbeitszeit.core.model import (
 )
 
 from ._helpers import call, local, setup
+from ._store_data import stored
 from .test_panel import NOW, non_admin_client, ok_week
 
 
@@ -36,13 +39,15 @@ async def test_without_a_session_nothing_runs(hass, hass_ws_client, freezer):
     ],
 )
 async def test_the_running_session_is_reported_with_its_time(
-    hass, hass_ws_client, freezer, start, today, date, clock, worked
+    hass, hass_ws_client, hass_storage, freezer, start, today, date, clock, worked
 ):
     await setup(hass, freezer, NOW)
     await call(hass, "start", start_time=start)
     client = await non_admin_client(hass, hass_ws_client)
 
+    (made,) = stored(hass_storage)
     running = {
+        "id": made["id"],
         "date": date,
         "start_time": clock,
         "started_today": today,
@@ -99,3 +104,93 @@ async def test_a_week_can_be_asked_for_relative_to_today(
     client = await non_admin_client(hass, hass_ws_client)
 
     assert (await ok_week(client, week_offset=offset))["week_start"] == monday
+
+
+async def press(client, action: str, shown: str | None) -> dict:
+    await client.send_json_auto_id(
+        {"type": "arbeitszeit/start_stop", "action": action, "shown": shown}
+    )
+    return await client.receive_json()
+
+
+async def test_the_bar_starts_and_stops_what_it_shows(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    await setup(hass, freezer, NOW)
+    client = await non_admin_client(hass, hass_ws_client)
+
+    assert (await press(client, "start", None))["success"]
+    (made,) = stored(hass_storage)
+    freezer.move_to(local("2026-12-11 16:10"))
+    assert (await press(client, "stop", made["id"]))["success"]
+
+    (made,) = stored(hass_storage)
+    assert made["start"] == "2026-12-11T15:00:00+00:00"
+    assert made["end"] == "2026-12-11T15:10:00+00:00"
+
+
+@pytest.mark.parametrize("action", ["start", "stop"])
+async def test_an_outdated_bar_changes_nothing(
+    hass, hass_ws_client, hass_storage, freezer, action
+):
+    await setup(hass, freezer, NOW)
+    await call(hass, "start", start_time="2026-12-11 14:30:00")
+    client = await non_admin_client(hass, hass_ws_client)
+    before = [dict(s) for s in stored(hass_storage)]
+
+    msg = await press(client, action, None if action == "start" else "gone")
+
+    assert msg["success"] is False
+    assert msg["error"]["translation_key"] == "state_changed"
+    assert stored(hass_storage) == before
+
+
+async def test_start_is_refused_once_an_einsatz_runs(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    entry = await setup(hass, freezer, NOW)
+    entry.runtime_data.data.sessions = [
+        Session("e", SessionKind.EINSATZ, local("2026-12-11 15:15"))
+    ]
+    await entry.runtime_data.store.async_save()
+    client = await non_admin_client(hass, hass_ws_client)
+
+    msg = await press(client, "start", None)
+
+    assert msg["error"]["translation_key"] == "state_changed"
+    assert [s["id"] for s in stored(hass_storage)] == ["e"]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"week_offset": True},
+        {"week_offset": 1, "week_start": "2026-12-07"},
+        {"week_start": "9999-12-31"},
+        {"week_start": "0001-01-01"},
+    ],
+)
+async def test_a_week_that_cannot_be_asked_for_is_refused(
+    hass, hass_ws_client, freezer, extra
+):
+    await setup(hass, freezer, NOW)
+    client = await non_admin_client(hass, hass_ws_client)
+    await client.send_json_auto_id({"type": "arbeitszeit/week", **extra})
+
+    msg = await client.receive_json()
+
+    assert msg["success"] is False
+    assert msg["error"]["code"] == "invalid_format"
+
+
+async def test_a_session_stops_in_the_repeated_hour(hass, hass_storage, freezer):
+    entry = await setup(hass, freezer, "2026-10-25 01:00")
+    entry.runtime_data.data.sessions = [
+        Session("s", SessionKind.WORK, local("2026-10-25 02:30"))
+    ]
+    freezer.move_to(datetime(2026, 10, 25, 1, 15, tzinfo=UTC))
+
+    await call(hass, "stop")
+
+    (session,) = stored(hass_storage)
+    assert session["end"] == "2026-10-25T01:15:00+00:00"

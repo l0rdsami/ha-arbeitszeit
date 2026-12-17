@@ -1096,4 +1096,41 @@ describe("the selected week", () => {
       expect(shown(el)).toBe("2026-12-07");
     },
   );
+  it("loads the shown week at once when typing drops a change", async () => {
+    const { el } = await held();
+    await tap(el, "next-week");
+    await openSession(el, "2026-12-07", "s1");
+    type(el, "note", "halb");
+    type(el, "note", "halb so");
+    await settle(el);
+    expect(asked()).toEqual(["2026-12-14", "2026-12-07"]);
+  });
+  async function correcting() {
+    const mounted = await held();
+    await tap(mounted.el, "menu");
+    return mounted;
+  }
+  it("drops a change once a correction is typed", async () => {
+    const { el } = await correcting();
+    await tap(el, "next-week");
+    type(el, "amount", "1:00");
+    await settle(el);
+    await reply(el, "answer", 0);
+    expect(shown(el)).toBe("2026-12-07");
+  });
+  it("keeps a typed correction's week when a late reload crosses over", async () => {
+    const { el, hass } = await correcting();
+    type(el, "reason", "Ausgleich");
+    hass.changed();
+    await settle(el);
+    expect(asked()).toEqual(["2026-12-07"]);
+  });
+  it("still follows a tap made after typing a correction", async () => {
+    const { el } = await correcting();
+    type(el, "amount", "1:00");
+    await tap(el, "next-week");
+    expect(asked()).toEqual(["2026-12-14"]);
+    await reply(el, "answer", 0);
+    expect(shown(el)).toBe("2026-12-14");
+  });
 });

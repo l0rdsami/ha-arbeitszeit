@@ -522,9 +522,10 @@ async def test_the_second_half_past_two_counts_as_another_time(
             local("2026-10-25 02:30").replace(fold=1),
         )
     ]
+    await entry.runtime_data.store.async_save()
     client = await admin_client(hass, hass_ws_client)
-    await ok_week(client)
     before = [dict(s) for s in stored(hass_storage)]
+    assert [s["id"] for s in before] == ["s"]
 
     msg = await send(
         client,

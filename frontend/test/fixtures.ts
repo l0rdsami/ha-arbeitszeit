@@ -1,6 +1,7 @@
 import { expect, vi } from "vitest";
 import type { DetectionData, Hass, SummaryData, WeekData } from "../src/types";
 export const RUNNING = {
+  id: "r1",
   date: "2026-12-09",
   start_time: "08:30",
   started_today: true,
