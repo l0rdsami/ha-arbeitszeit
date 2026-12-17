@@ -47,8 +47,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     return [...(forms ?? [])].some((form) => form.dirty);
   }
   protected message() {
-    const shown = this._typing() ? this._data?.week_start : undefined;
-    const weekStart = this._weekStart ?? shown;
+    const weekStart = this._typing() ? this._data!.week_start : this._weekStart;
     return {
       type: "arbeitszeit/week",
       ...(weekStart && { week_start: weekStart }),
@@ -72,6 +71,15 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       }
     }
   }
+  private _stay = () => {
+    const week = this._data!;
+    const shown = isCurrentWeek(week.week_start, week.today)
+      ? undefined
+      : week.week_start;
+    if (shown === this._weekStart) return;
+    this._weekStart = shown;
+    this._dropPending();
+  };
   private async _go(weeks: number | "today") {
     this._weekStart =
       weeks === "today" ? undefined : shiftWeek(this._data!.week_start, weeks);
@@ -80,6 +88,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._message = "";
     this._gone = false;
     await this._load();
+    if (this._error) this._stay();
   }
   private _toggleDay(date: string) {
     this._openDay = this._openDay === date ? null : date;
@@ -94,11 +103,13 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   }
   private _changed = (e: CustomEvent<string>) => {
     this._message = e.detail;
+    this._stay();
     void this._load();
   };
   private async _closeSession(e: CustomEvent<string>, id: string) {
     this._openSession = undefined;
     this._message = e.detail;
+    this._stay();
     await this._load();
     this._gone = false;
     await this.updateComplete;
@@ -236,7 +247,12 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       }`;
   }
   private _renderDetail(day: DayView) {
-    return html`<div class="detail" data-detail=${day.date}>
+    return html`<div
+      class="detail"
+      data-detail=${day.date}
+      @input=${this._stay}
+      @change=${this._stay}
+    >
       ${day.carried.map(
         (c) =>
           html`<p class="meta" data-carried>

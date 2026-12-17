@@ -15,6 +15,7 @@ export interface SessionView {
   source: string;
   running: boolean;
   ends_with_alarm: boolean;
+  alarm_unanswered: boolean;
   confirmed: boolean;
   no_credit: boolean;
   employer_minutes: number | null;

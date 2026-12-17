@@ -142,7 +142,13 @@ export class SessionEditor extends FormElement {
       <div class="fields">
         ${
           session.ends_with_alarm
-            ? html`<p class="meta">Endet mit dem Alarm</p>`
+            ? html`<p class="meta">
+                ${
+                  session.alarm_unanswered
+                    ? "Ende offen: Bitte die Frage „Einsatz läuft noch?“ am Handy beantworten."
+                    : "Endet mit dem Alarm"
+                }
+              </p>`
             : html`${timeField("end", "Ende", draft.end ?? session.end_time ?? "", (end) => this._set({ end }))}
               ${overnight ? this._renderDay("end") : nothing}`
         }

@@ -173,7 +173,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
       if (!this._started) void this._load();
     }
   }
-  protected async _load(): Promise<void> {
+  protected async _load() {
     if (!this.hass || !this._config) return;
     if (!this._started) {
       try {
@@ -185,12 +185,15 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     try {
       const data = await this.hass.callWS<Data>(this.message());
       if (request !== this._request) return;
-      if (!this.accepts(data)) return this._load();
+      if (!this.accepts(data)) return;
       this._data = data;
       this._error = undefined;
     } catch (err) {
       if (request === this._request) this._error = errorMessage(err);
     }
+  }
+  protected _dropPending() {
+    this._request++;
   }
   protected _errorText(err: unknown): string {
     return errorMessage(err, (key, values) => this.hass!.localize(key, values));

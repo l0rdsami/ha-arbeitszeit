@@ -394,6 +394,9 @@ class Runtime:
             c.session_id == s.id and c.ended_at is None for c in engine.snapshot.calls
         )
 
+    def _alarm_unanswered(self, s: Session) -> bool:
+        return self._ends_with_alarm(s) and self.engine.snapshot.einsatz.check_pending
+
     def _session_view(self, s: Session, ledger: Ledger) -> dict[str, Any]:
         call = s.kind is SessionKind.EINSATZ
         credit = ledger.credit_date(s) if call else None
@@ -409,6 +412,7 @@ class Runtime:
             "confirmed": s.confirmed,
             "running": s.end is None,
             "ends_with_alarm": self._ends_with_alarm(s),
+            "alarm_unanswered": self._alarm_unanswered(s),
             "no_credit": s.no_credit,
             "employer_minutes": s.employer_credit_minutes,
             "crosses_cutoff": call and ledger.crosses_cutoff(s),
@@ -702,10 +706,18 @@ class Runtime:
         if not retime and not credit:
             raise ValidationError("nothing_to_change")
         if end is not None and self._ends_with_alarm(current):
-            raise ValidationError("ends_with_alarm")
+            unanswered = self._alarm_unanswered(current)
+            raise ValidationError(
+                "alarm_unanswered" if unanswered else "ends_with_alarm"
+            )
         edited = self._retimed(current, start, end, note) if retime else current
         if self._day_of(edited.start) != self._day_of(current.start):
             edited = replace(edited, credit_next_day=None)
+        if "credit_next_day" in credit and (edited.start, edited.end) != (
+            current.start,
+            current.end,
+        ):
+            raise ValidationError("credit_day_after_save")
         if credit:
             edited = self._recredited(edited, **credit)
         await self._store_session(current, edited)
