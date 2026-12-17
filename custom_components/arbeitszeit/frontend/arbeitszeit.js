@@ -253,14 +253,14 @@ var _ = class extends HTMLElement {
 };
 _.elementStyles = [], _.shadowRootOptions = { mode: "open" }, _[g("elementProperties")] = /* @__PURE__ */ new Map(), _[g("finalized")] = /* @__PURE__ */ new Map(), ne?.({ ReactiveElement: _ }), (h.reactiveElementVersions ??= []).push("2.1.2");
 // node_modules/lit-html/lit-html.js
-var oe = globalThis, se = (e) => e, v = oe.trustedTypes, ce = v ? v.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, le = "$lit$", y = `lit$${Math.random().toFixed(9).slice(2)}$`, b = "?" + y, ue = `<${b}>`, x = document, S = () => x.createComment(""), C = (e) => e === null || typeof e != "object" && typeof e != "function", de = Array.isArray, fe = (e) => de(e) || typeof e?.[Symbol.iterator] == "function", pe = "[ 	\n\f\r]", w = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, me = /-->/g, he = />/g, T = RegExp(`>|${pe}(?:([^\\s"'>=/]+)(${pe}*=${pe}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), ge = /'/g, _e = /"/g, ve = /^(?:script|style|textarea|title)$/i, E = ((e) => (t, ...n) => ({
+var v = globalThis, oe = (e) => e, y = v.trustedTypes, se = y ? y.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, ce = "$lit$", b = `lit$${Math.random().toFixed(9).slice(2)}$`, le = "?" + b, ue = `<${le}>`, x = document, S = () => x.createComment(""), C = (e) => e === null || typeof e != "object" && typeof e != "function", de = Array.isArray, fe = (e) => de(e) || typeof e?.[Symbol.iterator] == "function", pe = "[ 	\n\f\r]", w = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, me = /-->/g, he = />/g, T = RegExp(`>|${pe}(?:([^\\s"'>=/]+)(${pe}*=${pe}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), ge = /'/g, _e = /"/g, ve = /^(?:script|style|textarea|title)$/i, E = ((e) => (t, ...n) => ({
 	_$litType$: e,
 	strings: t,
 	values: n
 }))(1), D = Symbol.for("lit-noChange"), O = Symbol.for("lit-nothing"), ye = /* @__PURE__ */ new WeakMap(), k = x.createTreeWalker(x, 129);
 function be(e, t) {
 	if (!de(e) || !e.hasOwnProperty("raw")) throw Error("invalid template strings array");
-	return ce === void 0 ? t : ce.createHTML(t);
+	return se === void 0 ? t : se.createHTML(t);
 }
 var xe = (e, t) => {
 	let n = e.length - 1, r = [], i, a = t === 2 ? "<svg>" : t === 3 ? "<math>" : "", o = w;
@@ -268,10 +268,10 @@ var xe = (e, t) => {
 		let n = e[t], s, c, l = -1, u = 0;
 		for (; u < n.length && (o.lastIndex = u, c = o.exec(n), c !== null);) u = o.lastIndex, o === w ? c[1] === "!--" ? o = me : c[1] === void 0 ? c[2] === void 0 ? c[3] !== void 0 && (o = T) : (ve.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = T) : o = he : o === T ? c[0] === ">" ? (o = i ?? w, l = -1) : c[1] === void 0 ? l = -2 : (l = o.lastIndex - c[2].length, s = c[1], o = c[3] === void 0 ? T : c[3] === "\"" ? _e : ge) : o === _e || o === ge ? o = T : o === me || o === he ? o = w : (o = T, i = void 0);
 		let d = o === T && e[t + 1].startsWith("/>") ? " " : "";
-		a += o === w ? n + ue : l >= 0 ? (r.push(s), n.slice(0, l) + le + n.slice(l) + y + d) : n + y + (l === -2 ? t : d);
+		a += o === w ? n + ue : l >= 0 ? (r.push(s), n.slice(0, l) + ce + n.slice(l) + b + d) : n + b + (l === -2 ? t : d);
 	}
 	return [be(e, a + (e[n] || "<?>") + (t === 2 ? "</svg>" : t === 3 ? "</math>" : "")), r];
-}, Se = class e {
+}, A = class e {
 	constructor({ strings: t, _$litType$: n }, r) {
 		let i;
 		this.parts = [];
@@ -282,23 +282,23 @@ var xe = (e, t) => {
 		}
 		for (; (i = k.nextNode()) !== null && c.length < s;) {
 			if (i.nodeType === 1) {
-				if (i.hasAttributes()) for (let e of i.getAttributeNames()) if (e.endsWith(le)) {
-					let t = u[o++], n = i.getAttribute(e).split(y), r = /([.?@])?(.*)/.exec(t);
+				if (i.hasAttributes()) for (let e of i.getAttributeNames()) if (e.endsWith(ce)) {
+					let t = u[o++], n = i.getAttribute(e).split(b), r = /([.?@])?(.*)/.exec(t);
 					c.push({
 						type: 1,
 						index: a,
 						name: r[2],
 						strings: n,
-						ctor: r[1] === "." ? we : r[1] === "?" ? Te : r[1] === "@" ? Ee : M
+						ctor: r[1] === "." ? Ce : r[1] === "?" ? we : r[1] === "@" ? Te : N
 					}), i.removeAttribute(e);
-				} else e.startsWith(y) && (c.push({
+				} else e.startsWith(b) && (c.push({
 					type: 6,
 					index: a
 				}), i.removeAttribute(e));
 				if (ve.test(i.tagName)) {
-					let e = i.textContent.split(y), t = e.length - 1;
+					let e = i.textContent.split(b), t = e.length - 1;
 					if (t > 0) {
-						i.textContent = v ? v.emptyScript : "";
+						i.textContent = y ? y.emptyScript : "";
 						for (let n = 0; n < t; n++) i.append(e[n], S()), k.nextNode(), c.push({
 							type: 2,
 							index: ++a
@@ -307,16 +307,16 @@ var xe = (e, t) => {
 					}
 				}
 			} else if (i.nodeType === 8) {
-				if (i.data === b) c.push({
+				if (i.data === le) c.push({
 					type: 2,
 					index: a
 				});
 				else {
 					let e = -1;
-					for (; (e = i.data.indexOf(y, e + 1)) !== -1;) c.push({
+					for (; (e = i.data.indexOf(b, e + 1)) !== -1;) c.push({
 						type: 7,
 						index: a
-					}), e += y.length - 1;
+					}), e += b.length - 1;
 				}
 			}
 			a++;
@@ -327,12 +327,12 @@ var xe = (e, t) => {
 		return n.innerHTML = e, n;
 	}
 };
-function A(e, t, n = e, r) {
+function j(e, t, n = e, r) {
 	if (t === D) return t;
 	let i = r === void 0 ? n._$Cl : n._$Co?.[r], a = C(t) ? void 0 : t._$litDirective$;
-	return i?.constructor !== a && (i?._$AO?.(!1), a === void 0 ? i = void 0 : (i = new a(e), i._$AT(e, n, r)), r === void 0 ? n._$Cl = i : (n._$Co ??= [])[r] = i), i !== void 0 && (t = A(e, i._$AS(e, t.values), i, r)), t;
+	return i?.constructor !== a && (i?._$AO?.(!1), a === void 0 ? i = void 0 : (i = new a(e), i._$AT(e, n, r)), r === void 0 ? n._$Cl = i : (n._$Co ??= [])[r] = i), i !== void 0 && (t = j(e, i._$AS(e, t.values), i, r)), t;
 }
-var Ce = class {
+var Se = class {
 	constructor(e, t) {
 		this._$AV = [], this._$AN = void 0, this._$AD = e, this._$AM = t;
 	}
@@ -349,7 +349,7 @@ var Ce = class {
 		for (; s !== void 0;) {
 			if (a === s.index) {
 				let t;
-				s.type === 2 ? t = new j(i, i.nextSibling, this, e) : s.type === 1 ? t = new s.ctor(i, s.name, s.strings, this, e) : s.type === 6 && (t = new De(i, this, e)), this._$AV.push(t), s = n[++o];
+				s.type === 2 ? t = new M(i, i.nextSibling, this, e) : s.type === 1 ? t = new s.ctor(i, s.name, s.strings, this, e) : s.type === 6 && (t = new Ee(i, this, e)), this._$AV.push(t), s = n[++o];
 			}
 			a !== s?.index && (i = k.nextNode(), a++);
 		}
@@ -359,7 +359,7 @@ var Ce = class {
 		let t = 0;
 		for (let n of this._$AV) n !== void 0 && (n.strings === void 0 ? n._$AI(e[t]) : (n._$AI(e, n, t), t += n.strings.length - 2)), t++;
 	}
-}, j = class e {
+}, M = class e {
 	get _$AU() {
 		return this._$AM?._$AU ?? this._$Cv;
 	}
@@ -377,7 +377,7 @@ var Ce = class {
 		return this._$AB;
 	}
 	_$AI(e, t = this) {
-		e = A(this, e, t), C(e) ? e === O || e == null || e === "" ? (this._$AH !== O && this._$AR(), this._$AH = O) : e !== this._$AH && e !== D && this._(e) : e._$litType$ === void 0 ? e.nodeType === void 0 ? fe(e) ? this.k(e) : this._(e) : this.T(e) : this.$(e);
+		e = j(this, e, t), C(e) ? e === O || e == null || e === "" ? (this._$AH !== O && this._$AR(), this._$AH = O) : e !== this._$AH && e !== D && this._(e) : e._$litType$ === void 0 ? e.nodeType === void 0 ? fe(e) ? this.k(e) : this._(e) : this.T(e) : this.$(e);
 	}
 	O(e) {
 		return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -389,16 +389,16 @@ var Ce = class {
 		this._$AH !== O && C(this._$AH) ? this._$AA.nextSibling.data = e : this.T(x.createTextNode(e)), this._$AH = e;
 	}
 	$(e) {
-		let { values: t, _$litType$: n } = e, r = typeof n == "number" ? this._$AC(e) : (n.el === void 0 && (n.el = Se.createElement(be(n.h, n.h[0]), this.options)), n);
+		let { values: t, _$litType$: n } = e, r = typeof n == "number" ? this._$AC(e) : (n.el === void 0 && (n.el = A.createElement(be(n.h, n.h[0]), this.options)), n);
 		if (this._$AH?._$AD === r) this._$AH.p(t);
 		else {
-			let e = new Ce(r, this), n = e.u(this.options);
+			let e = new Se(r, this), n = e.u(this.options);
 			e.p(t), this.T(n), this._$AH = e;
 		}
 	}
 	_$AC(e) {
 		let t = ye.get(e.strings);
-		return t === void 0 && ye.set(e.strings, t = new Se(e)), t;
+		return t === void 0 && ye.set(e.strings, t = new A(e)), t;
 	}
 	k(t) {
 		de(this._$AH) || (this._$AH = [], this._$AR());
@@ -408,14 +408,14 @@ var Ce = class {
 	}
 	_$AR(e = this._$AA.nextSibling, t) {
 		for (this._$AP?.(!1, !0, t); e !== this._$AB;) {
-			let t = se(e).nextSibling;
-			se(e).remove(), e = t;
+			let t = oe(e).nextSibling;
+			oe(e).remove(), e = t;
 		}
 	}
 	setConnected(e) {
 		this._$AM === void 0 && (this._$Cv = e, this._$AP?.(e));
 	}
-}, M = class {
+}, N = class {
 	get tagName() {
 		return this.element.tagName;
 	}
@@ -427,43 +427,43 @@ var Ce = class {
 	}
 	_$AI(e, t = this, n, r) {
 		let i = this.strings, a = !1;
-		if (i === void 0) e = A(this, e, t, 0), a = !C(e) || e !== this._$AH && e !== D, a && (this._$AH = e);
+		if (i === void 0) e = j(this, e, t, 0), a = !C(e) || e !== this._$AH && e !== D, a && (this._$AH = e);
 		else {
 			let r = e, o, s;
-			for (e = i[0], o = 0; o < i.length - 1; o++) s = A(this, r[n + o], t, o), s === D && (s = this._$AH[o]), a ||= !C(s) || s !== this._$AH[o], s === O ? e = O : e !== O && (e += (s ?? "") + i[o + 1]), this._$AH[o] = s;
+			for (e = i[0], o = 0; o < i.length - 1; o++) s = j(this, r[n + o], t, o), s === D && (s = this._$AH[o]), a ||= !C(s) || s !== this._$AH[o], s === O ? e = O : e !== O && (e += (s ?? "") + i[o + 1]), this._$AH[o] = s;
 		}
 		a && !r && this.j(e);
 	}
 	j(e) {
 		e === O ? this.element.removeAttribute(this.name) : this.element.setAttribute(this.name, e ?? "");
 	}
-}, we = class extends M {
+}, Ce = class extends N {
 	constructor() {
 		super(...arguments), this.type = 3;
 	}
 	j(e) {
 		this.element[this.name] = e === O ? void 0 : e;
 	}
-}, Te = class extends M {
+}, we = class extends N {
 	constructor() {
 		super(...arguments), this.type = 4;
 	}
 	j(e) {
 		this.element.toggleAttribute(this.name, !!e && e !== O);
 	}
-}, Ee = class extends M {
+}, Te = class extends N {
 	constructor(e, t, n, r, i) {
 		super(e, t, n, r, i), this.type = 5;
 	}
 	_$AI(e, t = this) {
-		if ((e = A(this, e, t, 0) ?? O) === D) return;
+		if ((e = j(this, e, t, 0) ?? O) === D) return;
 		let n = this._$AH, r = e === O && n !== O || e.capture !== n.capture || e.once !== n.once || e.passive !== n.passive, i = e !== O && (n === O || r);
 		r && this.element.removeEventListener(this.name, this, n), i && this.element.addEventListener(this.name, this, e), this._$AH = e;
 	}
 	handleEvent(e) {
 		typeof this._$AH == "function" ? this._$AH.call(this.options?.host ?? this.element, e) : this._$AH.handleEvent(e);
 	}
-}, De = class {
+}, Ee = class {
 	constructor(e, t, n) {
 		this.element = e, this.type = 6, this._$AN = void 0, this._$AM = t, this.options = n;
 	}
@@ -471,33 +471,33 @@ var Ce = class {
 		return this._$AM._$AU;
 	}
 	_$AI(e) {
-		A(this, e);
+		j(this, e);
 	}
-}, Oe = {
-	M: le,
-	P: y,
-	A: b,
+}, De = {
+	M: ce,
+	P: b,
+	A: le,
 	C: 1,
 	L: xe,
-	R: Ce,
+	R: Se,
 	D: fe,
-	V: A,
-	I: j,
-	H: M,
-	N: Te,
-	U: Ee,
-	B: we,
-	F: De
+	V: j,
+	I: M,
+	H: N,
+	N: we,
+	U: Te,
+	B: Ce,
+	F: Ee
 };
-(0, oe.litHtmlPolyfillSupport)?.(Se, j), (oe.litHtmlVersions ??= []).push("3.3.3");
-var ke = (e, t, n) => {
+(0, v.litHtmlPolyfillSupport)?.(A, M), (v.litHtmlVersions ??= []).push("3.3.3");
+var Oe = (e, t, n) => {
 	let r = n?.renderBefore ?? t, i = r._$litPart$;
 	if (i === void 0) {
 		let e = n?.renderBefore ?? null;
-		r._$litPart$ = i = new j(t.insertBefore(S(), e), e, void 0, n ?? {});
+		r._$litPart$ = i = new M(t.insertBefore(S(), e), e, void 0, n ?? {});
 	}
 	return i._$AI(e), i;
-}, N = globalThis, P = class extends _ {
+}, ke = globalThis, P = class extends _ {
 	constructor() {
 		super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
 	}
@@ -507,7 +507,7 @@ var ke = (e, t, n) => {
 	}
 	update(e) {
 		let t = this.render();
-		this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = ke(t, this.renderRoot, this.renderOptions);
+		this.hasUpdated || (this.renderOptions.isConnected = this.isConnected), super.update(e), this._$Do = Oe(t, this.renderRoot, this.renderOptions);
 	}
 	connectedCallback() {
 		super.connectedCallback(), this._$Do?.setConnected(!0);
@@ -519,7 +519,7 @@ var ke = (e, t, n) => {
 		return D;
 	}
 };
-P._$litElement$ = !0, P.finalized = !0, N.litElementHydrateSupport?.({ LitElement: P }), (0, N.litElementPolyfillSupport)?.({ LitElement: P }), (N.litElementVersions ??= []).push("4.2.2");
+P._$litElement$ = !0, P.finalized = !0, ke.litElementHydrateSupport?.({ LitElement: P }), (0, ke.litElementPolyfillSupport)?.({ LitElement: P }), (ke.litElementVersions ??= []).push("4.2.2");
 // src/logic/format.ts
 var Ae = [
 	"Mo",
@@ -578,33 +578,33 @@ function Ie(e) {
 function Le(e, t) {
 	return `KW ${Ie(e)} · ${L(e)}–${L(t)}${t.slice(0, 4)}`;
 }
-function Re(e) {
+function R(e) {
 	let [t, n, r] = e.split("-").map(Number);
 	return (new Date(Date.UTC(t, n - 1, r)).getUTCDay() + 6) % 7;
 }
-function R(e) {
-	return je[Re(e)];
+function z(e) {
+	return je[R(e)];
 }
-function ze(e, t, n) {
+function Re(e, t, n) {
 	let [r, i] = [e, t].map((e) => e.split("-").map(Number)), a = (e) => Me[e[1] - 1], o = r[1] === i[1] ? `${r[2]}.` : `${r[2]}. ${a(r)}`, s = r[1] === i[1] ? "–" : " – ", c = t.slice(0, 4) === n.slice(0, 4) ? "" : ` ${i[0]}`;
 	return `${o}${s}${i[2]}. ${a(i)}${c}`;
 }
 // src/logic/week.ts
-var Be = 864e5, Ve = (e) => {
+var ze = 864e5, Be = (e) => {
 	let [t, n, r] = e.split("-").map(Number);
 	return Date.UTC(t, n - 1, r);
 };
-function z(e, t) {
-	return new Date(Ve(e) + t * Be).toISOString().slice(0, 10);
+function B(e, t) {
+	return new Date(Be(e) + t * ze).toISOString().slice(0, 10);
+}
+function Ve(e, t) {
+	return Math.round((Be(t) - Be(e)) / ze);
 }
 function He(e, t) {
-	return Math.round((Ve(t) - Ve(e)) / Be);
+	return B(e, 7 * t);
 }
 function Ue(e, t) {
-	return z(e, 7 * t);
-}
-function B(e, t) {
-	return t >= e && t < Ue(e, 1);
+	return t >= e && t < He(e, 1);
 }
 // src/logic/edit.ts
 var We = /^(\d{1,2})[:.]?(\d{2})$/;
@@ -616,11 +616,11 @@ function Ge(e) {
 	return V(e) !== null;
 }
 function Ke(e, t, n) {
-	return n < t ? z(e, 1) : e;
+	return n < t ? B(e, 1) : e;
 }
 var H = (e, t) => e === void 0 ? t : V(e) ?? e;
 function U(e, t) {
-	let n = e.end_date === null ? void 0 : He(e.date, e.end_date), r = t.startDay ?? 0, i = t.end !== void 0 && Ge(t.end) && H(t.end, "") < H(t.start, e.start_time), a = i && (n === void 0 || n === r);
+	let n = e.end_date === null ? void 0 : Ve(e.date, e.end_date), r = t.startDay ?? 0, i = t.end !== void 0 && Ge(t.end) && H(t.end, "") < H(t.start, e.start_time), a = i && (n === void 0 || n === r);
 	return {
 		start: r,
 		end: t.endDay ?? (a ? r + 1 : n ?? r),
@@ -629,7 +629,7 @@ function U(e, t) {
 	};
 }
 function qe(e, t) {
-	let n = { session_id: e.id }, r = U(e, t), i = (t, n) => `${z(e.date, t)} ${n}:00`;
+	let n = { session_id: e.id }, r = U(e, t), i = (t, n) => `${B(e.date, t)} ${n}:00`;
 	if (t.start !== void 0 || t.startDay !== void 0) {
 		let a = i(r.start, H(t.start, e.start_time));
 		a !== i(0, e.start_time) && (n.start = a);
@@ -761,7 +761,7 @@ var K = (e, t, n, r) => G(e, t, n, r, {
 	update(e, t) {
 		return this.render(...t);
 	}
-}, { I: ct } = Oe, lt = (e) => e, ut = () => document.createComment(""), J = (e, t, n) => {
+}, { I: ct } = De, lt = (e) => e, ut = () => document.createComment(""), J = (e, t, n) => {
 	let r = e._$AA.parentNode, i = t === void 0 ? e._$AB : t._$AA;
 	if (n === void 0) n = new ct(r.insertBefore(ut(), i), r.insertBefore(ut(), i), e, e.options);
 	else {
@@ -936,6 +936,7 @@ var K = (e, t, n, r) => G(e, t, n, r, {
 	accepts(e) {
 		return !0;
 	}
+	failed() {}
 	setConfig(e) {
 		this._config = { ...e }, this._started = !1, this._load();
 	}
@@ -984,11 +985,9 @@ var K = (e, t, n, r) => G(e, t, n, r, {
 			if (e !== this._request || !this.accepts(t)) return;
 			this._data = t, this._error = void 0;
 		} catch (t) {
-			e === this._request && (this._error = tt(t));
+			if (e !== this._request) return;
+			this.failed(), this._error = tt(t);
 		}
-	}
-	_dropPending() {
-		this._request++;
 	}
 	_errorText(e) {
 		return tt(e, (e, t) => this.hass.localize(e, t));
@@ -1173,7 +1172,7 @@ var Ct = {
 		let t = () => e === "absence" ? this._saveAbsence() : e === "booking" ? this._saveBooking() : this._saveSession(e);
 		return E`<form
       class="editor"
-      aria-label="${wt[e]} für ${R(this.day.date)}"
+      aria-label="${wt[e]} für ${z(this.day.date)}"
       @submit=${(e) => {
 			e.preventDefault(), t();
 		}}
@@ -1198,7 +1197,7 @@ var Ct = {
 			this._open = !this._open, this._choose();
 		}}
       >
-        <span aria-hidden="true">+</span> Für ${R(this.day.date)}
+        <span aria-hidden="true">+</span> Für ${z(this.day.date)}
         eintragen
       </button>
       ${this._open ? E`<div class="actions">
@@ -1230,7 +1229,7 @@ function kt(e, t, n) {
 		let t = e.diff_h === null ? "" : ` (${I(e.diff_h)})`;
 		r.push(`Gebucht ${F(e.booked_h)}${t}`);
 	}
-	for (let t of e.blocks.filter((t) => t.date !== e.date)) r.push(`${Q[t.kind]} von ${R(t.date)}, ${t.start_time} Uhr`);
+	for (let t of e.blocks.filter((t) => t.date !== e.date)) r.push(`${Q[t.kind]} von ${z(t.date)}, ${t.start_time} Uhr`);
 	return t && e.sessions.some(Dt) && r.push("Anrechnungstag fehlt"), e.sessions.some((e) => !e.confirmed) && r.push("Einsatz unbestätigt"), n && e.sessions.some(Et) && r.push("Pause offen"), r;
 }
 function At(e, t, n) {
@@ -1248,7 +1247,7 @@ function At(e, t, n) {
   </span>`;
 }
 function jt(e, t, n, r, i, a) {
-	let o = Re(e.date), [s, c] = Ot(e, t.today), l = kt(e, t.crediting, i), u = o >= 5 && !e.blocks.length && !l.length && s === "–";
+	let o = R(e.date), [s, c] = Ot(e, t.today), l = kt(e, t.crediting, i), u = o >= 5 && !e.blocks.length && !l.length && s === "–";
 	return E`<button
     type="button"
     class="day ${r ? "open" : ""} ${e.date === t.today ? "today" : ""} ${u ? "compact" : ""}"
@@ -1349,7 +1348,7 @@ var Mt = class extends q {
         @change=${(e) => r(Number(e.target.value))}
       >
         ${n.map((e) => E`<option value=${e} .selected=${e === t}>
-              ${R(z(this.session.date, e))}
+              ${z(B(this.session.date, e))}
             </option>`)}
       </select></label
     >`;
@@ -1384,7 +1383,7 @@ var Mt = class extends q {
 			if (!e.confirmed || t) return O;
 			let n = (this._draft.hours ?? Xe(e.employer_minutes)).trim() ? "" : ", höchstens bis zum Soll";
 			return E`<p class="meta">
-        Zählt für ${R(e.credit_date)}${n}.
+        Zählt für ${z(e.credit_date)}${n}.
       </p>`;
 		}
 		if (t) return E`<p class="meta">Anrechnungstag nach dem Speichern wählen</p>`;
@@ -1396,7 +1395,7 @@ var Mt = class extends q {
           .checked=${n === r}
           @change=${() => this._set({ nextDay: r })}
         />
-        ${R(z(e.date, +!!r))}</label
+        ${z(B(e.date, +!!r))}</label
       >`;
 		return E`<fieldset>
         <legend>Anrechnungstag</legend>
@@ -1863,6 +1862,7 @@ var $ = class extends Z {
 	};
 	keepsData = !0;
 	_weekStart;
+	_target;
 	constructor() {
 		super(), this._menu = !1, this._message = "", this._gone = !1;
 	}
@@ -1870,26 +1870,27 @@ var $ = class extends Z {
 		return this._openDay !== void 0 && [...this.renderRoot?.querySelectorAll("arbeitszeit-session-editor, arbeitszeit-day-entry") ?? []].some((e) => e.dirty);
 	}
 	message() {
-		let e = this._typing() ? this._data.week_start : this._weekStart;
+		this._typing() && (this._target = void 0);
+		let e = this._target ? this._target.start : this._weekStart, t = this._typing() ? this._data.week_start : e;
 		return {
 			type: "arbeitszeit/week",
-			...e && { week_start: e }
+			...t && { week_start: t }
 		};
 	}
 	accepts(e) {
-		return !this._typing() || e.week_start === this._data.week_start;
+		return this._typing() && e.week_start !== this._data.week_start ? (this._target = void 0, !1) : (this._target && (this._weekStart = this._target.start), this._target = void 0, !0);
+	}
+	failed() {
+		this._target = void 0;
 	}
 	willUpdate(e) {
 		super.willUpdate(e);
-		let t = this._data;
-		e.has("_data") && t && this._openDay === void 0 && (this._openDay = t.days.some((e) => e.date === t.today) ? t.today : null), e.has("_data") && t && this._openSession && (t.days.find((e) => e.date === this._openDay)?.sessions.some((e) => e.id === this._openSession) || (this._openSession = void 0, this._gone = !0));
+		let t = this._data, n = e.get("_data");
+		n && t && n.week_start !== t.week_start && (this._openDay = this._openSession = void 0, this._message = "", this._gone = !1), e.has("_data") && t && this._openDay === void 0 && (this._openDay = t.days.some((e) => e.date === t.today) ? t.today : null), e.has("_data") && t && this._openSession && (t.days.find((e) => e.date === this._openDay)?.sessions.some((e) => e.id === this._openSession) || (this._openSession = void 0, this._gone = !0));
 	}
-	_stay = () => {
-		let e = this._data, t = B(e.week_start, e.today) ? void 0 : e.week_start;
-		t !== this._weekStart && (this._weekStart = t, this._dropPending());
-	};
 	async _go(e) {
-		this._weekStart = e === "today" ? void 0 : Ue(this._data.week_start, e), this._openDay = void 0, this._openSession = void 0, this._message = "", this._gone = !1, await this._load(), this._error && this._stay();
+		let { week_start: t, today: n } = this._data, r = B(n, -R(n)), i = this._target ? this._target.start ?? r : t;
+		this._target = { start: e === "today" ? void 0 : He(i, e) }, this._openDay = void 0, this._openSession = void 0, this._message = "", this._gone = !1, await this._load();
 	}
 	_toggleDay(e) {
 		this._openDay = this._openDay === e ? null : e, this._openSession = void 0, this._message = "", this._gone = !1;
@@ -1898,10 +1899,10 @@ var $ = class extends Z {
 		this._openSession = this._openSession === e ? void 0 : e, this._message = "", this._gone = !1;
 	}
 	_changed = (e) => {
-		this._message = e.detail, this._stay(), this._load();
+		this._message = e.detail, this._load();
 	};
 	async _closeSession(e, t) {
-		this._openSession = void 0, this._message = e.detail, this._stay(), await this._load(), this._gone = !1, await this.updateComplete;
+		this._openSession = void 0, this._message = e.detail, await this._load(), this._gone = !1, await this.updateComplete;
 		let n = this.renderRoot.querySelector(`[data-session="${t}"]`), r = `[data-day="${this._openDay}"]`;
 		(n ?? this.renderRoot.querySelector(r))?.focus();
 	}
@@ -1916,7 +1917,7 @@ var $ = class extends Z {
           ‹
         </button>
         <span class="label"
-          >${ze(e.week_start, e.week_end, e.today)}</span
+          >${Re(e.week_start, e.week_end, e.today)}</span
         >
         <button
           type="button"
@@ -1926,7 +1927,7 @@ var $ = class extends Z {
         >
           ›
         </button>
-        ${B(e.week_start, e.today) ? O : W("this-week", "Heute", () => this._go("today"))}
+        ${Ue(e.week_start, e.today) ? O : W("this-week", "Heute", () => this._go("today"))}
         <button
           type="button"
           class="end"
@@ -1947,7 +1948,7 @@ var $ = class extends Z {
             ></arbeitszeit-week-menu>` : O}`;
 	}
 	_renderTotals(e) {
-		let t = B(e.week_start, e.today);
+		let t = Ue(e.week_start, e.today);
 		return E`<div class="totals">
       <strong
         >${F(e.totals.worked_h + e.totals.credit_h)}</strong
@@ -1974,7 +1975,7 @@ var $ = class extends Z {
     </div>`;
 	}
 	_renderSession(e) {
-		let t = this._openSession === e.id, n = e.end_date ? He(e.date, e.end_date) : 0, r = this._flag("show_breaks") ? e.breaks.length : 0, i = Et(e) ? " (offen)" : "", a = [
+		let t = this._openSession === e.id, n = e.end_date ? Ve(e.date, e.end_date) : 0, r = this._flag("show_breaks") ? e.breaks.length : 0, i = Et(e) ? " (offen)" : "", a = [
 			`${Q[e.kind]}${e.confirmed ? "" : " (unbestätigt)"}`,
 			r ? `${r} ${r === 1 ? "Pause" : "Pausen"}${i}` : "",
 			e.note
@@ -2004,14 +2005,9 @@ var $ = class extends Z {
             ></arbeitszeit-session-editor>` : O}`;
 	}
 	_renderDetail(e) {
-		return E`<div
-      class="detail"
-      data-detail=${e.date}
-      @input=${this._stay}
-      @change=${this._stay}
-    >
+		return E`<div class="detail" data-detail=${e.date}>
       ${e.carried.map((e) => E`<p class="meta" data-carried>
-            ${F(e.hours)} h vom Einsatz am ${R(e.date)},
+            ${F(e.hours)} h vom Einsatz am ${z(e.date)},
             ${e.start_time} Uhr
           </p>`)}
       ${this._gone ? E`<p class="warn" role="alert" data-gone>
@@ -2411,7 +2407,7 @@ var Ut = class extends $ {
                       >+${F(i.einsatz_credit_h)} Einsatz</small
                     >` : O}
               <small
-                >${Fe(Re(i.date))}
+                >${Fe(R(i.date))}
                 ${L(i.date)}</small
               >
             </div>`)}

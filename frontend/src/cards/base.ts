@@ -126,6 +126,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   protected accepts(_data: Data): boolean {
     return true;
   }
+  protected failed() {}
   protected abstract body(data: Data): TemplateResult | typeof nothing;
   setConfig(config: CardConfig) {
     this._config = { ...config };
@@ -189,11 +190,10 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
       this._data = data;
       this._error = undefined;
     } catch (err) {
-      if (request === this._request) this._error = errorMessage(err);
+      if (request !== this._request) return;
+      this.failed();
+      this._error = errorMessage(err);
     }
-  }
-  protected _dropPending() {
-    this._request++;
   }
   protected _errorText(err: unknown): string {
     return errorMessage(err, (key, values) => this.hass!.localize(key, values));

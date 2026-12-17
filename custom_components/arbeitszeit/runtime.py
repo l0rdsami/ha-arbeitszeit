@@ -4,7 +4,7 @@ import logging
 import uuid
 from collections import Counter
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -105,6 +105,10 @@ def calendar_enabled(entry: ConfigEntry) -> bool:
 
 def _save_failed() -> HomeAssistantError:
     return HomeAssistantError(translation_domain=DOMAIN, translation_key="save_failed")
+
+
+def _instants(s: Session) -> tuple[datetime | None, ...]:
+    return tuple(m and m.astimezone(UTC) for m in (s.start, s.end))
 
 
 class Runtime:
@@ -713,10 +717,7 @@ class Runtime:
         edited = self._retimed(current, start, end, note) if retime else current
         if self._day_of(edited.start) != self._day_of(current.start):
             edited = replace(edited, credit_next_day=None)
-        if "credit_next_day" in credit and (edited.start, edited.end) != (
-            current.start,
-            current.end,
-        ):
+        if "credit_next_day" in credit and _instants(edited) != _instants(current):
             raise ValidationError("credit_day_after_save")
         if credit:
             edited = self._recredited(edited, **credit)
