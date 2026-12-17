@@ -524,7 +524,7 @@ async def test_the_second_half_past_two_counts_as_another_time(
     ]
     client = await admin_client(hass, hass_ws_client)
     await ok_week(client)
-    before = [dict(s) for s in hass_storage_sessions(hass_storage)]
+    before = [dict(s) for s in stored(hass_storage)]
 
     msg = await send(
         client,
@@ -536,9 +536,5 @@ async def test_the_second_half_past_two_counts_as_another_time(
 
     assert msg["success"] is False
     assert msg["error"]["translation_key"] == "credit_day_after_save"
-    assert hass_storage_sessions(hass_storage) == before
+    assert stored(hass_storage) == before
     assert entry.runtime_data.data.sessions[0].credit_next_day is None
-
-
-def hass_storage_sessions(hass_storage) -> list[dict]:
-    return hass_storage.get("arbeitszeit", {}).get("data", {}).get("sessions", [])

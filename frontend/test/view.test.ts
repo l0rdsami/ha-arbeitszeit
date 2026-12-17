@@ -936,16 +936,25 @@ describe("the selected week", () => {
       days: dates.map((date, i) => ({ ...day(i), date })),
     };
   };
-  type Pending = { start?: string; answer(): void; fail(): void };
+  type Pending = {
+    start?: string;
+    offset?: number;
+    answer(): void;
+    fail(): void;
+  };
   let pending: Pending[];
   async function held() {
     const mounted = await mount();
     pending = [];
     mounted.hass.callWS.mockImplementation((msg: unknown) => {
-      const { week_start: start } = msg as { week_start?: string };
+      const { week_start: start, week_offset: offset } = msg as {
+        week_start?: string;
+        week_offset?: number;
+      };
       return new Promise((resolve, reject) =>
         pending.push({
           start,
+          offset,
           answer: () => resolve(start ? weekOf(start) : WEEK),
           fail: () => reject(REFUSED),
         }),
@@ -1018,7 +1027,8 @@ describe("the selected week", () => {
     await reply(el, "answer", 0);
     await tap(el, "this-week");
     await tap(el, "next-week");
-    expect(asked()).toEqual(["2026-11-30", undefined, "2026-12-14"]);
+    expect(asked()).toEqual(["2026-11-30", undefined, undefined]);
+    expect(pending[2].offset).toBe(1);
     await reply(el, "fail", 2);
     expect(shown(el)).toBe("2026-11-30");
   });
@@ -1042,6 +1052,48 @@ describe("the selected week", () => {
       await tap(el, action);
       if (action === "save") await reply(el, "answer", 1);
       expect(asked().slice(1)).not.toContain("2026-12-14");
+    },
+  );
+  it("counts from the real week after Heute, also after midnight", async () => {
+    const { el } = await held();
+    await tap(el, "prev-week");
+    await reply(el, "answer", 0);
+    await tap(el, "this-week");
+    await tap(el, "prev-week");
+    await tap(el, "next-week");
+    await tap(el, "next-week");
+    expect(pending.slice(1).map((p) => [p.start, p.offset])).toEqual([
+      [undefined, undefined],
+      [undefined, -1],
+      [undefined, undefined],
+      [undefined, 1],
+    ]);
+  });
+  it.each(["save", "cancel"])(
+    "drops a pending change once something is typed, also after %s",
+    async (action) => {
+      const { el } = await held();
+      await tap(el, "next-week");
+      await openSession(el, "2026-12-07", "s1");
+      type(el, "note", "halb");
+      await tap(el, action);
+      await reply(el, "answer", 0);
+      expect(shown(el)).toBe("2026-12-07");
+    },
+  );
+  it.each(["save", "cancel"])(
+    "drops a pending change for a new entry, also after %s",
+    async (action) => {
+      const { el } = await held();
+      await tap(el, "next-week");
+      await press(el, '[data-day="2026-12-07"]');
+      await press(el, "[data-action=add]");
+      await press(el, "[data-action=add-work]");
+      type(el, "start", "08:00");
+      type(el, "end", "09:00");
+      await tap(el, action);
+      await reply(el, "answer", 0);
+      expect(shown(el)).toBe("2026-12-07");
     },
   );
 });
