@@ -45,6 +45,7 @@ export const session = (id: string, over: Record<string, unknown> = {}) => ({
   source: "manual",
   running: false,
   ends_with_alarm: false,
+  alarm_unanswered: false,
   confirmed: true,
   no_credit: false,
   employer_minutes: null,

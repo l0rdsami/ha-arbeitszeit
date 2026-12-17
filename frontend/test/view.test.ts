@@ -840,12 +840,87 @@ describe("a reload that crosses midnight while typing starts", () => {
     );
     hass.changed();
     type(el, "note", "halb");
+    hass.callWS.mockClear();
     answer({ ...weekWith({}), week_start: "2026-12-14" });
     await settle(el);
     expect(input(el, "note").value).toBe("halb");
+    expect(hass.callWS).not.toHaveBeenCalled();
+    hass.changed();
+    await settle(el);
     expect(hass.callWS).toHaveBeenLastCalledWith({
       type: "arbeitszeit/week",
       week_start: "2026-12-07",
     });
+  });
+});
+
+describe("typing in the week still shown after a week change", () => {
+  const TARGET = "2026-12-14";
+  const next = () => ({ ...weekWith({}), week_start: TARGET });
+  let asked: (string | undefined)[];
+  let held: (() => void)[];
+  async function changing(outcome: "fails" | "is slow") {
+    const mounted = await mount();
+    asked = [];
+    held = [];
+    mounted.hass.callWS.mockImplementation((msg: unknown) => {
+      const { week_start: start } = msg as { week_start?: string };
+      asked.push(start);
+      if (asked.length > 20) return new Promise(() => {});
+      if (start !== TARGET) return Promise.resolve(WEEK);
+      if (outcome === "fails") return Promise.reject(REFUSED);
+      return new Promise((resolve) => held.push(() => resolve(next())));
+    });
+    await press(mounted.el, "[data-action=next-week]");
+    await openSession(mounted.el, "2026-12-07", "s1");
+    type(mounted.el, "note", "halb");
+    asked = [];
+    return mounted;
+  }
+  it.each(["fails", "is slow"] as const)(
+    "asks once for the shown week when the change %s",
+    async (outcome) => {
+      const { el, hass } = await changing(outcome);
+      held.forEach((answer) => answer());
+      await settle(el);
+      hass.changed();
+      await settle(el);
+      expect(asked).toEqual(["2026-12-07"]);
+      expect(input(el, "note").value).toBe("halb");
+    },
+  );
+  it.each(["fails", "is slow"] as const)(
+    "stays after cancelling when the change %s",
+    async (outcome) => {
+      const { el, hass } = await changing(outcome);
+      await press(el, "[data-action=cancel]");
+      held.forEach((answer) => answer());
+      await settle(el);
+      hass.changed();
+      await settle(el);
+      expect(asked).not.toContain(TARGET);
+      expect(q(el, '[data-day="2026-12-07"]')).not.toBeNull();
+    },
+  );
+});
+describe("an unanswered alarm", () => {
+  it("asks for the answer on the phone instead of an end", async () => {
+    const waiting = call("c", {
+      end_date: null,
+      end_time: null,
+      running: true,
+      ends_with_alarm: true,
+      alarm_unanswered: true,
+      crosses_cutoff: false,
+      credit_date: "2026-12-08",
+    });
+    const { el } = await mount(weekWith({ 1: { sessions: [waiting] } }));
+    await openSession(el, "2026-12-08", "c");
+    const editor = t(q(el, "[data-editor=c]"));
+    expect(editor).toContain(
+      "Ende offen: Bitte die Frage „Einsatz läuft noch?“ am Handy beantworten.",
+    );
+    expect(editor).not.toContain("Endet mit dem Alarm");
+    expect(q(el, "[data-field=end]")).toBeNull();
   });
 });

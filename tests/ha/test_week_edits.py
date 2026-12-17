@@ -14,7 +14,8 @@ from custom_components.arbeitszeit.core.model import (
 from ._detect import at, exactly, run_to
 from ._helpers import call, local, setup
 from ._store_data import stored
-from .test_einsatz_runtime import calls_of, working
+from .test_detection_restart import restart
+from .test_einsatz_runtime import calls_of, leave_for_call, working
 from .test_live_mode import break_asked
 from .test_panel import NOW, admin_client, non_admin_client, ok_week
 
@@ -45,7 +46,6 @@ async def test_times_note_and_credit_are_saved_together(
         end="2026-12-07 22:30:00",
         note="Leitstelle",
         employer_credit_hours="0:45",
-        credit_next_day=True,
     )
 
     assert msg["success"], msg
@@ -54,13 +54,12 @@ async def test_times_note_and_credit_are_saved_together(
     assert session["note"] == "Leitstelle"
     assert session["source"] == "edited"
     assert session["employer_credit_minutes"] == 45
-    assert session["credit_next_day"] is True
 
 
 @pytest.mark.parametrize(
     ("extra", "key"),
     [
-        ({"credit_next_day": True}, "credit_day_not_applicable"),
+        ({"credit_next_day": True}, "credit_day_after_save"),
         ({"employer_credit_hours": "viel"}, "invalid_hours"),
     ],
 )
@@ -440,3 +439,72 @@ async def test_a_late_break_answer_does_not_reverse_another(
     assert msg["success"] is False
     assert msg["error"]["translation_key"] == "break_changed"
     assert stored(hass_storage)[0]["breaks"][0]["status"] == "kept"
+
+
+@pytest.mark.parametrize(
+    "moved",
+    [{"start": "2026-12-08 21:30:00"}, {"end": "2026-12-08 22:45:00"}],
+)
+async def test_a_credit_day_is_refused_together_with_changed_times(
+    hass, hass_ws_client, hass_storage, freezer, moved
+):
+    await setup(hass, freezer, NOW)
+    session_id = await add(
+        hass, MONDAY, "23:00", "22:30", kind="einsatz", end_date="2026-12-08"
+    )
+    before = [dict(s) for s in stored(hass_storage)]
+    client = await admin_client(hass, hass_ws_client)
+
+    msg = await send(
+        client,
+        "save_session",
+        session_id=session_id,
+        note="neu",
+        credit_next_day=False,
+        **moved,
+    )
+
+    assert msg["success"] is False
+    assert msg["error"]["translation_key"] == "credit_day_after_save"
+    assert stored(hass_storage) == before
+
+
+async def test_a_credit_day_is_stored_with_unchanged_times(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    await setup(hass, freezer, NOW)
+    session_id = await add(hass, MONDAY, "21:30", "22:30", kind="einsatz")
+    client = await admin_client(hass, hass_ws_client)
+
+    msg = await send(
+        client,
+        "save_session",
+        session_id=session_id,
+        start="2026-12-07 21:30:00",
+        end="2026-12-07 22:30:00",
+        credit_next_day=True,
+    )
+
+    assert msg["success"], msg
+    assert stored(hass_storage)[0]["credit_next_day"] is True
+
+
+async def test_an_alarm_that_ended_during_a_restart_waits_for_the_answer(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    entry = await working(hass, freezer)
+    await leave_for_call(hass, freezer, "10:00", "10:04")
+    await restart(hass, entry, freezer, "10:30", einsatz_alarm="off")
+    await run_to(hass, freezer, "10:35")
+    (made,) = calls_of(stored(hass_storage), "einsatz")
+    client = await admin_client(hass, hass_ws_client)
+
+    day = (await ok_week(client, week_start=MONDAY))["days"][0]
+    (view,) = [s for s in day["sessions"] if s["kind"] == "einsatz"]
+    msg = await send(
+        client, "save_session", session_id=made["id"], end="2026-12-07 10:20:00"
+    )
+
+    assert (view["ends_with_alarm"], view["alarm_unanswered"]) == (True, True)
+    assert msg["error"]["translation_key"] == "alarm_unanswered"
+    assert calls_of(stored(hass_storage), "einsatz") == [made]
