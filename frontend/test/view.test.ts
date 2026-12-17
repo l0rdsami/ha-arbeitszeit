@@ -231,6 +231,7 @@ describe("breaks", () => {
       type: "arbeitszeit/set_break",
       break_id: "x",
       deduct: false,
+      shown: "deducted",
     });
     expect(input(el, "note").value).toBe("halb");
   });
@@ -250,15 +251,18 @@ describe("breaks", () => {
         type: "arbeitszeit/set_break",
         break_id: "b1",
         deduct,
+        shown: "pending",
       });
     },
   );
   it("shows a refused switch in the editor", async () => {
     const { el, hass } = await mount(settled);
     await openSession(el, "2026-12-07", "a");
+    hass.callWS.mockClear();
     hass.callWS.mockRejectedValueOnce(REFUSED);
     await press(el, "[data-action=toggle-break]");
     expect(t(q(el, "[data-editor] [data-error]"))).toContain("Abgelehnt");
+    expect(hass.callWS).toHaveBeenLastCalledWith({ type: "arbeitszeit/week" });
   });
 });
 describe("an Einsatz", () => {
@@ -294,7 +298,7 @@ describe("an Einsatz", () => {
     );
     await openSession(el, "2026-12-08", "c");
     expect(t(q(el, "[data-editor=c]"))).toContain(
-      "Zählt für Mittwoch, weil er nach 22 Uhr begann.",
+      "Zählt für Mittwoch, höchstens bis zum Soll.",
     );
     expect(q(el, "[data-field=next-day-yes]")).toBeNull();
   });
@@ -729,5 +733,119 @@ describe("a balance correction without a date", () => {
     await press(el, "[data-action=adjust]");
     expect(t(q(el, "[data-error]"))).toContain("Datum");
     expect(calls(hass)).toEqual([]);
+  });
+});
+
+describe("an Einsatz being retimed", () => {
+  const chosen = () =>
+    weekWith({
+      1: { sessions: [call("c", { credit_date: "2026-12-08" })] },
+    });
+  it("asks for the credit day after saving and sends none", async () => {
+    const { el, hass } = await mount(chosen());
+    await openSession(el, "2026-12-08", "c");
+    check(el, "next-day-yes", true);
+    type(el, "end", "22:45");
+    await settle(el);
+    expect(t(q(el, "[data-editor=c]"))).toContain(
+      "Anrechnungstag nach dem Speichern wählen",
+    );
+    expect(q(el, "[data-field=next-day-yes]")).toBeNull();
+    await press(el, "[data-action=save]");
+    expect(saves(hass)).toEqual([
+      { session_id: "c", end: "2026-12-08 22:45:00" },
+    ]);
+  });
+  it("names no day for hours that are about to change", async () => {
+    const short = call("c", {
+      crosses_cutoff: false,
+      credit_date: "2026-12-08",
+    });
+    const { el } = await mount(weekWith({ 1: { sessions: [short] } }));
+    await openSession(el, "2026-12-08", "c");
+    type(el, "end", "21:45");
+    await settle(el);
+    expect(t(q(el, "[data-editor=c]"))).not.toContain("Zählt für");
+  });
+  it("counts the employer's hours in full", async () => {
+    const short = call("c", {
+      crosses_cutoff: false,
+      credit_date: "2026-12-08",
+    });
+    const { el } = await mount(weekWith({ 1: { sessions: [short] } }));
+    await openSession(el, "2026-12-08", "c");
+    type(el, "hours", "0:45");
+    await settle(el);
+    expect(t(q(el, "[data-editor=c]"))).toContain("Zählt für Dienstag.");
+    expect(t(q(el, "[data-editor=c]"))).not.toContain("höchstens");
+  });
+});
+describe("the resulting duration", () => {
+  const duration = (el: Panel) => t(q(el, "[data-duration]"));
+  it("appears once a time is changed", async () => {
+    const { el } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    expect(q(el, "[data-duration]")).toBeNull();
+    type(el, "end", "12:20");
+    await settle(el);
+    expect(duration(el)).toContain("Dauer 4:20 h");
+  });
+  it("shows a wrong day before saving", async () => {
+    const { el } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    type(el, "end", "07:50");
+    await settle(el);
+    expect(duration(el)).toContain("Dauer 23:50 h");
+  });
+  it("is shown for a session over midnight", async () => {
+    const night = session("n", {
+      start_time: "23:50",
+      end_date: "2026-12-08",
+      end_time: "00:30",
+    });
+    const { el } = await mount(weekWith({ 0: { sessions: [night] } }));
+    await openSession(el, "2026-12-07", "n");
+    expect(duration(el)).toContain("Dauer 0:40 h");
+  });
+  it("is shown for a new entry", async () => {
+    const { el } = await mount(weekWith({}));
+    await press(el, '[data-day="2026-12-09"]');
+    await press(el, '[data-day="2026-12-09"]');
+    await press(el, "[data-action=add]");
+    await press(el, "[data-action=add-work]");
+    type(el, "start", "23:00");
+    type(el, "end", "00:15");
+    await settle(el);
+    expect(duration(el)).toContain("Dauer 1:15 h");
+  });
+});
+describe("a refused delete", () => {
+  it("returns to the delete button", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    hass.callService.mockRejectedValueOnce(REFUSED);
+    await press(el, "[data-action=delete]");
+    await press(el, "[data-action=confirm-delete]");
+    const active = el.shadowRoot!.activeElement as HTMLElement | null;
+    expect(active?.dataset.action).toBe("delete");
+  });
+});
+describe("a reload that crosses midnight while typing starts", () => {
+  it("keeps the shown week and asks for it again", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    let answer!: (week: WeekData) => void;
+    hass.callWS.mockImplementationOnce(
+      () => new Promise<WeekData>((resolve) => (answer = resolve)),
+    );
+    hass.changed();
+    type(el, "note", "halb");
+    answer({ ...weekWith({}), week_start: "2026-12-14" });
+    await settle(el);
+    expect(input(el, "note").value).toBe("halb");
+    expect(hass.callWS).toHaveBeenLastCalledWith({
+      type: "arbeitszeit/week",
+      week_start: "2026-12-07",
+    });
   });
 });

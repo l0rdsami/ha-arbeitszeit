@@ -17,9 +17,14 @@ from .test_panel import (
 MONDAY = "2026-12-07"
 
 
-async def set_break(client, break_id: str, deduct: bool) -> dict:
+async def set_break(client, break_id: str, deduct: bool, shown: str) -> dict:
     await client.send_json_auto_id(
-        {"type": "arbeitszeit/set_break", "break_id": break_id, "deduct": deduct}
+        {
+            "type": "arbeitszeit/set_break",
+            "break_id": break_id,
+            "deduct": deduct,
+            "shown": shown,
+        }
     )
     return await client.receive_json()
 
@@ -34,15 +39,15 @@ async def test_a_settled_break_can_be_switched_back_and_forth(
     await live_break_question(hass, freezer)
     client = await non_admin_client(hass, hass_ws_client)
     (brk,) = (await ok_week(client, week_start=MONDAY))["pending_breaks"]
-    assert (await set_break(client, brk["id"], True))["success"]
+    assert (await set_break(client, brk["id"], True, "pending"))["success"]
     deducted = (await monday(client))["worked_h"]
 
-    assert (await set_break(client, brk["id"], False))["success"]
+    assert (await set_break(client, brk["id"], False, "deducted"))["success"]
 
     (session,) = stored(hass_storage)
     assert [b["status"] for b in session["breaks"]] == ["kept"]
     assert (await monday(client))["worked_h"] == pytest.approx(deducted + 0.5)
-    assert (await set_break(client, brk["id"], True))["success"]
+    assert (await set_break(client, brk["id"], True, "kept"))["success"]
     assert (await monday(client))["worked_h"] == pytest.approx(deducted)
     assert stored(hass_storage)[0]["breaks"][0]["status"] == "deducted"
 
@@ -55,7 +60,7 @@ async def test_switching_an_open_break_also_settles_the_question_on_the_phone(
     (brk,) = stored(hass_storage)[0]["breaks"]
     client = await non_admin_client(hass, hass_ws_client)
 
-    assert (await set_break(client, brk["id"], True))["success"]
+    assert (await set_break(client, brk["id"], True, "pending"))["success"]
     await hass.async_block_till_done()
 
     assert stored(hass_storage)[0]["breaks"][0]["status"] == "deducted"
@@ -67,7 +72,7 @@ async def test_switching_an_unknown_break_is_refused(hass, hass_ws_client, freez
     await setup(hass, freezer, NOW)
     client = await admin_client(hass, hass_ws_client)
 
-    msg = await set_break(client, "nope", True)
+    msg = await set_break(client, "nope", True, "pending")
 
     assert msg["success"] is False
     assert msg["error"]["translation_key"] == "break_not_found"
@@ -79,11 +84,11 @@ async def test_a_failed_save_of_a_switched_break_changes_nothing(
     await live_break_question(hass, freezer)
     client = await admin_client(hass, hass_ws_client)
     (brk,) = (await ok_week(client, week_start=MONDAY))["pending_breaks"]
-    assert (await set_break(client, brk["id"], True))["success"]
+    assert (await set_break(client, brk["id"], True, "pending"))["success"]
     worked = (await monday(client))["worked_h"]
 
     with patch.object(Store, "async_save", side_effect=OSError("disk full")):
-        msg = await set_break(client, brk["id"], False)
+        msg = await set_break(client, brk["id"], False, "deducted")
 
     assert msg["success"] is False
     assert msg["error"]["translation_key"] == "save_failed"

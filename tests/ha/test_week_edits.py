@@ -199,7 +199,9 @@ async def test_a_break_of_a_vanished_session_is_refused(
     entry.runtime_data.data.sessions = []
     client = await admin_client(hass, hass_ws_client)
 
-    msg = await send(client, "set_break", break_id=brk["id"], deduct=True)
+    msg = await send(
+        client, "set_break", break_id=brk["id"], deduct=True, shown="pending"
+    )
 
     assert msg["success"] is False
     assert msg["error"]["translation_key"] == "break_not_found"
@@ -217,7 +219,9 @@ async def test_an_answer_given_without_detection_stays_final(
     assert entry.runtime_data.engine is None
     client = await admin_client(hass, hass_ws_client)
 
-    msg = await send(client, "set_break", break_id=brk["id"], deduct=True)
+    msg = await send(
+        client, "set_break", break_id=brk["id"], deduct=True, shown="pending"
+    )
     assert msg["success"], msg
     hass.config_entries.async_update_entry(entry, options=options)
     await hass.async_block_till_done()
@@ -351,3 +355,88 @@ async def test_a_save_that_cannot_be_written_changes_nothing(
 
     assert msg["error"]["translation_key"] == "save_failed"
     assert stored(hass_storage) == before
+
+
+async def reconfigure(hass, entry, options) -> None:
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.async_block_till_done()
+
+
+async def test_a_call_confirmed_without_detection_survives_its_expiry(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    await working(hass, freezer)
+    await at(hass, freezer, "10:00", einsatz_alarm="on")
+    await at(hass, freezer, "10:20", einsatz_alarm="off")
+    (made,) = calls_of(stored(hass_storage), "einsatz")
+    (entry,) = hass.config_entries.async_loaded_entries("arbeitszeit")
+    options = dict(entry.options)
+    await reconfigure(hass, entry, {})
+    assert entry.runtime_data.engine is None
+    client = await admin_client(hass, hass_ws_client)
+
+    msg = await send(client, "confirm_session", session_id=made["id"])
+
+    assert msg["success"], msg
+    await reconfigure(hass, entry, options)
+    await run_to(hass, freezer, "2026-12-08 12:00", step=600)
+    assert [s["confirmed"] for s in calls_of(stored(hass_storage), "einsatz")] == [True]
+
+
+@pytest.mark.parametrize(
+    ("start", "kept"), [("2026-12-08 21:30:00", None), ("2026-12-07 23:10:00", True)]
+)
+async def test_a_moved_start_day_clears_the_chosen_credit_day(
+    hass, hass_ws_client, hass_storage, freezer, start, kept
+):
+    entry = await setup(hass, freezer, NOW)
+    session_id = await add(
+        hass, MONDAY, "23:00", "22:30", kind="einsatz", end_date="2026-12-08"
+    )
+    data = entry.runtime_data.data
+    data.sessions = [replace(s, credit_next_day=True) for s in data.sessions]
+    client = await admin_client(hass, hass_ws_client)
+
+    msg = await send(client, "save_session", session_id=session_id, start=start)
+
+    assert msg["success"], msg
+    (session,) = stored(hass_storage)
+    assert session.get("credit_next_day") is kept
+
+
+async def test_an_end_is_refused_while_the_alarm_runs(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    await working(hass, freezer)
+    await at(hass, freezer, "10:00", einsatz_alarm="on")
+    await run_to(hass, freezer, "10:10")
+    (made,) = calls_of(stored(hass_storage), "einsatz")
+    client = await admin_client(hass, hass_ws_client)
+
+    msg = await send(
+        client,
+        "save_session",
+        session_id=made["id"],
+        end="2026-12-07 10:05:00",
+        note="neu",
+    )
+
+    assert msg["success"] is False
+    assert msg["error"]["translation_key"] == "ends_with_alarm"
+    assert calls_of(stored(hass_storage), "einsatz") == [made]
+
+
+async def test_a_late_break_answer_does_not_reverse_another(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    await break_asked(hass, freezer)
+    (brk,) = stored(hass_storage)[0]["breaks"]
+    client = await admin_client(hass, hass_ws_client)
+    answer = {"break_id": brk["id"], "shown": "pending"}
+    assert (await send(client, "set_break", deduct=False, **answer))["success"]
+
+    msg = await send(client, "set_break", deduct=True, **answer)
+
+    assert msg["success"] is False
+    assert msg["error"]["translation_key"] == "break_changed"
+    assert stored(hass_storage)[0]["breaks"][0]["status"] == "kept"
