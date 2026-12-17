@@ -120,7 +120,7 @@ class Runtime:
         self.selected_session_id: str | None = None
         self.engine: Engine | None = None
         self.detection_signature = detection_signature(entry.options)
-        self.summary = self._summarise()
+        self.summary = self.summarise()
         if engine_wanted(entry.options):
             self.engine = Engine(self)
 
@@ -155,7 +155,7 @@ class Runtime:
         return value.replace(tzinfo=self.tz)
 
     def refresh(self) -> None:
-        self.summary = self._summarise()
+        self.summary = self.summarise()
         async_dispatcher_send(self.hass, SIGNAL_UPDATED)
 
     async def _commit(self, **changes: Any) -> None:
@@ -308,7 +308,7 @@ class Runtime:
             "worked_h": hours(self.ledger(now).session_worked(session)),
         }
 
-    def _summarise(self) -> Summary:
+    def summarise(self) -> Summary:
         ledger = self.ledger(dt_util.now())
         today = ledger.today
         week_days = ledger.week_days(today)
@@ -585,7 +585,8 @@ class Runtime:
     @_translated
     async def start_stop(self, action: str, shown: str | None) -> None:
         current = self._running_session()
-        if (current and current.id) != shown:
+        einsatz = current is not None and current.kind is SessionKind.EINSATZ
+        if einsatz or (current and current.id) != shown:
             raise ValidationError("state_changed")
         await (self.start() if action == "start" else self.stop())
 

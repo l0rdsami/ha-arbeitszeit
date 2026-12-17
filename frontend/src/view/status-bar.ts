@@ -1,9 +1,18 @@
 import { css, html, nothing } from "lit";
+import { errorMessage } from "../logic/edit";
 import { formatHours, weekdayName } from "../logic/format";
 import type { Current, Running, Status } from "../types";
 import { FormElement, errorBox } from "./form";
 
-const LOCK_MS = 1000;
+const SETTLE_MS = 1000;
+const LIMIT_MS = 10000;
+
+export interface BarLock {
+  until: number;
+  running?: boolean;
+  awaiting?: boolean;
+  tap?: object;
+}
 
 const STATUS: Record<Status, string> = {
   inaktiv: "Inaktiv",
@@ -18,40 +27,58 @@ export class StatusBar extends FormElement {
     ...FormElement.properties,
     current: { attribute: false },
     reload: { attribute: false },
-    _busy: { state: true },
+    lock: { attribute: false },
   };
   declare current: Current;
-  declare reload: () => Promise<void>;
-  declare private _busy: boolean;
-  private _lockedUntil = 0;
-
-  constructor() {
-    super();
-    this._busy = false;
-  }
+  declare reload: () => void;
+  declare lock: BarLock;
 
   willUpdate(changed: Map<string, unknown>) {
+    if (!changed.has("current")) return;
     const before = changed.get("current") as Current | undefined;
-    if (!before) return;
     const now = this.current;
-    const switched = before.running?.id !== now.running?.id;
-    if (switched) this._lock();
-    if (!this._busy && (switched || before.status !== now.status))
+    const switched = before && before.running?.id !== now.running?.id;
+    if (this.lock.awaiting) {
+      this.lock.awaiting = this.lock.running = false;
+      this.lock.until = performance.now() + SETTLE_MS;
+      return;
+    }
+    if (switched)
+      this.lock.until = Math.max(
+        this.lock.until,
+        performance.now() + SETTLE_MS,
+      );
+    if (switched || (before && before.status !== now.status))
       this._error = undefined;
   }
 
-  private _lock() {
-    this._lockedUntil = Date.now() + LOCK_MS;
+  private _wait(change: Partial<BarLock>) {
+    Object.assign(this.lock, change, { until: performance.now() + LIMIT_MS });
+    setTimeout(() => this.requestUpdate(), LIMIT_MS);
+    this.requestUpdate();
   }
 
   private async _tap(action: "start" | "stop", shown: string | null) {
-    if (this._busy || Date.now() < this._lockedUntil) return;
-    this._busy = true;
-    const message = { type: "arbeitszeit/start_stop", action, shown };
-    await this.send(() => this.hass!.callWS(message));
-    await this.reload();
-    this._lock();
-    this._busy = false;
+    if (performance.now() < this.lock.until) return;
+    const tap = {};
+    this._wait({ tap, running: true, awaiting: false });
+    this._error = undefined;
+    let refusal: string | undefined;
+    try {
+      await this.hass!.callWS({
+        type: "arbeitszeit/start_stop",
+        action,
+        shown,
+      });
+    } catch (err) {
+      refusal = errorMessage(err, (key, values) =>
+        this.hass!.localize(key, values),
+      );
+    }
+    if (this.lock.tap !== tap) return;
+    this._error = refusal;
+    this._wait({ awaiting: true });
+    this.reload();
   }
 
   private _held(e: KeyboardEvent) {
@@ -69,7 +96,7 @@ export class StatusBar extends FormElement {
       type="button"
       class=${running ? "" : "primary"}
       data-action=${action}
-      aria-disabled=${this._busy}
+      aria-disabled=${!!this.lock.running && performance.now() < this.lock.until}
       @click=${() => this._tap(action, running?.id ?? null)}
       @keydown=${this._held}
     >

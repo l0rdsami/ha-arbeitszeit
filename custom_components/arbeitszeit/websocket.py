@@ -59,14 +59,14 @@ def _command(schema: dict):
 
 
 def _state(runtime: Runtime) -> dict[str, Any]:
-    return {"status": status_of(runtime.summary), "running": runtime.running()}
+    return {"status": status_of(runtime.summarise()), "running": runtime.running()}
 
 
 @_command(
     {
         vol.Required("type"): "arbeitszeit/week",
         vol.Exclusive("week_start", "week"): vol.All(
-            cv.date, vol.Range(min=date(2000, 1, 1), max=date(2999, 12, 31))
+            cv.date, vol.Range(min=date(1900, 1, 1), max=date(2999, 12, 31))
         ),
         vol.Exclusive("week_offset", "week"): vol.All(
             _whole, vol.Range(min=-5200, max=5200)

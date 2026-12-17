@@ -59,8 +59,14 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
 
   protected accepts(week: WeekData) {
     const target = this._target;
-    if (!target && this._typing() && week.week_start !== this._data!.week_start)
+    if (
+      !target &&
+      this._typing() &&
+      week.week_start !== this._data!.week_start
+    ) {
+      void this._load();
       return false;
+    }
     if (target)
       this._weekStart =
         "offset" in target && !target.offset ? undefined : week.week_start;

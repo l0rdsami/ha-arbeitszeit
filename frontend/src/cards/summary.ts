@@ -8,6 +8,7 @@ import { ArbeitszeitCard, cardStyles } from "./base";
 export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
   protected readonly defaultTitle = "Arbeitszeit";
   protected readonly opensPanel = true;
+  protected readonly keepsData = true;
   protected message() {
     return { type: "arbeitszeit/summary" };
   }
@@ -47,7 +48,8 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
     return html`<arbeitszeit-status-bar
         .hass=${this.hass}
         .current=${data}
-        .reload=${this._shown}
+        .reload=${this._reload}
+        .lock=${this._barLock}
       ></arbeitszeit-status-bar>
       ${
         this._flag("show_today") ||

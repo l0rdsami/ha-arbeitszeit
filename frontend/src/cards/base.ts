@@ -9,6 +9,7 @@ import {
 import { errorMessage } from "../logic/edit";
 import { canOpen, openPanel } from "../logic/open";
 import type { Hass } from "../types";
+import type { BarLock } from "../view/status-bar";
 export interface CardConfig {
   type: string;
   title?: string;
@@ -129,7 +130,6 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   private _timer?: ReturnType<typeof setInterval>;
   private _started = false;
   private _request = 0;
-  private _latest?: Promise<void>;
   protected abstract readonly defaultTitle: string;
   protected readonly keepsData: boolean = false;
   protected abstract message(): Record<string, unknown>;
@@ -185,12 +185,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
       if (!this._started) void this._load();
     }
   }
-  protected _load(): Promise<void> {
-    this._latest = this._fetch();
-    return this._latest;
-  }
-
-  private async _fetch(): Promise<void> {
+  protected async _load() {
     if (!this.hass || !this._config) return;
     if (!this._started) {
       try {
@@ -201,12 +196,12 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     const request = ++this._request;
     try {
       const data = await this.hass.callWS<Data>(this.message());
-      if (request !== this._request) return this._latest;
+      if (request !== this._request) return;
       if (!this.accepts(data)) return;
       this._data = data;
       this._error = undefined;
     } catch (err) {
-      if (request !== this._request) return this._latest;
+      if (request !== this._request) return;
       this.failed();
       this._error = errorMessage(err);
     }
@@ -217,9 +212,9 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
       : content;
   }
 
-  protected _shown = async () => {
-    await this._load();
-    await this.updateComplete;
+  protected _barLock: BarLock = { until: 0 };
+  protected _reload = () => {
+    void this._load();
   };
 
   protected _errorText(err: unknown): string {
