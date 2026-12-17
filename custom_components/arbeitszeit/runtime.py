@@ -5,6 +5,7 @@ import uuid
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
+from hashlib import sha256
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -582,11 +583,17 @@ class Runtime:
             await self._commit(sessions=self._replaced(replace(current, end=finish)))
         return {}
 
+    def token(self) -> str:
+        sessions = sorted(
+            (s.id, s.end is None, s.confirmed) for s in self.data.sessions
+        )
+        return sha256(repr(sessions).encode()).hexdigest()[:16]
+
     @_translated
-    async def start_stop(self, action: str, shown: str | None) -> None:
+    async def start_stop(self, action: str, shown: str) -> None:
         current = self._running_session()
         einsatz = current is not None and current.kind is SessionKind.EINSATZ
-        if einsatz or (current and current.id) != shown:
+        if einsatz or self.token() != shown:
             raise ValidationError("state_changed")
         await (self.start() if action == "start" else self.stop())
 

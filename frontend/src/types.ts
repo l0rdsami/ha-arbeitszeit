@@ -75,6 +75,7 @@ export interface Running {
 export interface Current {
   status: Status;
   running: Running | null;
+  token: string;
 }
 export interface WeekData extends Current {
   week_start: string;

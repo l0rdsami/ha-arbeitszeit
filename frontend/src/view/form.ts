@@ -1,5 +1,5 @@
 import { LitElement, html, nothing } from "lit";
-import { errorMessage } from "../logic/edit";
+import { errorMessage, parseTime } from "../logic/edit";
 import type { Hass } from "../types";
 export const button = (
   action: string,
@@ -29,17 +29,41 @@ export function textField(
       @input=${(e: Event) => set((e.target as HTMLInputElement).value)}
   /></label>`;
 }
+function colons(input: HTMLInputElement) {
+  const { value, selectionStart, selectionEnd } = input;
+  const typed = value.replace(/[,.]/g, ":");
+  if (typed === value) return value;
+  input.value = typed;
+  input.setSelectionRange(selectionStart, selectionEnd);
+  return typed;
+}
 export const timeField = (
   name: string,
   label: string,
   value: string,
   set: (value: string) => void,
 ) =>
-  textField(name, label, value, set, {
-    mode: "numeric",
-    placeholder: "HH:MM",
-    cls: "time",
-  });
+  html`<label class="field time"
+    >${label}
+    <input
+      type="text"
+      inputmode="numeric"
+      placeholder="HH:MM"
+      autocomplete="off"
+      data-field=${name}
+      .value=${value}
+      @input=${(e: Event) => set(colons(e.target as HTMLInputElement))}
+      @blur=${(e: Event) => {
+        const input = e.target as HTMLInputElement;
+        const time = parseTime(input.value);
+        if (time === null || time === input.value) return;
+        queueMicrotask(() => {
+          if (!input.isConnected) return;
+          input.value = time;
+          set(time);
+        });
+      }}
+  /></label>`;
 export const checkField = (
   name: string,
   label: string,

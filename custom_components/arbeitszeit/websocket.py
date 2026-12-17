@@ -59,7 +59,11 @@ def _command(schema: dict):
 
 
 def _state(runtime: Runtime) -> dict[str, Any]:
-    return {"status": status_of(runtime.summarise()), "running": runtime.running()}
+    return {
+        "status": status_of(runtime.summarise()),
+        "running": runtime.running(),
+        "token": runtime.token(),
+    }
 
 
 @_command(
@@ -83,7 +87,7 @@ async def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     {
         vol.Required("type"): "arbeitszeit/start_stop",
         vol.Required("action"): vol.In(["start", "stop"]),
-        vol.Required("shown"): vol.Any(None, cv.string),
+        vol.Required("shown"): cv.string,
     }
 )
 async def ws_start_stop(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:

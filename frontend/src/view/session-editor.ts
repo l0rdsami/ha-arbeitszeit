@@ -22,6 +22,7 @@ import {
   textField,
   timeField,
 } from "./form";
+import { DELETED } from "./labels";
 export class SessionEditor extends FormElement {
   static properties = {
     ...FormElement.properties,
@@ -80,7 +81,7 @@ export class SessionEditor extends FormElement {
     this._confirming = false;
     const data = { session_id: this.session.id };
     if (await this.send(() => this.service("delete_session", data)))
-      this.emit("az-done", "Gelöscht");
+      this.emit("az-done", DELETED);
     else await this.focusOn("[data-action=delete]");
   }
   private async _confirmCall() {

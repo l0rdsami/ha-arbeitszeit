@@ -58,8 +58,9 @@ export class StatusBar extends FormElement {
     this.requestUpdate();
   }
 
-  private async _tap(action: "start" | "stop", shown: string | null) {
+  private async _tap(action: "start" | "stop") {
     if (performance.now() < this.lock.until) return;
+    const shown = this.current.token;
     const tap = {};
     this._wait({ tap, running: true, awaiting: false });
     this._error = undefined;
@@ -97,7 +98,7 @@ export class StatusBar extends FormElement {
       class=${running ? "" : "primary"}
       data-action=${action}
       aria-disabled=${!!this.lock.running && performance.now() < this.lock.until}
-      @click=${() => this._tap(action, running?.id ?? null)}
+      @click=${() => this._tap(action)}
       @keydown=${this._held}
     >
       ${running ? "Stoppen" : "Starten"}

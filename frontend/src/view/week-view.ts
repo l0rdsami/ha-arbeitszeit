@@ -13,7 +13,7 @@ import type { DayView, SessionView, WeekData } from "../types";
 import "./day-entry";
 import { dayRow, openBreak } from "./day-row";
 import { button, type FormElement } from "./form";
-import { KIND } from "./labels";
+import { DELETED, KIND } from "./labels";
 import "./session-editor";
 import { viewStyles } from "./styles";
 import "./week-menu";
@@ -141,11 +141,11 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     await this._load();
     this._gone = false;
     await this.updateComplete;
-    const row = this.renderRoot.querySelector<HTMLElement>(
-      `[data-session="${id}"]`,
-    );
+    const row =
+      e.detail !== DELETED &&
+      this.renderRoot.querySelector<HTMLElement>(`[data-session="${id}"]`);
     const day = `[data-day="${this._openDay}"]`;
-    (row ?? this.renderRoot.querySelector<HTMLElement>(day))?.focus();
+    (row || this.renderRoot.querySelector<HTMLElement>(day))?.focus();
   }
   private _renderNav(week: WeekData) {
     return html`<nav class="weeknav">
