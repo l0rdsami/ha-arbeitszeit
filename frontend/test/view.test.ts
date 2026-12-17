@@ -844,7 +844,9 @@ describe("a reload that crosses midnight while typing starts", () => {
     answer({ ...weekWith({}), week_start: "2026-12-14" });
     await settle(el);
     expect(input(el, "note").value).toBe("halb");
-    expect(hass.callWS).not.toHaveBeenCalled();
+    expect(hass.callWS.mock.calls).toEqual([
+      [{ type: "arbeitszeit/week", week_start: "2026-12-07" }],
+    ]);
     hass.changed();
     await settle(el);
     expect(hass.callWS).toHaveBeenLastCalledWith({
@@ -1133,4 +1135,24 @@ describe("the selected week", () => {
     await reply(el, "answer", 0);
     expect(shown(el)).toBe("2026-12-14");
   });
+  it.each(["export-period", "export-from"])(
+    "keeps the change while %s is used",
+    async (field) => {
+      const { el } = await correcting();
+      const set = (name: string, value: string) => {
+        const control = input(el, name);
+        control.value = value;
+        for (const kind of ["input", "change"])
+          control.dispatchEvent(new Event(kind, { bubbles: true }));
+      };
+      set("export-period", "custom");
+      await settle(el);
+      await tap(el, "next-week");
+      set(field, field === "export-period" ? "custom" : "2026-12-01");
+      await settle(el);
+      expect(asked()).toEqual(["2026-12-14"]);
+      await reply(el, "answer", 0);
+      expect(shown(el)).toBe("2026-12-14");
+    },
+  );
 });

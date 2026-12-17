@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 
 import pytest
@@ -9,8 +10,10 @@ from custom_components.arbeitszeit.core.model import (
     SessionKind,
 )
 
+from ._detect import at, run_to
 from ._helpers import call, local, setup
 from ._store_data import stored
+from .test_einsatz_runtime import calls_of, working
 from .test_panel import NOW, non_admin_client, ok_week
 
 
@@ -194,3 +197,69 @@ async def test_a_session_stops_in_the_repeated_hour(hass, hass_storage, freezer)
 
     (session,) = stored(hass_storage)
     assert session["end"] == "2026-10-25T01:15:00+00:00"
+
+
+async def test_nothing_is_started_or_stopped_while_an_einsatz_runs(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    entry = await setup(hass, freezer, NOW)
+    entry.runtime_data.data.sessions = [
+        Session("s", SessionKind.WORK, local("2026-12-11 14:00")),
+        Session("e", SessionKind.EINSATZ, local("2026-12-11 15:15")),
+    ]
+    await entry.runtime_data.store.async_save()
+    client = await non_admin_client(hass, hass_ws_client)
+    before = [dict(s) for s in stored(hass_storage)]
+
+    for action in ("start", "stop"):
+        msg = await press(client, action, "e")
+        assert msg["error"]["translation_key"] == "state_changed"
+    assert stored(hass_storage) == before
+
+
+async def test_a_bar_read_during_a_save_cannot_stop_the_work_behind_an_einsatz(
+    hass, hass_ws_client, hass_storage, freezer, monkeypatch
+):
+    entry = await working(hass, freezer)
+    await at(hass, freezer, "10:00", einsatz_alarm="on")
+    await run_to(hass, freezer, "10:15")
+    client = await non_admin_client(hass, hass_ws_client)
+    store = entry.runtime_data.store
+    save, entered, gate = store.async_save, asyncio.Event(), asyncio.Event()
+
+    async def held():
+        entered.set()
+        await gate.wait()
+        await save()
+
+    monkeypatch.setattr(store, "async_save", held)
+    confirming = asyncio.create_task(
+        call(hass, "confirm_einsatz", alarm_time="2026-12-07 10:00:00")
+    )
+    await asyncio.wait_for(entered.wait(), 5)
+
+    shown = await summary(client)
+    msg = await asyncio.wait_for(press(client, "stop", shown["running"]["id"]), 5)
+    gate.set()
+    await confirming
+
+    assert shown["status"] == "einsatz"
+    assert msg["error"]["translation_key"] == "state_changed"
+    assert [s["end"] for s in calls_of(stored(hass_storage), "work")] == [None]
+
+
+@pytest.mark.parametrize(
+    ("asked", "given"),
+    [("2000-01-01", "1999-12-27"), ("1900-01-01", "1900-01-01")],
+)
+async def test_a_week_the_server_returned_can_be_asked_for_again(
+    hass, hass_ws_client, freezer, asked, given
+):
+    await setup(hass, freezer, NOW)
+    client = await non_admin_client(hass, hass_ws_client)
+    for day in (asked, given):
+        await client.send_json_auto_id({"type": "arbeitszeit/week", "week_start": day})
+        msg = await client.receive_json()
+
+        assert msg["success"]
+        assert msg["result"]["week_start"] == given

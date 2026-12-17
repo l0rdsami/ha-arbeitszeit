@@ -54,9 +54,32 @@ beforeEach(() => {
   document.body.innerHTML = "";
   history.replaceState(null, "", "/lovelace/0");
   clock = 1000000;
-  vi.spyOn(Date, "now").mockImplementation(() => clock);
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+function hold(hass: FakeHass, state: () => State) {
+  const loads: ((outcome?: "fail") => void)[] = [];
+  const tap = vi.fn(async () => ({}));
+  hass.callWS.mockImplementation((msg: { type: string }) =>
+    msg.type === "arbeitszeit/start_stop"
+      ? tap()
+      : new Promise((resolve, reject) =>
+          loads.push((outcome) =>
+            outcome
+              ? reject({ message: "Verbindung verloren" })
+              : resolve(
+                  structuredClone(
+                    answers(state())[msg.type as "arbeitszeit/week"],
+                  ),
+                ),
+          ),
+        ),
+  );
+  return { loads, tap };
+}
 describe.each(["arbeitszeit-panel", "arbeitszeit-summary"])(
   "the bar in %s",
   (tag) => {
@@ -182,33 +205,119 @@ describe.each(["arbeitszeit-panel", "arbeitszeit-summary"])(
       expect([down("Enter", true), down(" ", true)]).toEqual([true, true]);
       expect([down("Enter", false), down("Tab", true)]).toEqual([false, false]);
     });
-    it("stays blocked until a push that overtook the reload answers", async () => {
-      const hass = fakeHass(answers(IDLE));
-      const el = await mount(tag, hass);
-      const held: (() => void)[] = [];
-      hass.callWS.mockImplementation((msg: { type: string }) =>
-        msg.type === "arbeitszeit/start_stop"
-          ? Promise.resolve({})
-          : new Promise((resolve) =>
-              held.push(() =>
-                resolve(
-                  structuredClone(
-                    answers(WORKING)[msg.type as "arbeitszeit/week"],
-                  ),
-                ),
-              ),
-            ),
+    it("counts the second from the arrival of the new state", async () => {
+      const el = await mount(tag, fakeHass(answers(IDLE)));
+      const { loads, tap } = hold(
+        el.hass as unknown as FakeHass,
+        () => WORKING,
       );
+      await press(el, "arbeitszeit-status-bar button");
+      later(5000);
+      await press(el, "arbeitszeit-status-bar button");
+      expect(tap).toHaveBeenCalledTimes(1);
+      loads[0]();
+      await settle(el);
+      later(900);
+      await press(el, "arbeitszeit-status-bar button");
+      expect(tap).toHaveBeenCalledTimes(1);
+      later(200);
+      await press(el, "arbeitszeit-status-bar button");
+      expect(tap).toHaveBeenCalledTimes(2);
+    });
+    it("stays blocked until a push that overtook the reload answers", async () => {
+      const el = await mount(tag, fakeHass(answers(IDLE)));
+      const hass = el.hass as unknown as FakeHass;
+      const { loads } = hold(hass, () => WORKING);
       await press(el, "arbeitszeit-status-bar button");
       hass.changed();
       await settle(el);
-      held[0]();
+      loads[0]();
       await settle(el);
       expect(barButton(el)!.getAttribute("aria-disabled")).toBe("true");
-      held[1]();
+      loads[1]();
       await settle(el);
       expect(barButton(el)!.getAttribute("aria-disabled")).toBe("false");
       expect(t(barButton(el))).toContain("Stoppen");
+    });
+    it.each(["tap", "reload"])(
+      "frees itself after ten seconds when the %s never answers",
+      async (hanging) => {
+        const el = await mount(tag, fakeHass(answers(IDLE)));
+        const { tap } = hold(el.hass as unknown as FakeHass, () => IDLE);
+        if (hanging === "tap")
+          tap.mockImplementationOnce(() => new Promise(() => {}));
+        vi.useFakeTimers({ toFake: ["setTimeout"] });
+        click(el, "arbeitszeit-status-bar button");
+        await vi.advanceTimersByTimeAsync(0);
+        later(9999);
+        click(el, "arbeitszeit-status-bar button");
+        await vi.advanceTimersByTimeAsync(9999);
+        expect(tap).toHaveBeenCalledTimes(1);
+        expect(barButton(el)!.getAttribute("aria-disabled")).toBe("true");
+        later(2);
+        await vi.advanceTimersByTimeAsync(2);
+        expect(barButton(el)!.getAttribute("aria-disabled")).toBe("false");
+        click(el, "arbeitszeit-status-bar button");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(tap).toHaveBeenCalledTimes(2);
+      },
+    );
+    it("keeps the lock and the data when the reload fails", async () => {
+      const el = await mount(tag, fakeHass(answers(IDLE)));
+      const hass = el.hass as unknown as FakeHass;
+      const { loads, tap } = hold(hass, () => WORKING);
+      await press(el, "arbeitszeit-status-bar button");
+      loads[0]("fail");
+      await settle(el);
+      expect(t(q(el, "[data-error]"))).toContain("Verbindung verloren");
+      expect(bar(el)).toContain("Inaktiv");
+      later(20000);
+      hass.changed();
+      await settle(el);
+      loads[1]();
+      await settle(el);
+      later(900);
+      await press(el, "arbeitszeit-status-bar button");
+      expect(tap).toHaveBeenCalledTimes(1);
+    });
+    it("works after translations that answered out of order", async () => {
+      const hass = fakeHass(answers(IDLE));
+      const translated: (() => void)[] = [];
+      hass.loadBackendTranslation = vi.fn(
+        () =>
+          new Promise((resolve) =>
+            translated.push(() => resolve(hass.localize)),
+          ),
+      ) as unknown as FakeHass["loadBackendTranslation"];
+      const el = await mount(tag, hass);
+      hass.changed();
+      el.hass = { ...hass };
+      await settle(el);
+      translated.reverse().forEach((done) => done());
+      await settle(el);
+      await press(el, "arbeitszeit-status-bar button");
+      expect(taps(hass)).toEqual([["start", null]]);
+    });
+    it("drops the refusal at the second change, even while reloading", async () => {
+      const el = await mount(tag, fakeHass(answers(IDLE)));
+      const hass = el.hass as unknown as FakeHass;
+      let state: State = WORKING;
+      const { loads, tap } = hold(hass, () => state);
+      tap.mockRejectedValueOnce({ message: "Abgelehnt" });
+      await press(el, "arbeitszeit-status-bar button");
+      hass.changed();
+      await settle(el);
+      loads[1]();
+      await settle(el);
+      expect(t(q(el, "arbeitszeit-status-bar [role=alert]"))).toContain(
+        "Abgelehnt",
+      );
+      state = IDLE;
+      hass.changed();
+      await settle(el);
+      loads[2]();
+      await settle(el);
+      expect(q(el, "arbeitszeit-status-bar [role=alert]")).toBeNull();
     });
     it("shows a refusal and the real state, until that changes again", async () => {
       const hass = fakeHass(
