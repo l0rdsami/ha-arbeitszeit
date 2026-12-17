@@ -1,5 +1,5 @@
 import functools
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -52,12 +52,21 @@ def _command(schema: dict):
     return wrap
 
 
+def _state(runtime: Runtime) -> dict[str, Any]:
+    return {"status": status_of(runtime.summary), "running": runtime.running()}
+
+
 @_command(
-    {vol.Required("type"): "arbeitszeit/week", vol.Optional("week_start"): cv.date}
+    {
+        vol.Required("type"): "arbeitszeit/week",
+        vol.Optional("week_start"): cv.date,
+        vol.Optional("week_offset"): vol.All(int, vol.Range(min=-5200, max=5200)),
+    }
 )
 async def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     day: date = msg.get("week_start") or runtime.today
-    return runtime.week_view(day)
+    day += timedelta(weeks=msg.get("week_offset", 0))
+    return {**runtime.week_view(day), **_state(runtime)}
 
 
 @_command(
@@ -166,7 +175,7 @@ async def ws_summary(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     s = runtime.summary
     session = s.open_session
     return {
-        "status": status_of(s),
+        **_state(runtime),
         "running_since": iso(session and session.start),
         "today": _figures(s.today),
         "week": _figures(s.week),

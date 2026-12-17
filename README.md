@@ -253,13 +253,17 @@ Der Saldo ist Anfangssaldo plus Ist minus Soll aller Tage ab dem Startdatum bis 
 
 ### Seitenleiste
 
-Der Eintrag „Arbeitszeit“ ist für alle Benutzer sichtbar, auch in der Companion-App. Oben stehen offene Pausenfragen, darunter die Woche: angerechnete Zeit vom Soll, in der laufenden Woche der Saldo bis gestern, und je Tag eine Zeitleiste (Arbeit, Einsatz, abgezogene Pausen als Lücken) mit Zeit und Differenz. Die Leiste reicht von 6 bis 24 Uhr und beginnt bei Bedarf früher; was über Mitternacht geht, wird am Folgetag weitergezeichnet.
+Der Eintrag „Arbeitszeit“ ist für alle Benutzer sichtbar, auch in der Companion-App. Ganz oben steht die [Start-Stopp-Leiste](#start-stopp-leiste), darunter offene Pausenfragen und die Woche: angerechnete Zeit vom Soll, in der laufenden Woche der Saldo bis gestern, und je Tag eine Zeitleiste (Arbeit, Einsatz, abgezogene Pausen als Lücken) mit Zeit und Differenz. Die Leiste reicht von 6 bis 24 Uhr und beginnt bei Bedarf früher; was über Mitternacht geht, wird am Folgetag weitergezeichnet.
 
 - **Tag antippen**, dann eine Sitzung: Beginn, Ende (24-Stunden-Format, auch `800`), Notiz, speichern oder löschen. Gehen die Zeiten über Mitternacht, wählst du für Beginn und Ende den Tag. Ein laufender erkannter Einsatz endet mit dem Alarm. Beim Ändern und bei Zeiten über Mitternacht steht die Dauer dabei.
 - **Pausen** lassen sich jederzeit zwischen „Abgezogen“ und „Zählt als Arbeit“ umschalten.
 - **Einsatz:** bestätigen, „Als Arbeitszeit anrechnen“, Stunden laut Arbeitgeber (leer entfernt sie) und, wenn er über 22:00 geht, der Anrechnungstag (nach geänderten Zeiten erst nach dem Speichern wählbar).
 - **Für \<Tag> eintragen:** Arbeit, Einsatz (endet die Zeit vor dem Beginn, zählt das Ende für den Folgetag), Abwesenheit (auch entfernen) und gebuchte Stunden (setzen, ändern, entfernen).
 - **⋯:** „CSV herunterladen“ (siehe [CSV-Export](#csv-export)) und Saldo-Korrektur. Eine Korrektur mit heutigem Datum ist im angezeigten Saldo schon enthalten.
+
+### Start-Stopp-Leiste
+
+Status, bei laufender Sitzung „seit 09:00 · 0:45 h“ (abgezogene Pausen zählen nicht; bei einem Beginn vor heute mit Wochentag) und ein Knopf: „Starten“ oder „Stoppen“, auch während du weg bist oder eine Frage offen ist. Während eines Einsatzes gibt es keinen Knopf. Der Knopf macht dasselbe wie `arbeitszeit.start` und `arbeitszeit.stop`. Die Leiste steht in der Seitenleiste und in der Karte „Übersicht“.
 
 ### Nachfragen am Handy
 
@@ -301,11 +305,11 @@ Jede Karte hat diese Optionen:
 | `type` | Text | – | Kartentyp |
 | `title` | Text | je Karte | Überschrift; `""` blendet sie aus (nur in YAML) |
 
-Die Karten laden bei Änderungen der Daten und alle 60 Sekunden neu.
+Die Karten laden bei Änderungen der Daten und alle 60 Sekunden neu. Ein Tipp auf „Übersicht“ oder „Woche“ (oder Enter auf ihrem Inhalt) öffnet die Seitenleiste.
 
 ### Arbeitszeit: Übersicht
 
-Status, Heute und Woche (Ist, Soll, Differenz) und Saldo. Standard-Titel „Arbeitszeit“.
+Oben die [Start-Stopp-Leiste](#start-stopp-leiste), darunter Heute und Woche (Ist, Soll, Differenz) und Saldo. Standard-Titel „Arbeitszeit“.
 
 ```yaml
 type: custom:arbeitszeit-summary

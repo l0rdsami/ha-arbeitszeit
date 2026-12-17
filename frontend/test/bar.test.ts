@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../src/main";
-import type { Hass, SummaryData, WeekData } from "../src/types";
+import type { Hass, SummaryData } from "../src/types";
 import {
   RUNNING,
   SUMMARY,
@@ -153,9 +153,9 @@ describe.each(["arbeitszeit-summary", "arbeitszeit-week"])(
   (tag) => {
     const withPanel = () =>
       Object.assign(fakeHass(), { panels: { arbeitszeit: {} } });
-    let moved: ReturnType<typeof vi.fn>;
+    let moved: ReturnType<typeof vi.fn<(event: Event) => void>>;
     beforeEach(() => {
-      moved = vi.fn();
+      moved = vi.fn<(event: Event) => void>();
       window.addEventListener("location-changed", moved, { once: true });
     });
     it("opens the panel", async () => {

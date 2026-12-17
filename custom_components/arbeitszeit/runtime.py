@@ -285,6 +285,25 @@ class Runtime:
             None,
         )
 
+    def running(self) -> dict[str, Any] | None:
+        call = next(
+            (
+                s
+                for s in self.data.sessions
+                if s.kind is SessionKind.EINSATZ and s.end is None and s.confirmed
+            ),
+            None,
+        )
+        if (session := call or self.open_work()) is None:
+            return None
+        now = dt_util.now()
+        return {
+            "date": self._day_of(session.start),
+            "start_time": self._clock(session.start),
+            "started_today": self._local(session.start).date() == now.date(),
+            "worked_h": hours(self.ledger(now).session_worked(session)),
+        }
+
     def _summarise(self) -> Summary:
         ledger = self.ledger(dt_util.now())
         today = ledger.today

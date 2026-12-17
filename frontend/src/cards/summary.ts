@@ -1,16 +1,12 @@
 import { css, html, nothing } from "lit";
+import "../view/status-bar";
+import { barStyles } from "../view/status-bar";
 import { formatDelta, formatHours } from "../logic/format";
 import type { Figures, SummaryData } from "../types";
 import { ArbeitszeitCard, cardStyles } from "./base";
-const STATUS: Record<SummaryData["status"], string> = {
-  inaktiv: "Inaktiv",
-  arbeitet: "Arbeitet",
-  weg: "Weg",
-  nachfrage: "Nachfrage",
-  einsatz: "Einsatz",
-};
 export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
   protected readonly defaultTitle = "Arbeitszeit";
+  protected readonly opensPanel = true;
   protected message() {
     return { type: "arbeitszeit/summary" };
   }
@@ -25,8 +21,7 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
     </div>`;
   }
   protected body(data: SummaryData) {
-    return html`
-      <div class="status" data-status>${STATUS[data.status]}</div>
+    const tiles = html`
       <div class="tiles">
         ${this._flag("show_today") ? this._period("today", "Heute", data.today) : nothing}
         ${this._flag("show_week") ? this._period("week", "Woche", data.week) : nothing}
@@ -43,14 +38,20 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
         }
       </div>
     `;
+    return html`<arbeitszeit-status-bar
+        .hass=${this.hass}
+        .current=${data}
+        .reload=${() => this._load()}
+      ></arbeitszeit-status-bar>
+      ${this._link(tiles)}`;
   }
   static styles = [
     cardStyles,
+    barStyles,
     css`
-      .status {
-        font-size: 13px;
-        color: var(--secondary-text-color);
-        margin-bottom: 8px;
+      arbeitszeit-status-bar {
+        display: block;
+        margin-bottom: 12px;
       }
       .tiles {
         display: grid;
