@@ -8,6 +8,7 @@ import {
   fakeHass,
   openSession,
   press,
+  saves,
   q,
   qa,
   settle,
@@ -230,35 +231,50 @@ describe("arbeitszeit-sessions", () => {
     expect(t(q(el, "[data-session=s3]"))).toContain("Einsatz");
   });
   it("hides breaks when show_breaks is off", async () => {
-    const el = await mount("arbeitszeit-sessions", fakeHass(), {
-      show_breaks: false,
+    const week = structuredClone(WEEK);
+    Object.assign(week.days[0], {
+      blocks: [
+        {
+          session_id: "s1",
+          kind: "work",
+          confirmed: true,
+          date: "2026-12-07",
+          start_time: "08:00",
+          from: 480,
+          to: 720,
+          gaps: [{ break_id: "b1", from: 600, to: 630 }],
+        },
+      ],
     });
+    const el = await mount(
+      "arbeitszeit-sessions",
+      fakeHass({ "arbeitszeit/week": week }),
+      { show_breaks: false },
+    );
     await openSession(el, "2026-12-07", "s1");
     expect(q(el, "[data-gap]")).toBeNull();
-    expect(q(el, "[data-action=toggle-break]")).toBeNull();
+    expect(q(el, "[data-action=deduct-break]")).toBeNull();
     expect(t(q(el, "[data-session=s1]"))).not.toContain("Pause");
   });
   it("shows breaks when show_breaks is on", async () => {
     const el = await mount("arbeitszeit-sessions", fakeHass());
     await openSession(el, "2026-12-07", "s1");
     expect(t(q(el, "[data-session=s1]"))).toContain("1 Pause");
-    expect(q(el, "[data-action=toggle-break]")).not.toBeNull();
+    expect(q(el, "[data-action=deduct-break]")).not.toBeNull();
   });
-  it("edits through arbeitszeit.edit_session with exact times", async () => {
+  it("saves through the integration with exact times", async () => {
     const hass = fakeHass();
     const el = await mount("arbeitszeit-sessions", hass);
     await openSession(el, "2026-12-07", "s1");
     type(el, "start", "8h");
     await press(el, "[data-action=save]");
-    expect(hass.callService).not.toHaveBeenCalled();
+    expect(saves(hass)).toEqual([]);
     expect(q(el, "[data-error]")).not.toBeNull();
     type(el, "start", "815");
     await press(el, "[data-action=save]");
-    expect(hass.callService).toHaveBeenCalledWith(
-      "arbeitszeit",
-      "edit_session",
+    expect(saves(hass)).toEqual([
       { session_id: "s1", start: "2026-12-07 08:15:00" },
-    );
+    ]);
     expect(q(el, "[data-editor]")).toBeNull();
   });
   it("deletes only after a confirmation and reloads the week", async () => {
@@ -361,7 +377,12 @@ describe("service errors in German", () => {
     "shows the translated text of a refused edit, else its message",
     async (over, shown) => {
       const { hass, loadBackendTranslation } = germanHass();
-      hass.callService.mockRejectedValueOnce({ ...failure, ...over });
+      const answer = hass.callWS.getMockImplementation()!;
+      hass.callWS.mockImplementation(async (msg) => {
+        if (msg.type === "arbeitszeit/save_session")
+          throw { ...failure, ...over };
+        return answer(msg);
+      });
       const el = await mount("arbeitszeit-sessions", hass);
       expect(loadBackendTranslation).toHaveBeenCalledWith(
         "exceptions",
@@ -419,5 +440,19 @@ describe("live refresh", () => {
     await settle(el);
     expect(hass.callWS).toHaveBeenCalled();
     expect((q(el, "[data-field=end]") as HTMLInputElement).value).toBe("11:30");
+  });
+});
+describe("a failed reload in the sessions card", () => {
+  it("keeps the view and what is typed, with the error above", async () => {
+    const hass = fakeHass();
+    const el = await mount("arbeitszeit-sessions", hass);
+    await openSession(el, "2026-12-07", "s1");
+    type(el, "note", "halb");
+    hass.callWS.mockRejectedValue({ message: "Verbindung weg" });
+    hass.changed();
+    await settle(el);
+    expect(q(el, "[data-unavailable]")).toBeNull();
+    expect(t(q(el, "[data-error]"))).toContain("Verbindung weg");
+    expect((q(el, "[data-field=note]") as HTMLInputElement).value).toBe("halb");
   });
 });

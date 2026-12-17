@@ -31,6 +31,7 @@ export const day = (i: number, over: Record<string, unknown> = {}) => ({
   booked_note: null,
   absence: null,
   carried: [],
+  blocks: [],
   sessions: [],
   ...over,
 });
@@ -43,6 +44,7 @@ export const session = (id: string, over: Record<string, unknown> = {}) => ({
   note: "",
   source: "manual",
   running: false,
+  ends_with_alarm: false,
   confirmed: true,
   no_credit: false,
   employer_minutes: null,
@@ -60,7 +62,7 @@ export const WEEK: WeekData = {
   week_start: "2026-12-07",
   week_end: "2026-12-13",
   today: "2026-12-09",
-  now: "10:00",
+  crediting: true,
   balance_h: 3.5,
   totals: { worked_h: 7.5, credit_h: 0.75, target_h: 35, delta_h: -26.75 },
   days: [
@@ -217,3 +219,8 @@ export function check(el: HTMLElement, name: string, value: boolean) {
   node.checked = value;
   node.dispatchEvent(new Event("change"));
 }
+export const saves = (hass: FakeHass) =>
+  hass.callWS.mock.calls
+    .map((c) => c[0] as Record<string, unknown>)
+    .filter((m) => m.type === "arbeitszeit/save_session")
+    .map(({ type: _type, ...fields }) => fields);

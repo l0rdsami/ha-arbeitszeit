@@ -8,6 +8,7 @@ import {
   fakeHass,
   openSession,
   press,
+  saves,
   q,
   session,
   settle,
@@ -82,7 +83,6 @@ describe("the panel", () => {
   });
   it("edits a session with exact times, refusing bad input first", async () => {
     const hass = panelHass();
-    hass.callService.mockRejectedValueOnce(validationError);
     const el = await mount(hass);
     await openSession(el, "2026-12-07", "s1");
     const save = async (value: string) => {
@@ -90,19 +90,19 @@ describe("the panel", () => {
       await press(el, "[data-action=save]");
     };
     await save("viertel nach");
-    expect(hass.callService).not.toHaveBeenCalled();
+    expect(saves(hass)).toEqual([]);
     errorText(el);
+    hass.callWS.mockRejectedValueOnce(validationError);
     await save("07:00");
     expect(errorText(el)).toBe(
       "Die Sitzung überschneidet sich mit einer anderen Sitzung",
     );
     expect(field(el, "start").value).toBe("07:00");
     await save("08:15");
-    expect(hass.callService).toHaveBeenLastCalledWith(
-      "arbeitszeit",
-      "edit_session",
-      { session_id: "s1", start: "2026-12-07 08:15:00" },
-    );
+    expect(saves(hass).at(-1)).toEqual({
+      session_id: "s1",
+      start: "2026-12-07 08:15:00",
+    });
   });
   it("deletes a session after confirmation", async () => {
     const hass = panelHass();
@@ -155,14 +155,9 @@ describe("edits and refresh", () => {
     await openSession(el, "2026-12-08", "n1");
     type(el, "end", "00:50");
     await press(el, "[data-action=save]");
-    expect(hass.callService).toHaveBeenCalledWith(
-      "arbeitszeit",
-      "edit_session",
-      {
-        session_id: "n1",
-        end: "2026-12-09 00:50:00",
-      },
-    );
+    expect(saves(hass)).toEqual([
+      { session_id: "n1", end: "2026-12-09 00:50:00" },
+    ]);
   });
   it("reloads when the integration says the data changed", async () => {
     const hass = panelHass();

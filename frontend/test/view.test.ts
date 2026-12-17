@@ -11,6 +11,7 @@ import {
   press,
   q,
   qa,
+  saves,
   session,
   settle,
   t,
@@ -69,71 +70,56 @@ const style = (el: HTMLElement, selector: string) => {
 beforeEach(() => {
   document.body.innerHTML = "";
 });
+const block = (
+  id: string,
+  from: number,
+  to: number,
+  over: Record<string, unknown> = {},
+) => ({
+  session_id: id,
+  kind: "work",
+  confirmed: true,
+  date: "2026-12-07",
+  start_time: "08:00",
+  from,
+  to,
+  gaps: [],
+  ...over,
+});
 describe("the timeline", () => {
-  it("places blocks and breaks on an axis from 6 to 24", async () => {
+  it("places blocks and gaps on an axis from 6 to 24", async () => {
+    const gaps = [{ break_id: "x", from: 540, to: 570 }];
     const { el } = await mount(
-      weekWith({
-        0: {
-          sessions: [
-            session("a", {
-              breaks: [
-                brk("x", "deducted", "09:00", "09:30"),
-                brk("y", "kept", "10:00", "10:30"),
-              ],
-            }),
-          ],
-        },
-      }),
+      weekWith({ 0: { blocks: [block("a", 480, 720, { gaps })] } }),
     );
     expect(style(el, "[data-block=a]")).toEqual([11.11, 22.22]);
     expect(style(el, "[data-gap=x]")).toEqual([16.67, 2.78]);
-    expect(q(el, "[data-gap=y]")).toBeNull();
   });
-  it("widens the axis for a session over midnight and marks it", async () => {
+  it("draws the rest of a night on the next day and says where it is from", async () => {
+    const late = { start_time: "23:00" };
     const { el } = await mount(
       weekWith({
-        1: {
-          sessions: [
-            call("n", {
-              start_time: "23:00",
-              end_date: "2026-12-09",
-              end_time: "01:00",
-              crosses_cutoff: false,
-              credit_date: "2026-12-09",
-            }),
-          ],
-        },
+        0: { blocks: [block("n", 1380, 1440, late)] },
+        1: { blocks: [block("n", 0, 30, late)] },
       }),
     );
-    expect(style(el, "[data-block=n]")).toEqual([89.47, 10.53]);
-    expect(q(el, '[data-day="2026-12-08"] [data-midnight]')).not.toBeNull();
-    await press(el, '[data-day="2026-12-08"]');
-    expect(t(q(el, "[data-session=n]"))).toContain("23:00–01:00 (+1 Tag)");
+    expect(style(el, '[data-day="2026-12-07"] [data-block=n]')).toEqual([
+      95.83, 4.17,
+    ]);
+    expect(style(el, '[data-day="2026-12-08"] [data-block=n]')).toEqual([
+      0, 2.08,
+    ]);
+    expect(t(q(el, '[data-day="2026-12-08"]'))).toContain(
+      "Arbeit von Montag, 23:00 Uhr",
+    );
+    expect(t(q(el, '[data-day="2026-12-07"]'))).not.toContain("von Montag");
+    expect(q(el, "[data-midnight]")).toBeNull();
   });
-  it("widens the axis for an early start", async () => {
+  it("widens the axis to the left for an early start", async () => {
     const { el } = await mount(
-      weekWith({
-        0: { sessions: [session("a", { start_time: "05:00" })] },
-      }),
+      weekWith({ 0: { blocks: [block("a", 300, 720)] } }),
     );
     expect(style(el, "[data-block=a]")).toEqual([0, 36.84]);
-  });
-  it("draws a running session up to now", async () => {
-    const { el } = await mount(
-      weekWith({
-        2: {
-          sessions: [
-            session("r", {
-              date: "2026-12-09",
-              end_date: null,
-              end_time: null,
-              running: true,
-            }),
-          ],
-        },
-      }),
-    );
-    expect(style(el, "[data-block=r]")).toEqual([11.11, 11.11]);
   });
 });
 describe("the day rows", () => {
@@ -248,19 +234,25 @@ describe("breaks", () => {
     });
     expect(input(el, "note").value).toBe("halb");
   });
-  it("deducts an open break through the same button", async () => {
-    const { el, hass } = await mount();
-    await openSession(el, "2026-12-07", "s1");
-    expect(t(q(el, "[data-action=toggle-break]"))).toContain(
-      "Zählt als Arbeit",
-    );
-    await press(el, "[data-action=toggle-break]");
-    expect(hass.callWS).toHaveBeenCalledWith({
-      type: "arbeitszeit/set_break",
-      break_id: "b1",
-      deduct: true,
-    });
-  });
+  it.each([
+    ["deduct-break", true],
+    ["keep-break", false],
+  ] as const)(
+    "shows an open break as open and answers it with %s",
+    async (action, deduct) => {
+      const { el, hass } = await mount();
+      await openSession(el, "2026-12-07", "s1");
+      expect(t(q(el, "[data-session=s1]"))).toContain("1 Pause (offen)");
+      expect(t(q(el, "[data-editor=s1]"))).toContain("offen");
+      expect(q(el, "[data-action=toggle-break]")).toBeNull();
+      await press(el, `[data-action=${action}]`);
+      expect(hass.callWS).toHaveBeenCalledWith({
+        type: "arbeitszeit/set_break",
+        break_id: "b1",
+        deduct,
+      });
+    },
+  );
   it("shows a refused switch in the editor", async () => {
     const { el, hass } = await mount(settled);
     await openSession(el, "2026-12-07", "a");
@@ -283,9 +275,7 @@ describe("an Einsatz", () => {
     expect(input(el, "next-day-yes").checked).toBe(false);
     check(el, "next-day-yes", true);
     await press(el, "[data-action=save]");
-    expect(calls(hass)).toEqual([
-      ["edit_einsatz", { session_id: "c", credit_next_day: true }],
-    ]);
+    expect(saves(hass)).toEqual([{ session_id: "c", credit_next_day: true }]);
   });
   it("names the day as text otherwise", async () => {
     const { el } = await mount(
@@ -319,13 +309,15 @@ describe("an Einsatz", () => {
     check(el, "credit", false);
     type(el, "hours", "0:45");
     await press(el, "[data-action=save]");
-    expect(calls(hass)).toEqual([
-      ["edit_session", { session_id: "c", end: "2026-12-08 22:45:00" }],
-      [
-        "edit_einsatz",
-        { session_id: "c", no_credit: true, employer_credit_hours: "0:45" },
-      ],
+    expect(saves(hass)).toEqual([
+      {
+        session_id: "c",
+        end: "2026-12-08 22:45:00",
+        no_credit: true,
+        employer_credit_hours: "0:45",
+      },
     ]);
+    expect(calls(hass)).toEqual([]);
   });
   it("removes the employer's hours when the field is emptied", async () => {
     const { el, hass } = await mount(
@@ -337,8 +329,8 @@ describe("an Einsatz", () => {
     expect(input(el, "hours").value).toBe("0:45");
     type(el, "hours", "");
     await press(el, "[data-action=save]");
-    expect(calls(hass)).toEqual([
-      ["edit_einsatz", { session_id: "c", clear_employer_credit: true }],
+    expect(saves(hass)).toEqual([
+      { session_id: "c", clear_employer_credit: true },
     ]);
   });
   it("can confirm an unconfirmed one", async () => {
@@ -349,9 +341,10 @@ describe("an Einsatz", () => {
     expect(t(q(el, "[data-session=c]"))).toContain("unbestätigt");
     await press(el, "[data-session=c]");
     await press(el, "[data-action=confirm-einsatz]");
-    expect(calls(hass)).toEqual([
-      ["confirm_einsatz", { alarm_time: "2026-12-08 21:30:00" }],
-    ]);
+    expect(hass.callWS).toHaveBeenCalledWith({
+      type: "arbeitszeit/confirm_session",
+      session_id: "c",
+    });
   });
   it("says on the day that the credit day is missing", async () => {
     const { el } = await mount(weekWith({ 1: { sessions: [call("c")] } }));
@@ -538,9 +531,7 @@ describe("keyboard use", () => {
     await openSession(el, "2026-12-07", "s1");
     type(el, "note", "Plan");
     await enter(el);
-    expect(calls(hass)).toEqual([
-      ["edit_session", { session_id: "s1", note: "Plan" }],
-    ]);
+    expect(saves(hass)).toEqual([{ session_id: "s1", note: "Plan" }]);
     expect(focused(el)?.dataset.session).toBe("s1");
   });
   it("goes back to the day when the session is gone", async () => {
@@ -563,4 +554,180 @@ describe("keyboard use", () => {
       expect(focused(el)?.dataset.action).toBe("add");
     },
   );
+});
+describe("the day of a time", () => {
+  const night = () =>
+    weekWith({
+      0: {
+        sessions: [
+          session("n", {
+            start_time: "23:50",
+            end_date: "2026-12-08",
+            end_time: "00:30",
+          }),
+        ],
+      },
+    });
+  const select = (el: Panel, name: string) =>
+    q(el, `[data-field=${name}]`) as HTMLSelectElement;
+  async function choose(el: Panel, name: string, value: string) {
+    select(el, name).value = value;
+    select(el, name).dispatchEvent(new Event("change"));
+    await settle(el);
+  }
+  it("is offered for a night and lets the start move past midnight", async () => {
+    const { el, hass } = await mount(night());
+    await openSession(el, "2026-12-07", "n");
+    expect(select(el, "start-day").value).toBe("0");
+    expect(select(el, "end-day").value).toBe("1");
+    expect([...select(el, "end-day").options].map((o) => t(o).trim())).toEqual([
+      "Montag",
+      "Dienstag",
+    ]);
+    type(el, "start", "00:10");
+    await choose(el, "start-day", "1");
+    await press(el, "[data-action=save]");
+    expect(saves(hass)).toEqual([
+      { session_id: "n", start: "2026-12-08 00:10:00" },
+    ]);
+  });
+  it("is preselected when a typed end lies before the start", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    expect(q(el, "[data-field=end-day]")).toBeNull();
+    type(el, "end", "00:30");
+    await settle(el);
+    expect(select(el, "end-day").value).toBe("1");
+    await press(el, "[data-action=save]");
+    expect(saves(hass)).toEqual([
+      { session_id: "s1", end: "2026-12-08 00:30:00" },
+    ]);
+  });
+  it("is offered for a session still running from the day before", async () => {
+    const running = session("r", {
+      date: "2026-12-08",
+      start_time: "22:00",
+      end_date: null,
+      end_time: null,
+      running: true,
+    });
+    const { el } = await mount(weekWith({ 1: { sessions: [running] } }));
+    await openSession(el, "2026-12-08", "r");
+    expect(select(el, "end-day")).not.toBeNull();
+  });
+});
+describe("a running detected Einsatz", () => {
+  it("ends with its alarm instead of offering an end", async () => {
+    const running = call("c", {
+      end_date: null,
+      end_time: null,
+      running: true,
+      ends_with_alarm: true,
+      crosses_cutoff: false,
+      credit_date: "2026-12-08",
+    });
+    const { el, hass } = await mount(weekWith({ 1: { sessions: [running] } }));
+    await openSession(el, "2026-12-08", "c");
+    expect(q(el, "[data-field=end]")).toBeNull();
+    expect(t(q(el, "[data-editor=c]"))).toContain("Endet mit dem Alarm");
+    type(el, "note", "Alarm");
+    await press(el, "[data-action=save]");
+    expect(saves(hass)).toEqual([{ session_id: "c", note: "Alarm" }]);
+  });
+});
+describe("with crediting switched off", () => {
+  it("says nothing about a credit day", async () => {
+    const week = weekWith(
+      {
+        1: {
+          sessions: [
+            call("c"),
+            call("d", { crosses_cutoff: false, credit_date: "2026-12-08" }),
+          ],
+        },
+      },
+      { crediting: false },
+    );
+    const { el } = await mount(week);
+    expect(t(q(el, '[data-day="2026-12-08"]'))).not.toContain(
+      "Anrechnungstag fehlt",
+    );
+    await openSession(el, "2026-12-08", "c");
+    expect(q(el, "[data-field=next-day-yes]")).toBeNull();
+    expect(t(q(el, "[data-editor=c]"))).not.toContain("Noch nicht angerechnet");
+    await press(el, "[data-session=d]");
+    expect(t(q(el, "[data-editor=d]"))).not.toContain("Zählt für");
+  });
+});
+describe("not losing input", () => {
+  it("says so when the open session was deleted elsewhere", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    type(el, "note", "halb");
+    hass.callWS.mockResolvedValueOnce(weekWith({}));
+    hass.changed();
+    await settle(el);
+    expect(q(el, "[data-editor]")).toBeNull();
+    expect(t(q(el, "[data-gone]"))).toContain("gelöscht oder verschoben");
+  });
+  it("stays on the shown week while something is typed", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    hass.changed();
+    await settle(el);
+    expect(hass.callWS).toHaveBeenLastCalledWith({ type: "arbeitszeit/week" });
+    type(el, "note", "halb");
+    hass.changed();
+    await settle(el);
+    expect(hass.callWS).toHaveBeenLastCalledWith({
+      type: "arbeitszeit/week",
+      week_start: "2026-12-07",
+    });
+    await press(el, "[data-action=next-week]");
+    expect(hass.callWS).toHaveBeenLastCalledWith({
+      type: "arbeitszeit/week",
+      week_start: "2026-12-14",
+    });
+  });
+});
+describe("focus", () => {
+  const focused = (el: HTMLElement) =>
+    (el.shadowRoot!.activeElement as HTMLElement | null)?.dataset.action;
+  it("moves between delete and its confirmation", async () => {
+    const { el } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    await press(el, "[data-action=delete]");
+    expect(focused(el)).toBe("cancel-delete");
+    await press(el, "[data-action=cancel-delete]");
+    expect(focused(el)).toBe("delete");
+  });
+  it("moves between remove and its confirmation", async () => {
+    const { el } = await mount(weekWith({ 2: { booked_h: 6 } }));
+    await press(el, "[data-action=add]");
+    await press(el, "[data-action=add-booking]");
+    await press(el, "[data-action=remove]");
+    expect(focused(el)).toBe("cancel-remove");
+    await press(el, "[data-action=cancel-remove]");
+    expect(focused(el)).toBe("remove");
+  });
+  it("returns to the menu button after a correction", async () => {
+    const { el } = await mount();
+    await press(el, "[data-action=menu]");
+    type(el, "amount", "1:00");
+    type(el, "reason", "Ausgleich");
+    await press(el, "[data-action=adjust]");
+    expect(focused(el)).toBe("menu");
+  });
+});
+describe("a balance correction without a date", () => {
+  it("asks for one before sending", async () => {
+    const { el, hass } = await mount();
+    await press(el, "[data-action=menu]");
+    type(el, "amount", "1:00");
+    type(el, "reason", "Ausgleich");
+    type(el, "date", "");
+    await press(el, "[data-action=adjust]");
+    expect(t(q(el, "[data-error]"))).toContain("Datum");
+    expect(calls(hass)).toEqual([]);
+  });
 });

@@ -11,6 +11,7 @@ const session: SessionView = {
   note: "",
   source: "manual",
   running: false,
+  ends_with_alarm: false,
   confirmed: true,
   no_credit: false,
   employer_minutes: null,
@@ -61,10 +62,17 @@ describe("buildEditSession", () => {
       note: "Plan",
     });
   });
-  it("lets an end before the start through: the integration judges that", () => {
-    expect(
-      buildEditSession(session, { start: "08:00", end: "07:00", note: "" }),
-    ).toEqual({ session_id: "abc", end: "2026-12-07 07:00:00" });
+  it("takes a typed end before the start as the following day", () => {
+    expect(buildEditSession(session, { end: "07:00" })).toEqual({
+      session_id: "abc",
+      end: "2026-12-08 07:00:00",
+    });
+  });
+  it("keeps the chosen day, even with the end before the start", () => {
+    expect(buildEditSession(session, { end: "07:00", endDay: 0 })).toEqual({
+      session_id: "abc",
+      end: "2026-12-07 07:00:00",
+    });
   });
 });
 describe("errorMessage", () => {
@@ -104,10 +112,22 @@ describe("overnight sessions", () => {
       buildEditSession(night, { start: "23:15", end: "00:40", note: "" }),
     ).toEqual({ session_id: "abc", start: "2026-12-08 23:15:00" });
   });
-  it("keeps the end on the start day when it no longer passes midnight", () => {
+  it("leaves the stored day of a typed time alone", () => {
     expect(buildEditSession(night, { end: "23:50" })).toEqual({
       session_id: "abc",
-      end: "2026-12-08 23:50:00",
+      end: "2026-12-09 23:50:00",
+    });
+  });
+  it("sends only the start when only the start was typed", () => {
+    expect(buildEditSession(night, { start: "00:10" })).toEqual({
+      session_id: "abc",
+      start: "2026-12-08 00:10:00",
+    });
+  });
+  it("puts the start on the following day when chosen", () => {
+    expect(buildEditSession(night, { start: "00:10", startDay: 1 })).toEqual({
+      session_id: "abc",
+      start: "2026-12-09 00:10:00",
     });
   });
   it("ends a running session on the next day when the end lies before the start", () => {
