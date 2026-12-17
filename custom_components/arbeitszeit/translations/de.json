@@ -80,6 +80,12 @@
     "break_not_found": {
       "message": "Diese Pause gibt es nicht mehr."
     },
+    "break_changed": {
+      "message": "Diese Pause wurde inzwischen geändert."
+    },
+    "ends_with_alarm": {
+      "message": "Das Ende kommt vom Alarm: Er läuft noch."
+    },
     "session_not_found": {
       "message": "Diese Sitzung gibt es nicht."
     },

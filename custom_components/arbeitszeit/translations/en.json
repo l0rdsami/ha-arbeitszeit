@@ -80,6 +80,12 @@
     "break_not_found": {
       "message": "This break no longer exists."
     },
+    "break_changed": {
+      "message": "This break has been changed in the meantime."
+    },
+    "ends_with_alarm": {
+      "message": "The alarm is still running: it sets the end."
+    },
     "session_not_found": {
       "message": "This session does not exist."
     },

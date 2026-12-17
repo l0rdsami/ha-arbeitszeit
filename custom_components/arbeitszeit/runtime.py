@@ -701,7 +701,11 @@ class Runtime:
         retime = start is not None or end is not None or note is not None
         if not retime and not credit:
             raise ValidationError("nothing_to_change")
+        if end is not None and self._ends_with_alarm(current):
+            raise ValidationError("ends_with_alarm")
         edited = self._retimed(current, start, end, note) if retime else current
+        if self._day_of(edited.start) != self._day_of(current.start):
+            edited = replace(edited, credit_next_day=None)
         if credit:
             edited = self._recredited(edited, **credit)
         await self._store_session(current, edited)
@@ -719,19 +723,29 @@ class Runtime:
                 lambda e: e.confirm_einsatz(call.alarm_at), lambda r: r == "confirmed"
             )
         session = self._session(session_id)
+        changes: dict[str, Any] = {}
         if not session.confirmed:
-            await self._commit(
-                sessions=self._replaced(replace(session, confirmed=True))
+            changes["sessions"] = self._replaced(replace(session, confirmed=True))
+        if self.engine is None and (snapshot := self.data.snapshot) is not None:
+            stored = tuple(
+                replace(c, confirmed=True) if c.session_id == session_id else c
+                for c in snapshot.calls
             )
+            if stored != snapshot.calls:
+                changes["snapshot"] = replace(snapshot, calls=stored)
+        if changes:
+            await self._commit(**changes)
 
     @_translated
-    async def set_break(self, break_id: str, deduct: bool) -> None:
+    async def set_break(self, break_id: str, deduct: bool, shown: str) -> None:
         session = next(
             (s for s in self.data.sessions if any(b.id == break_id for b in s.breaks)),
             None,
         )
         if session is None:
             raise ValidationError("break_not_found")
+        if any(b.id == break_id and b.status.value != shown for b in session.breaks):
+            raise ValidationError("break_changed")
         engine = self.engine
         if engine is not None and break_id in engine.snapshot.pending_breaks:
             await self.run_action(lambda e: e.answer_break(break_id, deduct))

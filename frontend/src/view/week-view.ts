@@ -54,6 +54,9 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       ...(weekStart && { week_start: weekStart }),
     };
   }
+  protected accepts(week: WeekData) {
+    return !this._typing() || week.week_start === this._data!.week_start;
+  }
   willUpdate(changed: Map<string, unknown>) {
     super.willUpdate(changed);
     const week = this._data;

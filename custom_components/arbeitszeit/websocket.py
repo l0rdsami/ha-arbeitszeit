@@ -12,6 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL_UPDATED
+from .core.model import BreakStatus
 from .engine import signal_values
 from .export import PERIODS, SIGNED_FOR, URL
 from .sensor import h, iso, period, status_of
@@ -85,10 +86,11 @@ async def ws_answer_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> A
         vol.Required("type"): "arbeitszeit/set_break",
         vol.Required("break_id"): cv.string,
         vol.Required("deduct"): cv.boolean,
+        vol.Required("shown"): vol.In([status.value for status in BreakStatus]),
     }
 )
 async def ws_set_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
-    await runtime.set_break(msg["break_id"], msg["deduct"])
+    await runtime.set_break(msg["break_id"], msg["deduct"], msg["shown"])
     return {}
 
 

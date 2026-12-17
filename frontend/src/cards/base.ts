@@ -123,6 +123,9 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   protected abstract readonly defaultTitle: string;
   protected readonly keepsData: boolean = false;
   protected abstract message(): Record<string, unknown>;
+  protected accepts(_data: Data): boolean {
+    return true;
+  }
   protected abstract body(data: Data): TemplateResult | typeof nothing;
   setConfig(config: CardConfig) {
     this._config = { ...config };
@@ -170,7 +173,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
       if (!this._started) void this._load();
     }
   }
-  protected async _load() {
+  protected async _load(): Promise<void> {
     if (!this.hass || !this._config) return;
     if (!this._started) {
       try {
@@ -182,6 +185,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     try {
       const data = await this.hass.callWS<Data>(this.message());
       if (request !== this._request) return;
+      if (!this.accepts(data)) return this._load();
       this._data = data;
       this._error = undefined;
     } catch (err) {

@@ -1,5 +1,5 @@
 import { html, nothing } from "lit";
-import { endDate, parseTime } from "../logic/edit";
+import { endDate, parseTime, duration } from "../logic/edit";
 import { formatHours, weekdayName } from "../logic/format";
 import type { DayView } from "../types";
 import { ABSENCE } from "./labels";
@@ -132,6 +132,11 @@ export class DayEntry extends FormElement {
   private _renderSessionFields() {
     const start = parseTime(this._entry.start ?? "");
     const end = parseTime(this._entry.end ?? "");
+    const hours = duration(
+      start && end && end < start ? 1 : 0,
+      start ?? "",
+      end ?? "",
+    );
     return html`<div class="fields">
         ${timeField("start", "Beginn", this._entry.start ?? "", (value) => this._set({ start: value }))}
         ${timeField("end", "Ende", this._entry.end ?? "", (value) => this._set({ end: value }))}
@@ -141,6 +146,11 @@ export class DayEntry extends FormElement {
         start && end && end < start
           ? html`<p class="meta">Ende am Folgetag</p>`
           : nothing
+      }
+      ${
+        hours === null
+          ? nothing
+          : html`<p class="meta" data-duration>Dauer ${hours} h</p>`
       }`;
   }
   private _renderRemove(current: string, service: string) {

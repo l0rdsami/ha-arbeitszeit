@@ -62,6 +62,23 @@ export function buildEditSession(
     data.note = draft.note;
   return Object.keys(data).length > 1 ? data : null;
 }
+export function retimed(session: SessionView, draft: Draft): boolean {
+  const data = buildEditSession(session, draft);
+  return data !== null && ("start" in data || "end" in data);
+}
+export function duration(
+  days: number,
+  start: string,
+  end: string,
+): string | null {
+  const from = parseTime(start);
+  const to = parseTime(end);
+  if (from === null || to === null) return null;
+  const minutes = (time: string) =>
+    Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  const total = days * 1440 + minutes(to) - minutes(from);
+  return total > 0 ? formatHours(total / 60) : null;
+}
 export function employerText(minutes: number | null): string {
   return minutes === null ? "" : formatHours(minutes / 60);
 }
@@ -82,7 +99,8 @@ export function buildEinsatz(
     if (hours === "") data.clear_employer_credit = true;
     else data.employer_credit_hours = hours;
   }
-  const choosable = session.crosses_cutoff && !session.too_long;
+  const choosable =
+    session.crosses_cutoff && !session.too_long && !retimed(session, draft);
   if (
     choosable &&
     draft.nextDay !== undefined &&

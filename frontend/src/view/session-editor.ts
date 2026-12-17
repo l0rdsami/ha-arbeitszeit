@@ -4,7 +4,9 @@ import {
   buildEinsatz,
   chosenDays,
   creditsNextDay,
+  duration,
   employerText,
+  retimed,
   validTime,
   type Draft,
 } from "../logic/edit";
@@ -49,7 +51,9 @@ export class SessionEditor extends FormElement {
   }
   private async _save() {
     const session = this.session;
-    const draft = this._draft;
+    const draft = session.ends_with_alarm
+      ? { ...this._draft, end: undefined, endDay: undefined }
+      : this._draft;
     const start = draft.start ?? session.start_time;
     const end = draft.end ?? session.end_time ?? "";
     if (!validTime(start) || (end !== "" && !validTime(end)))
@@ -77,6 +81,7 @@ export class SessionEditor extends FormElement {
     const data = { session_id: this.session.id };
     if (await this.send(() => this.service("delete_session", data)))
       this.emit("az-done", "Gelöscht");
+    else await this.focusOn("[data-action=delete]");
   }
   private async _confirmCall() {
     const message = {
@@ -92,8 +97,10 @@ export class SessionEditor extends FormElement {
       type: "arbeitszeit/set_break",
       break_id: brk.id,
       deduct,
+      shown: brk.status,
     };
-    if (!(await this.send(() => this.hass!.callWS(message)))) return;
+    if (!(await this.send(() => this.hass!.callWS(message))))
+      return this.emit("az-changed");
     this.emit("az-changed", "Gespeichert");
     await this.focusOn(`[data-pause="${brk.id}"] button`);
   }
@@ -141,6 +148,22 @@ export class SessionEditor extends FormElement {
         }
       </div>`;
   }
+  private _renderDuration() {
+    const session = this.session;
+    const draft = this._draft;
+    const days = chosenDays(session, draft);
+    const end = draft.end ?? session.end_time;
+    if (session.ends_with_alarm || end === null) return nothing;
+    if (!retimed(session, draft) && days.end <= days.start) return nothing;
+    const hours = duration(
+      days.end - days.start,
+      draft.start ?? session.start_time,
+      end,
+    );
+    return hours === null
+      ? nothing
+      : html`<p class="meta" data-duration>Dauer ${hours} h</p>`;
+  }
   private _renderCreditDay() {
     const session = this.session;
     if (!this.crediting) return nothing;
@@ -148,13 +171,17 @@ export class SessionEditor extends FormElement {
       return html`<p class="warn">
         Zu lang für einen Anrechnungstag: Dieser Einsatz wird nicht angerechnet.
       </p>`;
+    const changed = retimed(session, this._draft);
     if (!session.crosses_cutoff) {
-      if (!session.confirmed) return nothing;
-      const date = session.credit_date!;
-      const reason =
-        date === session.date ? "" : ", weil er nach 22 Uhr begann";
-      return html`<p class="meta">Zählt für ${weekdayName(date)}${reason}.</p>`;
+      if (!session.confirmed || changed) return nothing;
+      const hours = this._draft.hours ?? employerText(session.employer_minutes);
+      const limit = hours.trim() ? "" : ", höchstens bis zum Soll";
+      return html`<p class="meta">
+        Zählt für ${weekdayName(session.credit_date!)}${limit}.
+      </p>`;
     }
+    if (changed)
+      return html`<p class="meta">Anrechnungstag nach dem Speichern wählen</p>`;
     const chosen = this._draft.nextDay ?? creditsNextDay(session);
     const choice = (name: string, next: boolean) =>
       html`<label class="check"
@@ -240,7 +267,7 @@ export class SessionEditor extends FormElement {
         void this._save();
       }}
     >
-      ${this._renderTimes()}
+      ${this._renderTimes()} ${this._renderDuration()}
       <div class="fields">
         ${textField("note", "Notiz", draft.note ?? session.note, (note) => this._set({ note }), { cls: "grow" })}
       </div>
