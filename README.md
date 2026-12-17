@@ -253,13 +253,13 @@ Der Saldo ist Anfangssaldo plus Ist minus Soll aller Tage ab dem Startdatum bis 
 
 ### Seitenleiste
 
-Der Eintrag „Arbeitszeit“ ist für alle Benutzer sichtbar, auch in der Companion-App. Er zeigt:
+Der Eintrag „Arbeitszeit“ ist für alle Benutzer sichtbar, auch in der Companion-App. Oben stehen offene Pausenfragen, darunter die Woche: angerechnete Zeit vom Soll, in der laufenden Woche der Saldo bis gestern, und je Tag eine Zeitleiste (Arbeit, Einsatz, abgezogene Pausen als Lücken) mit Zeit und Differenz. Die Leiste reicht von 6 bis 24 Uhr und beginnt bei Bedarf früher; was über Mitternacht geht, wird am Folgetag weitergezeichnet.
 
-- die Woche mit Wochen-Navigation, Ist, Soll und Differenz,
-- offene Pausenfragen zum Beantworten,
-- je Tag Sitzungen, Pausen, Einsatz-Anrechnung, Abwesenheit und gebuchte Stunden; Sitzungen lassen sich bearbeiten und löschen,
-- Knöpfe für die [Formulare](#formulare), die als Skripte angelegt sind,
-- „CSV herunterladen“ (siehe [CSV-Export](#csv-export)).
+- **Tag antippen**, dann eine Sitzung: Beginn, Ende (24-Stunden-Format, auch `800`), Notiz, speichern oder löschen. Gehen die Zeiten über Mitternacht, wählst du für Beginn und Ende den Tag. Ein laufender erkannter Einsatz endet mit dem Alarm. Beim Ändern und bei Zeiten über Mitternacht steht die Dauer dabei.
+- **Pausen** lassen sich jederzeit zwischen „Abgezogen“ und „Zählt als Arbeit“ umschalten.
+- **Einsatz:** bestätigen, „Als Arbeitszeit anrechnen“, Stunden laut Arbeitgeber (leer entfernt sie) und, wenn er über 22:00 geht, der Anrechnungstag (nach geänderten Zeiten erst nach dem Speichern wählbar).
+- **Für \<Tag> eintragen:** Arbeit, Einsatz (endet die Zeit vor dem Beginn, zählt das Ende für den Folgetag), Abwesenheit (auch entfernen) und gebuchte Stunden (setzen, ändern, entfernen).
+- **⋯:** „CSV herunterladen“ (siehe [CSV-Export](#csv-export)) und Saldo-Korrektur. Eine Korrektur mit heutigem Datum ist im angezeigten Saldo schon enthalten.
 
 ### Nachfragen am Handy
 
@@ -331,7 +331,7 @@ type: custom:arbeitszeit-week
 
 ### Arbeitszeit: Sitzungen
 
-Die Sitzungen einer Woche mit Wochen-Navigation, zum Bearbeiten und Löschen. Standard-Titel „Sitzungen“.
+Dieselbe Wochenansicht wie in der [Seitenleiste](#seitenleiste), ohne die offenen Fragen; passt auch in eine schmale Spalte. Standard-Titel „Sitzungen“.
 
 ```yaml
 type: custom:arbeitszeit-sessions
@@ -339,7 +339,7 @@ type: custom:arbeitszeit-sessions
 
 | Option | Typ | Standard | Wirkung |
 | --- | --- | --- | --- |
-| `show_breaks` | Bool | `true` | Pausen anzeigen |
+| `show_breaks` | Bool | `true` | Pausen in Zeitleiste und Sitzungen anzeigen und umschalten |
 
 ### Arbeitszeit: Erkennung
 
@@ -355,7 +355,7 @@ type: custom:arbeitszeit-detection
 
 ## Formulare
 
-Sechs Skript-Blueprints. Import: **Einstellungen → Automatisierungen & Szenen → Blueprints → Blueprint importieren** mit dem Link aus der Tabelle, dann je Blueprint ein Skript anlegen. Der Blueprint Updater hält sie über ihre `source_url` aktuell.
+Für eigene Dashboards; die Seitenleiste braucht sie nicht. Sechs Skript-Blueprints. Import: **Einstellungen → Automatisierungen & Szenen → Blueprints → Blueprint importieren** mit dem Link aus der Tabelle, dann je Blueprint ein Skript anlegen. Der Blueprint Updater hält sie über ihre `source_url` aktuell.
 
 | Datei | Formular | Beleg |
 | --- | --- | --- |

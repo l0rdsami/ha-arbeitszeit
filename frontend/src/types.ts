@@ -14,8 +14,35 @@ export interface SessionView {
   note: string;
   source: string;
   running: boolean;
+  ends_with_alarm: boolean;
+  alarm_unanswered: boolean;
   confirmed: boolean;
+  no_credit: boolean;
+  employer_minutes: number | null;
+  crosses_cutoff: boolean;
+  too_long: boolean;
+  credit_date: string | null;
   breaks: BreakView[];
+}
+export interface CarriedCall {
+  date: string;
+  start_time: string;
+  hours: number;
+}
+export interface GapView {
+  break_id: string;
+  from: number;
+  to: number;
+}
+export interface BlockView {
+  session_id: string;
+  kind: "work" | "einsatz";
+  confirmed: boolean;
+  date: string;
+  start_time: string;
+  from: number;
+  to: number;
+  gaps: GapView[];
 }
 export interface DayView {
   date: string;
@@ -24,7 +51,10 @@ export interface DayView {
   einsatz_credit_h: number;
   booked_h: number | null;
   diff_h: number | null;
+  booked_note: string | null;
   absence: string | null;
+  carried: CarriedCall[];
+  blocks: BlockView[];
   sessions: SessionView[];
 }
 export interface PendingBreak {
@@ -38,10 +68,11 @@ export interface WeekData {
   week_start: string;
   week_end: string;
   today: string;
+  crediting: boolean;
+  balance_h: number;
   totals: Figures;
   days: DayView[];
   pending_breaks: PendingBreak[];
-  forms: Record<string, string>;
 }
 export interface Hass {
   localize(key: string, values?: Record<string, unknown>): string;

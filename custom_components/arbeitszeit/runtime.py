@@ -4,7 +4,7 @@ import logging
 import uuid
 from collections import Counter
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -23,6 +23,7 @@ from .core.model import (
     BalanceBase,
     Booking,
     Break,
+    BreakStatus,
     MailImport,
     ReportsSent,
     Schedule,
@@ -32,6 +33,7 @@ from .core.model import (
     TrackerState,
 )
 from .core.schedule import resolve_holidays, scheduled_minutes, week_start
+from .core.timeline import Block, day_blocks
 from .core.tracker import ActionKind
 from .core.validation import ValidationError
 from .engine import Engine, detection_signature, engine_wanted
@@ -103,6 +105,10 @@ def calendar_enabled(entry: ConfigEntry) -> bool:
 
 def _save_failed() -> HomeAssistantError:
     return HomeAssistantError(translation_domain=DOMAIN, translation_key="save_failed")
+
+
+def _instants(s: Session) -> tuple[datetime | None, ...]:
+    return tuple(m and m.astimezone(UTC) for m in (s.start, s.end))
 
 
 class Runtime:
@@ -230,6 +236,10 @@ class Runtime:
         switches = self.entry.options.get("holidays")
         return resolve_holidays(self.data.holidays, switches)
 
+    @property
+    def crediting(self) -> bool:
+        return self.entry.options.get("crediting", True)
+
     def ledger(self, now: datetime) -> Ledger:
         data = self.data
         return Ledger(
@@ -242,7 +252,7 @@ class Runtime:
             absences=data.absences,
             adjustments=data.adjustments,
             bookings=data.bookings,
-            crediting=self.entry.options.get("crediting", True),
+            crediting=self.crediting,
         )
 
     async def async_refresh_holidays(self) -> None:
@@ -313,9 +323,11 @@ class Runtime:
 
     def week_view(self, any_day: date) -> dict[str, Any]:
         monday = week_start(any_day)
-        ledger = self.ledger(dt_util.now())
+        now = dt_util.now()
+        ledger = self.ledger(now)
         absences = {a.date: a.kind.value for a in self.data.absences}
         sessions = sorted(self.data.sessions, key=lambda s: s.start)
+        notes = {b.date: b.note for b in self.data.bookings}
         figures = ledger.week_days(monday)
         days = [
             {
@@ -326,8 +338,21 @@ class Runtime:
                 "booked_h": hours(fig.booked),
                 "diff_h": hours(fig.diff),
                 "absence": absences.get(fig.day),
+                "booked_note": notes.get(fig.day),
+                "carried": [
+                    {
+                        "date": self._day_of(s.start),
+                        "start_time": self._clock(s.start),
+                        "hours": hours(part),
+                    }
+                    for s, part in ledger.carried(fig.day)
+                ],
+                "blocks": [
+                    self._block_view(b)
+                    for b in day_blocks(sessions, fig.day, self.tz, now)
+                ],
                 "sessions": [
-                    self._session_view(s)
+                    self._session_view(s, ledger)
                     for s in sessions
                     if self._local(s.start).date() == fig.day
                 ],
@@ -339,6 +364,8 @@ class Runtime:
             "week_start": monday.isoformat(),
             "week_end": (monday + timedelta(days=6)).isoformat(),
             "today": self.today.isoformat(),
+            "crediting": self.crediting,
+            "balance_h": hours(ledger.balances()[0]),
             "totals": {
                 "worked_h": hours(total.worked),
                 "credit_h": hours(total.credit),
@@ -349,7 +376,34 @@ class Runtime:
             "pending_breaks": self.pending_breaks(),
         }
 
-    def _session_view(self, s: Session) -> dict[str, Any]:
+    def _block_view(self, block: Block) -> dict[str, Any]:
+        s = block.session
+        return {
+            "session_id": s.id,
+            "kind": s.kind.value,
+            "confirmed": s.confirmed,
+            "date": self._day_of(s.start),
+            "start_time": self._clock(s.start),
+            "from": block.start,
+            "to": block.end,
+            "gaps": [
+                {"break_id": g.break_id, "from": g.start, "to": g.end}
+                for g in block.gaps
+            ],
+        }
+
+    def _ends_with_alarm(self, s: Session) -> bool:
+        engine = self.engine
+        return engine is not None and any(
+            c.session_id == s.id and c.ended_at is None for c in engine.snapshot.calls
+        )
+
+    def _alarm_unanswered(self, s: Session) -> bool:
+        return self._ends_with_alarm(s) and self.engine.snapshot.einsatz.check_pending
+
+    def _session_view(self, s: Session, ledger: Ledger) -> dict[str, Any]:
+        call = s.kind is SessionKind.EINSATZ
+        credit = ledger.credit_date(s) if call else None
         return {
             "id": s.id,
             "kind": s.kind.value,
@@ -361,6 +415,13 @@ class Runtime:
             "source": s.source.value,
             "confirmed": s.confirmed,
             "running": s.end is None,
+            "ends_with_alarm": self._ends_with_alarm(s),
+            "alarm_unanswered": self._alarm_unanswered(s),
+            "no_credit": s.no_credit,
+            "employer_minutes": s.employer_credit_minutes,
+            "crosses_cutoff": call and ledger.crosses_cutoff(s),
+            "too_long": call and ledger.needs_manual(s),
+            "credit_date": credit and credit.isoformat(),
             "breaks": [
                 {
                     "id": b.id,
@@ -555,6 +616,68 @@ class Runtime:
         await self._commit(sessions=[*self.data.sessions, session])
         return session.id
 
+    def _retimed(
+        self,
+        current: Session,
+        start: datetime | None,
+        end: datetime | None,
+        note: str | None,
+    ) -> Session:
+        begin = self._aware(start) or current.start
+        finish = self._aware(end) or current.end
+        check.check_times(begin, finish)
+        check.check_not_future(finish or begin, dt_util.now())
+        check.check_no_overlap(
+            self.data.sessions, current.kind, begin, finish, current.id
+        )
+        return replace(
+            current,
+            start=begin,
+            end=finish,
+            note=current.note if note is None else note,
+            source=SessionSource.EDITED,
+        )
+
+    def _recredited(
+        self,
+        current: Session,
+        no_credit: bool | None = None,
+        employer_credit_hours: str | None = None,
+        credit_next_day: bool | None = None,
+        clear_employer_credit: bool = False,
+    ) -> Session:
+        if current.kind is not SessionKind.EINSATZ:
+            raise ValidationError("not_einsatz")
+        if clear_employer_credit and employer_credit_hours is not None:
+            raise ValidationError("employer_credit_conflict")
+        changes: dict[str, Any] = {}
+        if no_credit is not None:
+            changes["no_credit"] = no_credit
+        if clear_employer_credit:
+            changes["employer_credit_minutes"] = None
+        elif employer_credit_hours is not None:
+            text = employer_credit_hours.strip()
+            changes["employer_credit_minutes"] = (
+                check.parse_hours(text) if text else None
+            )
+        if credit_next_day is None and not changes:
+            raise ValidationError("nothing_to_change")
+        if credit_next_day is not None:
+            ledger = self.ledger(dt_util.now())
+            check.check_credit_day(
+                ledger.crosses_cutoff(current), too_long=ledger.needs_manual(current)
+            )
+            changes["credit_next_day"] = credit_next_day
+        return replace(current, **changes)
+
+    async def _store_session(self, current: Session, edited: Session) -> None:
+        if self._tracker_runs(current):
+            mark = self.engine.checkpoint()
+            self.engine.edit_open(edited)
+            await self._persist(mark)
+        else:
+            await self._commit(sessions=self._replaced(edited))
+
     @_translated
     async def edit_session(
         self,
@@ -567,29 +690,94 @@ class Runtime:
         current = self._target(session_id)
         if start is None and end is None and note is None:
             raise ValidationError("nothing_to_change")
-        begin = self._aware(start) or current.start
-        finish = self._aware(end) or current.end
-        check.check_times(begin, finish)
-        check.check_not_future(finish or begin, dt_util.now())
-        check.check_no_overlap(
-            self.data.sessions, current.kind, begin, finish, current.id
-        )
-        edited = replace(
-            current,
-            start=begin,
-            end=finish,
-            note=current.note if note is None else note,
-            source=SessionSource.EDITED,
-        )
-        if self._tracker_runs(current):
-            mark = self.engine.checkpoint()
-            self.engine.edit_open(edited)
-            await self._persist(mark)
-        else:
-            await self._commit(sessions=self._replaced(edited))
+        edited = self._retimed(current, start, end, note)
+        await self._store_session(current, edited)
         label = self.label_of(edited.id)
         self._receipt(receipt, f"Geändert: {label}")
         return {"session": label}
+
+    @_translated
+    async def save_session(
+        self,
+        session_id: str,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        note: str | None = None,
+        **credit: Any,
+    ) -> None:
+        current = self._session(session_id)
+        retime = start is not None or end is not None or note is not None
+        if not retime and not credit:
+            raise ValidationError("nothing_to_change")
+        if end is not None and self._ends_with_alarm(current):
+            unanswered = self._alarm_unanswered(current)
+            raise ValidationError(
+                "alarm_unanswered" if unanswered else "ends_with_alarm"
+            )
+        edited = self._retimed(current, start, end, note) if retime else current
+        if self._day_of(edited.start) != self._day_of(current.start):
+            edited = replace(edited, credit_next_day=None)
+        if "credit_next_day" in credit and _instants(edited) != _instants(current):
+            raise ValidationError("credit_day_after_save")
+        if credit:
+            edited = self._recredited(edited, **credit)
+        await self._store_session(current, edited)
+
+    @_translated
+    async def confirm_session(self, session_id: str) -> None:
+        if self._session(session_id).kind is not SessionKind.EINSATZ:
+            raise ValidationError("not_einsatz")
+        calls = self.engine.snapshot.calls if self.engine else ()
+        call = next(
+            (c for c in calls if c.session_id == session_id and not c.confirmed), None
+        )
+        if call is not None:
+            await self.run_action(
+                lambda e: e.confirm_einsatz(call.alarm_at), lambda r: r == "confirmed"
+            )
+        session = self._session(session_id)
+        changes: dict[str, Any] = {}
+        if not session.confirmed:
+            changes["sessions"] = self._replaced(replace(session, confirmed=True))
+        if self.engine is None and (snapshot := self.data.snapshot) is not None:
+            stored = tuple(
+                replace(c, confirmed=True) if c.session_id == session_id else c
+                for c in snapshot.calls
+            )
+            if stored != snapshot.calls:
+                changes["snapshot"] = replace(snapshot, calls=stored)
+        if changes:
+            await self._commit(**changes)
+
+    @_translated
+    async def set_break(self, break_id: str, deduct: bool, shown: str) -> None:
+        session = next(
+            (s for s in self.data.sessions if any(b.id == break_id for b in s.breaks)),
+            None,
+        )
+        if session is None:
+            raise ValidationError("break_not_found")
+        if any(b.id == break_id and b.status.value != shown for b in session.breaks):
+            raise ValidationError("break_changed")
+        engine = self.engine
+        if engine is not None and break_id in engine.snapshot.pending_breaks:
+            await self.run_action(lambda e: e.answer_break(break_id, deduct))
+            return
+        status = BreakStatus.DEDUCTED if deduct else BreakStatus.KEPT
+        breaks = [
+            replace(b, status=status) if b.id == break_id else b for b in session.breaks
+        ]
+        changes: dict[str, Any] = {
+            "sessions": self._replaced(replace(session, breaks=breaks))
+        }
+        if engine is None and (snapshot := self.data.snapshot) is not None:
+            owners = dict(snapshot.break_sessions)
+            owners.pop(break_id, None)
+            pending = tuple(i for i in snapshot.pending_breaks if i != break_id)
+            changes["snapshot"] = replace(
+                snapshot, pending_breaks=pending, break_sessions=owners
+            )
+        await self._commit(**changes)
 
     def _split(self, first: date, last: date, kind: AbsenceKind):
         return check.split_absence_days(
@@ -795,29 +983,14 @@ class Runtime:
         receipt: bool = False,
     ) -> dict[str, Any]:
         current = self._target(session_id)
-        if current.kind is not SessionKind.EINSATZ:
-            raise ValidationError("not_einsatz")
-        if clear_employer_credit and employer_credit_hours is not None:
-            raise ValidationError("employer_credit_conflict")
-        changes: dict[str, Any] = {}
-        if no_credit is not None:
-            changes["no_credit"] = no_credit
-        if clear_employer_credit:
-            changes["employer_credit_minutes"] = None
-        elif employer_credit_hours is not None:
-            text = employer_credit_hours.strip()
-            changes["employer_credit_minutes"] = (
-                check.parse_hours(text) if text else None
-            )
-        if credit_next_day is None and not changes:
-            raise ValidationError("nothing_to_change")
-        if credit_next_day is not None:
-            ledger = self.ledger(dt_util.now())
-            check.check_credit_day(
-                ledger.crosses_cutoff(current), too_long=ledger.needs_manual(current)
-            )
-            changes["credit_next_day"] = credit_next_day
-        await self._commit(sessions=self._replaced(replace(current, **changes)))
+        edited = self._recredited(
+            current,
+            no_credit,
+            employer_credit_hours,
+            credit_next_day,
+            clear_employer_credit,
+        )
+        await self._commit(sessions=self._replaced(edited))
         label = self.label_of(current.id)
         self._receipt(receipt, f"Einsatz geändert: {label}")
         return {"session": label}

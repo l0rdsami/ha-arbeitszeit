@@ -28,7 +28,10 @@ export const day = (i: number, over: Record<string, unknown> = {}) => ({
   einsatz_credit_h: 0,
   booked_h: null,
   diff_h: null,
+  booked_note: null,
   absence: null,
+  carried: [],
+  blocks: [],
   sessions: [],
   ...over,
 });
@@ -41,7 +44,17 @@ export const session = (id: string, over: Record<string, unknown> = {}) => ({
   note: "",
   source: "manual",
   running: false,
+  ends_with_alarm: false,
+  alarm_unanswered: false,
   confirmed: true,
+  no_credit: false,
+  employer_minutes: null,
+  crosses_cutoff: false,
+  too_long: false,
+  credit_date:
+    over.kind === "einsatz" && !over.crosses_cutoff
+      ? ((over.date ?? "2026-12-07") as string)
+      : null,
   breaks: [],
   ...over,
   end_date: (over.end_date ?? over.date ?? "2026-12-07") as string | null,
@@ -50,11 +63,24 @@ export const WEEK: WeekData = {
   week_start: "2026-12-07",
   week_end: "2026-12-13",
   today: "2026-12-09",
+  crediting: true,
+  balance_h: 3.5,
   totals: { worked_h: 7.5, credit_h: 0.75, target_h: 35, delta_h: -26.75 },
   days: [
     day(0, {
       worked_h: 4,
-      sessions: [session("s1")],
+      sessions: [
+        session("s1", {
+          breaks: [
+            {
+              id: "b1",
+              start_time: "10:00",
+              end_time: "10:30",
+              status: "pending",
+            },
+          ],
+        }),
+      ],
     }),
     day(1, {
       worked_h: 3.5,
@@ -89,9 +115,6 @@ export const WEEK: WeekData = {
       end_time: "10:30",
     },
   ],
-  forms: {
-    sitzung_nachtragen: "script.x",
-  },
 };
 export const EMPTY_WEEK: WeekData = {
   ...WEEK,
@@ -169,5 +192,36 @@ export function type(el: HTMLElement, name: string, value: string) {
   const node = q(el, `[data-field=${name}]`) as HTMLInputElement | null;
   expect(node, `no field ${name}`).not.toBeNull();
   node!.value = value;
-  node!.dispatchEvent(new Event("input"));
+  node!.dispatchEvent(new Event("input", { bubbles: true }));
 }
+export async function openSession(
+  el: HTMLElement & { updateComplete: Promise<boolean> },
+  date: string,
+  id: string,
+) {
+  const dayButton = q(el, `[data-day="${date}"]`)!;
+  if (dayButton.getAttribute("aria-expanded") !== "true") dayButton.click();
+  await settle(el);
+  click(el, `[data-session="${id}"]`);
+  await settle(el);
+}
+export async function press(
+  el: HTMLElement & { updateComplete: Promise<boolean> },
+  selector: string,
+) {
+  click(el, selector);
+  await settle(el);
+}
+export const input = (el: HTMLElement, name: string) =>
+  q(el, `[data-field="${name}"]`) as HTMLInputElement;
+export function check(el: HTMLElement, name: string, value: boolean) {
+  const node = input(el, name);
+  expect(node, `no field ${name}`).not.toBeNull();
+  node.checked = value;
+  node.dispatchEvent(new Event("change", { bubbles: true }));
+}
+export const saves = (hass: FakeHass) =>
+  hass.callWS.mock.calls
+    .map((c) => c[0] as Record<string, unknown>)
+    .filter((m) => m.type === "arbeitszeit/save_session")
+    .map(({ type: _type, ...fields }) => fields);

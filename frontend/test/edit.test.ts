@@ -11,7 +11,14 @@ const session: SessionView = {
   note: "",
   source: "manual",
   running: false,
+  ends_with_alarm: false,
+  alarm_unanswered: false,
   confirmed: true,
+  no_credit: false,
+  employer_minutes: null,
+  crosses_cutoff: false,
+  too_long: false,
+  credit_date: null,
   breaks: [],
 };
 describe("validTime", () => {
@@ -50,10 +57,23 @@ describe("buildEditSession", () => {
       buildEditSession(running, { start: "08:30", end: "", note: "" }),
     ).toEqual({ session_id: "abc", start: "2026-12-07 08:30:00" });
   });
-  it("lets an end before the start through: the integration judges that", () => {
-    expect(
-      buildEditSession(session, { start: "08:00", end: "07:00", note: "" }),
-    ).toEqual({ session_id: "abc", end: "2026-12-07 07:00:00" });
+  it("sends nothing for fields that were never touched", () => {
+    expect(buildEditSession(session, { note: "Plan" })).toEqual({
+      session_id: "abc",
+      note: "Plan",
+    });
+  });
+  it("takes a typed end before the start as the following day", () => {
+    expect(buildEditSession(session, { end: "07:00" })).toEqual({
+      session_id: "abc",
+      end: "2026-12-08 07:00:00",
+    });
+  });
+  it("keeps the chosen day, even with the end before the start", () => {
+    expect(buildEditSession(session, { end: "07:00", endDay: 0 })).toEqual({
+      session_id: "abc",
+      end: "2026-12-07 07:00:00",
+    });
   });
 });
 describe("errorMessage", () => {
@@ -92,6 +112,37 @@ describe("overnight sessions", () => {
     expect(
       buildEditSession(night, { start: "23:15", end: "00:40", note: "" }),
     ).toEqual({ session_id: "abc", start: "2026-12-08 23:15:00" });
+  });
+  it("leaves the stored day of a typed time alone", () => {
+    expect(buildEditSession(night, { end: "23:50" })).toEqual({
+      session_id: "abc",
+      end: "2026-12-09 23:50:00",
+    });
+  });
+  it("sends only the start when only the start was typed", () => {
+    expect(buildEditSession(night, { start: "00:10" })).toEqual({
+      session_id: "abc",
+      start: "2026-12-08 00:10:00",
+    });
+  });
+  it("puts the start on the following day when chosen", () => {
+    expect(buildEditSession(night, { start: "00:10", startDay: 1 })).toEqual({
+      session_id: "abc",
+      start: "2026-12-09 00:10:00",
+    });
+  });
+  it("ends a running session on the next day when the end lies before the start", () => {
+    const running = {
+      ...session,
+      start_time: "22:00",
+      end_date: null,
+      end_time: null,
+      running: true,
+    };
+    expect(buildEditSession(running, { end: "00:30" })).toEqual({
+      session_id: "abc",
+      end: "2026-12-08 00:30:00",
+    });
   });
   it("keeps a running session's end alone", () => {
     const running = {

@@ -1,4 +1,27 @@
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const WEEKDAY_NAMES = [
+  "Montag",
+  "Dienstag",
+  "Mittwoch",
+  "Donnerstag",
+  "Freitag",
+  "Samstag",
+  "Sonntag",
+];
+const MONTHS = [
+  "Januar",
+  "Februar",
+  "März",
+  "April",
+  "Mai",
+  "Juni",
+  "Juli",
+  "August",
+  "September",
+  "Oktober",
+  "November",
+  "Dezember",
+];
 const pad = (n: number) => String(n).padStart(2, "0");
 function minutes(hours: number): number {
   return Math.round(hours * 60);
@@ -34,4 +57,16 @@ export function weekLabel(start: string, end: string): string {
 export function weekdayIndex(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
   return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
+}
+export function weekdayName(iso: string): string {
+  return WEEKDAY_NAMES[weekdayIndex(iso)];
+}
+export function rangeLabel(start: string, end: string, today: string): string {
+  const [first, last] = [start, end].map((iso) => iso.split("-").map(Number));
+  const month = (date: number[]) => MONTHS[date[1] - 1];
+  const from =
+    first[1] === last[1] ? `${first[2]}.` : `${first[2]}. ${month(first)}`;
+  const separator = first[1] === last[1] ? "–" : " – ";
+  const year = end.slice(0, 4) === today.slice(0, 4) ? "" : ` ${last[0]}`;
+  return `${from}${separator}${last[2]}. ${month(last)}${year}`;
 }

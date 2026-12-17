@@ -77,6 +77,21 @@
     "no_open_session": {
       "message": "Es läuft keine Sitzung."
     },
+    "break_not_found": {
+      "message": "Diese Pause gibt es nicht mehr."
+    },
+    "break_changed": {
+      "message": "Diese Pause wurde inzwischen geändert."
+    },
+    "ends_with_alarm": {
+      "message": "Das Ende kommt vom Alarm: Er läuft noch."
+    },
+    "alarm_unanswered": {
+      "message": "Ende offen: Bitte die Frage „Einsatz läuft noch?“ am Handy beantworten."
+    },
+    "credit_day_after_save": {
+      "message": "Den Anrechnungstag bitte erst wählen, wenn die Zeiten gespeichert sind."
+    },
     "session_not_found": {
       "message": "Diese Sitzung gibt es nicht."
     },

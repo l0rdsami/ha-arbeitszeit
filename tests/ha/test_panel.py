@@ -1,6 +1,3 @@
-import shutil
-from pathlib import Path
-
 import pytest
 from homeassistant.components import frontend
 from homeassistant.core import HomeAssistant
@@ -278,37 +275,6 @@ async def test_answering_an_unknown_break_is_an_error(hass, hass_ws_client, free
 
     assert msg["success"] is False
     assert msg["error"]["code"] == "not_found"
-
-
-async def test_forms_lists_the_scripts_made_from_the_blueprints(
-    hass, hass_ws_client, freezer
-):
-    await setup(hass, freezer, NOW)
-    client = await admin_client(hass, hass_ws_client)
-    assert (await ok_week(client))["forms"] == {}
-    source = Path(__file__).parents[2] / "blueprints" / "script"
-    target = Path(hass.config.path("blueprints/script/arbeitszeit"))
-    await hass.async_add_executor_job(target.mkdir, 0o755, True, True)
-    for name in ("sitzung_nachtragen", "saldo_korrektur"):
-        await hass.async_add_executor_job(
-            shutil.copy, source / f"{name}.yaml", target / f"{name}.yaml"
-        )
-    scripts = {
-        script_id: {"use_blueprint": {"path": f"arbeitszeit/{name}.yaml", "input": {}}}
-        for script_id, name in (
-            ("my_late_entry", "sitzung_nachtragen"),
-            ("my_balance", "saldo_korrektur"),
-        )
-    }
-    assert await async_setup_component(hass, "script", {"script": scripts})
-    await hass.async_block_till_done()
-
-    result = await ok_week(client)
-
-    assert result["forms"] == {
-        "sitzung_nachtragen": "script.my_late_entry",
-        "saldo_korrektur": "script.my_balance",
-    }
 
 
 async def test_sessions_carry_the_date_their_end_falls_on(
