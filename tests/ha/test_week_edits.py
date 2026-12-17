@@ -140,6 +140,7 @@ async def test_a_running_detected_call_ends_with_its_alarm(
 
     await at(hass, freezer, "10:20", einsatz_alarm="off")
 
+    client = await non_admin_client(hass, hass_ws_client)
     day = (await ok_week(client, week_start=MONDAY))["days"][0]
     (view,) = [s for s in day["sessions"] if s["kind"] == "einsatz"]
     assert view["ends_with_alarm"] is False
