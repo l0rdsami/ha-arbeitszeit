@@ -94,6 +94,36 @@ async def ws_set_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict
 
 @_command(
     {
+        vol.Required("type"): "arbeitszeit/save_session",
+        vol.Required("session_id"): cv.string,
+        vol.Optional("start"): cv.datetime,
+        vol.Optional("end"): cv.datetime,
+        vol.Optional("note"): cv.string,
+        vol.Optional("no_credit"): cv.boolean,
+        vol.Optional("employer_credit_hours"): cv.string,
+        vol.Optional("clear_employer_credit"): cv.boolean,
+        vol.Optional("credit_next_day"): cv.boolean,
+    }
+)
+async def ws_save_session(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+    fields = {k: v for k, v in msg.items() if k not in ("id", "type")}
+    await runtime.save_session(**fields)
+    return {}
+
+
+@_command(
+    {
+        vol.Required("type"): "arbeitszeit/confirm_session",
+        vol.Required("session_id"): cv.string,
+    }
+)
+async def ws_confirm_session(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+    await runtime.confirm_session(msg["session_id"])
+    return {}
+
+
+@_command(
+    {
         vol.Required("type"): "arbeitszeit/export",
         vol.Required("period"): vol.In(PERIODS),
         vol.Optional("from"): cv.date,
@@ -164,6 +194,8 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_week,
         ws_answer_break,
         ws_set_break,
+        ws_save_session,
+        ws_confirm_session,
         ws_subscribe,
         ws_summary,
         ws_detection,

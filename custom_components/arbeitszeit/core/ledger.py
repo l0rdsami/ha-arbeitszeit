@@ -197,16 +197,13 @@ class Ledger:
         return self._credit_day(s)
 
     def carried(self, day: date) -> list[tuple[Session, timedelta]]:
-        found = []
-        for s, part, creditable in self._einsatz_sessions(day):
-            if self._local_date(s.start) == day or not creditable:
-                continue
-            if s.confirmed and not s.no_credit:
-                minutes = s.employer_credit_minutes
-                if minutes is not None:
-                    part = timedelta(minutes=minutes)
-                found.append((s, part))
-        return sorted(found, key=lambda item: item[0].start)
+        target = timedelta(minutes=self._target(day))
+        calls = self._einsatz_sessions(day)
+        return [
+            (s, part)
+            for s, part in self._shares(calls, target, self._worked(day))
+            if part > ZERO and self._local_date(s.start) != day
+        ]
 
     def needs_manual(self, s: Session) -> bool:
         last = self._last_instant(s)
@@ -252,28 +249,32 @@ class Ledger:
                 found.append((s, part, creditable))
         return found
 
-    def _credit(
+    def _shares(
         self,
         calls: list[tuple[Session, timedelta, bool]],
         target: timedelta,
         worked: timedelta,
-    ) -> timedelta:
+    ) -> list[tuple[Session, timedelta]]:
         if not self._crediting:
-            return ZERO
-        eligible = [
-            (s, d) for s, d, ok in calls if ok and s.confirmed and not s.no_credit
-        ]
-        employer = sum(
-            (
-                timedelta(minutes=s.employer_credit_minutes)
-                for s, _ in eligible
-                if s.employer_credit_minutes is not None
-            ),
-            ZERO,
+            return []
+        eligible = sorted(
+            ((s, d) for s, d, ok in calls if ok and s.confirmed and not s.no_credit),
+            key=lambda call: call[0].start,
         )
-        rest = sum((d for s, d in eligible if s.employer_credit_minutes is None), ZERO)
-        room = max(ZERO, target - worked - employer)
-        return employer + min(rest, room)
+        employer = {
+            s.id: timedelta(minutes=s.employer_credit_minutes)
+            for s, _ in eligible
+            if s.employer_credit_minutes is not None
+        }
+        room = max(ZERO, target - worked - sum(employer.values(), ZERO))
+        shares = []
+        for s, duration in eligible:
+            part = employer.get(s.id)
+            if part is None:
+                part = min(duration, room)
+                room -= part
+            shares.append((s, part))
+        return shares
 
     def day(self, day: date) -> DayFigures:
         target = timedelta(minutes=self._target(day))
@@ -284,7 +285,7 @@ class Ledger:
             target=target,
             worked=worked,
             einsatz=sum((d for _, d, _ in calls), ZERO),
-            credit=self._credit(calls, target, worked),
+            credit=sum((c for _, c in self._shares(calls, target, worked)), ZERO),
             excluded=self._absences.get(day) is AbsenceKind.BUEROTAG,
             booked=self._bookings.get(day),
             flex=self._absences.get(day) is AbsenceKind.GLEITTAG,
