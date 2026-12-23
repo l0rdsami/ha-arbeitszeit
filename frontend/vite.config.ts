@@ -10,7 +10,7 @@ export default defineConfig({
       formats: ["es"],
       fileName: () => "arbeitszeit.js",
     },
-    rollupOptions: { output: { inlineDynamicImports: true } },
+    rolldownOptions: { output: { codeSplitting: false, minify: true } },
   },
   test: {
     environment: "happy-dom",
