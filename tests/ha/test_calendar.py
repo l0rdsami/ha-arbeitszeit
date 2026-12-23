@@ -360,7 +360,7 @@ async def test_the_option_removes_and_restores_the_entity_and_keeps_the_data(
     ]
 
 
-async def fire_calendar_end_trigger(hass, entry, fired_calls):
+async def fire_calendar_end_trigger(hass, entry):
     assert await async_setup_component(
         hass,
         "automation",
@@ -391,7 +391,7 @@ async def test_the_calendar_end_trigger_does_not_fire_while_a_session_is_open(
     entry = await setup(hass, freezer, NOW)
     await call(hass, "start", start_time="2026-12-07 15:00:00")
     fired = async_mock_service(hass, "test", "fired")
-    await fire_calendar_end_trigger(hass, entry, fired)
+    await fire_calendar_end_trigger(hass, entry)
     try:
         await advance(hass, freezer, NOW, "2026-12-07 17:00")
         assert fired == []
