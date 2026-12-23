@@ -11,7 +11,6 @@ from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_capture_events,
     async_fire_time_changed,
-    async_mock_service,
 )
 
 from custom_components.arbeitszeit.runtime import Runtime
@@ -20,16 +19,12 @@ from custom_components.arbeitszeit.store import ArbeitszeitStore
 from ._export import parsed
 from ._helpers import call, local, move_to, setup
 from ._store_data import KEY, file_of, populated, stored
+from .test_notifications import SCRIPT, phone_of
 from .test_options_flow import open_step, submit
 
-SCRIPT = "script.test_notify_people"
 ON = {"notify_script": SCRIPT}
 TAP = "mobile_app_notification_action"
 MONDAY = "2026-12-07"
-
-
-def phone_of(hass) -> list:
-    return async_mock_service(hass, "script", "test_notify_people")
 
 
 def reports(hass) -> list:

@@ -22,7 +22,7 @@ from ._detect import (
 from ._helpers import DOMAIN, call, entity_id, hours, local, state
 from ._store_data import stored
 from .test_detection_restart import restart
-from .test_live_mode import cleared_tags
+from .test_live_mode import cleared_tags, of_tag
 from .test_notifications import ON, notify_calls, phone_of, v
 
 EINSATZ = {
@@ -51,11 +51,7 @@ async def leave_for_call(hass, freezer, alarm: str, leaves: str) -> None:
 
 
 def sent(calls, tag: str = TAG) -> list:
-    return [
-        c
-        for c in calls
-        if v(c)["data"].get("tag") == tag and v(c)["message"] != "clear_notification"
-    ]
+    return of_tag(calls, tag)
 
 
 async def test_a_call_that_starts_when_leaving_home_closes_the_work_session(

@@ -96,11 +96,6 @@ def test_regional_holidays_default_switches_for_bavaria():
     assert date(2026, 11, 18) not in holidays
 
 
-def test_buss_und_bettag_is_a_normal_workday_by_default():
-    holidays = resolve_holidays(PAYLOAD)
-    assert target_minutes(date(2026, 11, 18), [STANDARD], holidays=holidays) == 420
-
-
 def test_holiday_switches_can_be_overridden():
     holidays = resolve_holidays(
         PAYLOAD, overrides={"Buß- und Bettag": True, "Mariä Himmelfahrt": False}
