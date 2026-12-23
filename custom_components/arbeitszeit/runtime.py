@@ -1,5 +1,4 @@
 import functools
-import hashlib
 import logging
 import uuid
 from collections import Counter
@@ -40,7 +39,7 @@ from .core.validation import ValidationError
 from .engine import Engine, detection_signature, engine_wanted
 from .export import async_export
 from .holidays import async_fetch_year
-from .notifier import async_send, spawn_send
+from .notifier import spawn_send
 from .texts import ABSENCE_LABELS, WEEKDAYS, fill, translations
 
 if TYPE_CHECKING:
@@ -194,8 +193,7 @@ class Runtime:
     def _receipt(self, receipt: bool, message: str) -> None:
         if receipt:
             data = {"channel": "Arbeitszeit", "tag": RECEIPT_TAG}
-            send = async_send(self.hass, self.entry, "Arbeitszeit", message, data)
-            spawn_send(self.hass, self.entry, send, "receipt")
+            spawn_send(self.hass, self.entry, "receipt", message, data)
 
     def _created(self) -> date:
         return self._local(self.entry.created_at).date()
@@ -941,30 +939,18 @@ class Runtime:
         return [*rest, MailImport(uid, sequence, ids)]
 
     def _mail_tag(self, uid: str) -> str:
-        return "arbeitszeit_mail_" + hashlib.sha256(uid.encode()).hexdigest()[:12]
+        return "arbeitszeit_mail_" + sha256(uid.encode()).hexdigest()[:12]
 
     def _mail_clear(self, uid: str) -> None:
         data = {"tag": self._mail_tag(uid)}
-        spawn_send(
-            self.hass,
-            self.entry,
-            async_send(
-                self.hass, self.entry, "Arbeitszeit", "clear_notification", data
-            ),
-            "mail clear",
-        )
+        spawn_send(self.hass, self.entry, "mail clear", "clear_notification", data)
 
     async def _mail_notice(self, key: str, uid: str, **placeholders: str) -> None:
         texts = await translations(self.hass, "common")
         data = {"channel": "Arbeitszeit", "tag": self._mail_tag(uid)}
         message = fill(texts.get(key, key), placeholders)
         title = texts.get("mail_title", "Arbeitszeit")
-        spawn_send(
-            self.hass,
-            self.entry,
-            async_send(self.hass, self.entry, title, message, data),
-            "mail notice",
-        )
+        spawn_send(self.hass, self.entry, "mail notice", message, data, title)
 
     @_translated
     async def adjust_balance(

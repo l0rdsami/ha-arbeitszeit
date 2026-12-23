@@ -51,7 +51,7 @@ from .core.model import (
     TrackerSnapshot,
     TrackerState,
 )
-from .notifier import async_send, spawn_send
+from .notifier import spawn_send
 from .store import LearnerStore
 
 if TYPE_CHECKING:
@@ -409,14 +409,14 @@ class Engine:
             self._notify(result.notice)
 
     def _notify(self, message: str) -> None:
-        title, entry = "Arbeitszeit: Erkennung", self.runtime.entry
-
-        async def send() -> None:
-            await async_send(
-                self.hass, entry, title, message, {"channel": "Arbeitszeit"}
-            )
-
-        spawn_send(self.hass, entry, send(), "notice")
+        spawn_send(
+            self.hass,
+            self.runtime.entry,
+            "notice",
+            message,
+            {"channel": "Arbeitszeit"},
+            "Arbeitszeit: Erkennung",
+        )
 
     def _run(
         self, event: tracker.Event, at: datetime, hold: bool = False
