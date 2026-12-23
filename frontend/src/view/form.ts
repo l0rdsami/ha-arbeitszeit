@@ -95,6 +95,9 @@ export abstract class FormElement extends LitElement {
   createRenderRoot() {
     return this;
   }
+  protected refusal(err: unknown): string {
+    return errorMessage(err, (key, values) => this.hass!.localize(key, values));
+  }
   protected async send(call: () => Promise<unknown>): Promise<boolean> {
     if (this._sending) return false;
     this._sending = true;
@@ -103,9 +106,7 @@ export abstract class FormElement extends LitElement {
       await call();
       return true;
     } catch (err) {
-      this._error = errorMessage(err, (key, values) =>
-        this.hass!.localize(key, values),
-      );
+      this._error = this.refusal(err);
       return false;
     } finally {
       this._sending = false;

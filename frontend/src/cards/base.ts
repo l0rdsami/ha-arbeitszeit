@@ -65,12 +65,6 @@ export const cardStyles = css`
     background: var(--secondary-background-color);
     color: var(--secondary-text-color);
   }
-  .buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-left: auto;
-  }
   button {
     font: inherit;
     min-height: 40px;
@@ -91,24 +85,9 @@ export const cardStyles = css`
     border-color: var(--error-color, #db4437);
     color: #fff;
   }
-  input {
-    font: inherit;
-    padding: 8px;
-    border: 1px solid var(--divider-color);
-    border-radius: 8px;
-    background: var(--card-background-color, #fff);
-    color: var(--primary-text-color);
-  }
   @container (max-width: 400px) {
     .card {
       padding: 8px 10px 12px;
-    }
-    .buttons {
-      width: 100%;
-      margin-left: 0;
-    }
-    .buttons button {
-      flex: 1;
     }
   }
 `;
@@ -152,7 +131,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
   }
   connectedCallback() {
     super.connectedCallback();
-    this._timer = setInterval(this._refresh, REFRESH_MS);
+    this._timer = setInterval(this._reload, REFRESH_MS);
     void this._subscribe();
   }
   disconnectedCallback() {
@@ -161,15 +140,12 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     this._unsubscribe?.();
     this._unsubscribe = undefined;
   }
-  private _refresh = () => {
-    void this._load();
-  };
   private async _subscribe() {
     const hass = this.hass;
     if (!hass?.connection || this._unsubscribe || this._subscribing) return;
     this._subscribing = true;
     try {
-      const stop = await hass.connection.subscribeMessage(this._refresh, {
+      const stop = await hass.connection.subscribeMessage(this._reload, {
         type: "arbeitszeit/subscribe",
       });
       if (this.isConnected) this._unsubscribe = stop;
