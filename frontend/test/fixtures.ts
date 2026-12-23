@@ -128,11 +128,6 @@ export const WEEK: WeekData = {
     },
   ],
 };
-export const EMPTY_WEEK: WeekData = {
-  ...WEEK,
-  days: [0, 1, 2, 3, 4, 5, 6].map((i) => day(i)),
-  pending_breaks: [],
-};
 export type FakeHass = Hass & {
   callWS: ReturnType<typeof vi.fn>;
   callService: ReturnType<typeof vi.fn>;
