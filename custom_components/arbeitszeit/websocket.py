@@ -15,7 +15,7 @@ from .const import DOMAIN, SIGNAL_UPDATED
 from .core.model import BreakStatus
 from .engine import signal_values
 from .export import PERIODS, SIGNED_FOR, URL
-from .sensor import h, iso, period, status_of
+from .sensor import h, iso, period
 from .texts import refusal
 
 if TYPE_CHECKING:
@@ -60,7 +60,7 @@ def _command(schema: dict):
 
 def _state(runtime: Runtime) -> dict[str, Any]:
     return {
-        "status": status_of(runtime.summarise()),
+        "status": runtime.status(),
         "running": runtime.running(),
         "token": runtime.token(),
     }

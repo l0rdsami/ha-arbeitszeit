@@ -57,6 +57,11 @@ PICKER_DAYS = 14
 KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 NOTHING = {"created": 0, "removed": 0}
 RECEIPT_TAG = "arbeitszeit_beleg"
+TRACKER_STATUS = {
+    TrackerState.WORKING: "arbeitet",
+    TrackerState.AWAY: "weg",
+    TrackerState.ASKING: "nachfrage",
+}
 
 
 def hours(value: timedelta | None) -> float | None:
@@ -77,9 +82,8 @@ class Summary:
     open_session: Session | None
     needs_credit_day: list[Session]
     needs_manual: list[Session]
-    tracker_state: TrackerState = TrackerState.IDLE
-    einsatz_running: bool = False
-    away_since: datetime | None = None
+    status: str
+    away_since: datetime | None
 
 
 def _translated(func):
@@ -284,8 +288,8 @@ class Runtime:
             None,
         )
 
-    def _running_session(self) -> Session | None:
-        call = next(
+    def _running_call(self) -> Session | None:
+        return next(
             (
                 s
                 for s in self.data.sessions
@@ -293,7 +297,17 @@ class Runtime:
             ),
             None,
         )
-        return call or self.open_work()
+
+    def _running_session(self) -> Session | None:
+        return self._running_call() or self.open_work()
+
+    def status(self) -> str:
+        if self._running_call():
+            return "einsatz"
+        return TRACKER_STATUS.get(
+            self.engine and self.engine.snapshot.state,
+            "arbeitet" if self.open_work() else "inaktiv",
+        )
 
     def running(self) -> dict[str, Any] | None:
         if (session := self._running_session()) is None:
@@ -318,29 +332,21 @@ class Runtime:
             for f in week_days
         )
         balance, balance_incl_today = ledger.balances()
-        engine = self.engine
-        reports = engine is not None
         return Summary(
             today=ledger.day(today),
             week=ledger.period(week_days),
             month=ledger.month(today),
             balance=balance,
             balance_incl_today=balance_incl_today,
-            booked_diff_week=sum(
-                (f.diff for f in week_days if f.diff is not None), timedelta()
-            ),
+            booked_diff_week=ledger.booked_diff(week_days),
             booked_diff_total=ledger.booked_diff_total(),
             days_without_booking=missing,
             week_days=week_days,
             open_session=self.open_work(),
             needs_credit_day=ledger.needs_credit_day(),
             needs_manual=ledger.needs_manual_handling(),
-            einsatz_running=any(
-                s.kind is SessionKind.EINSATZ and s.end is None and s.confirmed
-                for s in self.data.sessions
-            ),
-            tracker_state=engine.snapshot.state if reports else TrackerState.IDLE,
-            away_since=engine.snapshot.away_since if reports else None,
+            status=self.status(),
+            away_since=self.engine and self.engine.snapshot.away_since,
         )
 
     def week_view(self, any_day: date) -> dict[str, Any]:

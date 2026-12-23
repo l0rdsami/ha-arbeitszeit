@@ -9,7 +9,6 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import EntityCategory, UnitOfPower, UnitOfTime
 
-from .core.model import TrackerState
 from .engine import signal_values
 from .entity import ArbeitszeitEntity, DetectionEntity, remove_stale
 from .runtime import hours as h
@@ -28,19 +27,6 @@ if TYPE_CHECKING:
 STATUS_OPTIONS = ["inaktiv", "arbeitet", "weg", "nachfrage", "einsatz"]
 VERDICTS = ["arbeit", "pc_aktiv", "unbekannt", "keine_arbeit"]
 DETECTION_KEYS = ("detection", "base_load", "sleep_delta")
-TRACKER_STATUS = {
-    TrackerState.WORKING: "arbeitet",
-    TrackerState.AWAY: "weg",
-    TrackerState.ASKING: "nachfrage",
-}
-
-
-def status_of(s: Summary) -> str:
-    if s.einsatz_running:
-        return "einsatz"
-    return TRACKER_STATUS.get(
-        s.tracker_state, "arbeitet" if s.open_session else "inaktiv"
-    )
 
 
 def period(p: PeriodFigures) -> dict[str, float]:
@@ -93,7 +79,7 @@ DESCRIPTIONS = [
         translation_key="status",
         device_class=SensorDeviceClass.ENUM,
         options=STATUS_OPTIONS,
-        value=status_of,
+        value=lambda s: s.status,
         attributes=lambda s: {
             "sitzung_beginn": iso(s.open_session and s.open_session.start),
             "weg_seit": iso(s.away_since),

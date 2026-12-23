@@ -372,7 +372,8 @@ def test_a_buerotag_is_left_out_of_the_week_and_a_gleittag_costs_the_target():
     assert led.day(MON).excluded
     assert led.day(MON).worked == h(2)
     assert (led.day(TUE).target, led.day(TUE).delta) == (h(7), -h(7))
-    assert (led.week(MON).credited, led.week(MON).target) == (h(21), h(28))
+    week = led.period(led.week_days(MON))
+    assert (week.credited, week.target) == (h(21), h(28))
 
 
 @pytest.mark.parametrize(
@@ -429,8 +430,8 @@ def test_a_buerotag_is_left_out_of_the_week_and_a_gleittag_costs_the_target():
 def test_the_booked_difference_counts_only_booked_days(sessions, kw, day, diff, week):
     led = ledger(sessions, **kw)
 
-    assert led.booked_diff(day) == diff
-    assert led.booked_diff_week(day) == week
+    assert led.day(day).diff == diff
+    assert led.booked_diff(led.week_days(day)) == week
 
 
 def test_booked_diff_total_runs_from_the_start_date():
@@ -455,7 +456,7 @@ def test_week_runs_monday_to_sunday_and_sums_credited_time():
             work(date(2026, 12, 14), 8, 15),
         ]
     )
-    week = led.week(WED)
+    week = led.period(led.week_days(WED))
     assert week.worked == h(11)
     assert week.credited == h(11)
     assert week.target == h(35)
