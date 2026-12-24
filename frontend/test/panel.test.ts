@@ -6,6 +6,7 @@ import {
   click,
   day,
   fakeHass,
+  input,
   openSession,
   press,
   saves,
@@ -46,11 +47,6 @@ async function mount(hass: Hass) {
   document.body.appendChild(el);
   await settle(el);
   return el;
-}
-function field(el: HTMLElement, name: string): HTMLInputElement {
-  const node = q(el, `[data-field=${name}]`);
-  expect(node, `no field ${name}`).not.toBeNull();
-  return node as HTMLInputElement;
 }
 function errorText(el: HTMLElement): string {
   const node = q(el, "[data-error]");
@@ -97,7 +93,7 @@ describe("the panel", () => {
     expect(errorText(el)).toBe(
       "Die Sitzung überschneidet sich mit einer anderen Sitzung",
     );
-    expect(field(el, "start").value).toBe("07:00");
+    expect(input(el, "start").value).toBe("07:00");
     await save("08:15");
     expect(saves(hass).at(-1)).toEqual({
       session_id: "s1",
@@ -198,7 +194,7 @@ describe("edits and refresh", () => {
       await press(el, "[data-action=menu]");
     }
     function choose(el: HTMLElement, value: string) {
-      const select = field(el, "export-period") as unknown as HTMLSelectElement;
+      const select = input(el, "export-period") as unknown as HTMLSelectElement;
       select.value = value;
       select.dispatchEvent(new Event("change"));
     }

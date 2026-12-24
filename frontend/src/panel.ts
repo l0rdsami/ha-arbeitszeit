@@ -1,7 +1,7 @@
 import { css, html, nothing } from "lit";
 import { formatDay } from "./logic/format";
 import type { PendingBreak, WeekData } from "./types";
-import { button } from "./view/form";
+import { button, errorBox } from "./view/form";
 import "./view/status-bar";
 import { barStyles } from "./view/status-bar";
 import { ArbeitszeitView } from "./view/week-view";
@@ -59,8 +59,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
         <h1>Arbeitszeit</h1>
       </div>
       <main>
-        ${this._renderError(this._error)}
-        ${this._renderError(this._actionError)}
+        ${errorBox(this._error)} ${errorBox(this._actionError)}
         ${
           week
             ? html`<section class="box current">

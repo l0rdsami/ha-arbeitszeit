@@ -82,9 +82,8 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     const week = this._data;
     const before = changed.get("_data") as WeekData | undefined;
     if (before && week && before.week_start !== week.week_start) {
-      this._openDay = this._openSession = undefined;
-      this._message = "";
-      this._gone = false;
+      this._openDay = undefined;
+      this._show();
     }
     if (changed.has("_data") && week && this._openDay === undefined)
       this._openDay = week.days.some((d) => d.date === week.today)
@@ -112,24 +111,23 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     return { start: shiftWeek(from, weeks) };
   }
 
+  private _show(session?: string) {
+    this._openSession = session;
+    this._message = "";
+    this._gone = false;
+  }
   private async _go(weeks: number | "today") {
     this._target = this._next(weeks);
     this._openDay = undefined;
-    this._openSession = undefined;
-    this._message = "";
-    this._gone = false;
+    this._show();
     await this._load();
   }
   private _toggleDay(date: string) {
     this._openDay = this._openDay === date ? null : date;
-    this._openSession = undefined;
-    this._message = "";
-    this._gone = false;
+    this._show();
   }
   private _toggleSession(id: string) {
-    this._openSession = this._openSession === id ? undefined : id;
-    this._message = "";
-    this._gone = false;
+    this._show(this._openSession === id ? undefined : id);
   }
   private _changed = (e: CustomEvent<string>) => {
     this._message = e.detail;
