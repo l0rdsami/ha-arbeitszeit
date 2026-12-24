@@ -171,7 +171,7 @@ class Sim:
     def session(self, index=0):
         return list(self.sessions.values())[index]
 
-    def worked(self, day=MON):
+    def _day(self, day):
         ledger = Ledger(
             sessions=list(self.sessions.values()),
             schedules=[STANDARD],
@@ -179,17 +179,13 @@ class Sim:
             now=t(23, 59, day=day.day),
             base=BalanceBase(start_date=day),
         )
-        return ledger.day(day).worked
+        return ledger.day(day)
+
+    def worked(self, day=MON):
+        return self._day(day).worked
 
     def credit(self, day=MON):
-        ledger = Ledger(
-            sessions=list(self.sessions.values()),
-            schedules=[STANDARD],
-            tz=TZ,
-            now=t(23, 59, day=day.day),
-            base=BalanceBase(start_date=day),
-        )
-        return ledger.day(day).credit
+        return self._day(day).credit
 
 
 def h(hours=0, minutes=0):

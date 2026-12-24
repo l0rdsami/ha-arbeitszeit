@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -17,6 +17,8 @@ from custom_components.arbeitszeit.core.model import (
     SessionKind,
 )
 
+from .tracker_sim import h
+
 TZ = ZoneInfo("Europe/Berlin")
 STANDARD = Schedule(
     valid_from=date(2026, 1, 1), minutes=(420, 420, 420, 420, 420, 0, 0)
@@ -26,10 +28,6 @@ SAT_NOON = datetime(2026, 12, 12, 12, 0, tzinfo=TZ)
 TUE_NOON = datetime(2026, 12, 8, 12, 0, tzinfo=TZ)
 
 MON, TUE, WED, THU, FRI, SAT = (date(2026, 12, d) for d in (7, 8, 9, 10, 11, 12))
-
-
-def h(hours=0, minutes=0):
-    return timedelta(hours=hours, minutes=minutes)
 
 
 def local(day, hour, minute=0):
