@@ -88,8 +88,8 @@ def _dec_fields(cls: type, data: dict[str, Any]) -> dict[str, Any]:
     return {k: _dec(t, data[k]) for k, t in _hints(cls).items() if k in data}
 
 
-def data_to_dict(data: StoreData, now: datetime | None = None) -> dict[str, Any]:
-    cutoff = (now or dt_util.utcnow()) - timedelta(days=DETECTION_LOG_DAYS)
+def data_to_dict(data: StoreData) -> dict[str, Any]:
+    cutoff = dt_util.utcnow() - timedelta(days=DETECTION_LOG_DAYS)
     log = [e for e in data.detection_log if e.at >= cutoff]
     return _enc(replace(data, detection_log=log))
 
@@ -107,11 +107,11 @@ class _Store(Store[dict[str, Any]]):
         return old_data
 
 
-def _store(hass: HomeAssistant, key: str = STORAGE_KEY) -> _Store:
+def _store(hass: HomeAssistant) -> _Store:
     return _Store(
         hass,
         STORAGE_VERSION,
-        key,
+        STORAGE_KEY,
         minor_version=STORAGE_MINOR_VERSION,
         atomic_writes=True,
     )

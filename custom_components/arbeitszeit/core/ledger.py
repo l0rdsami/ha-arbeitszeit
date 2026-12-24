@@ -318,9 +318,6 @@ class Ledger:
             target=sum((f.target for f in figures), ZERO),
         )
 
-    def week(self, day: date) -> PeriodFigures:
-        return self.period(self.week_days(day))
-
     @property
     def start_date(self) -> date:
         return self._base.start_date
@@ -391,16 +388,12 @@ class Ledger:
             )
         return rows
 
-    def booked_diff(self, day: date) -> timedelta | None:
-        return self.day(day).diff
-
-    def booked_diff_week(self, day: date) -> timedelta:
-        return _sum_diffs(self.week_days(day))
+    @staticmethod
+    def booked_diff(days: Iterable[DayFigures]) -> timedelta:
+        return sum((f.diff for f in days if f.diff is not None), ZERO)
 
     def booked_diff_total(self) -> timedelta:
         start, today = self._base.start_date, self.today
-        return _sum_diffs(self.day(d) for d in self._bookings if start <= d <= today)
-
-
-def _sum_diffs(days: Iterable[DayFigures]) -> timedelta:
-    return sum((f.diff for f in days if f.diff is not None), ZERO)
+        return self.booked_diff(
+            self.day(d) for d in self._bookings if start <= d <= today
+        )

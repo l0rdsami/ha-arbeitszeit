@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -123,10 +123,16 @@ async def async_send(
 def spawn_send(
     hass: HomeAssistant,
     entry: ArbeitszeitConfigEntry,
-    coro: Coroutine[Any, Any, Any],
     name: str,
+    message: str,
+    data: dict[str, Any],
+    title: str = "Arbeitszeit",
 ) -> None:
-    entry.async_create_background_task(hass, coro, f"arbeitszeit send {name}")
+    entry.async_create_background_task(
+        hass,
+        async_send(hass, entry, title, message, data),
+        f"arbeitszeit send {name}",
+    )
 
 
 def _button(action: str, title: str, **extra: str) -> dict[str, str]:
@@ -167,9 +173,6 @@ class Notifier:
             unsub()
         self._unsubs.clear()
 
-    async def _send(self, message: str, data: dict[str, Any]) -> None:
-        await async_send(self.hass, self.entry, "Arbeitszeit", message, data)
-
     def _push(
         self,
         name: str,
@@ -183,13 +186,19 @@ class Notifier:
             data["tag"] = tag
         if actions:
             data["actions"] = actions
-        spawn_send(self.hass, self.entry, self._send(message, data), name)
+        spawn_send(self.hass, self.entry, name, message, data)
 
     def _clear_tag(self, tag: str) -> None:
         if self.active:
             self.entry.async_create_task(
                 self.hass,
-                self._send("clear_notification", {"tag": tag}),
+                async_send(
+                    self.hass,
+                    self.entry,
+                    "Arbeitszeit",
+                    "clear_notification",
+                    {"tag": tag},
+                ),
                 "arbeitszeit send clear question",
             )
 
@@ -461,7 +470,7 @@ class Notifier:
             (b for _, b in self.runtime.waiting_breaks()), key=lambda b: b.start
         )
         shows = self._question_shows
-        if shows not in (None, "stop") and any(b.id == shows for b in pending):
+        if any(b.id == shows for b in pending):
             return
         if pending:
             self._ask_break(pending[0].id, pending[0].start, pending[0].end)

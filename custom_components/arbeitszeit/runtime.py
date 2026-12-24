@@ -1,5 +1,4 @@
 import functools
-import hashlib
 import logging
 import uuid
 from collections import Counter
@@ -40,7 +39,7 @@ from .core.validation import ValidationError
 from .engine import Engine, detection_signature, engine_wanted
 from .export import async_export
 from .holidays import async_fetch_year
-from .notifier import async_send, spawn_send
+from .notifier import spawn_send
 from .texts import ABSENCE_LABELS, WEEKDAYS, fill, translations
 
 if TYPE_CHECKING:
@@ -58,6 +57,11 @@ PICKER_DAYS = 14
 KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 NOTHING = {"created": 0, "removed": 0}
 RECEIPT_TAG = "arbeitszeit_beleg"
+TRACKER_STATUS = {
+    TrackerState.WORKING: "arbeitet",
+    TrackerState.AWAY: "weg",
+    TrackerState.ASKING: "nachfrage",
+}
 
 
 def hours(value: timedelta | None) -> float | None:
@@ -78,9 +82,8 @@ class Summary:
     open_session: Session | None
     needs_credit_day: list[Session]
     needs_manual: list[Session]
-    tracker_state: TrackerState = TrackerState.IDLE
-    einsatz_running: bool = False
-    away_since: datetime | None = None
+    status: str
+    away_since: datetime | None
 
 
 def _translated(func):
@@ -194,8 +197,7 @@ class Runtime:
     def _receipt(self, receipt: bool, message: str) -> None:
         if receipt:
             data = {"channel": "Arbeitszeit", "tag": RECEIPT_TAG}
-            send = async_send(self.hass, self.entry, "Arbeitszeit", message, data)
-            spawn_send(self.hass, self.entry, send, "receipt")
+            spawn_send(self.hass, self.entry, "receipt", message, data)
 
     def _created(self) -> date:
         return self._local(self.entry.created_at).date()
@@ -286,8 +288,8 @@ class Runtime:
             None,
         )
 
-    def _running_session(self) -> Session | None:
-        call = next(
+    def _running_call(self) -> Session | None:
+        return next(
             (
                 s
                 for s in self.data.sessions
@@ -295,7 +297,17 @@ class Runtime:
             ),
             None,
         )
-        return call or self.open_work()
+
+    def _running_session(self) -> Session | None:
+        return self._running_call() or self.open_work()
+
+    def status(self) -> str:
+        if self._running_call():
+            return "einsatz"
+        return TRACKER_STATUS.get(
+            self.engine and self.engine.snapshot.state,
+            "arbeitet" if self.open_work() else "inaktiv",
+        )
 
     def running(self) -> dict[str, Any] | None:
         if (session := self._running_session()) is None:
@@ -320,29 +332,21 @@ class Runtime:
             for f in week_days
         )
         balance, balance_incl_today = ledger.balances()
-        engine = self.engine
-        reports = engine is not None
         return Summary(
             today=ledger.day(today),
             week=ledger.period(week_days),
             month=ledger.month(today),
             balance=balance,
             balance_incl_today=balance_incl_today,
-            booked_diff_week=sum(
-                (f.diff for f in week_days if f.diff is not None), timedelta()
-            ),
+            booked_diff_week=ledger.booked_diff(week_days),
             booked_diff_total=ledger.booked_diff_total(),
             days_without_booking=missing,
             week_days=week_days,
             open_session=self.open_work(),
             needs_credit_day=ledger.needs_credit_day(),
             needs_manual=ledger.needs_manual_handling(),
-            einsatz_running=any(
-                s.kind is SessionKind.EINSATZ and s.end is None and s.confirmed
-                for s in self.data.sessions
-            ),
-            tracker_state=engine.snapshot.state if reports else TrackerState.IDLE,
-            away_since=engine.snapshot.away_since if reports else None,
+            status=self.status(),
+            away_since=self.engine and self.engine.snapshot.away_since,
         )
 
     def week_view(self, any_day: date) -> dict[str, Any]:
@@ -941,30 +945,18 @@ class Runtime:
         return [*rest, MailImport(uid, sequence, ids)]
 
     def _mail_tag(self, uid: str) -> str:
-        return "arbeitszeit_mail_" + hashlib.sha256(uid.encode()).hexdigest()[:12]
+        return "arbeitszeit_mail_" + sha256(uid.encode()).hexdigest()[:12]
 
     def _mail_clear(self, uid: str) -> None:
         data = {"tag": self._mail_tag(uid)}
-        spawn_send(
-            self.hass,
-            self.entry,
-            async_send(
-                self.hass, self.entry, "Arbeitszeit", "clear_notification", data
-            ),
-            "mail clear",
-        )
+        spawn_send(self.hass, self.entry, "mail clear", "clear_notification", data)
 
     async def _mail_notice(self, key: str, uid: str, **placeholders: str) -> None:
         texts = await translations(self.hass, "common")
         data = {"channel": "Arbeitszeit", "tag": self._mail_tag(uid)}
         message = fill(texts.get(key, key), placeholders)
         title = texts.get("mail_title", "Arbeitszeit")
-        spawn_send(
-            self.hass,
-            self.entry,
-            async_send(self.hass, self.entry, title, message, data),
-            "mail notice",
-        )
+        spawn_send(self.hass, self.entry, "mail notice", message, data, title)
 
     @_translated
     async def adjust_balance(

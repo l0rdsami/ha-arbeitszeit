@@ -43,6 +43,9 @@ def session(sid, start, end, kind=SessionKind.WORK):
         ("0.333", 20),
         (" 7:15 ", 435),
         ("12:00", 720),
+        (",5", 30),
+        (".5", 30),
+        (",25", 15),
     ],
 )
 def test_hours_are_parsed_to_minutes(text, minutes):
@@ -55,11 +58,6 @@ def test_hours_are_parsed_to_minutes(text, minutes):
 )
 def test_signed_hours_are_parsed_when_negative_is_allowed(text, minutes):
     assert parse_hours(text, allow_negative=True) == minutes
-
-
-@pytest.mark.parametrize(("text", "minutes"), [(",5", 30), (".5", 30), (",25", 15)])
-def test_hours_without_a_leading_digit_are_parsed(text, minutes):
-    assert parse_hours(text) == minutes
 
 
 def test_a_signed_fraction_without_a_leading_digit_is_parsed():

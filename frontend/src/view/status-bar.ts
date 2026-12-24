@@ -1,5 +1,4 @@
 import { css, html, nothing } from "lit";
-import { errorMessage } from "../logic/edit";
 import { formatHours, weekdayName } from "../logic/format";
 import type { Current, Running, Status } from "../types";
 import { FormElement, errorBox } from "./form";
@@ -72,9 +71,7 @@ export class StatusBar extends FormElement {
         shown,
       });
     } catch (err) {
-      refusal = errorMessage(err, (key, values) =>
-        this.hass!.localize(key, values),
-      );
+      refusal = this.refusal(err);
     }
     if (this.lock.tap !== tap) return;
     this._error = refusal;
