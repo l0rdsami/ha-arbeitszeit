@@ -18,7 +18,6 @@ MONTHS = (
     "November",
     "Dezember",
 )
-KIND_LABELS = {kind.value: label for kind, label in ABSENCE_LABELS.items()}
 
 
 def clock(value: float) -> str:
@@ -31,9 +30,13 @@ def signed(value: float) -> str:
     return f"{sign}{clock(value)}"
 
 
+def day_label(day: date) -> str:
+    return f"{WEEKDAYS[day.weekday()]} {day:%d.%m.}"
+
+
 def daily(data: dict, today: date) -> str:
     day = date.fromisoformat(data["date"])
-    label = "Heute" if day == today else f"{WEEKDAYS[day.weekday()]} {day:%d.%m.}"
+    label = "Heute" if day == today else day_label(day)
     delta = "" if data["delta_h"] is None else f" ({signed(data['delta_h'])})"
     return (
         f"{label} {clock(data['tracked_h'])} h{delta},"
@@ -49,7 +52,7 @@ def monthly(data: dict) -> str:
         f" Saldo {signed(data['balance_h'])} h"
     )
     absences = [
-        f"{KIND_LABELS.get(kind, kind)} {n} {'Tag' if n == 1 else 'Tage'}"
+        f"{ABSENCE_LABELS.get(kind, kind)} {n} {'Tag' if n == 1 else 'Tage'}"
         for kind, n in data["absences"].items()
     ]
     return text + (f"\nAbwesenheiten: {', '.join(absences)}" if absences else "")

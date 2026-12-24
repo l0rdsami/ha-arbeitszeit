@@ -65,13 +65,11 @@ def encode(calib: Calibration, learner: LearnerState) -> dict[str, Any]:
         "learner": {
             "desk_free_since": _encode_moment(learner.desk_free_since),
             "last_at": _encode_moment(learner.last_at),
-            "quiet": [_tenths(x) for x in learner.quiet],
             "quiet_off": [int(x) for x in learner.quiet_off],
             "provisional_base": _scalar(learner.provisional_base),
-            "provisional_off": [_tenths(x) for x in learner.provisional_off],
             "step_total": _scalar(learner.step_total),
             "pinned_warned": learner.pinned_warned,
-            "monitors": [_tenths(x) for x in learner.monitors],
+            **{name: [_tenths(x) for x in getattr(learner, name)] for name in _SERIES},
             **{name: _encode_history(getattr(learner, name)) for name in _HISTORIES},
         },
     }
@@ -100,17 +98,14 @@ def _decode(data: dict[str, Any]) -> tuple[Calibration, LearnerState]:
         },
         unusable_monitors=frozenset(map(str, stored.get("unusable_monitors", ()))),
     )
-    series = {name: tuple(int(x) / 10 for x in held.get(name, ())) for name in _SERIES}
     learner = LearnerState(
         desk_free_since=_decode_moment(held.get("desk_free_since")),
         last_at=_decode_moment(held.get("last_at")),
-        quiet=series["quiet"],
         quiet_off=tuple(bool(x) for x in held.get("quiet_off", ())),
         provisional_base=_float(held.get("provisional_base"), None),
-        provisional_off=series["provisional_off"],
         step_total=_float(held.get("step_total"), 0.0) or 0.0,
         pinned_warned=bool(held.get("pinned_warned", False)),
-        monitors=series["monitors"],
+        **{name: tuple(int(x) / 10 for x in held.get(name, ())) for name in _SERIES},
         **{name: _decode_history(held[name]) for name in _HISTORIES if name in held},
     )
     return calib, learner

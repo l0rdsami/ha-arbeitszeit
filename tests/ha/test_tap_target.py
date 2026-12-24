@@ -1,7 +1,7 @@
 from .._mail import invite
 from ._detect import at, exactly, run_to, setup_detection
 from ._helpers import move_to, setup
-from ._store_data import file_of
+from ._store_data import KEY, file_of
 from .test_blueprints import holidays, run_form
 from .test_einsatz_runtime import leave_for_call, sent, working
 from .test_live_mode import (
@@ -18,7 +18,6 @@ from .test_mail_import import send
 from .test_notifications import ON, QUIET, phone_of, v
 from .test_reports import base_from, reply, seed, work
 
-KEY = "arbeitszeit.data"
 PANEL = "/arbeitszeit"
 
 

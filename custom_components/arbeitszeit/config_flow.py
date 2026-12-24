@@ -114,10 +114,6 @@ def _number(low: int, high: int, step: float, unit: str) -> NumberSelector:
     )
 
 
-def _select(options: list[str], key: str | None = None) -> SelectSelector:
-    return SelectSelector(SelectSelectorConfig(options=options, translation_key=key))
-
-
 def _week_fields(minutes: tuple[int, ...]) -> dict:
     return {
         vol.Optional(
@@ -323,8 +319,11 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             await engine.relearn(RelearnPart(user_input["part"]))
             return self._done()
         fields = {
-            vol.Required("part", default=RelearnPart.PC_HARDWARE.value): _select(
-                [p.value for p in RelearnPart], "relearn_part"
+            vol.Required("part", default=RelearnPart.PC_HARDWARE.value): SelectSelector(
+                SelectSelectorConfig(
+                    options=[p.value for p in RelearnPart],
+                    translation_key="relearn_part",
+                )
             )
         }
         return self._form("relearn", fields)

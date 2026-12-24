@@ -21,7 +21,6 @@ from .const import (
 from .core.model import SessionKind, TrackerState
 from .core.tracker import ActionKind
 from .panel import PANEL_PATH
-from .texts import WEEKDAYS
 
 if TYPE_CHECKING:
     from . import ArbeitszeitConfigEntry
@@ -49,7 +48,6 @@ BREAK_ACTIONS = {
 LIVE_EVENTS = ("started", "left_desk", "resumed", "break_question")
 EINSATZ_TAG = "arbeitszeit_einsatz"
 EINSATZ_EVENTS = ("einsatz_started", "einsatz_ended", "einsatz_check")
-NOT_OPEN = "Die Frage ist nicht mehr offen."
 REPORT_TAG = "arbeitszeit_bericht"
 MONTHLY_TAG = "arbeitszeit_monatsbericht"
 REMINDER_TAG = "arbeitszeit_erinnerung"
@@ -202,9 +200,6 @@ class Notifier:
                 "arbeitszeit send clear question",
             )
 
-    def _refused(self, reason: str) -> None:
-        self._push("refusal", f"Nicht übernommen: {reason}")
-
     @callback
     def _on_tap(self, event: Event) -> None:
         action = str(event.data.get("action", ""))
@@ -298,11 +293,6 @@ class Notifier:
             sticky=True,
         )
 
-    @staticmethod
-    def _label(day: str) -> str:
-        moment = date.fromisoformat(day)
-        return f"{WEEKDAYS[moment.weekday()]} {moment:%d.%m.}"
-
     async def _book(self, day: str, text: str) -> None:
         try:
             moment = date.fromisoformat(day)
@@ -313,7 +303,8 @@ class Notifier:
         except ServiceValidationError:
             self._push(
                 "booking refused",
-                f"Nicht übernommen für {self._label(day)}: \u201e{text}\u201c ist keine"
+                f"Nicht übernommen für {report_texts.day_label(moment)}:"
+                f" \u201e{text}\u201c ist keine"
                 " Stundenangabe (z. B. 7:30 oder 7,5, höchstens 24:00).",
                 REPORT_TAG,
                 [self._reply_button(day)],
@@ -506,4 +497,4 @@ class Notifier:
             _LOGGER.warning("Could not save the answer to the question")
             return
         if not accepted:
-            self._refused(NOT_OPEN)
+            self._push("refusal", "Nicht übernommen: Die Frage ist nicht mehr offen.")

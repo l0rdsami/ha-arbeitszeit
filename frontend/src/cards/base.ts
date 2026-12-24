@@ -9,6 +9,7 @@ import {
 import { errorMessage } from "../logic/edit";
 import { canOpen, openPanel } from "../logic/open";
 import type { Hass } from "../types";
+import { errorBox } from "../view/form";
 import type { BarLock } from "../view/status-bar";
 export interface CardConfig {
   type: string;
@@ -193,26 +194,20 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     void this._load();
   };
 
-  protected _errorText(err: unknown): string {
-    return errorMessage(err, (key, values) => this.hass!.localize(key, values));
-  }
   protected async _act(call: () => Promise<unknown>) {
     this._actionError = undefined;
     try {
       await call();
     } catch (err) {
-      this._actionError = this._errorText(err);
+      this._actionError = errorMessage(err, (key, values) =>
+        this.hass!.localize(key, values),
+      );
       return;
     }
     await this._load();
   }
   protected _flag(name: string): boolean {
     return this._config?.[name] !== false;
-  }
-  protected _renderError(message?: string) {
-    return message
-      ? html`<div class="error" data-error role="alert">${message}</div>`
-      : nothing;
   }
   render(): TemplateResult | typeof nothing {
     const title = this._config?.title ?? this.defaultTitle;
@@ -225,7 +220,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     } else if (!this._data) {
       content = html`<p class="meta">Lädt …</p>`;
     } else {
-      content = html`${this._renderError(this._error)}${this._renderError(this._actionError)}${this.body(this._data)}`;
+      content = html`${errorBox(this._error)}${errorBox(this._actionError)}${this.body(this._data)}`;
     }
     const linked =
       this.opensPanel && this._data !== undefined && canOpen(this.hass!);

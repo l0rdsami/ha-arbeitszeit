@@ -52,10 +52,8 @@ async def async_setup_entry(
     async_add_entities([SessionCalendar(entry.runtime_data)])
 
 
-def _unsupported() -> ServiceValidationError:
-    return ServiceValidationError(
-        translation_domain=DOMAIN, translation_key="calendar_event_unsupported"
-    )
+def _refused(key: str = "calendar_event_unsupported") -> ServiceValidationError:
+    return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
 
 
 def _german(method):
@@ -83,7 +81,7 @@ def _within(events, start: datetime, end: datetime) -> list[CalendarEvent]:
 def _moment(value: Any) -> datetime:
     if isinstance(value, datetime):
         return value
-    raise _unsupported()
+    raise _refused()
 
 
 class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
@@ -168,7 +166,7 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
     @_german
     async def async_create_event(self, **kwargs: Any) -> None:
         if kwargs.get("rrule"):
-            raise _unsupported()
+            raise _refused()
         await self.runtime.add_span(
             _moment(kwargs["dtstart"]),
             _moment(kwargs["dtend"]),
@@ -185,21 +183,17 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         recurrence_range: str | None = None,
     ) -> None:
         if event.get("rrule"):
-            raise _unsupported()
+            raise _refused()
         current = next((s for s in self.runtime.data.sessions if s.id == uid), None)
         start = _moment(event["dtstart"]) if "dtstart" in event else None
         end = _moment(event["dtend"]) if "dtend" in event else None
         if current is not None:
             shown = title_of(current, await self._load_titles())
             if event.get("summary", shown) != shown:
-                raise ServiceValidationError(
-                    translation_domain=DOMAIN, translation_key="calendar_title_fixed"
-                )
+                raise _refused("calendar_title_fixed")
             if current.end is None and end is not None:
                 if end <= dt_util.now():
-                    raise ServiceValidationError(
-                        translation_domain=DOMAIN, translation_key="calendar_open_end"
-                    )
+                    raise _refused("calendar_open_end")
                 end = None
         await self.runtime.edit_session(uid, start, end, event.get("description"))
 
