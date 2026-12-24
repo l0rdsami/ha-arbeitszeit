@@ -6,7 +6,6 @@ blueprint:
     das Saldo. Eine Buchung für denselben Tag wird ersetzt.
   domain: script
   source_url: https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/gebuchte_stunden.yaml
-  input: {}
 alias: "Arbeitszeit: Gebuchte Stunden"
 icon: mdi:calendar-check-outline
 mode: single
