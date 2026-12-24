@@ -190,7 +190,7 @@ class Ledger:
         return local.date()
 
     def _credit_day(self, s: Session) -> date:
-        first = s.start.astimezone(self._tz).date()
+        first = self._local_date(s.start)
         return first + timedelta(days=1) if s.credit_next_day else first
 
     def _last_instant(self, s: Session) -> datetime:
@@ -219,9 +219,7 @@ class Ledger:
 
     def needs_manual(self, s: Session) -> bool:
         last = self._last_instant(s)
-        calendar = (
-            last.astimezone(self._tz).date() - s.start.astimezone(self._tz).date()
-        )
+        calendar = self._local_date(last) - self._local_date(s.start)
         marks = self._einsatz_day(last) - self._einsatz_day(s.start)
         return calendar > timedelta(days=1) or marks > timedelta(days=1)
 

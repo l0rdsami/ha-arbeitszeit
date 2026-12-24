@@ -2,6 +2,7 @@ import csv
 import io
 import re
 import uuid
+from calendar import monthrange
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -55,23 +56,19 @@ HEADER = (
 )
 
 
-def _month_end(first: date) -> date:
-    return (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(1)
-
-
 def period_range(period: str, today: date) -> tuple[date, date]:
     week = week_start(today)
     month = today.replace(day=1)
-    last_month = (month - timedelta(days=1)).replace(day=1)
+    last_month = month - timedelta(days=1)
     match period:
         case "this_week":
             return week, week + timedelta(days=6)
         case "last_week":
             return week - timedelta(days=7), week - timedelta(days=1)
         case "this_month":
-            return month, _month_end(month)
+            return month, month.replace(day=monthrange(month.year, month.month)[1])
         case "last_month":
-            return last_month, _month_end(last_month)
+            return last_month.replace(day=1), last_month
         case "this_year":
             return date(today.year, 1, 1), date(today.year, 12, 31)
     return date(today.year - 1, 1, 1), date(today.year - 1, 12, 31)
