@@ -157,6 +157,11 @@ class ConfirmEinsatz:
 
 
 @dataclass(frozen=True)
+class ClipWork:
+    alarm_at: datetime
+
+
+@dataclass(frozen=True)
 class AddBreak:
     session_id: str
     brk: Break
@@ -201,6 +206,7 @@ Effect = (
     | CloseSession
     | DiscardSession
     | ConfirmEinsatz
+    | ClipWork
     | AddBreak
     | SetBreakStatus
     | MarkBuerotag
@@ -788,6 +794,7 @@ class _Run:
         self.einsatz = replace(self.einsatz, phase=EinsatzPhase.ACTIVE)
         self._set_call(call, confirmed=True)
         self.effects.append(ConfirmEinsatz(call.session_id))
+        self.effects.append(ClipWork(alarm_at))
         if self.has_session:
             end = min(alarm_at, self.away_since or alarm_at)
             start = self.open_session_start
