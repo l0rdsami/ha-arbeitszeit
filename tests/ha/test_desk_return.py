@@ -1,6 +1,19 @@
-from ._detect import DAY, at, exactly, put, run_to, setup_detection, utc
+from datetime import timedelta
+
+import pytest
+
+from ._detect import (
+    DAY,
+    advance,
+    at,
+    exactly,
+    put,
+    run_to,
+    setup_detection,
+    utc,
+)
 from ._helpers import local
-from ._store_data import stored
+from ._store_data import KEY, file_of, populated, stored
 from .test_detection_restart import restart
 
 
@@ -142,3 +155,92 @@ async def test_a_restart_shortly_after_leaving_keeps_the_original_departure(
 
     (done,) = exactly(stored(hass_storage), 1)
     assert (done["start"], done["end"]) == (utc("08:02"), utc("10:00"))
+
+
+@pytest.mark.parametrize(
+    ("tap", "begin"),
+    [
+        ("08:20", "08:20"),
+        ("09:10", "09:10"),
+        ("09:10", "08:30"),
+        ("09:10", "07:55"),
+    ],
+)
+async def test_a_manual_start_at_an_empty_desk_asks_five_minutes_after_the_tap(
+    hass, hass_storage, freezer, tap, begin
+):
+    entry = await setup_detection(hass, freezer)
+    engine = entry.runtime_data.engine
+    await advance(hass, freezer, tap)
+    assert engine.manual_start(local(f"{DAY} {begin}")) is not None
+    await hass.async_block_till_done()
+    tapped = local(f"{DAY} {tap}")
+    await run_to(hass, freezer, tapped + timedelta(minutes=4, seconds=30))
+    assert engine.snapshot.state.value == "away"
+    assert engine.snapshot.away_since == tapped
+    await run_to(hass, freezer, tapped + timedelta(minutes=5, seconds=30))
+    assert engine.snapshot.state.value == "asking"
+    assert engine.snapshot.asked_at == tapped + timedelta(minutes=5)
+    assert engine.tracks_real_session
+
+
+async def test_a_manual_session_adopted_at_a_reload_asks_five_minutes_after_it(
+    hass, hass_storage, freezer
+):
+    entry = await setup_detection(hass, freezer)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    await run_to(hass, freezer, "09:10")
+    data = populated()
+    data["sessions"] = [{**data["sessions"][0], "end": None, "source": "manual"}]
+    data["sessions"][0].update(id="m1", start=utc("07:55"), breaks=[])
+    del data["snapshot"]
+    hass_storage[KEY] = file_of(data)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    engine = entry.runtime_data.engine
+    assert engine.snapshot.open_session_id == "m1"
+    await run_to(hass, freezer, f"{DAY} 09:14:30")
+    assert engine.snapshot.state.value == "away"
+    await run_to(hass, freezer, "09:16")
+    assert engine.snapshot.state.value == "asking"
+    assert engine.snapshot.asked_at == local(f"{DAY} 09:15")
+
+
+async def test_a_visit_of_70_seconds_does_not_end_the_break_question(
+    hass, hass_storage, freezer
+):
+    await working_then_away(hass, freezer)
+    await at(hass, freezer, "11:26", presence="on")
+    await run_to(hass, freezer, f"{DAY} 11:27:10", step=10)
+    put(hass, presence="off")
+    await run_to(hass, freezer, f"{DAY} 11:29", step=10)
+    await run_to(hass, freezer, "13:10")
+
+    (done,) = exactly(stored(hass_storage), 1)
+    assert (done["start"], done["end"]) == (utc("08:02"), utc("10:53"))
+    assert done["breaks"] == []
+
+
+async def test_a_visit_of_70_seconds_starts_no_session(hass, hass_storage, freezer):
+    entry = await setup_detection(hass, freezer)
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await run_to(hass, freezer, f"{DAY} 08:03:10", step=10)
+    put(hass, presence="off")
+    await run_to(hass, freezer, "08:10", step=10)
+    assert entry.runtime_data.engine.snapshot.state.value == "idle"
+    assert stored(hass_storage) == []
+
+
+async def test_a_return_after_an_absence_the_loop_was_too_late_for_is_still_an_absence(
+    hass, hass_storage, freezer
+):
+    entry = await setup_detection(hass, freezer)
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await at(hass, freezer, "10:00", presence="off")
+    freezer.move_to(local(f"{DAY} 10:01:01"))
+    put(hass, presence="on")
+    await hass.async_block_till_done()
+    snap = entry.runtime_data.engine.snapshot
+    assert snap.state.value == "away"
+    assert snap.away_since == local(f"{DAY} 10:00")

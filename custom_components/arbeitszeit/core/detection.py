@@ -291,6 +291,7 @@ def evaluate(
         at=at,
         at_desk=at_desk,
         desk_free_since=desk_free_since,
+        desk_due=desk_due,
         laptop_online=laptop_online,
         laptop_in_use=laptop_in_use,
         pc_active=pc_active,

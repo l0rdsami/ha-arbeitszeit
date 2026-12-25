@@ -1,7 +1,9 @@
 from datetime import timedelta
 
+import pytest
+
 from custom_components.arbeitszeit.core.detection import RawSignals, evaluate
-from custom_components.arbeitszeit.core.model import TrackerState
+from custom_components.arbeitszeit.core.model import AwayCause, TrackerState
 from custom_components.arbeitszeit.core.tracker import (
     AddBreak,
     CloseReason,
@@ -9,7 +11,7 @@ from custom_components.arbeitszeit.core.tracker import (
     EventName,
 )
 from tests.core.test_detection import ALIVE, CALIB, CFG, T0
-from tests.core.tracker_sim import Sim
+from tests.core.tracker_sim import ActionKind, Sim
 
 
 def read(offset, presence, since=None, **kw):
@@ -250,3 +252,130 @@ def test_a_laptop_that_idles_before_the_desk_empties_stays_an_idle_absence():
     feed.read(1100, False, 1010, **IDLE_LAPTOP)
     snap = feed.sim.snap
     assert (snap.away_cause.value, snap.away_since) == ("idle", feed.at(1000))
+
+
+@pytest.mark.parametrize(
+    ("tap", "start"),
+    [(-2400, -2400), (600, 600), (600, -1800), (600, -3900)],
+)
+def test_a_manual_start_with_an_empty_desk_asks_five_minutes_after_the_start_action(
+    tap, start
+):
+    feed = Feed()
+    feed.read(tap - 20, False, -3600)
+    feed.sim.manual_start(feed.at(tap), feed.at(start))
+    feed.read(tap + 10, False, -3600)
+    assert feed.sim.snap.state is TrackerState.AWAY
+    assert feed.sim.snap.away_since == feed.at(tap)
+    feed.advance(tap + 299)
+    assert feed.sim.snap.state is TrackerState.AWAY
+    feed.advance(tap + 300)
+    assert feed.sim.snap.state is TrackerState.ASKING
+    feed.advance(tap + 300 + 3600)
+    (close,) = feed.sim.all_of(CloseSession)
+    assert close.end == feed.at(tap)
+    assert close.end >= feed.at(start)
+
+
+def test_a_desk_left_just_before_the_manual_start_asks_after_the_start():
+    feed = Feed()
+    feed.read(560, True, 0)
+    feed.read(580, False, 580)
+    feed.sim.manual_start(feed.at(600), feed.at(600))
+    feed.read(645, False, 580)
+    assert feed.sim.snap.away_since == feed.at(600)
+    feed.advance(900)
+    assert feed.sim.snap.state is TrackerState.ASKING
+
+
+def test_a_visit_that_ends_within_the_minute_before_the_return_is_due_is_no_return():
+    feed = asking_feed()
+    feed.read(1500, True, 1500)
+    feed.read(1570, False, 1570)
+    feed.advance(1625)
+    assert feed.sim.snap.state is TrackerState.ASKING
+    feed.read(1630, False, 1570)
+    feed.advance(1300 + 3600)
+    assert feed.sim.all_of(AddBreak) == []
+    (close,) = feed.sim.all_of(CloseSession)
+    assert close.end == feed.at(1000)
+
+
+def test_a_dropout_across_the_two_minute_mark_keeps_the_first_moment_of_the_return():
+    feed = asking_feed()
+    feed.read(1500, True, 1500)
+    feed.read(1610, False, 1610)
+    feed.advance(1625)
+    assert feed.sim.snap.state is TrackerState.ASKING
+    feed.read(1635, True, 1635)
+    feed.advance(1680)
+    assert feed.sim.snap.state is TrackerState.WORKING
+    (add,) = feed.sim.all_of(AddBreak)
+    assert (add.brk.start, add.brk.end) == (feed.at(1000), feed.at(1500))
+
+
+def test_a_visit_of_70_seconds_starts_no_session():
+    feed = Feed()
+    feed.read(0, True, 0)
+    feed.read(70, False, 70)
+    feed.advance(125)
+    assert feed.sim.snap.state is TrackerState.IDLE
+    feed.read(130, False, 70)
+    feed.advance(600)
+    assert feed.sim.sessions == {}
+
+
+def test_the_hold_after_continue_stays_when_the_visit_was_over_in_time():
+    feed = asking_feed()
+    feed.read(1500, True, 1500)
+    feed.read(1580, False, 1580)
+    feed.sim.act(ActionKind.CONTINUE, feed.at(1590))
+    assert feed.sim.snap.hold_away is AwayCause.DESK
+    feed.advance(1625)
+    assert feed.sim.snap.hold_away is AwayCause.DESK
+    feed.read(1640, False, 1580)
+    feed.advance(2400)
+    assert feed.sim.snap.hold_away is AwayCause.DESK
+    assert feed.sim.snap.state is TrackerState.WORKING
+
+
+def test_a_restart_with_an_overdue_return_and_an_empty_desk_books_no_return():
+    feed = asking_feed()
+    feed.read(1500, True, 1500)
+    feed.sim.restore(feed.at(1700))
+    feed.read(1700, False, 1695)
+    feed.read(1760, False, 1695)
+    feed.advance(1800)
+    assert feed.sim.all_of(AddBreak) == []
+    assert feed.sim.snap.state is TrackerState.ASKING
+
+
+def test_an_absence_that_begins_inside_a_break_is_not_deducted_twice():
+    feed = working_feed()
+    feed.read(1000, True, 0, **IDLE_LAPTOP)
+    feed.advance(1300)
+    assert feed.sim.snap.state is TrackerState.ASKING
+    feed.read(1400, False, 1400, **IDLE_LAPTOP)
+    feed.read(1430, False, 1400)
+    feed.read(1460, False, 1400)
+    assert feed.sim.snap.away_since == feed.at(1430)
+    feed.advance(1800)
+    assert feed.sim.snap.state is TrackerState.ASKING
+    feed.read(2000, True, 2000)
+    feed.read(2120, True, 2000)
+    first, second = feed.sim.all_of(AddBreak)
+    assert (first.brk.start, first.brk.end) == (feed.at(1000), feed.at(1430))
+    assert (second.brk.start, second.brk.end) == (feed.at(1430), feed.at(2000))
+
+
+def test_a_return_that_fell_due_in_a_dropout_counts_at_the_reading_that_ends_it():
+    feed = asking_feed()
+    feed.read(1500, True, 1500)
+    feed.read(1590, False, 1590)
+    feed.advance(1625)
+    assert feed.sim.snap.state is TrackerState.ASKING
+    feed.read(1625, True, 1625)
+    feed.read(1626, False, 1626)
+    assert feed.sim.snap.state is TrackerState.WORKING
+    (add,) = feed.sim.all_of(AddBreak)
+    assert (add.brk.start, add.brk.end) == (feed.at(1000), feed.at(1500))

@@ -164,6 +164,8 @@ class TrackerSnapshot:
     timer_origins: dict[str, datetime] = field(default_factory=dict)
     last_person_home: bool | None = None
     last_laptop_in_use: bool | None = None
+    desk_floor: datetime | None = None
+    desk_due: datetime | None = None
 
 
 @dataclass(frozen=True)

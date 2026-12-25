@@ -360,8 +360,31 @@ class Engine:
         self.extra_reasons = (PERSON_UNKNOWN_REASON,) if long_enough else ()
 
     @callback
-    def _on_event(self, _event: Event | datetime) -> None:
-        self._evaluate(dt_util.utcnow())
+    def _on_event(self, event: Event | datetime) -> None:
+        now = dt_util.utcnow()
+        self._late_absence(event, now)
+        self._evaluate(now)
+
+    def _late_absence(self, event: Event | datetime, now: datetime) -> None:
+        data = getattr(event, "data", {})
+        old, new = data.get("old_state"), data.get("new_state")
+        if data.get("entity_id") != self.sources.get("presence") or None in (old, new):
+            return
+        decided = old.last_changed + self.det_cfg.desk_gone_after
+        if (
+            _binary(old) is False
+            and _binary(new) is not False
+            and decided <= new.last_changed
+            and (self.last is None or self.last.signals.at < decided)
+        ):
+            raw = replace(
+                self._read(now),
+                at=decided,
+                presence=False,
+                presence_since=old.last_changed,
+            )
+            ev = evaluate(raw, self.det_cfg, self.calib, self.det_state)
+            self._run(ev.signals, decided)
 
     def _evaluate(self, at: datetime) -> None:
         if not self._started:
@@ -547,6 +570,7 @@ class Engine:
             away_cause=None,
             asked_at=None,
             hold_away=None,
+            desk_floor=None if session is None else dt_util.utcnow(),
             rearm_required=session is None or snap.rearm_required,
             timers=kept(snap.timers),
             timer_origins=kept(snap.timer_origins),
