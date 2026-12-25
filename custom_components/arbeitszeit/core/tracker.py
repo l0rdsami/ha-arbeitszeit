@@ -515,6 +515,7 @@ class _Run:
                 if not self._cleared(sig):
                     return
                 self.hold_away = None
+                self.desk_floor = sig.at
             self._check_away(sig)
         elif self.state in (TrackerState.AWAY, TrackerState.ASKING):
             self._desk_took_over(sig)

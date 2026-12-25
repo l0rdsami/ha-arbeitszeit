@@ -1,6 +1,8 @@
 from datetime import timedelta
 
 import pytest
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_capture_events
 
 from ._detect import (
     DAY,
@@ -12,9 +14,11 @@ from ._detect import (
     setup_detection,
     utc,
 )
-from ._helpers import local
+from ._helpers import call, local
 from ._store_data import KEY, file_of, populated, stored
 from .test_detection_restart import restart
+from .test_live_mode import tap
+from .test_notifications import ON
 
 
 async def working_then_away(hass, freezer):
@@ -244,3 +248,47 @@ async def test_a_return_after_an_absence_the_loop_was_too_late_for_is_still_an_a
     snap = entry.runtime_data.engine.snapshot
     assert snap.state.value == "away"
     assert snap.away_since == local(f"{DAY} 10:00")
+
+
+async def test_an_absence_another_reading_found_finished_is_still_an_absence(
+    hass, hass_storage, freezer
+):
+    entry = await setup_detection(hass, freezer)
+    engine = entry.runtime_data.engine
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await at(hass, freezer, "10:00", presence="off")
+    freezer.move_to(local(f"{DAY} 10:01:01"))
+    engine._unsubs.pop(0)()
+    put(hass, presence="on")
+    await hass.async_block_till_done()
+    engine._evaluate(dt_util.utcnow())
+    assert engine.snapshot.state.value == "away"
+    assert engine.snapshot.away_since == local(f"{DAY} 10:00")
+    await run_to(hass, freezer, f"{DAY} 10:10")
+
+
+@pytest.mark.parametrize("how", ["service", "engine"])
+@pytest.mark.parametrize("answer", ["none", "left", "restart"])
+async def test_an_unanswered_manual_start_at_an_empty_desk_is_kept_for_a_minute(
+    hass, hass_storage, freezer, how, answer
+):
+    stops = async_capture_events(hass, "arbeitszeit_stopped")
+    entry = await setup_detection(hass, freezer, options=ON)
+    await advance(hass, freezer, f"{DAY} 09:10:07")
+    if how == "service":
+        await call(hass, "start")
+    else:
+        entry.runtime_data.engine.manual_start(dt_util.utcnow())
+    await run_to(hass, freezer, f"{DAY} 09:16")
+    if answer == "left":
+        await tap(hass, "ARBEITSZEIT_STOP_LEFT")
+    elif answer == "restart":
+        await restart(hass, entry, freezer, f"{DAY} 09:17")
+    await run_to(hass, freezer, "11:30")
+
+    (done,) = exactly(stored(hass_storage), 1)
+    assert done["source"] == "manual"
+    assert done["start"] == utc(f"{DAY} 09:10:07")
+    assert done["end"] == utc(f"{DAY} 09:11:07")
+    (stopped,) = stops
+    assert stopped.data["end"] == done["end"]

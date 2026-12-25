@@ -379,3 +379,18 @@ def test_a_return_that_fell_due_in_a_dropout_counts_at_the_reading_that_ends_it(
     assert feed.sim.snap.state is TrackerState.WORKING
     (add,) = feed.sim.all_of(AddBreak)
     assert (add.brk.start, add.brk.end) == (feed.at(1000), feed.at(1500))
+
+
+def test_the_end_of_an_idle_hold_bounds_the_next_desk_absence():
+    feed = working_feed()
+    feed.read(1000, True, 0, **IDLE_LAPTOP)
+    feed.advance(1300)
+    assert feed.sim.snap.state is TrackerState.ASKING
+    feed.read(1390, False, 1390, **IDLE_LAPTOP)
+    feed.sim.act(ActionKind.CONTINUE, feed.at(1400))
+    assert feed.sim.snap.hold_away is AwayCause.IDLE
+    feed.read(1405, False, 1390)
+    assert feed.sim.snap.hold_away is None
+    feed.read(1460, False, 1390)
+    assert feed.sim.snap.away_cause is AwayCause.DESK
+    assert feed.sim.snap.away_since == feed.at(1405)
