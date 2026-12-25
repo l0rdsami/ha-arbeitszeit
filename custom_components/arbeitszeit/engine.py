@@ -575,6 +575,7 @@ class Engine:
     ) -> None:
         data = self.data
         changed = False
+        dropped: set[str] = set()
         for effect in result.effects:
             match effect:
                 case tracker.OpenSession():
@@ -591,6 +592,9 @@ class Engine:
                     changed |= self._update(
                         effect.session_id, lambda s: replace(s, confirmed=True)
                     )
+                case tracker.ClipWork():
+                    dropped |= self._clip_work(effect.alarm_at)
+                    changed = True
                 case tracker.CloseSession():
                     end = effect.end
                     changed |= self._update(
@@ -624,15 +628,48 @@ class Engine:
                 case tracker.Log():
                     self._log(at, effect.kind, _plain(effect.data))
         previous = self.snapshot
-        self.snapshot = data.snapshot = result.snapshot
+        snapshot = result.snapshot
+        if dropped:
+            snapshot = replace(
+                snapshot,
+                pending_breaks=tuple(
+                    i for i in snapshot.pending_breaks if i not in dropped
+                ),
+                break_sessions={
+                    k: v for k, v in snapshot.break_sessions.items() if k not in dropped
+                },
+            )
+        self.snapshot = data.snapshot = snapshot
         if hold:
             return
         if changed:
             self._save_now()
-        elif result.snapshot != previous:
+        elif snapshot != previous:
             self.runtime.store.schedule_save()
-        if changed or result.snapshot != previous:
+        if changed or snapshot != previous:
             self.runtime.refresh()
+
+    def _clip_work(self, alarm_at: datetime) -> set[str]:
+        kept: list[Session] = []
+        dropped: set[str] = set()
+        for s in self.data.sessions:
+            if s.kind is not SessionKind.WORK or s.end is None or s.end <= alarm_at:
+                kept.append(s)
+                continue
+            if s.start >= alarm_at:
+                dropped.update(b.id for b in s.breaks)
+                continue
+            alive = [b for b in s.breaks if b.start < alarm_at]
+            dropped.update(b.id for b in s.breaks if b.start >= alarm_at)
+            kept.append(
+                replace(
+                    s,
+                    end=alarm_at,
+                    breaks=[replace(b, end=min(b.end, alarm_at)) for b in alive],
+                )
+            )
+        self.data.sessions = kept
+        return dropped
 
     def _mark_buerotag(self, day: date) -> bool:
         data = self.data
