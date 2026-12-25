@@ -312,3 +312,41 @@ async def test_a_new_alarm_after_a_stall_carries_the_time_of_its_own_evaluation(
     await hass.async_block_till_done()
     ein = entry.runtime_data.engine.snapshot.einsatz
     assert ein.alarm_at == local(f"{DAY} 10:01:15")
+
+
+async def question_open_after_leaving(hass, freezer):
+    entry = await setup_detection(hass, freezer, options=ON)
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await at(hass, freezer, "10:00", presence="off")
+    await run_to(hass, freezer, "10:06")
+    return entry
+
+
+async def test_an_edited_start_of_a_detected_session_takes_over_its_source(
+    hass, hass_storage, freezer
+):
+    entry = await question_open_after_leaving(hass, freezer)
+    (session,) = stored(hass_storage)
+    await call(
+        hass,
+        "edit_session",
+        session_id=session["id"],
+        start=f"{DAY} 10:00:00",
+        note="corrected",
+    )
+    assert entry.runtime_data.engine.snapshot.open_session_source.value == "edited"
+    await tap(hass, "ARBEITSZEIT_STOP_LEFT")
+    await run_to(hass, freezer, "10:30")
+
+    (done,) = exactly(stored(hass_storage), 1)
+    assert (done["start"], done["end"]) == (utc("10:00"), utc("10:01"))
+    assert done["note"] == "corrected"
+
+
+async def test_an_edited_note_of_a_detected_session_takes_over_its_source(
+    hass, hass_storage, freezer
+):
+    entry = await question_open_after_leaving(hass, freezer)
+    (session,) = stored(hass_storage)
+    await call(hass, "edit_session", session_id=session["id"], note="only a note")
+    assert entry.runtime_data.engine.snapshot.open_session_source.value == "edited"

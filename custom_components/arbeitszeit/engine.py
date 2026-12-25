@@ -484,10 +484,11 @@ class Engine:
     def edit_open(self, edited: Session) -> None:
         sessions = [edited if s.id == edited.id else s for s in self.data.sessions]
         self.data.sessions = sessions
-        if edited.start != self.snapshot.open_session_start:
-            self.snapshot = self.data.snapshot = replace(
-                self.snapshot, open_session_start=edited.start
-            )
+        self.snapshot = self.data.snapshot = replace(
+            self.snapshot,
+            open_session_start=edited.start,
+            open_session_source=edited.source,
+        )
         if edited.end is not None:
             self._action(tracker.ActionKind.MANUAL_STOP, moment=edited.end)
 

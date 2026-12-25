@@ -48,7 +48,7 @@ class CloseReason(StrEnum):
     EINSATZ = "einsatz"
 
 
-KEPT_SHORT = (CloseReason.AUTO, CloseReason.LEFT, CloseReason.EINSATZ)
+KEPT_SHORT = (CloseReason.AUTO, CloseReason.LEFT)
 
 
 class EventName(StrEnum):
@@ -791,8 +791,13 @@ class _Run:
         if self.has_session:
             end = min(alarm_at, self.away_since or alarm_at)
             start = self.open_session_start
-            if start is not None and end <= start and not self._kept_short():
-                self._discard_work("zero_length")
+            if start is not None and end <= start:
+                if self._kept_short() and alarm_at > start:
+                    self._close_work(
+                        min(start + MIN_KEPT, alarm_at), CloseReason.EINSATZ
+                    )
+                else:
+                    self._discard_work("zero_length")
             else:
                 self._close_work(end, CloseReason.EINSATZ)
         self.emit(
