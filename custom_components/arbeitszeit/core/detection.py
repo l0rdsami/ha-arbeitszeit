@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 class RawSignals:
     at: datetime
     presence: bool | None = None
+    presence_since: datetime | None = None
     laptop_home: bool | None = None
     agent_alive: bool | None = None
     pc_online: bool | None = None
@@ -39,6 +40,7 @@ class DetectionConfig:
     music_w: float = 20.0
     power_window: timedelta = timedelta(minutes=2)
     kvm_debounce: timedelta = timedelta(seconds=60)
+    desk_gone_after: timedelta = timedelta(seconds=60)
     monitor_missing_max: int = 1
 
 
@@ -95,6 +97,7 @@ class Evaluation:
     baseline_w: float
     adjusted_w: float | None
     state: DetectionState
+    desk_due: datetime | None = None
 
 
 LAPTOP_THRESHOLD_FACTOR = 0.7
@@ -175,6 +178,17 @@ def _update_monitors(
     return merged
 
 
+def _desk(
+    raw: RawSignals, cfg: DetectionConfig
+) -> tuple[bool | None, datetime | None, datetime | None]:
+    if raw.presence is not False or raw.presence_since is None:
+        return raw.presence, None, None
+    due = raw.presence_since + cfg.desk_gone_after
+    if raw.at >= due:
+        return False, raw.presence_since, None
+    return True, None, due
+
+
 def evaluate(
     raw: RawSignals,
     cfg: DetectionConfig,
@@ -246,7 +260,7 @@ def evaluate(
     laptop_online = raw.laptop_home
     working = None if alive is None else monitor_laptop if alive else power_excess
     laptop_in_use = _and(laptop_online, working)
-    at_desk = raw.presence
+    at_desk, desk_free_since, desk_due = _desk(raw, cfg)
     start_ok = at_desk is True and laptop_in_use is True and pc_active is False
     start_known = (
         start_ok or at_desk is False or laptop_in_use is False or pc_active is True
@@ -276,6 +290,7 @@ def evaluate(
     signals = Signals(
         at=at,
         at_desk=at_desk,
+        desk_free_since=desk_free_since,
         laptop_online=laptop_online,
         laptop_in_use=laptop_in_use,
         pc_active=pc_active,
@@ -294,6 +309,7 @@ def evaluate(
         baseline_w=calib.sleep_w if alive else base,
         adjusted_w=adjusted,
         state=new_state,
+        desk_due=desk_due,
     )
 
 

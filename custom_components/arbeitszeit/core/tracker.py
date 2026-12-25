@@ -93,6 +93,7 @@ class TrackerConfig:
 class Signals:
     at: datetime
     at_desk: bool | None = None
+    desk_free_since: datetime | None = None
     laptop_online: bool | None = None
     laptop_in_use: bool | None = None
     pc_active: bool | None = None
@@ -483,11 +484,23 @@ class _Run:
                 self.hold_away = None
             self._check_away(sig)
         elif self.state in (TrackerState.AWAY, TrackerState.ASKING):
+            self._desk_took_over(sig)
             if self.away_cause is AwayCause.DESK:
                 self._desk_return_signals(sig)
             elif self._cleared(sig):
                 self._confirm_return(sig.at)
                 self._check_away(sig)
+
+    def _desk_took_over(self, sig: Signals) -> None:
+        begun = sig.desk_free_since
+        if (
+            self.state is TrackerState.AWAY
+            and self.away_cause is AwayCause.IDLE
+            and begun is not None
+            and self.away_since is not None
+            and begun < self.away_since
+        ):
+            self._go_away(AwayCause.DESK, begun)
 
     def _desk_return_signals(self, sig: Signals) -> None:
         due = self.timers.get(TimerName.DESK_RETURN)
@@ -537,7 +550,8 @@ class _Run:
         if self.state is not TrackerState.WORKING:
             return
         if sig.at_desk is False:
-            self._go_away(AwayCause.DESK, sig.at)
+            self._go_away(AwayCause.DESK, sig.desk_free_since or sig.at)
+            self.fire_due(sig.at, skip=READING_TIMERS)
         elif sig.laptop_in_use is False:
             self._go_away(AwayCause.IDLE, sig.at)
 

@@ -327,6 +327,7 @@ class Engine:
         return RawSignals(
             at=at,
             presence=_binary(self._source("presence")),
+            presence_since=getattr(self._source("presence"), "last_changed", None),
             laptop_home=_home(self._source("laptop_tracker")),
             person_configured=self.person is not None,
             person_home=person_home,
@@ -387,6 +388,8 @@ class Engine:
         since = ev.state.kvm_laptop_since
         if since is not None and at - since < cfg.kvm_debounce:
             due.append(since + cfg.kvm_debounce)
+        if ev.desk_due is not None:
+            due.append(ev.desk_due)
         if self._due is not None:
             self._due()
             self._due = None
