@@ -33,6 +33,8 @@ class TimerName(StrEnum):
 
 READING_TIMERS = (TimerName.START_DEBOUNCE, TimerName.DESK_RETURN)
 ZONE_SEEN_STEP = timedelta(minutes=5)
+DECISION_GRACE = timedelta(seconds=1)
+MIN_KEPT = timedelta(minutes=1)
 
 EINSATZ_EXPIRE_PREFIX = "einsatz_expire:"
 
@@ -44,6 +46,9 @@ class CloseReason(StrEnum):
     PC = "pc"
     MANUAL = "manual"
     EINSATZ = "einsatz"
+
+
+KEPT_SHORT = (CloseReason.AUTO, CloseReason.LEFT)
 
 
 class EventName(StrEnum):
@@ -93,6 +98,8 @@ class TrackerConfig:
 class Signals:
     at: datetime
     at_desk: bool | None = None
+    desk_free_since: datetime | None = None
+    desk_due: datetime | None = None
     laptop_online: bool | None = None
     laptop_in_use: bool | None = None
     pc_active: bool | None = None
@@ -287,6 +294,9 @@ class _Run:
         self.open_session_start = _utc(snap.open_session_start)
         self.last_person_home = snap.last_person_home
         self.last_laptop_in_use = snap.last_laptop_in_use
+        self.desk_floor = _utc(snap.desk_floor)
+        self.desk_due = _utc(snap.desk_due)
+        self.open_session_source = snap.open_session_source
         self.einsatz = replace(snap.einsatz, alarm_at=_utc(snap.einsatz.alarm_at))
         self.timers = {n: d.astimezone(UTC) for n, d in snap.timers.items()}
         self.timer_origins = {
@@ -351,6 +361,9 @@ class _Run:
 
     def _timer(self, name: str, deadline: datetime, now: datetime) -> None:
         cfg = self.cfg
+        if name in READING_TIMERS and self.desk_due is not None:
+            self.set_timer(name, max(self.desk_due, now) + DECISION_GRACE)
+            return
         origin = self.timer_origins.pop(name, None)
         if name == TimerName.START_DEBOUNCE:
             if self.state is TrackerState.IDLE:
@@ -397,6 +410,8 @@ class _Run:
         self.effects.append(OpenSession(sid, SessionKind.WORK, start, source))
         self.open_session_id = sid
         self.open_session_start = start
+        self.open_session_source = source
+        self.desk_floor = start
         self.state = TrackerState.WORKING
         self.cancel_timer(TimerName.START_DEBOUNCE)
         self.emit(EventName.STARTED, session_id=sid, start=start)
@@ -404,6 +419,7 @@ class _Run:
     def _end_work(self) -> str:
         sid = self.open_session_id
         self.open_session_id = self.open_session_start = self.hold_away = None
+        self.desk_floor = self.open_session_source = None
         self.state = TrackerState.IDLE
         self.away_since = self.away_cause = self.asked_at = None
         for name in (
@@ -415,9 +431,20 @@ class _Run:
             self.cancel_timer(name)
         return sid
 
+    def _kept_short(self) -> bool:
+        return self.open_session_source not in (None, SessionSource.DETECTED)
+
     def _close_work(
         self, end: datetime, reason: CloseReason, *, rearm: bool = False
     ) -> None:
+        start = self.open_session_start
+        if (
+            reason in KEPT_SHORT
+            and self._kept_short()
+            and start is not None
+            and end <= start
+        ):
+            end = start + MIN_KEPT
         sid = self._end_work()
         self.effects.append(CloseSession(sid, end, reason))
         self.emit(EventName.STOPPED, session_id=sid, end=end, reason=reason.value)
@@ -438,22 +465,46 @@ class _Run:
         return sig.laptop_in_use is True and sig.at_desk is True
 
     def on_signals(self, sig: Signals) -> None:
-        self._end_due_hold(sig.at)
+        self.desk_due = sig.desk_due
+        self._end_due_hold(sig.at, absent_since=sig.desk_free_since)
         self.last_laptop_in_use = sig.laptop_in_use
         self._einsatz_signals(sig)
         self._zone_signals(sig)
         self._pc_signals(sig)
         self._session_signals(sig)
 
-    def _end_due_hold(self, now: datetime, since: datetime | None = None) -> None:
-        due = self.timers.get(TimerName.DESK_RETURN)
-        if self.hold_away is AwayCause.DESK and due is not None and due <= now:
+    def _ripe(
+        self,
+        name: str,
+        wait: timedelta,
+        at: datetime,
+        absent_since: datetime | None = None,
+    ) -> datetime | None:
+        due = self.timers.get(name)
+        if due is None or self.desk_due is not None:
+            return None
+        began = self.timer_origins.get(name) or due - wait
+        if began + wait > at or (absent_since and absent_since <= began + wait):
+            return None
+        return began
+
+    def _end_due_hold(
+        self,
+        now: datetime,
+        since: datetime | None = None,
+        absent_since: datetime | None = None,
+    ) -> None:
+        began = self._ripe(
+            TimerName.DESK_RETURN, self.cfg.desk_return_debounce, now, absent_since
+        )
+        if self.hold_away is AwayCause.DESK and began is not None:
             self.cancel_timer(TimerName.DESK_RETURN)
-            self._end_desk_hold(since or due, now)
+            self._end_desk_hold(since or began + self.cfg.desk_return_debounce, now)
             self.fire_due(now, skip=READING_TIMERS)
 
     def _end_desk_hold(self, since: datetime, now: datetime) -> None:
         self.hold_away = None
+        self.desk_floor = since
         if self.last_laptop_in_use is False:
             self._go_away(AwayCause.IDLE, since, now)
 
@@ -481,13 +532,29 @@ class _Run:
                 if not self._cleared(sig):
                     return
                 self.hold_away = None
+                self.desk_floor = sig.at
             self._check_away(sig)
         elif self.state in (TrackerState.AWAY, TrackerState.ASKING):
+            self._desk_took_over(sig)
             if self.away_cause is AwayCause.DESK:
                 self._desk_return_signals(sig)
             elif self._cleared(sig):
                 self._confirm_return(sig.at)
                 self._check_away(sig)
+
+    def _desk_since(self, sig: Signals) -> datetime:
+        floors = (self.desk_floor, self.open_session_start)
+        return max(sig.desk_free_since or sig.at, *(f for f in floors if f))
+
+    def _desk_took_over(self, sig: Signals) -> None:
+        if (
+            self.state is TrackerState.AWAY
+            and self.away_cause is AwayCause.IDLE
+            and sig.desk_free_since is not None
+            and self.away_since is not None
+            and (begun := self._desk_since(sig)) < self.away_since
+        ):
+            self._go_away(AwayCause.DESK, begun)
 
     def _desk_return_signals(self, sig: Signals) -> None:
         due = self.timers.get(TimerName.DESK_RETURN)
@@ -498,10 +565,11 @@ class _Run:
                     sig.at + self.cfg.desk_return_debounce,
                     sig.at,
                 )
-            elif due <= sig.at:
-                origin = self.timer_origins.get(TimerName.DESK_RETURN)
+            elif began := self._ripe(
+                TimerName.DESK_RETURN, self.cfg.desk_return_debounce, sig.at
+            ):
                 self.cancel_timer(TimerName.DESK_RETURN)
-                self._confirm_return(origin or due - self.cfg.desk_return_debounce)
+                self._confirm_return(began)
                 self._check_away(sig)
                 self.fire_due(sig.at, skip=READING_TIMERS)
         elif sig.at_desk is False:
@@ -523,6 +591,7 @@ class _Run:
         self.fire_due(now, skip=READING_TIMERS)
 
     def _confirm_return(self, at: datetime) -> None:
+        self.desk_floor = at
         if self.state is TrackerState.AWAY:
             self.cancel_timer(TimerName.AWAY)
             self._back_to_work()
@@ -537,7 +606,8 @@ class _Run:
         if self.state is not TrackerState.WORKING:
             return
         if sig.at_desk is False:
-            self._go_away(AwayCause.DESK, sig.at)
+            self._go_away(AwayCause.DESK, self._desk_since(sig))
+            self.fire_due(sig.at, skip=READING_TIMERS)
         elif sig.laptop_in_use is False:
             self._go_away(AwayCause.IDLE, sig.at)
 
@@ -566,13 +636,10 @@ class _Run:
         )
 
     def _start_signals(self, sig: Signals) -> None:
-        due = self.timers.get(TimerName.START_DEBOUNCE)
-        if due is not None and due <= sig.at and sig.start_ok:
-            origin = self.timer_origins.get(TimerName.START_DEBOUNCE)
+        began = self._ripe(TimerName.START_DEBOUNCE, self.cfg.start_debounce, sig.at)
+        if began is not None and sig.start_ok:
             self.cancel_timer(TimerName.START_DEBOUNCE)
-            self._open_work(
-                origin or due - self.cfg.start_debounce, SessionSource.DETECTED
-            )
+            self._open_work(began, SessionSource.DETECTED)
         elif not sig.start_ok:
             self.cancel_timer(TimerName.START_DEBOUNCE)
             if sig.start_known:
@@ -604,6 +671,7 @@ class _Run:
         elif kind is ActionKind.MANUAL_START and self.state is TrackerState.IDLE:
             assert act.moment is not None
             self._open_work(act.moment, SessionSource.MANUAL)
+            self.desk_floor = max(act.moment, act.at)
         elif kind in (ActionKind.STOP, ActionKind.MANUAL_STOP) and self.has_session:
             self._close_work(act.moment or act.at, CloseReason.MANUAL, rearm=True)
         elif kind is ActionKind.DISCARD and self.has_session:
@@ -724,7 +792,12 @@ class _Run:
             end = min(alarm_at, self.away_since or alarm_at)
             start = self.open_session_start
             if start is not None and end <= start:
-                self._discard_work("zero_length")
+                if self._kept_short() and alarm_at > start:
+                    self._close_work(
+                        min(start + MIN_KEPT, alarm_at), CloseReason.EINSATZ
+                    )
+                else:
+                    self._discard_work("zero_length")
             else:
                 self._close_work(end, CloseReason.EINSATZ)
         self.emit(

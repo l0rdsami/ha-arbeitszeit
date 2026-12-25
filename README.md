@@ -75,7 +75,7 @@ Ohne `kvm` kann die Erkennung „Monitor am Laptop“ feststellen, aber nie „M
 
 ### 3. Was die Erkennung braucht
 
-Eine Sitzung beginnt, wenn zwei Minuten lang alles zutrifft: am Schreibtisch, Laptop online, Laptop in Benutzung, PC nicht aktiv. Als Beginn zählt der Anfang dieser zwei Minuten. „Laptop in Benutzung“ hängt vom PC-Agenten ab:
+Eine Sitzung beginnt, wenn zwei Minuten lang alles zutrifft: am Schreibtisch, Laptop online, Laptop in Benutzung, PC nicht aktiv. Als Beginn zählt der Anfang dieser zwei Minuten. Kurze Aussetzer des Anwesenheitssensors unter einer Minute zählen dabei als Anwesenheit. „Laptop in Benutzung“ hängt vom PC-Agenten ab:
 
 | Fall | Nötige Felder |
 | --- | --- |
@@ -272,7 +272,7 @@ Eine erkannte Sitzung zählt sofort. Ein Tipp auf eine Benachrichtigung öffnet 
 - **Laufende Sitzung** (Tag `arbeitszeit_session`): Aktionen „Stoppen“ und „Stimmt nicht“ (verwirft die Sitzung). Unter Android bleibt die Meldung stehen und zeigt eine Stoppuhr.
 - **Weg vom Schreibtisch** oder Laptop nicht mehr in Benutzung (Tag `arbeitszeit_frage`): nach der Wartezeit „Als ich gegangen bin (10:05)“, „Jetzt“ oder „Weiterarbeiten“. Ohne Antwort endet die Sitzung zum Zeitpunkt des Weggehens. Nach „Weiterarbeiten“ wird erst wieder gefragt, wenn der Anlass einmal vorbei war: zwei Minuten ununterbrochen zurück am Schreibtisch (kurz vorbeigehen zählt nicht) oder, bei unbenutztem Laptop, der Laptop wieder in Benutzung und du am Schreibtisch.
 - **Zurück während der Frage:** Die Pausenfrage „Pause 10:05–10:45 (40 min) abziehen?“ mit „Ja, abziehen“ und „Nein, war Arbeit“ ersetzt sie. Unbeantwortet zählt die Pause als Arbeit. Beantwortbar bleibt sie, bis die nächste Pause erkannt wird.
-- **Rückkehr an den Schreibtisch:** zählt nach zwei Minuten; die Pause endet beim ersten Signal der Rückkehr.
+- **Weg vom Schreibtisch und Rückkehr:** „nicht am Schreibtisch“ zählt erst, wenn der Sensor eine Minute lang ohne Unterbrechung nichts sieht; dann gilt es ab dem ersten Moment, die Fünf-Minuten-Frist läuft also vom Weggehen. Kürzere Aussetzer (der Radarsensor verliert still Sitzende oft für ein paar Sekunden) gelten als Anwesenheit. Die Rückkehr zählt nach zwei Minuten am Schreibtisch, Aussetzer eingerechnet; die Pause endet beim ersten Signal der Rückkehr. Mehrere kurze Besuche mit Lücken unter einer Minute zählen zusammen, ein einzelner kurzer Besuch nicht: Läuft die Frist für Start oder Rückkehr gerade ab, während der Sensor schon wieder nichts sieht, wartet sie, bis das entschieden ist. Bei einem Start von Hand (oder einer übernommenen Sitzung) bei leerem Schreibtisch kommt die Nachfrage fünf Minuten nach dem Start, nicht rückwirkend. Laptop, PC, Einsatz und Bürozone werden nicht verzögert.
 - Erledigte Fragen verschwinden vom Handy. Eine zu späte Antwort meldet „Nicht übernommen: …“.
 
 Außerdem kommen Meldungen zur Erkennung (z. B. „Grundlast geändert“), zu Einsätzen, Bürotagen, Urlaubsmails, Belege der Formulare und die Berichte.

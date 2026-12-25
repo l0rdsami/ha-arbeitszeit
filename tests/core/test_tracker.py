@@ -904,10 +904,45 @@ def test_discarding_a_later_session_keeps_the_breaks_of_an_earlier_one():
     assert sim.snap.pending_breaks == (break_id,)
 
 
-def test_a_t17_close_at_the_session_start_drops_the_empty_session():
+@pytest.mark.parametrize(
+    ("alarm", "left", "end"),
+    [
+        (t(9, 50), t(9, 53), t(9, 11, 7)),
+        (t(9, 10, 30), t(9, 12), t(9, 10, 30)),
+        (t(9, 10, 7), t(9, 12), None),
+        (t(9, 10), t(9, 10, 20), None),
+    ],
+)
+def test_a_t17_close_at_the_start_of_a_manual_session_stays_clear_of_the_einsatz(
+    alarm, left, end
+):
+    sim = Sim()
+    if alarm <= t(9, 10, 7):
+        sim.sig(alarm, einsatz_alarm=True)
+    sim.manual_start(t(9, 10, 7), t(9, 10, 7))
+    sim.sig(t(9, 10, 10), at_desk=False, desk_free_since=t(9, 0))
+    if alarm > t(9, 10, 7):
+        sim.sig(alarm, einsatz_alarm=True)
+    sim.sig(left, person_home=False)
+
+    work = [s for s in sim.sessions.values() if s.kind is SessionKind.WORK]
+    assert len(sim.emitted(EventName.EINSATZ_STARTED, sim.effects)) == 1
+    if end is None:
+        assert work == []
+        assert [d.reason for d in sim.all_of(DiscardSession)] == ["zero_length"]
+    else:
+        (kept,) = work
+        assert (kept.start, kept.end) == (t(9, 10, 7), end)
+        assert sim.all_of(DiscardSession) == []
+        (close,) = sim.all_of(CloseSession)
+        assert close.reason is CloseReason.EINSATZ
+
+
+def test_a_t17_close_at_the_session_start_drops_the_empty_detected_session():
     sim = Sim()
     sim.sig(t(19, 0), einsatz_alarm=True)
     sim.manual_start(t(19, 5), t(19, 5))
+    sim.snap = replace(sim.snap, open_session_source=SessionSource.DETECTED)
     sim.sig(t(19, 6), person_home=False)
 
     assert [s for s in sim.sessions.values() if s.kind is SessionKind.WORK] == []

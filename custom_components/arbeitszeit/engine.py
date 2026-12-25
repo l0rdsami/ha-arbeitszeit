@@ -327,6 +327,7 @@ class Engine:
         return RawSignals(
             at=at,
             presence=_binary(self._source("presence")),
+            presence_since=getattr(self._source("presence"), "last_changed", None),
             laptop_home=_home(self._source("laptop_tracker")),
             person_configured=self.person is not None,
             person_home=person_home,
@@ -387,6 +388,8 @@ class Engine:
         since = ev.state.kvm_laptop_since
         if since is not None and at - since < cfg.kvm_debounce:
             due.append(since + cfg.kvm_debounce)
+        if ev.desk_due is not None:
+            due.append(ev.desk_due)
         if self._due is not None:
             self._due()
             self._due = None
@@ -481,10 +484,11 @@ class Engine:
     def edit_open(self, edited: Session) -> None:
         sessions = [edited if s.id == edited.id else s for s in self.data.sessions]
         self.data.sessions = sessions
-        if edited.start != self.snapshot.open_session_start:
-            self.snapshot = self.data.snapshot = replace(
-                self.snapshot, open_session_start=edited.start
-            )
+        self.snapshot = self.data.snapshot = replace(
+            self.snapshot,
+            open_session_start=edited.start,
+            open_session_source=edited.source,
+        )
         if edited.end is not None:
             self._action(tracker.ActionKind.MANUAL_STOP, moment=edited.end)
 
@@ -544,6 +548,8 @@ class Engine:
             away_cause=None,
             asked_at=None,
             hold_away=None,
+            desk_floor=None if session is None else dt_util.utcnow(),
+            open_session_source=session and session.source,
             rearm_required=session is None or snap.rearm_required,
             timers=kept(snap.timers),
             timer_origins=kept(snap.timer_origins),
