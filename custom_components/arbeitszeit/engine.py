@@ -363,24 +363,9 @@ class Engine:
     def _on_event(self, _event: Event | datetime) -> None:
         self._evaluate(dt_util.utcnow())
 
-    def _replay_absence(self, at: datetime) -> None:
-        due = self.last and self.last.signals.desk_due
-        desk = self._source("presence")
-        if due and desk is not None and due <= at and desk.last_changed >= due:
-            raw = replace(
-                self._read(at),
-                at=due,
-                presence=False,
-                presence_since=due - self.det_cfg.desk_gone_after,
-            )
-            self._run(
-                evaluate(raw, self.det_cfg, self.calib, self.det_state).signals, due
-            )
-
     def _evaluate(self, at: datetime) -> None:
         if not self._started:
             return
-        self._replay_absence(at)
         raw = self._read(at)
         ev = self.last = evaluate(raw, self.det_cfg, self.calib, self.det_state)
         self.det_state = ev.state
@@ -563,6 +548,7 @@ class Engine:
             asked_at=None,
             hold_away=None,
             desk_floor=None if session is None else dt_util.utcnow(),
+            open_session_source=session and session.source,
             rearm_required=session is None or snap.rearm_required,
             timers=kept(snap.timers),
             timer_origins=kept(snap.timer_origins),
@@ -583,46 +569,12 @@ class Engine:
         if cancel := self._timers.pop(name, None):
             cancel()
 
-    def _kept_short(
-        self, effects: tuple[tracker.Effect, ...]
-    ) -> tuple[tracker.Effect, ...]:
-        ends = {}
-        for effect in effects:
-            if (
-                isinstance(effect, tracker.CloseSession)
-                and effect.reason
-                in (tracker.CloseReason.AUTO, tracker.CloseReason.LEFT)
-                and (
-                    s := next(
-                        (s for s in self.data.sessions if s.id == effect.session_id),
-                        None,
-                    )
-                )
-                and s.source is SessionSource.MANUAL
-                and effect.end <= s.start
-            ):
-                ends[s.id] = s.start + timedelta(minutes=1)
-        return tuple(self._with_end(e, ends) for e in effects) if ends else effects
-
-    @staticmethod
-    def _with_end(effect: tracker.Effect, ends: dict[str, datetime]) -> tracker.Effect:
-        if isinstance(effect, tracker.CloseSession) and effect.session_id in ends:
-            return replace(effect, end=ends[effect.session_id])
-        if (
-            isinstance(effect, tracker.Emit)
-            and effect.event is tracker.EventName.STOPPED
-            and effect.payload.get("session_id") in ends
-        ):
-            end = ends[effect.payload["session_id"]]
-            return replace(effect, payload={**effect.payload, "end": end})
-        return effect
-
     def _apply(
         self, result: tracker.StepResult, at: datetime, hold: bool = False
     ) -> None:
         data = self.data
         changed = False
-        for effect in self._kept_short(result.effects):
+        for effect in result.effects:
             match effect:
                 case tracker.OpenSession():
                     opened = Session(

@@ -34,6 +34,7 @@ class TimerName(StrEnum):
 READING_TIMERS = (TimerName.START_DEBOUNCE, TimerName.DESK_RETURN)
 ZONE_SEEN_STEP = timedelta(minutes=5)
 DECISION_GRACE = timedelta(seconds=1)
+MIN_KEPT = timedelta(minutes=1)
 
 EINSATZ_EXPIRE_PREFIX = "einsatz_expire:"
 
@@ -45,6 +46,9 @@ class CloseReason(StrEnum):
     PC = "pc"
     MANUAL = "manual"
     EINSATZ = "einsatz"
+
+
+KEPT_SHORT = (CloseReason.AUTO, CloseReason.LEFT, CloseReason.EINSATZ)
 
 
 class EventName(StrEnum):
@@ -292,6 +296,7 @@ class _Run:
         self.last_laptop_in_use = snap.last_laptop_in_use
         self.desk_floor = _utc(snap.desk_floor)
         self.desk_due = _utc(snap.desk_due)
+        self.open_session_source = snap.open_session_source
         self.einsatz = replace(snap.einsatz, alarm_at=_utc(snap.einsatz.alarm_at))
         self.timers = {n: d.astimezone(UTC) for n, d in snap.timers.items()}
         self.timer_origins = {
@@ -405,6 +410,7 @@ class _Run:
         self.effects.append(OpenSession(sid, SessionKind.WORK, start, source))
         self.open_session_id = sid
         self.open_session_start = start
+        self.open_session_source = source
         self.desk_floor = start
         self.state = TrackerState.WORKING
         self.cancel_timer(TimerName.START_DEBOUNCE)
@@ -413,7 +419,7 @@ class _Run:
     def _end_work(self) -> str:
         sid = self.open_session_id
         self.open_session_id = self.open_session_start = self.hold_away = None
-        self.desk_floor = None
+        self.desk_floor = self.open_session_source = None
         self.state = TrackerState.IDLE
         self.away_since = self.away_cause = self.asked_at = None
         for name in (
@@ -425,9 +431,20 @@ class _Run:
             self.cancel_timer(name)
         return sid
 
+    def _kept_short(self) -> bool:
+        return self.open_session_source not in (None, SessionSource.DETECTED)
+
     def _close_work(
         self, end: datetime, reason: CloseReason, *, rearm: bool = False
     ) -> None:
+        start = self.open_session_start
+        if (
+            reason in KEPT_SHORT
+            and self._kept_short()
+            and start is not None
+            and end <= start
+        ):
+            end = start + MIN_KEPT
         sid = self._end_work()
         self.effects.append(CloseSession(sid, end, reason))
         self.emit(EventName.STOPPED, session_id=sid, end=end, reason=reason.value)
@@ -774,7 +791,7 @@ class _Run:
         if self.has_session:
             end = min(alarm_at, self.away_since or alarm_at)
             start = self.open_session_start
-            if start is not None and end <= start:
+            if start is not None and end <= start and not self._kept_short():
                 self._discard_work("zero_length")
             else:
                 self._close_work(end, CloseReason.EINSATZ)

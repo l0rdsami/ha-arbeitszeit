@@ -166,6 +166,7 @@ class TrackerSnapshot:
     last_laptop_in_use: bool | None = None
     desk_floor: datetime | None = None
     desk_due: datetime | None = None
+    open_session_source: SessionSource | None = None
 
 
 @dataclass(frozen=True)

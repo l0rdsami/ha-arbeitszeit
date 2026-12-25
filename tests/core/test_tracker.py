@@ -904,10 +904,25 @@ def test_discarding_a_later_session_keeps_the_breaks_of_an_earlier_one():
     assert sim.snap.pending_breaks == (break_id,)
 
 
-def test_a_t17_close_at_the_session_start_drops_the_empty_session():
+def test_a_t17_close_at_the_start_of_a_manual_session_keeps_it_for_a_minute():
     sim = Sim()
     sim.sig(t(19, 0), einsatz_alarm=True)
     sim.manual_start(t(19, 5), t(19, 5))
+    sim.sig(t(19, 6), person_home=False)
+
+    (work,) = [s for s in sim.sessions.values() if s.kind is SessionKind.WORK]
+    assert (work.start, work.end) == (t(19, 5), t(19, 6))
+    (close,) = sim.all_of(CloseSession)
+    assert close.reason is CloseReason.EINSATZ
+    assert sim.all_of(DiscardSession) == []
+    assert len(sim.emitted(EventName.EINSATZ_STARTED)) == 1
+
+
+def test_a_t17_close_at_the_session_start_drops_the_empty_detected_session():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    sim.manual_start(t(19, 5), t(19, 5))
+    sim.snap = replace(sim.snap, open_session_source=SessionSource.DETECTED)
     sim.sig(t(19, 6), person_home=False)
 
     assert [s for s in sim.sessions.values() if s.kind is SessionKind.WORK] == []

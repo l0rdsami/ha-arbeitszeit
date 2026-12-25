@@ -17,6 +17,7 @@ from ._detect import (
 from ._helpers import call, local
 from ._store_data import KEY, file_of, populated, stored
 from .test_detection_restart import restart
+from .test_einsatz_runtime import EINSATZ
 from .test_live_mode import tap
 from .test_notifications import ON
 
@@ -236,37 +237,6 @@ async def test_a_visit_of_70_seconds_starts_no_session(hass, hass_storage, freez
     assert stored(hass_storage) == []
 
 
-async def test_a_return_after_an_absence_the_loop_was_too_late_for_is_still_an_absence(
-    hass, hass_storage, freezer
-):
-    entry = await setup_detection(hass, freezer)
-    await at(hass, freezer, "08:00", presence="on", power="160.0")
-    await at(hass, freezer, "10:00", presence="off")
-    freezer.move_to(local(f"{DAY} 10:01:01"))
-    put(hass, presence="on")
-    await hass.async_block_till_done()
-    snap = entry.runtime_data.engine.snapshot
-    assert snap.state.value == "away"
-    assert snap.away_since == local(f"{DAY} 10:00")
-
-
-async def test_an_absence_another_reading_found_finished_is_still_an_absence(
-    hass, hass_storage, freezer
-):
-    entry = await setup_detection(hass, freezer)
-    engine = entry.runtime_data.engine
-    await at(hass, freezer, "08:00", presence="on", power="160.0")
-    await at(hass, freezer, "10:00", presence="off")
-    freezer.move_to(local(f"{DAY} 10:01:01"))
-    engine._unsubs.pop(0)()
-    put(hass, presence="on")
-    await hass.async_block_till_done()
-    engine._evaluate(dt_util.utcnow())
-    assert engine.snapshot.state.value == "away"
-    assert engine.snapshot.away_since == local(f"{DAY} 10:00")
-    await run_to(hass, freezer, f"{DAY} 10:10")
-
-
 @pytest.mark.parametrize("how", ["service", "engine"])
 @pytest.mark.parametrize("answer", ["none", "left", "restart"])
 async def test_an_unanswered_manual_start_at_an_empty_desk_is_kept_for_a_minute(
@@ -292,3 +262,53 @@ async def test_an_unanswered_manual_start_at_an_empty_desk_is_kept_for_a_minute(
     assert done["end"] == utc(f"{DAY} 09:11:07")
     (stopped,) = stops
     assert stopped.data["end"] == done["end"]
+
+
+async def test_an_edited_manual_start_at_an_empty_desk_keeps_its_note(
+    hass, hass_storage, freezer
+):
+    await setup_detection(hass, freezer, options=ON)
+    await advance(hass, freezer, f"{DAY} 09:10:07")
+    await call(hass, "start")
+    await run_to(hass, freezer, f"{DAY} 09:12")
+    (session,) = stored(hass_storage)
+    await call(hass, "edit_session", session_id=session["id"], note="kept")
+    await run_to(hass, freezer, "11:30")
+
+    (done,) = exactly(stored(hass_storage), 1)
+    assert done["note"] == "kept"
+    assert done["start"] == utc(f"{DAY} 09:10:07")
+    assert done["end"] == utc(f"{DAY} 09:11:07")
+
+
+async def test_an_alarm_during_the_question_keeps_a_manual_start_for_a_minute(
+    hass, hass_storage, freezer
+):
+    await setup_detection(hass, freezer, options={**ON, **EINSATZ})
+    await advance(hass, freezer, f"{DAY} 09:10:07")
+    await call(hass, "start")
+    await run_to(hass, freezer, f"{DAY} 09:16")
+    await at(hass, freezer, "09:50", einsatz_alarm="on")
+    await at(hass, freezer, "09:53", person="not_home")
+    await run_to(hass, freezer, "10:30")
+
+    work = [s for s in stored(hass_storage) if s["kind"] == "work"]
+    (done,) = exactly(work, 1)
+    assert (done["start"], done["end"]) == (
+        utc(f"{DAY} 09:10:07"),
+        utc(f"{DAY} 09:11:07"),
+    )
+    assert len([s for s in stored(hass_storage) if s["kind"] == "einsatz"]) == 1
+
+
+async def test_a_new_alarm_after_a_stall_carries_the_time_of_its_own_evaluation(
+    hass, hass_storage, freezer
+):
+    entry = await setup_detection(hass, freezer, options={**ON, **EINSATZ})
+    await at(hass, freezer, "08:00", presence="on", power="160.0")
+    await at(hass, freezer, "10:00", presence="off")
+    freezer.move_to(local(f"{DAY} 10:01:15"))
+    put(hass, presence="on", einsatz_alarm="on")
+    await hass.async_block_till_done()
+    ein = entry.runtime_data.engine.snapshot.einsatz
+    assert ein.alarm_at == local(f"{DAY} 10:01:15")

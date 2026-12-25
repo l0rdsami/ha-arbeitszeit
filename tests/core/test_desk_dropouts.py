@@ -273,8 +273,8 @@ def test_a_manual_start_with_an_empty_desk_asks_five_minutes_after_the_start_act
     assert feed.sim.snap.state is TrackerState.ASKING
     feed.advance(tap + 300 + 3600)
     (close,) = feed.sim.all_of(CloseSession)
-    assert close.end == feed.at(tap)
-    assert close.end >= feed.at(start)
+    assert close.end == feed.at(tap + 60 if start == tap else tap)
+    assert close.end > feed.at(start)
 
 
 def test_a_desk_left_just_before_the_manual_start_asks_after_the_start():
