@@ -20,3 +20,4 @@ Decisions a future reader would otherwise undo. Code comments are not used for t
 - [0016. Daily use: today line, office hours in one step, question after getting home, planned absences](0016-daily-use.md)
 - [0017. One booked total per week, fewer ways](0017-one-booked-total-per-week.md)
 - [0018. Hours worked and hours entered, no account](0018-hours-and-entries-no-account.md)
+- [0019. Findings of the independent reviews of 1.3.0](0019-findings-of-the-independent-reviews.md)
