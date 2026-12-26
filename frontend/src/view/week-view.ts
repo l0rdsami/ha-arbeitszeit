@@ -4,12 +4,14 @@ import { ArbeitszeitCard, cardStyles } from "../cards/base";
 import {
   formatDelta,
   formatHours,
+  hoursUnit,
   rangeLabel,
   weekdayName,
 } from "../logic/format";
 import { axisFor, percent, type Span } from "../logic/timeline";
 import { daysBetween, isCurrentWeek, shiftWeek } from "../logic/week";
 import type { DayView, SessionView, WeekData } from "../types";
+import "./balance";
 import "./day-entry";
 import { dayRow, openBreak } from "./day-row";
 import { button, type FormElement } from "./form";
@@ -24,21 +26,30 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     _openSession: { state: true },
     _menu: { state: true },
     _message: { state: true },
+    _where: { state: true },
+    _balance: { state: true },
     _gone: { state: true },
   };
   declare private _openDay?: string | null;
   declare private _openSession?: string;
   declare private _menu: boolean;
   declare private _message: string;
+  declare private _where: "top" | "day";
+  declare private _balance: boolean;
   declare private _gone: boolean;
+  private _csv?: string;
   protected readonly keepsData = true;
   private _weekStart?: string;
   private _target?: { start: string } | { offset: number };
   constructor() {
     super();
-    this._menu = false;
     this._message = "";
+    this._where = "day";
+    this._balance = false;
     this._gone = false;
+    const csv = new URLSearchParams(location.search).get("csv") ?? "";
+    this._csv = /^\d{4}-(0[1-9]|1[0-2])$/.test(csv) ? csv : undefined;
+    this._menu = this._csv !== undefined;
   }
   private _typing() {
     const forms = this.renderRoot?.querySelectorAll<FormElement>(
@@ -129,13 +140,15 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   private _toggleSession(id: string) {
     this._show(this._openSession === id ? undefined : id);
   }
-  private _changed = (e: CustomEvent<string>) => {
+  private _changed = (e: CustomEvent<string>, where: "top" | "day" = "day") => {
     this._message = e.detail;
+    this._where = where;
     void this._load();
   };
   private async _closeSession(e: CustomEvent<string>, id: string) {
     this._openSession = undefined;
     this._message = e.detail;
+    this._where = "day";
     await this.updateComplete;
     this._focusRow(id, e.detail !== DELETED);
     await this._load();
@@ -194,9 +207,10 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
               @change=${this._typed}
               .hass=${this.hass}
               .today=${week.today}
+              .csv=${this._csv}
               @az-done=${async (e: CustomEvent<string>) => {
                 this._menu = false;
-                this._changed(e);
+                this._changed(e, "top");
                 await this.updateComplete;
                 this.renderRoot
                   .querySelector<HTMLElement>("[data-action=menu]")
@@ -206,20 +220,54 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
           : nothing
       }`;
   }
+  private _renderBalanceButton(week: WeekData) {
+    const counted = week.corrections.some(
+      (c) => c.date === week.today && c.date >= week.balance_start.date,
+    );
+    const label = counted
+      ? "Saldo bis gestern, mit Korrektur von heute"
+      : "Saldo bis gestern";
+    return html`<button
+      type="button"
+      class="link"
+      data-action="balance"
+      aria-expanded=${this._balance}
+      @click=${() => (this._balance = !this._balance)}
+    >
+      ${label} ${formatDelta(week.balance_h)}&nbsp;h
+    </button>`;
+  }
   private _renderTotals(week: WeekData) {
     const current = isCurrentWeek(week.week_start, week.today);
+    const past = week.week_end < week.today;
+    const target = hoursUnit(week.totals.target_h);
     return html`<div class="totals">
-      <strong
-        >${formatHours(week.totals.worked_h + week.totals.credit_h)}</strong
-      >
-      <span class="meta"
-        >von ${formatHours(week.totals.target_h)}
-        h${
-          current
-            ? ` diese Woche · Saldo bis gestern ${formatDelta(week.balance_h)} h`
-            : ""
-        }</span
-      >
+        <strong
+          >${formatHours(week.totals.worked_h + week.totals.credit_h)}</strong
+        >
+        <span class="meta"
+          >von
+          ${target}${current ? " diese Woche · " : ""}${
+            current ? this._renderBalanceButton(week) : nothing
+          }${past ? ` · Differenz ${formatDelta(week.totals.delta_h)}\u00a0h` : ""}</span
+        >
+      </div>
+      ${
+        current && this._balance
+          ? html`<arbeitszeit-balance
+              data-balance
+              .hass=${this.hass}
+              .start=${week.balance_start}
+              .corrections=${week.corrections}
+              .today=${week.today}
+              @az-changed=${(e: CustomEvent<string>) => this._changed(e, "top")}
+            ></arbeitszeit-balance>`
+          : nothing
+      }`;
+  }
+  private _status(show: boolean) {
+    return html`<div class="status" role="status" data-notice>
+      ${show ? this._message : ""}
     </div>`;
   }
   private _renderAxis(axis: Span) {
@@ -239,6 +287,17 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       </span>
     </div>`;
   }
+  private _creditNote(s: SessionView) {
+    const { credited_h: credited, lasted_h: lasted } = s;
+    const short =
+      credited !== null &&
+      lasted !== null &&
+      Math.round(credited * 60) < Math.round(lasted * 60);
+    const decided = s.kind === "einsatz" && s.confirmed && !s.no_credit;
+    return this._data!.crediting && decided && s.credit_date !== null && short
+      ? `angerechnet ${formatHours(credited)} von ${formatHours(lasted)}`
+      : "";
+  }
   private _renderSession(s: SessionView) {
     const open = this._openSession === s.id;
     const days = s.end_date ? daysBetween(s.date, s.end_date) : 0;
@@ -246,6 +305,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     const unanswered = openBreak(s) ? " (offen)" : "";
     const meta = [
       `${KIND[s.kind]}${s.confirmed ? "" : " (unbestätigt)"}`,
+      this._creditNote(s),
       breaks
         ? `${breaks} ${breaks === 1 ? "Pause" : "Pausen"}${unanswered}`
         : "",
@@ -279,13 +339,14 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
           : nothing
       }`;
   }
-  private _renderDetail(day: DayView) {
+  private _renderDetail(day: DayView, top: boolean) {
     return html`<div
       class="detail"
       data-detail=${day.date}
       @input=${this._typed}
       @change=${this._typed}
     >
+      ${this._status(!top)}
       ${day.carried.map(
         (c) =>
           html`<p class="meta" data-carried>
@@ -315,22 +376,23 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   protected view(week: WeekData) {
     const axis = axisFor(week.days.flatMap((d) => d.blocks));
     const breaks = this._flag("show_breaks");
+    const top =
+      this._where === "top" || !week.days.some((d) => d.date === this._openDay);
     return html`<div class="az">
-      ${this._renderNav(week)} ${this._renderTotals(week)}
+      ${this._renderNav(week)} ${this._status(top)} ${this._renderTotals(week)}
       ${this._renderAxis(axis)}
       ${repeat(
         week.days,
         (d) => d.date,
         (d) =>
           html`${dayRow(d, week, axis, this._openDay === d.date, breaks, () => this._toggleDay(d.date))}
-          ${this._openDay === d.date ? this._renderDetail(d) : nothing}`,
+          ${this._openDay === d.date ? this._renderDetail(d, top) : nothing}`,
       )}
       <div class="legend">
         <span><span class="key work" aria-hidden="true"></span> Arbeit</span>
         <span
           ><span class="key einsatz" aria-hidden="true"></span> Einsatz</span
         >
-        <span class="status" role="status">${this._message}</span>
       </div>
     </div>`;
   }

@@ -182,6 +182,7 @@ export const viewStyles = css`
   }
   arbeitszeit-session-editor,
   arbeitszeit-day-entry,
+  arbeitszeit-balance,
   arbeitszeit-week-menu {
     display: block;
   }
@@ -216,6 +217,12 @@ export const viewStyles = css`
     max-width: 100%;
     font-size: 12px;
     color: var(--secondary-text-color);
+  }
+  .hours {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 100%;
   }
   .field.time input {
     width: 9ch;
@@ -275,7 +282,25 @@ export const viewStyles = css`
   }
   .status {
     color: var(--success-color, #43a047);
+    padding: 0 12px;
   }
+  .status:empty {
+    display: none;
+  }
+  .detail .status {
+    padding: 6px 0 0;
+  }
+  .az button.link {
+    min-height: 44px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-decoration: underline dotted;
+    cursor: pointer;
+  }
+
   @container (max-width: 420px) {
     .axis,
     .az .day {

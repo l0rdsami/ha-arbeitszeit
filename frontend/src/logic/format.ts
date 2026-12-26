@@ -31,6 +31,8 @@ export function formatHours(hours: number): string {
   const text = `${Math.floor(total / 60)}:${pad(total % 60)}`;
   return minutes(hours) < 0 ? `−${text}` : text;
 }
+export const hoursUnit = (hours: number): string =>
+  `${formatHours(hours)}\u00a0h`;
 export function formatDelta(hours: number): string {
   const total = minutes(hours);
   if (total === 0) return "±0:00";

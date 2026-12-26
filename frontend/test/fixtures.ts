@@ -42,6 +42,9 @@ export const day = (i: number, over: Record<string, unknown> = {}) => ({
   diff_h: null,
   booked_note: null,
   absence: null,
+  absence_range: null,
+  holiday: null,
+  corrections: [],
   carried: [],
   blocks: [],
   sessions: [],
@@ -63,6 +66,8 @@ export const session = (id: string, over: Record<string, unknown> = {}) => ({
   employer_minutes: null,
   crosses_cutoff: false,
   too_long: false,
+  credited_h: null,
+  lasted_h: null,
   credit_date:
     over.kind === "einsatz" && !over.crosses_cutoff
       ? ((over.date ?? "2026-12-07") as string)
@@ -83,6 +88,9 @@ export const WEEK: WeekData = {
   paused: false,
   question: null,
   balance_h: 3.5,
+  balance_start: { date: "2026-12-01", hours: 0 },
+  corrections: [],
+  einsatz_questions: [],
   totals: { worked_h: 7.5, credit_h: 0.75, target_h: 35, delta_h: -26.75 },
   days: [
     day(0, {

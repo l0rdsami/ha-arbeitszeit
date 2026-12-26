@@ -26,6 +26,7 @@ import {
   button,
   checkField,
   errorBox,
+  hoursField,
   textField,
   timeField,
 } from "./form";
@@ -278,7 +279,7 @@ export class SessionEditor extends FormElement {
       }
       ${checkField("credit", "Als Arbeitszeit anrechnen", credit, (value) => this._set({ credit: value }))}
       <div class="fields">
-        ${textField(
+        ${hoursField(
           "hours",
           "Stunden laut Arbeitgeber (optional)",
           this._draft.hours ?? employerText(session.employer_minutes),

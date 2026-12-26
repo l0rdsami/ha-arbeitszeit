@@ -2,6 +2,7 @@ import { html, nothing } from "lit";
 import {
   formatDelta,
   formatHours,
+  hoursUnit,
   weekdayIndex,
   weekdayName,
   weekdayShort,
@@ -27,9 +28,20 @@ function figures(day: DayView, today: string): [string, string] {
     excluded ? "" : formatDelta(credited - day.target_h),
   ];
 }
-function notes(day: DayView, crediting: boolean, breaks: boolean): string[] {
+function left(day: DayView): number {
+  return day.absence ? 0 : day.target_h - day.worked_h - day.einsatz_credit_h;
+}
+function notes(day: DayView, week: WeekData, breaks: boolean): string[] {
   const found: string[] = [];
+  const crediting = week.crediting;
   if (day.absence) found.push(ABSENCE[day.absence] ?? day.absence);
+  if (day.holiday) found.push(day.holiday);
+  for (const c of day.corrections)
+    found.push(
+      `Korrektur ${formatDelta(c.hours)}${c.reason ? ` · ${c.reason}` : ""}`,
+    );
+  if (day.date === week.today && Math.round(left(day) * 60) > 0)
+    found.push(`noch ${hoursUnit(left(day))}`);
   if (day.booked_h !== null) {
     const diff = day.diff_h === null ? "" : ` (${formatDelta(day.diff_h)})`;
     found.push(`Gebucht ${formatHours(day.booked_h)}${diff}`);
@@ -77,7 +89,7 @@ export function dayRow(
 ) {
   const index = weekdayIndex(day.date);
   const [sum, diff] = figures(day, week.today);
-  const meta = notes(day, week.crediting, breaks);
+  const meta = notes(day, week, breaks);
   const compact =
     index >= 5 && !day.blocks.length && !meta.length && sum === "–";
   return html`<button

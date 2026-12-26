@@ -12,10 +12,40 @@ export interface Draft {
   nextDay?: boolean;
 }
 const TIME = /^(\d{1,2})[:.]?(\d{2})$/;
+const HOUR = /^\d{1,2}$/;
 export function parseTime(text: string): string | null {
-  const [, hours, minutes] = TIME.exec(text.trim()) ?? [];
+  const typed = text.trim();
+  if (HOUR.test(typed))
+    return Number(typed) > 23 ? null : `${typed.padStart(2, "0")}:00`;
+  const [, hours, minutes] = TIME.exec(typed) ?? [];
   if (!minutes || Number(hours) > 23 || Number(minutes) > 59) return null;
   return `${hours.padStart(2, "0")}:${minutes}`;
+}
+const CLOCK = /^([+-])?(\d+):(\d{2})$/;
+const DECIMAL = /^([+-])?(?:(\d+)(?:[.,](\d+))?|[.,](\d+))$/;
+function hourMinutes(text: string): number | null {
+  const typed = text.trim().replace("\u2212", "-");
+  const clock = CLOCK.exec(typed);
+  if (clock) {
+    const sign = clock[1] === "-" ? -1 : 1;
+    return Number(clock[3]) > 59
+      ? null
+      : sign * (Number(clock[2]) * 60 + Number(clock[3]));
+  }
+  const decimal = DECIMAL.exec(typed);
+  if (!decimal) return null;
+  const [, sign, whole = "0", fraction, bare] = decimal;
+  const digits = fraction ?? bare ?? "0";
+  const scale = 10n ** BigInt(digits.length);
+  const part = (BigInt(digits) * 120n + scale) / (2n * scale);
+  const minutes = Number(BigInt(whole) * 60n + part);
+  return sign === "-" ? -minutes : minutes;
+}
+export function hoursPreview(text: string, negative: boolean): string | null {
+  const minutes = hourMinutes(text);
+  if (minutes === null || (minutes < 0 && !negative)) return null;
+  const shown = formatHours(minutes / 60);
+  return shown === text.trim() ? null : shown;
 }
 export function validTime(text: string): boolean {
   return parseTime(text) !== null;

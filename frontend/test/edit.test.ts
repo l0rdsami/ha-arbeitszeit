@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildEditSession, errorMessage, validTime } from "../src/logic/edit";
+import {
+  buildEditSession,
+  errorMessage,
+  hoursPreview,
+  validTime,
+} from "../src/logic/edit";
 import type { SessionView } from "../src/types";
 const session: SessionView = {
   id: "abc",
@@ -19,13 +24,18 @@ const session: SessionView = {
   crosses_cutoff: false,
   too_long: false,
   credit_date: null,
+  credited_h: null,
+  lasted_h: null,
   breaks: [],
 };
 describe("validTime", () => {
-  it.each(["08:00", "8:05", "23:59", "00:00"])("accepts %s", (text) => {
-    expect(validTime(text)).toBe(true);
-  });
-  it.each(["", "24:00", "12:60", "abc", "12", "12:5"])("rejects %s", (text) => {
+  it.each(["08:00", "8:05", "23:59", "00:00", "12", "9"])(
+    "accepts %s",
+    (text) => {
+      expect(validTime(text)).toBe(true);
+    },
+  );
+  it.each(["", "24:00", "12:60", "abc", "24", "12:5"])("rejects %s", (text) => {
     expect(validTime(text)).toBe(false);
   });
 });
@@ -191,5 +201,37 @@ describe("errorMessage with the real shape of a service validation error", () =>
       "The session overlaps an existing session",
     );
     expect(localize).not.toHaveBeenCalled();
+  });
+});
+describe("hoursPreview", () => {
+  it.each([
+    ["7,45", "7:27"],
+    ["7.45", "7:27"],
+    ["7", "7:00"],
+    ["12", "12:00"],
+    [".5", "0:30"],
+    [" 7,5 ", "7:30"],
+    ["0,0084", "0:01"],
+    ["0,0083", "0:00"],
+  ])("reads %s as %s", (typed, shown) => {
+    expect(hoursPreview(typed, false)).toBe(shown);
+  });
+  it.each(["", "abc", "7:75", "7,4,5", "-1", "−1,5"])(
+    "shows nothing for %s where no negative hours are allowed",
+    (typed) => {
+      expect(hoursPreview(typed, false)).toBeNull();
+    },
+  );
+  it.each([
+    ["-1,25", "−1:15"],
+    ["−1,25", "−1:15"],
+    ["+0,25", "0:15"],
+    ["-0:30", "−0:30"],
+  ])("reads %s as %s where negative hours are allowed", (typed, shown) => {
+    expect(hoursPreview(typed, true)).toBe(shown);
+  });
+  it("shows nothing for a clock time that needs no explanation", () => {
+    expect(hoursPreview("7:27", false)).toBeNull();
+    expect(hoursPreview("−1:15", true)).toBeNull();
   });
 });

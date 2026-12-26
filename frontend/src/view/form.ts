@@ -1,5 +1,5 @@
 import { LitElement, html, nothing } from "lit";
-import { errorMessage, parseTime } from "../logic/edit";
+import { errorMessage, hoursPreview, parseTime } from "../logic/edit";
 import type { Hass } from "../types";
 export const button = (
   action: string,
@@ -28,6 +28,23 @@ export function textField(
       .value=${value}
       @input=${(e: Event) => set((e.target as HTMLInputElement).value)}
   /></label>`;
+}
+export function hoursField(
+  name: string,
+  label: string,
+  value: string,
+  set: (value: string) => void,
+  { negative = false, placeholder = "", cls = "" } = {},
+) {
+  const preview = hoursPreview(value, negative);
+  return html`<div class="hours ${cls}">
+    ${textField(name, label, value, set, { placeholder })}
+    ${
+      preview === null
+        ? nothing
+        : html`<span class="meta" data-preview>= ${preview} h</span>`
+    }
+  </div>`;
 }
 function colons(input: HTMLInputElement) {
   const { value, selectionStart, selectionEnd } = input;
