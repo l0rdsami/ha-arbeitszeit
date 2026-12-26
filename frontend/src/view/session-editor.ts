@@ -51,6 +51,7 @@ export class SessionEditor extends FormElement {
   declare private _clashes: Clash[];
   private _opened?: SessionView;
   private _rebased: Record<string, unknown> = {};
+  private _keep = false;
   constructor() {
     super();
     this._draft = {};
@@ -107,20 +108,35 @@ export class SessionEditor extends FormElement {
       this._draft = draft;
       this.emit("az-changed");
     }
-    if (mine && !this._clashes.length) await this._save();
+    this._keep ||= mine;
+    if (this._clashes.length)
+      return this.focusOn(`[data-conflict=${this._clashes[0].field}]`);
+    if (!this._keep) return this.focusOn("[data-action=save]");
+    this._keep = false;
+    await this._save();
   }
   private _renderClashes() {
     const session = this._opened ?? this.session;
-    return this._clashes.map(
-      (c) =>
-        html`<div class="conflict" role="alert" data-conflict=${c.field}>
-          <p>${conflictText(session, c)}</p>
-          <div class="actions">
-            ${button("keep-mine", `Meinen Wert speichern (${showValue(session, c.field, c.mine)})`, () => this._resolve(c, true), "primary")}
-            ${button("take-stored", `${showValue(session, c.field, c.stored)} übernehmen`, () => this._resolve(c, false))}
-          </div>
-        </div>`,
-    );
+    const data = {
+      ...buildEditSession(this.session, this._draft),
+      ...(session.kind === "einsatz" &&
+        buildEinsatz(this.session, this._draft)),
+    };
+    return this._clashes.map((c) => {
+      const mine = mineOf(c.field, data) ?? c.mine;
+      return html`<div
+        class="conflict"
+        role="alert"
+        tabindex="-1"
+        data-conflict=${c.field}
+      >
+        <p>${conflictText(session, c)}</p>
+        <div class="actions">
+          ${button("keep-mine", `Meinen Wert speichern (${showValue(session, c.field, mine)})`, () => this._resolve(c, true), "primary")}
+          ${button("take-stored", `${showValue(session, c.field, c.stored)} übernehmen`, () => this._resolve(c, false))}
+        </div>
+      </div>`;
+    });
   }
   private async _ask(confirming: boolean) {
     this._confirming = confirming;

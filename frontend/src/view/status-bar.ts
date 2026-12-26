@@ -119,7 +119,9 @@ export class StatusBar extends FormElement {
     return html`<div class="status-bar">
       <span class="dot ${status}" aria-hidden="true"></span>
       <span class="what"
-        ><strong role="status" data-status>${this._label()}</strong>
+        ><strong role="status" data-status tabindex="-1"
+          >${this._label()}</strong
+        >
         ${running ? html`<span class="meta">${this._since(running)}</span>` : nothing}</span
       >
       ${status === "einsatz" ? nothing : this._button(running)}
