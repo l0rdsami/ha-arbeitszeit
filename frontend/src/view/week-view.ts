@@ -2,7 +2,6 @@ import { html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ArbeitszeitCard, cardStyles } from "../cards/base";
 import {
-  formatDelta,
   formatHours,
   hoursUnit,
   rangeLabel,
@@ -11,7 +10,6 @@ import {
 import { axisFor, percent, type Span } from "../logic/timeline";
 import { daysBetween, isCurrentWeek, shiftWeek } from "../logic/week";
 import type { DayView, SessionView, WeekData } from "../types";
-import "./balance";
 import "./day-entry";
 import { dayRow, openBreak } from "./day-row";
 import { button, type FormElement } from "./form";
@@ -28,7 +26,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     _menu: { state: true },
     _message: { state: true },
     _where: { state: true },
-    _balance: { state: true },
     _gone: { state: true },
     _booking: { state: true },
   };
@@ -37,7 +34,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   declare private _menu: boolean;
   declare private _message: string;
   declare private _where: "top" | "day";
-  declare private _balance: boolean;
   declare private _gone: boolean;
   declare private _booking: boolean;
   private _csv?: string;
@@ -50,7 +46,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     super();
     this._message = "";
     this._where = "day";
-    this._balance = false;
     this._gone = false;
     this._menu = false;
     this._booking = false;
@@ -99,7 +94,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   }
   private _typing() {
     const forms = this.renderRoot?.querySelectorAll<FormElement>(
-      "arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-menu, arbeitszeit-week-booking",
+      "arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-booking",
     );
     return [...(forms ?? [])].some((form) => form.dirty);
   }
@@ -271,7 +266,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
           <button
             type="button"
             data-action="menu"
-            aria-label="CSV und Saldo-Korrektur"
+            aria-label="CSV"
             aria-expanded=${this._menu}
             @click=${() => (this._menu = !this._menu)}
           >
@@ -282,19 +277,8 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       ${
         this._menu
           ? html`<arbeitszeit-week-menu
-              @input=${this._typed}
-              @change=${this._typed}
               .hass=${this.hass}
-              .today=${week.today}
               .csv=${this._csv}
-              @az-done=${async (e: CustomEvent<string>) => {
-                this._menu = false;
-                this._changed(e, "top");
-                await this.updateComplete;
-                this.renderRoot
-                  .querySelector<HTMLElement>("[data-action=menu]")
-                  ?.focus();
-              }}
             ></arbeitszeit-week-menu>`
           : nothing
       }`;
@@ -325,23 +309,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       }}
     ></arbeitszeit-week-booking>`;
   }
-  private _renderBalanceButton(week: WeekData) {
-    const counted = week.corrections.some(
-      (c) => c.date === week.today && c.date >= week.balance_start.date,
-    );
-    const label = counted
-      ? "Saldo bis gestern, mit Korrektur von heute"
-      : "Saldo bis gestern";
-    return html`<button
-      type="button"
-      class="link"
-      data-action="balance"
-      aria-expanded=${this._balance}
-      @click=${() => (this._balance = !this._balance)}
-    >
-      ${label} ${formatDelta(week.balance_h)}&nbsp;h
-    </button>`;
-  }
   private _renderBooked({ booking, week_end, today }: WeekData) {
     if (!booking) return nothing;
     const { booked_h: booked, recorded_h: recorded } = booking;
@@ -358,40 +325,24 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     } else if (week_end >= today || !recorded) return nothing;
     return html`<div class="meta booked" data-booked>${words}</div>`;
   }
+  private _renderToEnter({ week_start, today, to_enter_h: open }: WeekData) {
+    if (open === undefined || !isCurrentWeek(week_start, today)) return nothing;
+    const minutes = Math.round(open * 60);
+    const words =
+      minutes > 0
+        ? `Insgesamt noch ${hoursUnit(open)} einzutragen`
+        : minutes < 0
+          ? `${hoursUnit(-open)} zu viel eingetragen`
+          : "Alles eingetragen";
+    return html`<div class="meta booked" data-to-enter>${words}</div>`;
+  }
   private _renderTotals(week: WeekData) {
-    const current = isCurrentWeek(week.week_start, week.today);
-    const past = week.week_end < week.today;
-    const target = hoursUnit(week.totals.target_h);
+    const { worked_h, credit_h, target_h } = week.totals;
     return html`<div class="totals">
-        <strong
-          >${formatHours(week.totals.worked_h + week.totals.credit_h)}</strong
-        >
-        <span class="meta"
-          >von
-          ${target}${current ? " diese Woche · " : ""}${
-            current ? this._renderBalanceButton(week) : nothing
-          }${past && week.difference_h !== null ? ` · Differenz ${formatDelta(week.difference_h)}\u00a0h` : ""}</span
-        >
+        <strong>${formatHours(worked_h + credit_h)}</strong>
+        <span class="meta">von ${hoursUnit(target_h)}</span>
       </div>
-      ${this._renderBooked(week)}
-      ${
-        current && this._balance
-          ? html`<arbeitszeit-balance
-              data-balance
-              .hass=${this.hass}
-              .start=${week.balance_start}
-              .corrections=${week.corrections}
-              .today=${week.today}
-              @az-changed=${async (e: CustomEvent<string>) => {
-                this._changed(e, "top");
-                await this.updateComplete;
-                this.renderRoot
-                  .querySelector<HTMLElement>("[data-action=balance]")
-                  ?.focus();
-              }}
-            ></arbeitszeit-balance>`
-          : nothing
-      }`;
+      ${this._renderBooked(week)} ${this._renderToEnter(week)}`;
   }
   private _status(show: boolean) {
     return html`<div class="status" role="status" data-notice>

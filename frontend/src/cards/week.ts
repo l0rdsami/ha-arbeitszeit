@@ -2,6 +2,7 @@ import { css, html, nothing } from "lit";
 import {
   formatDay,
   formatHours,
+  hoursUnit,
   weekLabel,
   weekdayIndex,
   weekdayShort,
@@ -17,8 +18,8 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
   private _bar(day: DayView, scale: number) {
     const pct = (hours: number) => `${Math.round((hours / scale) * 100)}%`;
     const einsatz = this._flag("show_einsatz");
+    const worked = day.worked_h + (einsatz ? 0 : day.einsatz_credit_h);
     return html`<div class="bar">
-      <div class="target" data-target style="bottom:${pct(day.target_h)}"></div>
       <div class="stack">
         ${
           einsatz && day.einsatz_credit_h > 0
@@ -29,18 +30,13 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
               ></div>`
             : nothing
         }
-        <div
-          class="worked"
-          data-worked
-          style="height:${pct(day.worked_h)}"
-        ></div>
+        <div class="worked" data-worked style="height:${pct(worked)}"></div>
       </div>
     </div>`;
   }
   protected body(week: WeekData) {
     const einsatz = this._flag("show_einsatz");
-    const credited = (d: DayView) =>
-      d.worked_h + (einsatz ? d.einsatz_credit_h : 0);
+    const credited = (d: DayView) => d.worked_h + d.einsatz_credit_h;
     const scale = Math.max(
       1,
       ...week.days.map((d) => Math.max(d.target_h, credited(d))),
@@ -49,9 +45,8 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
       <div class="head">
         <span>${weekLabel(week.week_start, week.week_end)}</span>
         <span class="meta"
-          >Ist
-          ${formatHours(week.totals.worked_h + (einsatz ? week.totals.credit_h : 0))}
-          · Soll ${formatHours(week.totals.target_h)}</span
+          >${formatHours(week.totals.worked_h + week.totals.credit_h)} von
+          ${hoursUnit(week.totals.target_h)}</span
         >
       </div>
       <div class="days">
@@ -125,13 +120,6 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
       }
       .einsatz {
         background: var(--warning-color, #ff9800);
-      }
-      .target {
-        position: absolute;
-        left: 0;
-        right: 0;
-        border-top: 2px dashed var(--primary-text-color);
-        z-index: 1;
       }
       small {
         color: var(--secondary-text-color);

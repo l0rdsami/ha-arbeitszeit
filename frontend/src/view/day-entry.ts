@@ -1,12 +1,7 @@
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import { endDate, parseTime, duration } from "../logic/edit";
-import {
-  formatDay,
-  formatHours,
-  hoursUnit,
-  weekdayName,
-} from "../logic/format";
+import { formatDay, weekdayName } from "../logic/format";
 import type { AbsenceRange, DayView } from "../types";
 import { ABSENCE } from "./labels";
 import {
@@ -15,14 +10,12 @@ import {
   button,
   checkField,
   errorBox,
-  hoursField,
   textField,
   timeField,
 } from "./form";
 const KINDS = {
   work: "Arbeit",
   einsatz: "Einsatz",
-  office: "Bürozeit",
   absence: "Abwesenheit oder Bürotag",
 } as const;
 type Kind = keyof typeof KINDS;
@@ -33,14 +26,12 @@ interface Entry {
   kind?: string;
   until?: string;
   force?: boolean;
-  hours?: string;
 }
 export class DayEntry extends FormElement {
   static properties = {
     ...FormElement.properties,
     day: { attribute: false },
     today: { attribute: false },
-    _replacing: { state: true },
     _open: { state: true },
     _kind: { state: true },
     _entry: { state: true },
@@ -49,7 +40,6 @@ export class DayEntry extends FormElement {
   };
   declare day: DayView;
   declare today: string;
-  declare private _replacing: boolean;
   declare private _open: boolean;
   declare private _kind?: Kind;
   declare private _entry: Entry;
@@ -61,7 +51,6 @@ export class DayEntry extends FormElement {
     this._entry = {};
     this._removing = false;
     this._ranging = false;
-    this._replacing = false;
   }
   get dirty() {
     return Object.keys(this._entry).length > 0;
@@ -80,14 +69,12 @@ export class DayEntry extends FormElement {
   }
   private _set(change: Entry) {
     this._entry = { ...this._entry, ...change };
-    this._replacing = false;
   }
   private _choose(kind?: Kind) {
     this._kind = kind;
     this._entry = {};
     this._removing = false;
     this._ranging = false;
-    this._replacing = false;
     this._error = undefined;
   }
   private async _submit(
@@ -137,85 +124,6 @@ export class DayEntry extends FormElement {
       },
       "Gespeichert",
     );
-  }
-  private _foreign() {
-    const absence = this.day.absence;
-    return absence === "buerotag" ? null : absence;
-  }
-  private _saveOffice(replaces?: string) {
-    if (!replaces && this._foreign()) return this._askReplace(true);
-    return this._submit(
-      "set_office_hours",
-      {
-        date: this.day.date,
-        hours: this._officeHours(),
-        ...(replaces && { replaces }),
-      },
-      "Gespeichert",
-    );
-  }
-  willUpdate(changed: Map<string, unknown>) {
-    const before = changed.get("day") as DayView | undefined;
-    if (before && before.absence !== this.day.absence) this._error = undefined;
-  }
-  private async _askReplace(replacing: boolean) {
-    this._replacing = replacing;
-    await this.focusOn(
-      `[data-action=${replacing ? "cancel-replace" : "save"}]`,
-    );
-  }
-  private _officeHours() {
-    const stored = this.day.office_h;
-    return this._entry.hours ?? (stored === null ? "" : formatHours(stored));
-  }
-  private _renderOfficeLine() {
-    if (this.day.absence !== "buerotag") return nothing;
-    const stored = this.day.office_h;
-    return html`<div class="line" data-office>
-      <span
-        >${
-          stored === null
-            ? "Bürotag, zählt nicht: Bürozeit fehlt"
-            : `Bürozeit ${hoursUnit(stored)}`
-        }</span
-      >
-      ${button(
-        "office",
-        stored === null ? "Bürozeit eintragen" : "Ändern",
-        () => {
-          this._open = true;
-          this._choose("office");
-        },
-      )}
-    </div>`;
-  }
-  private _renderOfficeFields() {
-    const stored = this.day.office_h;
-    return html`${
-        stored === null
-          ? nothing
-          : this._renderRemove(
-              `Bürozeit: ${formatHours(stored)}`,
-              "delete_office_hours",
-            )
-      }
-      <div class="fields">
-        ${hoursField("office", "Stunden im Büro (netto)", this._officeHours(), (hours) => this._set({ hours }), { placeholder: "7:30" })}
-      </div>
-      ${
-        this._replacing && this._foreign()
-          ? this._renderReplace(this._foreign()!)
-          : nothing
-      }`;
-  }
-  private _renderReplace(absence: string) {
-    return html`<div class="line" data-replace>
-      <span>${ABSENCE[absence] ?? absence} ersetzen?</span>
-      <span class="end">
-        ${button("confirm-replace", "Ersetzen", () => this._saveOffice(absence), "danger")}
-        ${button("cancel-replace", "Nein", () => this._askReplace(false))}
-      </span>
-    </div>`;
   }
   private _renderSessionFields() {
     const start = parseTime(this._entry.start ?? "");
@@ -321,7 +229,6 @@ export class DayEntry extends FormElement {
   private _renderForm(kind: Kind) {
     const save = () => {
       if (kind === "absence") return this._saveAbsence();
-      if (kind === "office") return this._saveOffice();
       return this._saveSession(kind);
     };
     return html`<form
@@ -335,9 +242,7 @@ export class DayEntry extends FormElement {
       ${
         kind === "absence"
           ? this._renderAbsenceFields()
-          : kind === "office"
-            ? this._renderOfficeFields()
-            : this._renderSessionFields()
+          : this._renderSessionFields()
       }
       ${errorBox(this._error)}
       <div class="actions">
@@ -349,7 +254,7 @@ export class DayEntry extends FormElement {
     </form>`;
   }
   render() {
-    return html`${this._renderOfficeLine()}<button
+    return html`<button
         type="button"
         class="add"
         data-action="add"
@@ -365,21 +270,17 @@ export class DayEntry extends FormElement {
       ${
         this._open
           ? html`<div class="actions">
-              ${Object.entries(KINDS)
-                .filter(
-                  ([kind]) => kind !== "office" || this.day.date <= this.today,
-                )
-                .map(
-                  ([kind, label]) =>
-                    html`<button
-                      type="button"
-                      data-action="add-${kind}"
-                      aria-pressed=${this._kind === kind}
-                      @click=${() => this._choose(kind as Kind)}
-                    >
-                      ${label}
-                    </button>`,
-                )}
+              ${Object.entries(KINDS).map(
+                ([kind, label]) =>
+                  html`<button
+                    type="button"
+                    data-action="add-${kind}"
+                    aria-pressed=${this._kind === kind}
+                    @click=${() => this._choose(kind as Kind)}
+                  >
+                    ${label}
+                  </button>`,
+              )}
             </div>`
           : nothing
       }

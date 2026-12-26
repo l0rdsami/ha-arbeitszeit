@@ -13,7 +13,6 @@ import {
   session,
   settle,
   t,
-  text,
   type,
   type FakeHass,
 } from "./fixtures";
@@ -46,108 +45,6 @@ async function open(el: Panel, date = "2026-12-09") {
 const raw = (node: Element | null) => node!.textContent!;
 beforeEach(() => {
   document.body.innerHTML = "";
-});
-
-const CORRECTIONS = [
-  { id: "j1", date: "2026-12-03", hours: -1.25, reason: "Ausgleich Dezember" },
-  { id: "j2", date: "2026-12-09", hours: 0.5, reason: "" },
-];
-
-describe("the balance and its corrections", () => {
-  const data = () =>
-    week(
-      { 2: { corrections: [{ id: "j2", hours: 0.5, reason: "" }] } },
-      {
-        balance_start: { date: "2026-12-01", hours: 1.5 },
-        corrections: CORRECTIONS,
-      },
-    );
-  it("opens from the Saldo and lists the start and every correction", async () => {
-    const { el } = await mount(data());
-    expect(q(el, "[data-balance]")).toBeNull();
-    await press(el, "[data-action=balance]");
-    const shown = t(q(el, "[data-balance]"));
-    expect(shown).toContain("Startsaldo +1:30 h am 01.12.");
-    expect(shown).toContain("03.12. −1:15 h · Ausgleich Dezember");
-    expect(shown).toContain("09.12. +0:30 h");
-    await press(el, "[data-action=balance]");
-    expect(q(el, "[data-balance]")).toBeNull();
-  });
-  it("says so for corrections that do not count", async () => {
-    const { el } = await mount(
-      week(
-        {},
-        {
-          balance_start: { date: "2026-12-05", hours: 0 },
-          corrections: [
-            { id: "a", date: "2026-12-03", hours: 1, reason: "" },
-            { id: "b", date: "2026-12-20", hours: 1, reason: "" },
-          ],
-        },
-      ),
-    );
-    await press(el, "[data-action=balance]");
-    expect(t(q(el, "[data-correction=a]"))).toContain("zählt nicht");
-    expect(t(q(el, "[data-correction=b]"))).toContain("zählt ab diesem Tag");
-  });
-  it("deletes a correction only after a confirmation", async () => {
-    const { el, hass } = await mount(data());
-    await press(el, "[data-action=balance]");
-    await press(el, "[data-correction=j1] [data-action=delete-correction]");
-    expect(calls(hass)).toEqual([]);
-    await press(el, "[data-correction=j1] [data-action=cancel-delete]");
-    expect(calls(hass)).toEqual([]);
-    await press(el, "[data-correction=j1] [data-action=delete-correction]");
-    await press(el, "[data-correction=j1] [data-action=confirm-delete]");
-    expect(calls(hass)).toEqual([["delete_adjustment", { id: "j1" }]]);
-  });
-  it("shows a refused deletion and keeps the list open", async () => {
-    const { el, hass } = await mount(data());
-    hass.callService.mockRejectedValueOnce({ message: "Abgelehnt" });
-    await press(el, "[data-action=balance]");
-    await press(el, "[data-correction=j1] [data-action=delete-correction]");
-    await press(el, "[data-correction=j1] [data-action=confirm-delete]");
-    expect(t(q(el, "[data-balance] [data-error]"))).toContain("Abgelehnt");
-    expect(q(el, "[data-correction=j1]")).not.toBeNull();
-  });
-  it("names a correction on its day", async () => {
-    const { el } = await mount(
-      week({
-        0: {
-          corrections: [
-            { id: "x", hours: -1.25, reason: "Ausgleich Dezember" },
-            { id: "y", hours: 0.5, reason: "" },
-          ],
-        },
-      }),
-    );
-    const monday = t(q(el, '[data-day="2026-12-07"]'));
-    expect(monday).toContain("Korrektur −1:15 · Ausgleich Dezember");
-    expect(monday).toContain("Korrektur +0:30");
-  });
-  it("says that a correction of today is already in the Saldo", async () => {
-    const { el } = await mount(data());
-    expect(text(el)).toContain(
-      "Saldo bis gestern, mit Korrektur von heute +3:30 h",
-    );
-  });
-  it("keeps the plain wording without a correction of today", async () => {
-    const { el } = await mount(week({}, { corrections: [CORRECTIONS[0]] }));
-    expect(text(el)).toContain("Saldo bis gestern +3:30 h");
-    expect(text(el)).not.toContain("mit Korrektur");
-  });
-  it("ignores a correction of today dated before the start", async () => {
-    const { el } = await mount(
-      week(
-        {},
-        {
-          balance_start: { date: "2026-12-10", hours: 0 },
-          corrections: [CORRECTIONS[1]],
-        },
-      ),
-    );
-    expect(text(el)).not.toContain("mit Korrektur");
-  });
 });
 
 describe("Einsätze that need a decision", () => {
@@ -254,46 +151,19 @@ describe("the week", () => {
     expect(t(q(el, '[data-day="2026-12-10"]'))).toContain("Neujahr");
     expect(t(q(el, '[data-day="2026-12-11"]'))).not.toContain("Neujahr");
   });
-  it("shows what is left of today's target", async () => {
+  it("shows today's hours without what is left", async () => {
     const { el } = await mount(week({ 2: { worked_h: 6 + 10 / 60 } }));
-    expect(t(q(el, '[data-day="2026-12-09"]'))).toContain("noch 0:50 h");
-    expect(t(q(el, '[data-day="2026-12-08"]'))).not.toContain("noch");
-  });
-  it.each([
-    ["reached", { worked_h: 7 }],
-    ["exceeded", { worked_h: 7.5 }],
-    ["an Einsatz fills it", { worked_h: 6, einsatz_credit_h: 1 }],
-    ["a day without target", { target_h: 0 }],
-    ["an office day", { absence: "buerotag", target_h: 0, worked_h: 2 }],
-  ])("shows nothing left once the target is %s", async (_name, over) => {
-    const { el } = await mount(week({ 2: over }));
-    expect(t(q(el, '[data-day="2026-12-09"]'))).not.toContain("noch");
-  });
-  it("shows the difference of a past week", async () => {
-    const past = week(
-      {},
-      {
-        week_start: "2026-11-30",
-        week_end: "2026-12-06",
-        totals: { worked_h: 35.5, credit_h: 0, target_h: 35, delta_h: 0.5 },
-        difference_h: 0.5,
-      },
-    );
-    const { el } = await mount(past);
-    const totals = t(q(el, ".totals"));
-    expect(totals).toContain("Differenz +0:30 h");
-    expect(totals).not.toContain("Saldo");
-  });
-  it("shows the Saldo and no difference in the current week", async () => {
-    const { el } = await mount(week());
-    expect(t(q(el, ".totals"))).not.toContain("Differenz");
+    const today = t(q(el, '[data-day="2026-12-09"]'));
+    expect(today).toContain("6:10");
+    expect(today).not.toContain("noch");
   });
   it("keeps a number and its unit together", async () => {
     const { el } = await mount(week());
     const totals = raw(q(el, ".totals"));
-    expect(totals).toContain("35:00\u00a0h diese Woche");
-    expect(totals).toContain("+3:30\u00a0h");
-    expect(totals).not.toMatch(/\d h/);
+    expect(totals).toContain("35:00\u00a0h");
+    const open = raw(q(el, "[data-to-enter]"));
+    expect(open).toContain("3:25\u00a0h");
+    expect(totals + open).not.toMatch(/\d h/);
   });
 });
 
@@ -365,13 +235,6 @@ describe("hours fields", () => {
     await settle(el);
     expect(t(preview(el))).toBe("= 0:45 h");
   });
-  it("shows a negative correction", async () => {
-    const { el } = await mount(week());
-    await press(el, "[data-action=menu]");
-    type(el, "amount", "−1,25");
-    await settle(el);
-    expect(t(preview(el))).toBe("= −1:15 h");
-  });
 });
 
 describe("saved and refused", () => {
@@ -380,31 +243,14 @@ describe("saved and refused", () => {
     const { el } = await mount(week());
     await open(el);
     await press(el, "[data-action=add]");
-    await press(el, "[data-action=add-office]");
-    type(el, "office", "7:00");
+    await press(el, "[data-action=add-work]");
+    type(el, "start", "08:00");
+    type(el, "end", "09:00");
     await press(el, "[data-action=save]");
     const shown = status(el).filter((n) => n.textContent!.trim());
     expect(shown.map((n) => t(n).trim())).toEqual(["Gespeichert"]);
     expect(shown[0].closest("[data-detail]")).not.toBeNull();
     expect(shown[0].getAttribute("role")).toBe("status");
-  });
-  it("says Saldo korrigiert under the week navigation after the menu", async () => {
-    const { el } = await mount(week());
-    await press(el, "[data-action=menu]");
-    type(el, "amount", "1:00");
-    type(el, "reason", "Ausgleich");
-    await press(el, "[data-action=adjust]");
-    const shown = status(el).filter((n) => n.textContent!.trim());
-    expect(shown.map((n) => t(n).trim())).toEqual(["Saldo korrigiert"]);
-    expect(shown[0].closest("[data-detail]")).toBeNull();
-    const nav = q(el, ".weeknav")!;
-    expect(
-      nav.compareDocumentPosition(shown[0]) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      shown[0].compareDocumentPosition(q(el, ".totals")!) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
   });
   it("shows one error at a time at the top, never two", async () => {
     const data = week({}, {});
@@ -516,49 +362,6 @@ describe("reviewed details", () => {
     expect(q(el, "[data-field=export-period]")).toBeNull();
   });
 
-  it("deletes a correction whose id starts with a digit and keeps the focus on the Saldo", async () => {
-    const { el, hass } = await mount(
-      week(
-        {},
-        {
-          corrections: [
-            { id: "3f2a", date: "2026-12-03", hours: 1, reason: "" },
-            { id: "9c1b", date: "2026-12-04", hours: 1, reason: "" },
-          ],
-        },
-      ),
-    );
-    await press(el, "[data-action=balance]");
-    await press(el, '[data-correction="3f2a"] [data-action=delete-correction]');
-    expect(focused(el)?.dataset.action).toBe("cancel-delete");
-    await press(el, '[data-correction="3f2a"] [data-action=cancel-delete]');
-    expect(focused(el)?.dataset.action).toBe("delete-correction");
-    expect(
-      focused(el)
-        ?.closest("[data-correction]")
-        ?.getAttribute("data-correction"),
-    ).toBe("3f2a");
-    await press(el, '[data-correction="3f2a"] [data-action=delete-correction]');
-    await press(el, '[data-correction="3f2a"] [data-action=confirm-delete]');
-    expect(calls(hass)).toEqual([["delete_adjustment", { id: "3f2a" }]]);
-    expect(focused(el)?.dataset.action).toBe("balance");
-  });
-  it("says nothing about a deletion that was refused", async () => {
-    const { el, hass } = await mount(
-      week(
-        {},
-        {
-          corrections: [{ id: "j1", date: "2026-12-03", hours: 1, reason: "" }],
-        },
-      ),
-    );
-    hass.callService.mockRejectedValueOnce({ message: "Abgelehnt" });
-    await press(el, "[data-action=balance]");
-    await press(el, "[data-correction=j1] [data-action=delete-correction]");
-    await press(el, "[data-correction=j1] [data-action=confirm-delete]");
-    expect(text(el)).not.toContain("gelöscht");
-    expect(focused(el)?.dataset.action).not.toBe("balance");
-  });
   it("goes back to the Löschen of the same question after Nein", async () => {
     const { el } = await mount(
       week({}, { einsatz_questions: [unconfirmed("u1"), unconfirmed("u2")] }),
@@ -613,32 +416,6 @@ describe("reviewed details", () => {
     expect(focused(el)?.dataset.day).toBeUndefined();
   });
 
-  const past = (difference_h: number | null, days = {}) =>
-    week(days, {
-      week_start: "2026-11-30",
-      week_end: "2026-12-06",
-      totals: { worked_h: 0, credit_h: 0, target_h: 35, delta_h: -35 },
-      difference_h,
-    });
-  it("shows the difference of the days from the start of the balance", async () => {
-    const { el } = await mount(past(-21));
-    expect(t(q(el, ".totals"))).toContain("Differenz −21:00 h");
-  });
-  it("shows no difference for a week entirely before the start", async () => {
-    const { el } = await mount(past(null));
-    expect(t(q(el, ".totals"))).not.toContain("Differenz");
-  });
-  it("shows no difference on the days before the start", async () => {
-    const { el } = await mount(
-      week({
-        0: { worked_h: 8, before_start: true },
-        1: { worked_h: 8 },
-      }),
-    );
-    expect(t(q(el, '[data-day="2026-12-07"]'))).not.toContain("+1:00");
-    expect(t(q(el, '[data-day="2026-12-08"]'))).toContain("+1:00");
-  });
-
   it("flags a missing credit day only where the question is asked", async () => {
     const call = (id: string, over = {}) =>
       session(id, {
@@ -664,48 +441,6 @@ describe("reviewed details", () => {
     );
   });
 
-  it("marks a correction exactly on the start day as counting and the day before as not", async () => {
-    const { el } = await mount(
-      week(
-        {},
-        {
-          balance_start: { date: "2026-12-05", hours: 0 },
-          corrections: [
-            { id: "a", date: "2026-12-04", hours: 1, reason: "" },
-            { id: "b", date: "2026-12-05", hours: 1, reason: "" },
-            { id: "c", date: "2026-12-09", hours: 1, reason: "" },
-            { id: "d", date: "2026-12-10", hours: 1, reason: "" },
-          ],
-        },
-      ),
-    );
-    await press(el, "[data-action=balance]");
-    expect(t(q(el, "[data-correction=a]"))).toContain("zählt nicht");
-    expect(t(q(el, "[data-correction=b]"))).not.toContain("zählt");
-    expect(t(q(el, "[data-correction=c]"))).not.toContain("zählt");
-    expect(t(q(el, "[data-correction=d]"))).toContain("zählt ab diesem Tag");
-  });
-  it("names the year of a date outside the current one", async () => {
-    const { el } = await mount(
-      week(
-        {},
-        {
-          balance_start: { date: "2025-12-01", hours: 0 },
-          corrections: [
-            { id: "a", date: "2025-12-28", hours: 1, reason: "" },
-            { id: "b", date: "2026-12-03", hours: 1, reason: "" },
-            { id: "c", date: "2027-01-02", hours: 1, reason: "" },
-          ],
-        },
-      ),
-    );
-    await press(el, "[data-action=balance]");
-    const shown = t(q(el, "[data-balance]"));
-    expect(shown).toContain("am 01.12.2025");
-    expect(shown).toContain("28.12.2025 +1:00 h");
-    expect(shown).toContain("03.12. +1:00 h");
-    expect(shown).toContain("02.01.2027 +1:00 h");
-  });
   it("names the date of an Einsatz question older than six days", async () => {
     const { el } = await mount(
       week({}, { einsatz_questions: [credit("2026-12-03")] }),
@@ -728,16 +463,5 @@ describe("reviewed details", () => {
     expect(t(q(el, "[data-einsatz-question=n1]"))).toContain(
       "Einsatz Di 30.12.2025 21:30–23:20 anrechnen?",
     );
-  });
-});
-
-describe("today's Bürotag", () => {
-  it("shows what is left of the target with the office hours counted", async () => {
-    const { el } = await mount(
-      week({
-        2: { absence: "buerotag", office_h: 5, worked_h: 5, target_h: 7 },
-      }),
-    );
-    expect(t(q(el, '[data-day="2026-12-09"]'))).toContain("noch 2:00 h");
   });
 });
