@@ -61,6 +61,10 @@ class DayFigures(PeriodFigures):
         return self.booked - (self.home if self.buerotag else self.credited)
 
     @property
+    def recorded(self) -> timedelta:
+        return self.home if self.buerotag else self.credited
+
+    @property
     def bookable(self) -> bool:
         if self.buerotag:
             return self.home > ZERO

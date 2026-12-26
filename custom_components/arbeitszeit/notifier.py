@@ -374,7 +374,7 @@ class Notifier:
             REMINDER_TAG,
             [
                 _button(f"{LIVE_PREFIX}{REMINDER_DONE}", "Erledigt"),
-                _button("URI", "Öffnen", uri=f"/{PANEL_PATH}"),
+                _button("URI", "Öffnen", uri=f"/{PANEL_PATH}?book=1"),
             ],
             sticky=True,
         )

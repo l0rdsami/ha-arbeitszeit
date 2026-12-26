@@ -386,6 +386,7 @@ class Runtime:
                 "worked_h": hours(fig.worked),
                 "einsatz_credit_h": hours(fig.credit),
                 "office_h": hours(fig.office),
+                "recorded_h": hours(fig.recorded),
                 "booked_h": hours(fig.booked),
                 "diff_h": hours(fig.diff),
                 "absence": absences.get(fig.day),
@@ -442,6 +443,11 @@ class Runtime:
                 for a in sorted(self.data.adjustments, key=lambda a: a.date)
             ],
             "einsatz_questions": self._einsatz_questions(ledger),
+            "unbooked_before": [
+                {"date": f.day.isoformat(), "recorded_h": hours(f.recorded)}
+                for f in ledger.week_days(monday - timedelta(days=7))
+                if f.recorded > timedelta(0) and f.booked is None
+            ],
             "totals": {
                 "worked_h": hours(total.worked),
                 "credit_h": hours(total.credit),
@@ -1169,6 +1175,40 @@ class Runtime:
         kept = [b for b in self.data.bookings if b.date != date]
         await self._commit(bookings=sorted([*kept, booking], key=lambda b: b.date))
         return {}
+
+    @_translated
+    async def save_bookings(
+        self, bookings: list[dict[str, Any]]
+    ) -> list[dict[str, Any]] | None:
+        stored = {b.date: b for b in self.data.bookings}
+        clashes = [
+            {"date": item["date"].isoformat(), "stored": found}
+            for item in bookings
+            if (
+                found := stored[item["date"]].minutes
+                if item["date"] in stored
+                else None
+            )
+            != item["shown"]
+        ]
+        if clashes:
+            return clashes
+        changed: dict[date, Booking | None] = {}
+        for item in bookings:
+            text = item["hours"].strip()
+            minutes = check.parse_hours(text) if text else None
+            if minutes is not None:
+                check.check_booking_minutes(minutes, text)
+            old = stored.get(item["date"])
+            changed[item["date"]] = (
+                None
+                if minutes is None
+                else Booking(item["date"], minutes, old.note if old else "")
+            )
+        kept = [b for b in self.data.bookings if b.date not in changed]
+        added = [b for b in changed.values() if b is not None]
+        await self._commit(bookings=sorted([*kept, *added], key=lambda b: b.date))
+        return None
 
     @_translated
     async def delete_booking(self, date: date) -> dict[str, Any]:

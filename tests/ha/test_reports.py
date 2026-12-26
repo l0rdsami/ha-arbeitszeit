@@ -677,7 +677,7 @@ async def test_the_reminder_is_done_with_a_tap_and_opens_the_panel(
     actions = sent.data["data"]["actions"]
     done = next(a for a in actions if "uri" not in a)
     opens = next(a for a in actions if "uri" in a)
-    assert opens["uri"] == "/arbeitszeit"
+    assert opens["uri"] == "/arbeitszeit?book=1"
     phone.clear()
 
     hass.bus.async_fire(TAP, {"action": done["action"]})

@@ -211,7 +211,7 @@ class Reporter:
             "days": [
                 {
                     "datum": f.day.isoformat(),
-                    "erfasst_h": hours(f.home if f.buerotag else f.credited),
+                    "erfasst_h": hours(f.recorded),
                     "gebucht_h": hours(f.booked),
                     "buerotag": f.buerotag,
                     "laeuft": running and f.day == today,
