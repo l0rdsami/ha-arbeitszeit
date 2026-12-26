@@ -1,11 +1,11 @@
 import { css, html, nothing } from "lit";
 import {
   formatDay,
-  weekdayName,
+  hoursUnit,
   weekdayShort,
   weekdayIndex,
 } from "./logic/format";
-import { addDays, daysBetween } from "./logic/week";
+import { daysBetween } from "./logic/week";
 import type {
   EinsatzQuestion,
   OpenQuestion,
@@ -13,7 +13,7 @@ import type {
   Planned,
   WeekData,
 } from "./types";
-import { button, errorBox } from "./view/form";
+import { button, errorBox, hoursField } from "./view/form";
 import { ABSENCE } from "./view/labels";
 import "./view/status-bar";
 import { barStyles } from "./view/status-bar";
@@ -23,13 +23,16 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     ...ArbeitszeitView.properties,
     narrow: { type: Boolean, reflect: true },
     _deleting: { state: true },
+    _credit: { state: true },
   };
   declare narrow: boolean;
   declare private _deleting?: string;
+  declare private _credit: Record<string, string>;
   protected readonly defaultTitle = "Arbeitszeit";
   constructor() {
     super();
     this.narrow = false;
+    this._credit = {};
     this._config = { type: "panel" };
   }
   protected body(): never {
@@ -126,19 +129,37 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       }),
     );
   }
+  private _renderOpenCall(q: EinsatzQuestion, today: string) {
+    const id = q.session_id;
+    const span = `${weekdayShort(weekdayIndex(q.date))} ${formatDay(q.date, today)} ${q.start_time}–${q.end_time}`;
+    const save = (e: Event) => {
+      e.preventDefault();
+      const hours = this._credit[id]?.trim();
+      if (hours) void this._creditCall(q, { employer_credit_hours: hours });
+    };
+    return html`<div class="line" data-einsatz-question=${id}>
+      <span
+        >Einsatz ${span} · Gutschrift offen
+        <span class="meta">geschätzt ${hoursUnit(q.estimate_h!)}</span></span
+      >
+      <form class="actions end" @submit=${save}>
+        ${hoursField(
+          `credit-${id}`,
+          "Stunden laut Arbeitgeber",
+          this._credit[id] ?? "",
+          (value) => (this._credit = { ...this._credit, [id]: value }),
+          { placeholder: "0:45", aria: `Gutschrift für ${span}` },
+        )}
+        <button type="submit" data-action="save-credit">Speichern</button>
+        ${button("credit-none", "Nicht angerechnet", () => this._creditCall(q, { no_credit: true }))}
+      </form>
+    </div>`;
+  }
   private _renderEinsatzQuestion(q: EinsatzQuestion, week: WeekData) {
     const old = daysBetween(q.date, week.today) > 6;
     const date = old ? ` ${formatDay(q.date, week.today)}` : "";
     const span = `${weekdayShort(weekdayIndex(q.date))}${date} ${q.start_time}–${q.end_time}`;
-    if (q.kind === "credit_day")
-      return html`<div class="line" data-einsatz-question=${q.session_id}>
-        <span>Einsatz ${span} anrechnen?</span>
-        <span class="actions end">
-          ${button("credit-first", weekdayName(q.date), () => this._creditCall(q, { credit_next_day: false }))}
-          ${button("credit-next", weekdayName(addDays(q.date, 1)), () => this._creditCall(q, { credit_next_day: true }))}
-          ${button("credit-none", "Nicht anrechnen", () => this._creditCall(q, { no_credit: true }))}
-        </span>
-      </div>`;
+    if (q.kind === "open") return this._renderOpenCall(q, week.today);
     return html`<div class="line" data-einsatz-question=${q.session_id}>
       <span>Einsatz ${span} ist unbestätigt und zählt noch nicht.</span>
       <span class="actions end">
@@ -158,16 +179,13 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     </div>`;
   }
   private _renderQuestions(week: WeekData) {
-    if (
-      !week.pending_breaks.length &&
-      !week.question &&
-      !week.einsatz_questions.length
-    )
+    const calls = week.einsatz_questions.filter((q) => q.kind !== "credit_day");
+    if (!week.pending_breaks.length && !week.question && !calls.length)
       return nothing;
     return html`<section class="box questions az">
       <h2>Offene Fragen</h2>
       ${week.question ? this._renderQuestion(week.question) : nothing}
-      ${week.einsatz_questions.map((q) => this._renderEinsatzQuestion(q, week))}
+      ${calls.map((q) => this._renderEinsatzQuestion(q, week))}
       ${week.pending_breaks.map(
         (b) =>
           html`<div class="line" data-break=${b.id}>

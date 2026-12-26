@@ -52,9 +52,9 @@ describe.each(["arbeitszeit-panel", "arbeitszeit-summary"])(
     it.each([
       [figures(5 + 20 / 60, 7), "Heute 5:20 h · noch 1:40 h"],
       [figures(0, 7), "Heute 0:00 h · noch 7:00 h"],
-      [figures(7.2, 7), "Heute 7:12 h · +0:12 h"],
-      [figures(7, 7), "Heute 7:00 h · ±0:00 h"],
-      [figures(2, 0), "Heute 2:00 h · +2:00 h"],
+      [figures(7.2, 7), "Heute 7:12 h"],
+      [figures(7, 7), "Heute 7:00 h"],
+      [figures(2, 0), "Heute 2:00 h"],
       [figures(1.5, 0, false), "Heute 1:30 h"],
     ])("reads %o as %s", async (data, line) => {
       const el = await mount(tag, answering(data));

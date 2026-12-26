@@ -55,28 +55,12 @@ beforeEach(() => {
 });
 
 describe("the week in the panel", () => {
-  it("compares the hours with the target and what is entered", async () => {
+  it("compares the hours with the target and what is booked", async () => {
     const el = await panel(WORKED);
     expect(t(q(el, ".totals"))).toContain("31:40 von 35:00 h");
     expect(t(q(el, "[data-booked]"))).toContain(
       "Gebucht 28:15 von 31:40 · noch 3:25 h",
     );
-  });
-
-  it.each([
-    [hours(3, 25), "Insgesamt noch 3:25 h einzutragen"],
-    [-hours(0, 25), "0:25 h zu viel eingetragen"],
-    [0, "Alles eingetragen"],
-  ])("says what is left to enter overall: %s", async (to_enter_h, words) => {
-    const el = await panel({ ...WORKED, to_enter_h });
-    expect(t(q(el, "[data-to-enter]")).trim()).toBe(words);
-  });
-
-  it("says it only in the current week", async () => {
-    const el = await panel({ ...WORKED, today: "2026-12-16" });
-    expect(q(el, "[data-to-enter]")).toBeNull();
-    expect(t(q(el, ".totals"))).toContain("31:40 von 35:00 h");
-    expect(t(q(el, ".totals"))).not.toContain("Differenz");
   });
 
   it("has no Saldo, difference or correction anywhere", async () => {
@@ -155,7 +139,7 @@ const without = (from: object, ...keys: string[]) =>
   );
 function older(version: "1.1.1" | "1.2.0") {
   const { booking } = WEEK;
-  const base = without(WEEK, "to_enter_h", "booking");
+  const base = without(WEEK, "booking");
   const figures = { worked_h: 7.5, credit_h: 0.75, target_h: 35 };
   const week = {
     ...base,

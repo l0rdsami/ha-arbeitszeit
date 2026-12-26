@@ -57,6 +57,11 @@ function isoWeek(iso: string): number {
 export function weekLabel(start: string, end: string): string {
   return `KW ${isoWeek(start)} · ${formatDay(start)}–${formatDay(end)}${end.slice(0, 4)}`;
 }
+export function einsatzPart(credit: number, estimated?: number): string {
+  if (!credit) return "";
+  const mark = estimated ? " (geschätzt)" : "";
+  return `davon Einsatz ${hoursUnit(credit)}${mark}`;
+}
 export function weekdayIndex(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
   return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;

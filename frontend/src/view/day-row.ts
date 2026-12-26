@@ -15,17 +15,14 @@ function figures(day: DayView, today: string): string {
   const empty = !credited && (day.date > today || !day.target_h);
   return day.date !== today && empty ? "–" : formatHours(credited);
 }
-function notes(day: DayView, week: WeekData, breaks: boolean): string[] {
+function notes(day: DayView, breaks: boolean): string[] {
   const found: string[] = [];
-  const crediting = week.crediting;
   if (day.absence) found.push(ABSENCE[day.absence] ?? day.absence);
   if (day.holiday) found.push(day.holiday);
   for (const b of day.blocks.filter((b) => b.date !== day.date))
     found.push(
       `${KIND[b.kind]} von ${weekdayName(b.date)}, ${b.start_time} Uhr`,
     );
-  if (crediting && day.sessions.some((s) => s.credit_question))
-    found.push("Anrechnungstag fehlt");
   if (day.sessions.some((s) => !s.confirmed)) found.push("Einsatz unbestätigt");
   if (breaks && day.sessions.some(openBreak)) found.push("Pause offen");
   return found;
@@ -63,7 +60,7 @@ export function dayRow(
 ) {
   const index = weekdayIndex(day.date);
   const sum = figures(day, week.today);
-  const meta = notes(day, week, breaks);
+  const meta = notes(day, breaks);
   const compact =
     index >= 5 && !day.blocks.length && !meta.length && sum === "–";
   return html`<button

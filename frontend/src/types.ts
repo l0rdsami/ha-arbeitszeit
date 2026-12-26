@@ -19,10 +19,9 @@ export interface SessionView {
   confirmed: boolean;
   no_credit: boolean;
   employer_minutes: number | null;
-  crosses_cutoff: boolean;
-  too_long: boolean;
   credit_date: string | null;
-  credit_question: boolean;
+  open?: boolean;
+  estimated?: boolean;
   credited_h: number | null;
   lasted_h: number | null;
   breaks: BreakView[];
@@ -80,7 +79,8 @@ export interface PendingBreak {
   end_time: string;
 }
 export interface EinsatzQuestion {
-  kind: "credit_day" | "unconfirmed";
+  kind: "open" | "unconfirmed" | "credit_day";
+  estimate_h?: number;
   session_id: string;
   date: string;
   start_time: string;
@@ -116,7 +116,11 @@ export interface WeekData extends Current {
   week_end: string;
   today: string;
   crediting: boolean;
-  to_enter_h?: number;
+  total?: {
+    booked_h: number;
+    worked_h: number;
+    open_weeks: { week_start: string; open_h: number }[];
+  };
   einsatz_questions: EinsatzQuestion[];
   totals: Figures;
   days: DayView[];
@@ -148,6 +152,7 @@ export interface Hass {
 export interface Figures {
   worked_h: number;
   credit_h: number;
+  estimated_h?: number;
   target_h: number;
 }
 export interface SummaryData extends Current {

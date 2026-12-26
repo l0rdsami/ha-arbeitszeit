@@ -2,13 +2,14 @@ import { html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ArbeitszeitCard, cardStyles } from "../cards/base";
 import {
+  einsatzPart,
   formatHours,
   hoursUnit,
   rangeLabel,
   weekdayName,
 } from "../logic/format";
 import { axisFor, percent, type Span } from "../logic/timeline";
-import { daysBetween, isCurrentWeek, shiftWeek } from "../logic/week";
+import { addDays, daysBetween, isCurrentWeek, shiftWeek } from "../logic/week";
 import type { DayView, SessionView, WeekData } from "../types";
 import "./day-entry";
 import { dayRow, openBreak } from "./day-row";
@@ -28,6 +29,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     _where: { state: true },
     _gone: { state: true },
     _booking: { state: true },
+    _allWeeks: { state: true },
   };
   declare private _openDay?: string | null;
   declare private _openSession?: string;
@@ -36,6 +38,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   declare private _where: "top" | "day";
   declare private _gone: boolean;
   declare private _booking: boolean;
+  declare private _allWeeks: boolean;
   private _csv?: string;
   protected readonly keepsData = true;
   private _weekStart?: string;
@@ -49,6 +52,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._gone = false;
     this._menu = false;
     this._booking = false;
+    this._allWeeks = false;
     this._readLinks();
   }
   connectedCallback() {
@@ -197,6 +201,17 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._show();
     return this._load();
   }
+  private async _openWeek(monday: string) {
+    if (monday !== this._data!.week_start) {
+      if (this._typing()) return;
+      this._target = { start: monday };
+      this._openDay = undefined;
+      this._show();
+      await this._load();
+      await this.updateComplete;
+    }
+    if (this._data!.week_start === monday) await this._toggleBooking(true);
+  }
   private async _focusDay(date: string) {
     await this.updateComplete;
     this.renderRoot.querySelector<HTMLElement>(`[data-day="${date}"]`)?.focus();
@@ -325,24 +340,47 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     } else if (week_end >= today || !recorded) return nothing;
     return html`<div class="meta booked" data-booked>${words}</div>`;
   }
-  private _renderToEnter({ week_start, today, to_enter_h: open }: WeekData) {
-    if (open === undefined || !isCurrentWeek(week_start, today)) return nothing;
-    const minutes = Math.round(open * 60);
-    const words =
-      minutes > 0
-        ? `Insgesamt noch ${hoursUnit(open)} einzutragen`
-        : minutes < 0
-          ? `${hoursUnit(-open)} zu viel eingetragen`
-          : "Alles eingetragen";
-    return html`<div class="meta booked" data-to-enter>${words}</div>`;
+  private _renderTotal({ week_start, today, total }: WeekData) {
+    if (!total || !isCurrentWeek(week_start, today)) return nothing;
+    const { booked_h: booked, worked_h: worked, open_weeks: open } = total;
+    if (!booked && !worked) return nothing;
+    const shown = this._allWeeks ? open : open.slice(0, 3);
+    return html`<div class="meta booked" data-total>
+        Insgesamt gebucht ${formatHours(booked)} von ${hoursUnit(worked)}
+      </div>
+      <div class="short">
+        ${shown.map(
+          ({ week_start: monday, open_h }) =>
+            html`<button
+              type="button"
+              data-open-week=${monday}
+              @click=${() => this._openWeek(monday)}
+            >
+              ${rangeLabel(monday, addDays(monday, 6), today)} · noch
+              ${hoursUnit(open_h)}
+            </button>`,
+        )}
+        ${
+          shown.length < open.length
+            ? button(
+                "all-weeks",
+                "alle anzeigen",
+                () => (this._allWeeks = true),
+              )
+            : nothing
+        }
+      </div>`;
   }
   private _renderTotals(week: WeekData) {
-    const { worked_h, credit_h, target_h } = week.totals;
+    const { worked_h, credit_h, estimated_h, target_h } = week.totals;
+    const sum = worked_h + credit_h;
+    const part = einsatzPart(credit_h, estimated_h);
     return html`<div class="totals">
-        <strong>${formatHours(worked_h + credit_h)}</strong>
-        <span class="meta">von ${hoursUnit(target_h)}</span>
+        <strong>${target_h ? formatHours(sum) : hoursUnit(sum)}</strong>
+        ${target_h ? html`<span class="meta">von ${hoursUnit(target_h)}</span>` : nothing}
+        ${part ? html`<div class="meta" data-einsatz-part>${part}</div>` : nothing}
       </div>
-      ${this._renderBooked(week)} ${this._renderToEnter(week)}`;
+      ${this._renderBooked(week)} ${this._renderTotal(week)}`;
   }
   private _status(show: boolean) {
     return html`<div class="status" role="status" data-notice>
@@ -368,12 +406,12 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   }
   private _creditNote(s: SessionView) {
     const { credited_h: credited, lasted_h: lasted } = s;
+    const counted = s.kind === "einsatz" && s.confirmed && !s.no_credit;
+    if (!this._data!.crediting || !counted || credited === null) return "";
+    if (s.estimated) return `geschätzt ${formatHours(credited)} h`;
     const short =
-      credited !== null &&
-      lasted !== null &&
-      Math.round(credited * 60) < Math.round(lasted * 60);
-    const decided = s.kind === "einsatz" && s.confirmed && !s.no_credit;
-    return this._data!.crediting && decided && s.credit_date !== null && short
+      lasted !== null && Math.round(credited * 60) < Math.round(lasted * 60);
+    return s.credit_date !== null && short
       ? `angerechnet ${formatHours(credited)} von ${formatHours(lasted)}`
       : "";
   }

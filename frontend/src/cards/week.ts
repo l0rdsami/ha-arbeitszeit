@@ -1,13 +1,14 @@
 import { css, html, nothing } from "lit";
 import {
   formatDay,
+  einsatzPart,
   formatHours,
   hoursUnit,
   weekLabel,
   weekdayIndex,
   weekdayShort,
 } from "../logic/format";
-import type { DayView, WeekData } from "../types";
+import type { Figures, DayView, WeekData } from "../types";
 import { ArbeitszeitCard, cardStyles } from "./base";
 export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
   protected readonly defaultTitle = "Woche";
@@ -34,6 +35,18 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
       </div>
     </div>`;
   }
+  private _sum({ worked_h, credit_h, target_h }: Figures) {
+    const sum = worked_h + credit_h;
+    return target_h
+      ? `${formatHours(sum)} von ${hoursUnit(target_h)}`
+      : hoursUnit(sum);
+  }
+  private _einsatz({ credit_h, estimated_h }: Figures) {
+    const part = einsatzPart(credit_h, estimated_h);
+    return part
+      ? html`<div class="meta" data-einsatz-part>${part}</div>`
+      : nothing;
+  }
   protected body(week: WeekData) {
     const einsatz = this._flag("show_einsatz");
     const credited = (d: DayView) => d.worked_h + d.einsatz_credit_h;
@@ -44,11 +57,9 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
     return this._link(html`
       <div class="head">
         <span>${weekLabel(week.week_start, week.week_end)}</span>
-        <span class="meta"
-          >${formatHours(week.totals.worked_h + week.totals.credit_h)} von
-          ${hoursUnit(week.totals.target_h)}</span
-        >
+        <span class="meta">${this._sum(week.totals)}</span>
       </div>
+      ${this._einsatz(week.totals)}
       <div class="days">
         ${week.days.map(
           (d) =>

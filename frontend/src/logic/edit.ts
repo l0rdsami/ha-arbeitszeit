@@ -9,7 +9,6 @@ export interface Draft {
   note?: string;
   hours?: string;
   credit?: boolean;
-  nextDay?: boolean;
 }
 const TIME = /^(\d{1,2})[:.]?(\d{2})$/;
 const HOUR = /^\d{1,2}$/;
@@ -113,11 +112,6 @@ export function duration(
 export function employerText(minutes: number | null): string {
   return minutes === null ? "" : formatHours(minutes / 60);
 }
-export function creditsNextDay(session: SessionView): boolean | undefined {
-  return session.credit_date === null
-    ? undefined
-    : session.credit_date !== session.date;
-}
 export function buildEinsatz(
   session: SessionView,
   draft: Draft,
@@ -130,14 +124,6 @@ export function buildEinsatz(
     if (hours === "") data.clear_employer_credit = true;
     else data.employer_credit_hours = hours;
   }
-  const choosable =
-    session.crosses_cutoff && !session.too_long && !retimed(session, draft);
-  if (
-    choosable &&
-    draft.nextDay !== undefined &&
-    draft.nextDay !== creditsNextDay(session)
-  )
-    data.credit_next_day = draft.nextDay;
   return Object.keys(data).length > 1 ? data : null;
 }
 const DOMAIN = "arbeitszeit";
@@ -188,7 +174,6 @@ const OWN: Record<string, (keyof Draft)[]> = {
   note: ["note"],
   no_credit: ["credit"],
   employer_minutes: ["hours"],
-  credit_next_day: ["nextDay"],
 };
 export const draftKeys = (field: string): (keyof Draft)[] => OWN[field] ?? [];
 const FIELD_OF: Record<string, string> = {
@@ -198,7 +183,6 @@ const FIELD_OF: Record<string, string> = {
   no_credit: "no_credit",
   employer_credit_hours: "employer_minutes",
   clear_employer_credit: "employer_minutes",
-  credit_next_day: "credit_next_day",
 };
 const stamped = (date: string | null, time: string | null) =>
   date === null || time === null ? "" : `${date} ${time}:00`;
@@ -207,8 +191,7 @@ export function openedValue(session: SessionView, field: string): unknown {
   if (field === "end") return stamped(session.end_date, session.end_time);
   if (field === "note") return session.note;
   if (field === "no_credit") return session.no_credit;
-  if (field === "employer_minutes") return session.employer_minutes;
-  return creditsNextDay(session) ?? null;
+  return session.employer_minutes;
 }
 export function buildShown(
   opened: SessionView,
@@ -238,7 +221,6 @@ const LABEL: Record<string, string> = {
   note: "Die Notiz wurde",
   no_credit: "Die Anrechnung wurde",
   employer_minutes: "Die Stunden laut Arbeitgeber wurden",
-  credit_next_day: "Der Anrechnungstag wurde",
 };
 export function showValue(
   session: SessionView,
@@ -254,12 +236,8 @@ export function showValue(
   }
   if (field === "note") return `„${String(value)}“`;
   if (field === "no_credit") return value ? "nicht anrechnen" : "anrechnen";
-  if (field === "employer_minutes") {
-    if (value === null || value === "") return "leer";
-    return typeof value === "number" ? formatHours(value / 60) : String(value);
-  }
-  if (value === null || value === undefined) return "offen";
-  return weekdayName(addDays(session.date, value ? 1 : 0));
+  if (value === null || value === "") return "leer";
+  return typeof value === "number" ? formatHours(value / 60) : String(value);
 }
 export const conflictText = (session: SessionView, c: Conflict) =>
   `${LABEL[c.field]} inzwischen auf ${showValue(session, c.field, c.stored)} geändert.`;

@@ -228,6 +228,17 @@ export const viewStyles = css`
   .booked {
     margin: -4px 12px 8px;
   }
+  .az .short button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    padding: 0 12px;
+    background: none;
+  }
+  .short {
+    margin-bottom: 8px;
+  }
   .hours {
     display: flex;
     flex-direction: column;

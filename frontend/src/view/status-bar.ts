@@ -1,11 +1,6 @@
 import { defineElement } from "../boot";
 import { css, html, nothing } from "lit";
-import {
-  formatDelta,
-  formatHours,
-  hoursUnit,
-  weekdayName,
-} from "../logic/format";
+import { formatHours, hoursUnit, weekdayName } from "../logic/format";
 import type { Current, Running, Status } from "../types";
 import { FormElement, errorBox } from "./form";
 
@@ -128,11 +123,7 @@ export class StatusBar extends FormElement {
     const { counted_h: counted, target_h: target, counting } = figures;
     if (!counted && !target) return nothing;
     const left = Math.round((target - counted) * 60);
-    const rest = !counting
-      ? ""
-      : left > 0
-        ? ` · noch ${hoursUnit(left / 60)}`
-        : ` · ${formatDelta(-left / 60)}\u00a0h`;
+    const rest = counting && left > 0 ? ` · noch ${hoursUnit(left / 60)}` : "";
     return html`<span class="today" data-today
       >Heute ${hoursUnit(counted)}${rest}</span
     >`;

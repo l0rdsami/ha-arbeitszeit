@@ -48,13 +48,6 @@ beforeEach(() => {
 });
 
 describe("Einsätze that need a decision", () => {
-  const credit = {
-    kind: "credit_day" as const,
-    session_id: "n1",
-    date: "2026-12-08",
-    start_time: "21:30",
-    end_time: "23:20",
-  };
   const unconfirmed = {
     kind: "unconfirmed" as const,
     session_id: "u1",
@@ -62,29 +55,6 @@ describe("Einsätze that need a decision", () => {
     start_time: "18:00",
     end_time: "18:40",
   };
-  it("asks which day an Einsatz over 22:00 is credited to", async () => {
-    const { el } = await mount(week({}, { einsatz_questions: [credit] }));
-    const line = q(el, "[data-einsatz-question=n1]")!;
-    expect(t(q(el, ".questions h2"))).toBe("Offene Fragen");
-    expect(t(line)).toContain("Einsatz Di 21:30–23:20 anrechnen?");
-    expect(
-      qa(el, "[data-einsatz-question=n1] button").map((b) => t(b).trim()),
-    ).toEqual(["Dienstag", "Mittwoch", "Nicht anrechnen"]);
-  });
-  it("sends the chosen day or the refusal", async () => {
-    for (const [action, data] of [
-      ["credit-first", { session_id: "n1", credit_next_day: false }],
-      ["credit-next", { session_id: "n1", credit_next_day: true }],
-      ["credit-none", { session_id: "n1", no_credit: true }],
-    ] as const) {
-      document.body.innerHTML = "";
-      const { el, hass } = await mount(
-        week({}, { einsatz_questions: [credit] }),
-      );
-      await press(el, `[data-action=${action}]`);
-      expect(calls(hass)).toEqual([["edit_einsatz", data]]);
-    }
-  });
   it("offers to confirm or delete an unconfirmed Einsatz", async () => {
     const { el, hass } = await mount(
       week({}, { einsatz_questions: [unconfirmed] }),
@@ -170,8 +140,8 @@ describe("the week", () => {
     const { el } = await mount(week());
     const totals = raw(q(el, ".totals"));
     expect(totals).toContain("35:00\u00a0h");
-    const open = raw(q(el, "[data-to-enter]"));
-    expect(open).toContain("3:25\u00a0h");
+    const open = raw(q(el, "[data-total]"));
+    expect(open).toContain("12:25\u00a0h");
     expect(totals + open).not.toMatch(/\d h/);
   });
 });
@@ -344,13 +314,6 @@ describe("reviewed details", () => {
     start_time: "18:00",
     end_time: "18:40",
   });
-  const credit = (date: string) => ({
-    kind: "credit_day" as const,
-    session_id: "n1",
-    date,
-    start_time: "21:30",
-    end_time: "23:20",
-  });
 
   it("opens the CSV of a month when the panel is already open", async () => {
     visit("");
@@ -425,52 +388,27 @@ describe("reviewed details", () => {
     expect(focused(el)?.dataset.day).toBeUndefined();
   });
 
-  it("flags a missing credit day only where the question is asked", async () => {
-    const call = (id: string, over = {}) =>
-      session(id, {
-        kind: "einsatz",
-        date: "2026-12-08",
-        crosses_cutoff: true,
-        credit_date: null,
-        ...over,
-      });
-    const { el } = await mount(
-      week({
-        1: { sessions: [call("c", { credit_question: false })] },
-        2: {
-          sessions: [call("d", { date: "2026-12-09", credit_question: true })],
-        },
-      }),
-    );
-    expect(t(q(el, '[data-day="2026-12-08"]'))).not.toContain(
-      "Anrechnungstag fehlt",
-    );
-    expect(t(q(el, '[data-day="2026-12-09"]'))).toContain(
-      "Anrechnungstag fehlt",
-    );
-  });
-
   it("names the date of an Einsatz question older than six days", async () => {
     const { el } = await mount(
-      week({}, { einsatz_questions: [credit("2026-12-03")] }),
+      week({}, { einsatz_questions: [unconfirmed("n1", "2026-12-03")] }),
     );
     expect(t(q(el, "[data-einsatz-question=n1]"))).toContain(
-      "Einsatz Do 21:30–23:20 anrechnen?",
+      "Einsatz Do 18:00–18:40 ist unbestätigt",
     );
     document.body.innerHTML = "";
     const older = await mount(
-      week({}, { einsatz_questions: [credit("2026-12-02")] }),
+      week({}, { einsatz_questions: [unconfirmed("n1", "2026-12-02")] }),
     );
     expect(t(q(older.el, "[data-einsatz-question=n1]"))).toContain(
-      "Einsatz Mi 02.12. 21:30–23:20 anrechnen?",
+      "Einsatz Mi 02.12. 18:00–18:40 ist unbestätigt",
     );
   });
   it("names the year of an old Einsatz question from another year", async () => {
     const { el } = await mount(
-      week({}, { einsatz_questions: [credit("2025-12-30")] }),
+      week({}, { einsatz_questions: [unconfirmed("n1", "2025-12-30")] }),
     );
     expect(t(q(el, "[data-einsatz-question=n1]"))).toContain(
-      "Einsatz Di 30.12.2025 21:30–23:20 anrechnen?",
+      "Einsatz Di 30.12.2025 18:00–18:40 ist unbestätigt",
     );
   });
 });
