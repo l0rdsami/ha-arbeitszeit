@@ -178,6 +178,19 @@ set_office_hours:
       required: true
       selector:
         text:
+    force:
+      default: false
+      selector:
+        boolean:
+    replaces:
+      selector:
+        select:
+          translation_key: absence_kind
+          options:
+            - urlaub
+            - krank
+            - gleittag
+            - sonstiges
 
 delete_office_hours:
   fields:

@@ -147,6 +147,8 @@ class OfficeZoneSnapshot:
     marked_day: date | None = None
     seen_at: datetime | None = None
     ask_day: date | None = None
+    left_on: date | None = None
+    unseen: bool = False
 
 
 @dataclass(frozen=True)

@@ -1,6 +1,11 @@
 import { defineElement } from "../boot";
 import { css, html, nothing } from "lit";
-import { formatHours, weekdayName } from "../logic/format";
+import {
+  formatDelta,
+  formatHours,
+  hoursUnit,
+  weekdayName,
+} from "../logic/format";
 import type { Current, Running, Status } from "../types";
 import { FormElement, errorBox } from "./form";
 
@@ -31,7 +36,9 @@ export class StatusBar extends FormElement {
     current: { attribute: false },
     reload: { attribute: false },
     lock: { attribute: false },
+    showToday: { attribute: false },
   };
+  declare showToday?: boolean;
   declare current: Current;
   declare reload: () => void;
   declare lock: BarLock;
@@ -115,6 +122,22 @@ export class StatusBar extends FormElement {
       : STATUS[status];
   }
 
+  private _today() {
+    const figures = this.current.today_figures;
+    if (!figures || this.showToday === false) return nothing;
+    const { counted_h: counted, target_h: target, counting } = figures;
+    if (!counted && !target) return nothing;
+    const left = Math.round((target - counted) * 60);
+    const rest = !counting
+      ? ""
+      : left > 0
+        ? ` · noch ${hoursUnit(left / 60)}`
+        : ` · ${formatDelta(-left / 60)}\u00a0h`;
+    return html`<span class="today" data-today
+      >Heute ${hoursUnit(counted)}${rest}</span
+    >`;
+  }
+
   render() {
     const { status, running } = this.current;
     return html`<div class="status-bar">
@@ -125,7 +148,7 @@ export class StatusBar extends FormElement {
         >
         ${running ? html`<span class="meta">${this._since(running)}</span>` : nothing}</span
       >
-      ${status === "einsatz" ? nothing : this._button(running)}
+      ${status === "einsatz" ? nothing : this._button(running)} ${this._today()}
       ${errorBox(this._error)}
     </div>`;
   }
@@ -149,6 +172,9 @@ export const barStyles = css`
   .status-bar button[aria-disabled="true"] {
     opacity: 0.5;
     cursor: default;
+  }
+  .status-bar .today {
+    flex-basis: 100%;
   }
   .status-bar .error {
     flex-basis: 100%;

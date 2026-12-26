@@ -18,6 +18,7 @@ export const SUMMARY: SummaryData = {
   week: { worked_h: 7.5, credit_h: 0.75, target_h: 35, delta_h: -26.75 },
   balance_h: 3.5,
   balance_incl_today_h: 0.5,
+  today_figures: { counted_h: 4, target_h: 7, counting: true },
 };
 export const DETECTION: DetectionData = {
   verdict: "arbeit",
@@ -91,6 +92,8 @@ export const WEEK: WeekData = {
   away_since: null,
   paused: false,
   question: null,
+  today_figures: { counted_h: 0, target_h: 7, counting: true },
+  planned: [],
   balance_h: 3.5,
   balance_start: { date: "2026-12-01", hours: 0 },
   corrections: [],

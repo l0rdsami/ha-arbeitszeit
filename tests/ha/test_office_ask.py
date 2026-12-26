@@ -1,5 +1,6 @@
 from ._detect import DAY, run_to, setup_detection
 from ._helpers import call
+from ._store_data import KEY, file_of
 from .test_live_mode import cleared_tags, of_tag
 from .test_notifications import SCRIPT, phone_of, v
 from .test_office_zone import OPTS, ZONE_NAME, go, zone
@@ -10,7 +11,7 @@ ACTION = f"ARBEITSZEIT_OFFICE_{DAY}"
 ON = {**OPTS, "notify_script": SCRIPT}
 
 
-async def office_day(hass, freezer, leave: str = "10:00"):
+async def office_day(hass, freezer, leave: str = "10:00", home: str = "11:00"):
     phone = phone_of(hass)
     zone(hass)
     entry = await setup_detection(
@@ -18,6 +19,7 @@ async def office_day(hass, freezer, leave: str = "10:00"):
     )
     await go(hass, freezer, "08:00", ZONE_NAME)
     await go(hass, freezer, leave, "not_home")
+    await go(hass, freezer, home, "home")
     return entry, phone
 
 
@@ -35,7 +37,7 @@ async def reply(hass, text: str) -> None:
     await hass.async_block_till_done()
 
 
-async def test_two_hours_after_leaving_a_buerotag_the_hours_are_asked(hass, freezer):
+async def test_one_hour_after_getting_home_the_hours_are_asked(hass, freezer):
     _, phone = await office_day(hass, freezer)
 
     await run_to(hass, freezer, "11:59")
@@ -85,29 +87,69 @@ async def test_an_invalid_reply_is_refused_with_the_reason_and_asked_again(
     assert cleared_tags(phone) == []
 
 
-async def test_returning_before_the_two_hours_cancels_the_question(hass, freezer):
+async def test_returning_to_the_zone_cancels_the_question(hass, freezer):
     _, phone = await office_day(hass, freezer)
-    await go(hass, freezer, "11:00", ZONE_NAME)
-    await go(hass, freezer, "11:30", "not_home")
-
-    await run_to(hass, freezer, "13:29")
+    await go(hass, freezer, "11:30", ZONE_NAME)
+    await run_to(hass, freezer, "13:00")
     assert asked(phone) == []
-    await run_to(hass, freezer, "13:31")
+    await go(hass, freezer, "13:00", "home")
+
+    await run_to(hass, freezer, "13:59")
+    assert asked(phone) == []
+    await run_to(hass, freezer, "14:01")
     assert len(asked(phone)) == 1
 
 
-async def test_after_it_was_sent_a_return_and_a_new_leaving_replaces_it(hass, freezer):
+async def test_after_it_was_sent_a_new_visit_and_homecoming_replaces_it(hass, freezer):
     _, phone = await office_day(hass, freezer)
     await run_to(hass, freezer, "12:01")
     await go(hass, freezer, "13:00", ZONE_NAME)
-    await go(hass, freezer, "15:00", "not_home")
+    await go(hass, freezer, "15:00", "home")
 
-    await run_to(hass, freezer, "16:59")
+    await run_to(hass, freezer, "15:59")
     assert len(asked(phone)) == 1
-    await run_to(hass, freezer, "17:01")
+    await run_to(hass, freezer, "16:01")
 
     assert len(asked(phone)) == 2
     assert {v(c)["data"]["tag"] for c in asked(phone)} == {OFFICE_TAG}
+
+
+async def test_without_getting_home_nothing_is_asked(hass, freezer):
+    phone = phone_of(hass)
+    zone(hass)
+    await setup_detection(hass, freezer, now=f"{DAY} 07:00", options=ON, person="home")
+    await go(hass, freezer, "08:00", ZONE_NAME)
+    await go(hass, freezer, "10:00", "not_home")
+
+    await run_to(hass, freezer, "23:00", step=600)
+
+    assert asked(phone) == []
+
+
+async def test_a_reply_after_the_buerotag_was_removed_books_nothing(hass, freezer):
+    entry, phone = await office_day(hass, freezer)
+    await run_to(hass, freezer, "12:01")
+    await call(hass, "delete_absence", date=DAY)
+    before = len(phone)
+
+    await reply(hass, "7:00")
+
+    assert entry.runtime_data.data.absences == []
+    assert any("Nicht übernommen" in v(c)["message"] for c in phone[before:])
+    assert not any(v(c)["data"].get("actions") for c in phone[before:])
+
+
+async def test_a_reply_does_not_replace_another_absence(hass, freezer):
+    entry, _ = await office_day(hass, freezer)
+    await run_to(hass, freezer, "12:01")
+    await call(
+        hass, "add_absence", start_date=DAY, end_date=DAY, kind="krank", force=True
+    )
+
+    await reply(hass, "7:00")
+
+    (absence,) = entry.runtime_data.data.absences
+    assert (absence.kind.value, absence.office_minutes) == ("krank", None)
 
 
 async def test_entering_the_hours_elsewhere_clears_the_question(hass, freezer):
@@ -143,7 +185,7 @@ async def test_a_visit_without_a_buerotag_asks_nothing(hass, freezer):
     zone(hass)
     await setup_detection(hass, freezer, now=f"{DAY} 07:00", options=ON, person="home")
     await go(hass, freezer, "08:00", ZONE_NAME)
-    await go(hass, freezer, "08:30", "not_home")
+    await go(hass, freezer, "08:30", "home")
 
     await run_to(hass, freezer, "11:00")
 
@@ -170,6 +212,7 @@ async def test_a_buerotag_entered_by_hand_still_asks_after_a_zone_visit(hass, fr
     await call(hass, "add_absence", start_date=DAY, end_date=DAY, kind="buerotag")
     await go(hass, freezer, "08:00", ZONE_NAME)
     await go(hass, freezer, "10:00", "not_home")
+    await go(hass, freezer, "11:00", "home")
 
     await run_to(hass, freezer, "12:01")
 
@@ -208,7 +251,7 @@ async def test_nothing_is_asked_without_the_notify_script(hass, freezer):
         hass, freezer, now=f"{DAY} 07:00", options=OPTS, person="home"
     )
     await go(hass, freezer, "08:00", ZONE_NAME)
-    await go(hass, freezer, "10:00", "not_home")
+    await go(hass, freezer, "10:00", "home")
 
     await run_to(hass, freezer, "12:30")
 
@@ -221,6 +264,29 @@ async def test_the_question_is_not_a_second_buerotag_notification(hass, freezer)
     await run_to(hass, freezer, "12:01")
 
     assert [v(c)["message"] for c in phone if "Bürotag erkannt" in v(c)["message"]]
+    assert len(asked(phone)) == 1
+
+
+async def test_a_homecoming_while_home_assistant_was_off_starts_the_hour_at_the_start(
+    hass, freezer
+):
+    phone = phone_of(hass)
+    zone(hass)
+    entry = await setup_detection(
+        hass, freezer, now=f"{DAY} 07:00", options=ON, person="home"
+    )
+    await go(hass, freezer, "08:00", ZONE_NAME)
+    await go(hass, freezer, "10:00", "not_home")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await go(hass, freezer, "11:00", "home")
+    await run_to(hass, freezer, "15:00", step=600)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    await run_to(hass, freezer, "15:59")
+    assert asked(phone) == []
+    await run_to(hass, freezer, "16:01")
     assert len(asked(phone)) == 1
 
 
@@ -273,3 +339,33 @@ async def test_a_refused_reply_for_an_earlier_day_leaves_the_newer_question_alon
     assert [c for c in later if v(c)["data"].get("tag") == OFFICE_TAG] == []
     assert not any(v(c)["data"].get("actions") for c in later)
     assert any("Nicht übernommen" in v(c)["message"] for c in later)
+
+
+async def test_a_question_armed_by_v1_1_1_is_asked_once_at_its_time(
+    hass, hass_storage, freezer
+):
+    snapshot = {
+        "zone": {
+            "day": DAY,
+            "seconds": 7200,
+            "since": None,
+            "marked_day": DAY,
+            "seen_at": None,
+            "ask_day": DAY,
+        },
+        "timers": {"office_ask": "2026-12-07T11:00:00+00:00"},
+    }
+    buerotag = {"id": "a1", "date": DAY, "kind": "buerotag", "source": "zone"}
+    hass_storage[KEY] = file_of({"absences": [buerotag], "snapshot": snapshot})
+    phone = phone_of(hass)
+    zone(hass)
+    await setup_detection(hass, freezer, now=f"{DAY} 11:00", options=ON, person="home")
+
+    await run_to(hass, freezer, "11:59")
+    assert asked(phone) == []
+    await run_to(hass, freezer, "12:01")
+    await go(hass, freezer, "12:30", "not_home")
+    await go(hass, freezer, "13:00", "home")
+    await run_to(hass, freezer, "15:00")
+
+    assert len(asked(phone)) == 1

@@ -101,7 +101,6 @@ async def test_hours_can_be_changed(hass, hass_storage, freezer):
 @pytest.mark.parametrize(
     ("day", "text", "key"),
     [
-        ("2026-12-08", "6:00", "not_buerotag"),
         (WED, "viel", "invalid_hours"),
         (WED, "-1", "negative_hours"),
         (WED, "24:01", "office_too_long"),

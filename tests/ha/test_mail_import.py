@@ -202,6 +202,17 @@ async def test_a_clash_stores_nothing_and_says_so(
     assert len(toasts["create"]) == 1
 
 
+async def test_the_clash_notice_says_to_leave_out_the_named_days(hass, freezer, toasts):
+    await setup(hass, freezer, "2026-12-07 15:00", language="de", options=ON)
+    await a_krank_day(hass)
+
+    await send(hass, invite())
+
+    (notice,) = toasts["create"]
+    assert "Lasse dabei die genannten Tage aus" in str(notice)
+    assert "force" not in str(notice)
+
+
 async def test_a_holiday_inside_the_range_is_not_booked(
     hass, hass_storage, freezer, toasts
 ):

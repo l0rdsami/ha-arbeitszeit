@@ -30,7 +30,6 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
   protected body(data: SummaryData) {
     const tiles = html`
       <div class="tiles">
-        ${this._flag("show_today") ? this._period("today", "Heute", data.today) : nothing}
         ${this._flag("show_week") ? this._period("week", "Woche", data.week) : nothing}
         ${
           this._flag("show_balance")
@@ -50,11 +49,10 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
         .current=${data}
         .reload=${this._reload}
         .lock=${this._barLock}
+        .showToday=${this._flag("show_today")}
       ></arbeitszeit-status-bar>
       ${
-        this._flag("show_today") ||
-        this._flag("show_week") ||
-        this._flag("show_balance")
+        this._flag("show_week") || this._flag("show_balance")
           ? this._link(tiles)
           : this._openLink()
       }`;

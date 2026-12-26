@@ -51,7 +51,7 @@
     "mail_invalid": "Die weitergeleitete Mail ist keine brauchbare Kalendereinladung. Es wurde nichts importiert.",
     "mail_ask_unknown_kind": "Die Einladung „{summary}“ wurde nicht importiert, weil die Art der Abwesenheit unklar ist. Es wurde nichts gespeichert. Trage sie selbst mit arbeitszeit.add_absence ein.",
     "mail_ask_timed": "Die Einladung „{summary}“ ist kein ganztägiger Termin und wurde nicht importiert, es wurde nichts gespeichert. Wähle die Art der Abwesenheit und trage sie selbst mit arbeitszeit.add_absence ein.",
-    "mail_conflict": "Die Urlaubsmail wurde nicht importiert, weil an diesen Tagen schon eine Abwesenheit oder Arbeit eingetragen ist: {days}. Es wurde nichts geändert. Trage sie selbst mit arbeitszeit.add_absence (force) ein.",
+    "mail_conflict": "Die Urlaubsmail wurde nicht importiert, weil an diesen Tagen schon eine Abwesenheit oder Arbeit eingetragen ist: {days}. Es wurde nichts geändert. Trage die übrigen Tage selbst mit arbeitszeit.add_absence ein. Lasse dabei die genannten Tage aus.",
     "mail_no_days": "An keinem Tag der Urlaubsmail kann Urlaub gebucht werden: Es sind nur Wochenenden, Feiertage oder freie Tage.",
     "mail_no_days_removed": "An keinem Tag der Urlaubsmail kann Urlaub gebucht werden: Es sind nur Wochenenden, Feiertage oder freie Tage. Frühere Tage dieser Einladung wurden entfernt."
   },
@@ -130,6 +130,9 @@
     },
     "office_too_long": {
       "message": "„{value}“: Bürozeit hat höchstens 24 Stunden."
+    },
+    "office_in_future": {
+      "message": "Ein neuer Bürotag entsteht nur an Tagen bis heute."
     },
     "not_buerotag": {
       "message": "Dieser Tag ist kein Bürotag."
@@ -497,15 +500,23 @@
     },
     "set_office_hours": {
       "name": "Bürozeit eintragen",
-      "description": "Trägt die Nettostunden im Büro für einen Bürotag ein. Mit Bürozeit zählt der Tag zum Saldo; ohne bleibt er draußen. 0 zählt als eingetragen.",
+      "description": "Trägt die Nettostunden im Büro ein; der Tag wird dadurch zum Bürotag. Mit Bürozeit zählt er zum Saldo; ohne bleibt er draußen. 0 zählt als eingetragen.",
       "fields": {
         "date": {
           "name": "Datum",
-          "description": "Der Bürotag."
+          "description": "Der Tag."
         },
         "hours": {
           "name": "Stunden",
           "description": "Nettostunden im Büro, z. B. 7:30, 7,5 oder 7.5."
+        },
+        "force": {
+          "name": "Abwesenheit ersetzen",
+          "description": "Ersetzt eine andere Abwesenheit an diesem Tag."
+        },
+        "replaces": {
+          "name": "Nur diese Abwesenheit ersetzen",
+          "description": "Ersetzt an diesem Tag nur eine Abwesenheit dieser Art; steht inzwischen eine andere da, ändert sich nichts."
         }
       }
     },

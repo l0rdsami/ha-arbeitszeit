@@ -440,10 +440,11 @@ class Notifier:
             )
             return
         try:
-            await self.runtime.set_office_hours(moment, text)
+            await self.runtime.set_office_hours(moment, text, new=False)
         except ServiceValidationError as err:
             reason = await refusal(self.hass, err) or "Es hat sich etwas geändert."
-            if self._office_up in (None, moment):
+            missing = self.runtime.office_missing(moment)
+            if missing and self._office_up in (None, moment):
                 self._ask_office(moment, f"Nicht übernommen: {reason}")
             else:
                 self._refuse_office(moment, reason)

@@ -51,7 +51,7 @@
     "mail_invalid": "The forwarded mail is not a usable calendar invite. Nothing was imported.",
     "mail_ask_unknown_kind": "The invite „{summary}“ was not imported because its kind of absence is unclear. Nothing was stored. Add it yourself with arbeitszeit.add_absence.",
     "mail_ask_timed": "The invite „{summary}“ is not an all-day event, so it was not imported and nothing was stored. Choose the kind of absence and add it yourself with arbeitszeit.add_absence.",
-    "mail_conflict": "The vacation mail was not imported because these days already have an absence or work: {days}. Nothing was changed. Add it yourself with arbeitszeit.add_absence (force).",
+    "mail_conflict": "The vacation mail was not imported because these days already have an absence or work: {days}. Nothing was changed. Add the other days yourself with arbeitszeit.add_absence and leave out the named days.",
     "mail_no_days": "No day of this vacation mail can be booked: they are all weekends, holidays or free days.",
     "mail_no_days_removed": "No day of this vacation mail can be booked: they are all weekends, holidays or free days. Earlier days of this invite were removed."
   },
@@ -130,6 +130,9 @@
     },
     "office_too_long": {
       "message": "\"{value}\": office hours are at most 24 hours."
+    },
+    "office_in_future": {
+      "message": "A new office day can only be entered up to today."
     },
     "not_buerotag": {
       "message": "This day is not an office day."
@@ -497,15 +500,23 @@
     },
     "set_office_hours": {
       "name": "Set office hours",
-      "description": "Enter the net hours in the office for an office day. With hours the day counts towards the balance; without it stays out. 0 counts as entered.",
+      "description": "Enters the net office hours and thereby makes the day an office day. With hours it counts towards the balance; without it stays out. 0 counts as entered.",
       "fields": {
         "date": {
           "name": "Date",
-          "description": "The office day."
+          "description": "The day."
         },
         "hours": {
           "name": "Hours",
           "description": "Net hours in the office, e.g. 7:30, 7,5 or 7.5."
+        },
+        "force": {
+          "name": "Replace absence",
+          "description": "Replaces another absence on that day."
+        },
+        "replaces": {
+          "name": "Replace only this absence",
+          "description": "Replaces only an absence of this kind on that day; if another one is there by now, nothing changes."
         }
       }
     },
