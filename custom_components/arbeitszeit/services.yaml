@@ -44,6 +44,7 @@ add_session:
 edit_session:
   fields:
     session_id:
+      required: true
       selector:
         text:
     start:
@@ -63,6 +64,7 @@ edit_session:
 delete_session:
   fields:
     session_id:
+      required: true
       selector:
         text:
     receipt:
@@ -189,6 +191,7 @@ confirm_einsatz:
 edit_einsatz:
   fields:
     session_id:
+      required: true
       selector:
         text:
     no_credit:

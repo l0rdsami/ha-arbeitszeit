@@ -11,7 +11,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, HOLIDAY_REFRESH_DAYS, SIGNAL_UPDATED
+from .const import DOMAIN, HOLIDAY_REFRESH_DAYS, SIGNAL_UPDATED, UNDO_KEPT
 from .core import mail_import
 from .core import validation as check
 from .core.ledger import DayFigures, Ledger, PeriodFigures
@@ -54,6 +54,7 @@ _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_SCHEDULE = Schedule(date(2000, 1, 1), (420, 420, 420, 420, 420, 0, 0))
 PICKER_DAYS = 14
+UNDO_RUNNING = timedelta(minutes=5)
 KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 NOTHING = {"created": 0, "removed": 0}
 RECEIPT_TAG = "arbeitszeit_beleg"
@@ -121,7 +122,6 @@ class Runtime:
     ) -> None:
         self.hass, self.entry, self.store = hass, entry, store
         self.calendar_view = calendar_enabled(entry)
-        self.selected_session_id: str | None = None
         self.engine: Engine | None = None
         self.detection_signature = detection_signature(entry.options)
         self.summary = self.summarise()
@@ -520,21 +520,6 @@ class Runtime:
             self._session(session_id)
         )
 
-    def selected_label(self) -> str | None:
-        return self.session_labels().get(self.selected_session_id)
-
-    def select_session(self, label: str) -> None:
-        by_label = {x: i for i, x in self.session_labels().items()}
-        self.selected_session_id = by_label[label]
-        self.refresh()
-
-    def _target(self, session_id: str | None) -> Session:
-        if not session_id:
-            if self.selected_label() is None:
-                raise ValidationError("no_session_selected")
-            session_id = self.selected_session_id
-        return self._session(session_id)
-
     def _replaced(self, new: Session) -> list[Session]:
         return [new if s.id == new.id else s for s in self.data.sessions]
 
@@ -624,10 +609,45 @@ class Runtime:
         return {}
 
     @_translated
+    async def undo_discard(self, session_id: str) -> None:
+        record, now = self.data.last_discard, dt_util.utcnow()
+        if (
+            record is None
+            or record.session.id != session_id
+            or now - record.at > UNDO_KEPT
+        ):
+            raise ValidationError("undo_gone")
+        engine, kept = self.engine, record.session
+        alone = not any(
+            s.start >= record.at and (s.kind is SessionKind.WORK or s.confirmed)
+            for s in self.data.sessions
+        )
+        live = (
+            engine is not None
+            and alone
+            and now - record.at <= UNDO_RUNNING
+            and engine.snapshot.state is TrackerState.IDLE
+        )
+        restored = replace(kept, end=None if live else record.at)
+        check.check_no_overlap(
+            self.data.sessions, SessionKind.WORK, restored.start, restored.end
+        )
+        if not live:
+            sessions = [*self.data.sessions, restored]
+            await self._commit(sessions=sessions, last_discard=None)
+            return
+        mark = engine.checkpoint()
+        engine.revive(restored)
+        await self._persist(mark)
+
+    async def drop_discard(self) -> None:
+        await self._commit(last_discard=None)
+
+    @_translated
     async def delete_session(
-        self, session_id: str | None = None, receipt: bool = False
+        self, session_id: str, receipt: bool = False
     ) -> dict[str, Any]:
-        current = self._target(session_id)
+        current = self._session(session_id)
         label = self.label_of(current.id)
         await self._drop(current)
         self._receipt(receipt, f"Gelöscht: {label}")
@@ -761,13 +781,13 @@ class Runtime:
     @_translated
     async def edit_session(
         self,
-        session_id: str | None = None,
+        session_id: str,
         start: datetime | None = None,
         end: datetime | None = None,
         note: str | None = None,
         receipt: bool = False,
     ) -> dict[str, Any]:
-        current = self._target(session_id)
+        current = self._session(session_id)
         if start is None and end is None and note is None:
             raise ValidationError("nothing_to_change")
         end, finish = self._split_end(current, start, end, note)
@@ -1049,14 +1069,14 @@ class Runtime:
     @_translated
     async def edit_einsatz(
         self,
-        session_id: str | None = None,
+        session_id: str,
         no_credit: bool | None = None,
         employer_credit_hours: str | None = None,
         credit_next_day: bool | None = None,
         clear_employer_credit: bool = False,
         receipt: bool = False,
     ) -> dict[str, Any]:
-        current = self._target(session_id)
+        current = self._session(session_id)
         edited = self._recredited(
             current,
             no_credit,

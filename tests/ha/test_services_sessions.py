@@ -1,8 +1,12 @@
 import pytest
+import voluptuous as vol
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from ._helpers import call, hours, move_to, nothing_stored, setup, state
-from ._store_data import stored
+from ._helpers import DOMAIN, call, hours, move_to, nothing_stored, setup, state
+from ._store_data import KEY, file_of, stored
+from .test_notifications import ON, phone_of
 
 
 async def add(hass, date: str, start: str, end: str, **extra) -> dict:
@@ -388,3 +392,208 @@ async def test_a_contradicting_or_empty_credit_edit_is_refused(
 
     assert err.value.translation_key == key
     assert hours(hass, entry, "today") == pytest.approx(7.5)
+
+
+async def test_the_session_select_is_gone_and_its_registry_entry_goes_at_the_next_start(
+    hass, hass_storage, freezer
+):
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create(
+        "select", DOMAIN, f"{entry.entry_id}_session", config_entry=entry
+    )
+    assert registry.async_get(old.entity_id)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert registry.async_get(old.entity_id) is None
+    assert hass.states.async_entity_ids("select") == []
+
+
+@pytest.mark.parametrize(
+    ("service", "data"),
+    [
+        ("edit_session", {"note": "x"}),
+        ("delete_session", {}),
+        ("edit_einsatz", {"no_credit": True}),
+    ],
+)
+async def test_the_session_services_need_a_session_id(
+    hass, hass_storage, freezer, service, data
+):
+    await setup(hass, freezer, "2026-12-15 12:00")
+    await add(hass, "2026-12-15", "08:00:00", "10:00:00")
+    before = [dict(s) for s in stored(hass_storage)]
+
+    with pytest.raises(vol.Invalid):
+        await call(hass, service, **data)
+
+    assert stored(hass_storage) == before
+
+
+async def two_sessions(hass, freezer, options=None):
+    await setup(hass, freezer, "2026-12-09 14:00", options=options)
+    ids = []
+    for start, end in (("08:00:00", "10:00:00"), ("11:00:00", "12:00:00")):
+        added = await add(hass, "2026-12-09", start, end, note="alt")
+        ids.append(added["session_id"])
+    return ids
+
+
+@pytest.mark.parametrize(
+    ("which", "edit", "left", "message"),
+    [
+        (
+            0,
+            {
+                "start": "2026-12-09 08:30:00",
+                "end": "2026-12-09 10:45:00",
+                "note": "neu",
+            },
+            [("07:30", "09:45", "neu"), ("10:00", "11:00", "alt")],
+            "Geändert: Mi 09.12. 08:30–10:45 (Arbeit)",
+        ),
+        (
+            0,
+            {"end": "2026-12-09 11:00:00"},
+            [("07:00", "10:00", "alt"), ("10:00", "11:00", "alt")],
+            "Geändert: Mi 09.12. 08:00–11:00 (Arbeit)",
+        ),
+        (
+            1,
+            None,
+            [("07:00", "09:00", "alt")],
+            "Gelöscht: Mi 09.12. 11:00–12:00 (Arbeit)",
+        ),
+    ],
+)
+async def test_edit_and_delete_act_on_the_named_session_and_send_the_receipt(
+    hass, hass_storage, freezer, which, edit, left, message
+):
+    ids = await two_sessions(hass, freezer, ON)
+    phone = phone_of(hass)
+
+    if edit is None:
+        await call(hass, "delete_session", session_id=ids[which], receipt=True)
+    else:
+        await call(hass, "edit_session", session_id=ids[which], receipt=True, **edit)
+
+    rows = sorted(stored(hass_storage), key=lambda s: s["start"])
+    assert [(s["start"][11:16], s["end"][11:16], s["note"]) for s in rows] == left
+    assert [c.data["message"] for c in phone] == [message]
+
+
+async def test_a_plain_edit_or_delete_sends_no_receipt(hass, hass_storage, freezer):
+    first, second = await two_sessions(hass, freezer, ON)
+    phone = phone_of(hass)
+
+    await call(hass, "edit_session", session_id=first, note="neu")
+    await call(hass, "delete_session", session_id=second)
+    await hass.async_block_till_done()
+
+    assert phone == []
+
+
+def _work(sid: str, start: str, end: str) -> dict:
+    return {
+        "id": sid,
+        "kind": "work",
+        "start": start,
+        "end": end,
+        "source": "manual",
+        "note": "",
+        "breaks": [],
+        "confirmed": True,
+        "no_credit": False,
+        "employer_credit_minutes": None,
+        "credit_next_day": None,
+    }
+
+
+async def test_equal_labels_in_the_fall_back_hour_get_the_zone_name(
+    hass, hass_storage, freezer
+):
+    hass_storage[KEY] = file_of(
+        {
+            "sessions": [
+                _work("cest", "2026-10-25T00:10:00+00:00", "2026-10-25T00:40:00+00:00"),
+                _work("cet", "2026-10-25T01:10:00+00:00", "2026-10-25T01:40:00+00:00"),
+            ]
+        }
+    )
+    await setup(hass, freezer, "2026-10-26 10:00")
+
+    first = await call(hass, "delete_session", session_id="cest")
+    second = await call(hass, "delete_session", session_id="cet")
+
+    assert first == {"session": "So 25.10. 02:10–02:40 (Arbeit, CEST)"}
+    assert second == {"session": "So 25.10. 02:10–02:40 (Arbeit)"}
+
+
+@pytest.mark.parametrize(
+    ("steps", "expected"),
+    [
+        (
+            [{"credit_next_day": True, "employer_credit_hours": "0:45"}],
+            (True, False, 45),
+        ),
+        ([{"no_credit": True}], (None, True, None)),
+        (
+            [
+                {"credit_next_day": True, "no_credit": True},
+                {"employer_credit_hours": "1:00"},
+            ],
+            (True, True, 60),
+        ),
+        (
+            [
+                {"no_credit": True, "employer_credit_hours": "0:45"},
+                {"no_credit": False, "clear_employer_credit": True},
+            ],
+            (None, False, None),
+        ),
+    ],
+)
+async def test_edit_einsatz_changes_only_what_it_is_given(
+    hass, hass_storage, freezer, steps, expected
+):
+    await setup(hass, freezer, "2026-12-08 10:00", options=ON)
+    created = await call(
+        hass,
+        "add_session",
+        date="2026-12-07",
+        start="21:30:00",
+        end="23:00:00",
+        kind="einsatz",
+        note="",
+    )
+    phone = phone_of(hass)
+
+    for fields in steps:
+        await call(
+            hass,
+            "edit_einsatz",
+            session_id=created["session_id"],
+            receipt=True,
+            **fields,
+        )
+
+    [s] = stored(hass_storage)
+    got = (s.get("credit_next_day"), s["no_credit"], s.get("employer_credit_minutes"))
+    assert got == expected
+    assert {c.data["message"] for c in phone} == {
+        "Einsatz geändert: Mo 07.12. 21:30–23:00 (Einsatz)"
+    }
+
+
+async def test_edit_einsatz_refuses_a_work_session(hass, hass_storage, freezer):
+    await setup(hass, freezer, "2026-12-08 10:00")
+    added = await add(hass, "2026-12-07", "08:00:00", "10:00:00")
+
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "edit_einsatz", session_id=added["session_id"], no_credit=True)
+
+    assert err.value.translation_key == "not_einsatz"

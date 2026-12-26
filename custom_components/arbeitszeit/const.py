@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 DOMAIN = "arbeitszeit"
 SIGNAL_UPDATED = "arbeitszeit_updated"
 UPDATE_INTERVAL_SECONDS = 60
@@ -25,3 +27,4 @@ OPT_DAILY_REPORT_TIME = "daily_report_time"
 OPT_REMINDER_TIME = "reminder_time"
 DEFAULT_DAILY_REPORT_TIME = "16:00:00"
 DEFAULT_REMINDER_TIME = "10:00:00"
+UNDO_KEPT = timedelta(hours=24)

@@ -152,9 +152,6 @@
     "calendar_open_end": {
       "message": "Eine laufende Sitzung hat noch kein Ende. Beende sie mit „Stopp“."
     },
-    "no_session_selected": {
-      "message": "Es ist keine Sitzung ausgewählt. Bitte zuerst eine Sitzung auswählen."
-    },
     "einsatz_no_match": {
       "message": "Kein Einsatz mit Alarm zu dieser Zeit (±2 Minuten)."
     },
@@ -172,6 +169,9 @@
     },
     "export_write_failed": {
       "message": "Die CSV-Datei konnte nicht geschrieben werden. Details stehen im Protokoll."
+    },
+    "undo_gone": {
+      "message": "Das Verwerfen lässt sich nicht mehr rückgängig machen."
     }
   },
   "entity": {
@@ -243,11 +243,6 @@
     "button": {
       "stop_now": {
         "name": "Jetzt stoppen"
-      }
-    },
-    "select": {
-      "session": {
-        "name": "Sitzung auswählen"
       }
     },
     "binary_sensor": {
@@ -354,7 +349,7 @@
       "fields": {
         "session_id": {
           "name": "Sitzung",
-          "description": "Kennung der Sitzung. Leer lassen, um die in „Sitzung auswählen“ gewählte zu nehmen."
+          "description": "Kennung der Sitzung."
         },
         "start": {
           "name": "Neuer Beginn",
@@ -380,7 +375,7 @@
       "fields": {
         "session_id": {
           "name": "Sitzung",
-          "description": "Kennung der Sitzung. Leer lassen, um die in „Sitzung auswählen“ gewählte zu nehmen."
+          "description": "Kennung der Sitzung."
         },
         "receipt": {
           "name": "Beleg senden",
@@ -480,7 +475,7 @@
       "fields": {
         "session_id": {
           "name": "Einsatz",
-          "description": "Kennung der Sitzung. Leer lassen, um die in „Sitzung auswählen“ gewählte zu nehmen."
+          "description": "Kennung der Sitzung."
         },
         "no_credit": {
           "name": "Nicht anrechnen",

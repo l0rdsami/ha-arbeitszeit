@@ -151,7 +151,7 @@ async def test_the_session_notification_runs_a_stopwatch_and_follows_the_desk(
     (running,) = stored(hass_storage)
     assert action_ids(note) == [
         (f"ARBEITSZEIT_STOP:{running['id']}", "Stoppen"),
-        (f"ARBEITSZEIT_DISCARD:{running['id']}", "Stimmt nicht"),
+        (f"ARBEITSZEIT_DISCARD:{running['id']}", "Sitzung verwerfen"),
     ]
 
     await at(hass, freezer, "09:00", presence="off")

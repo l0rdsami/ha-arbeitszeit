@@ -185,6 +185,12 @@ class ReportsSent:
     reminder: str | None = None
 
 
+@dataclass(frozen=True)
+class Discarded:
+    session: Session
+    at: datetime
+
+
 @dataclass
 class StoreData:
     sessions: list[Session] = field(default_factory=list)
@@ -199,3 +205,4 @@ class StoreData:
     holidays_fetched_at: datetime | None = None
     mail_imports: list[MailImport] = field(default_factory=list)
     reports: ReportsSent | None = None
+    last_discard: Discarded | None = None

@@ -44,7 +44,9 @@ from .core.model import (
     Absence,
     AbsenceKind,
     AbsenceSource,
+    BreakStatus,
     DetectionLogEntry,
+    Discarded,
     EinsatzPhase,
     Session,
     SessionKind,
@@ -483,6 +485,29 @@ class Engine:
         )
         return not self._logged(effects, "ignored_action")
 
+    def discard_tapped(self, session_id: str) -> bool:
+        before = next((s for s in self.data.sessions if s.id == session_id), None)
+        done = self.user_action(tracker.ActionKind.DISCARD, session_id=session_id)
+        if done and before is not None:
+            self.data.last_discard = Discarded(before, dt_util.utcnow())
+        return done
+
+    def revive(self, session: Session) -> None:
+        self.data.sessions = [*self.data.sessions, session]
+        self._adopt(session)
+        waiting = tuple(b.id for b in session.breaks if b.status is BreakStatus.PENDING)
+        snap = self.snapshot
+        self.snapshot = self.data.snapshot = replace(
+            snap,
+            rearm_required=False,
+            pending_breaks=(*snap.pending_breaks, *waiting),
+            break_sessions={
+                **snap.break_sessions,
+                **dict.fromkeys(waiting, session.id),
+            },
+        )
+        self.data.last_discard = None
+
     def answer_break(self, break_id: str, deduct: bool) -> bool:
         if break_id not in self.snapshot.pending_breaks:
             return False
@@ -521,7 +546,7 @@ class Engine:
             self._emit(effect)
         self.runtime.refresh()
 
-    MARKED = ("sessions", "detection_log", "absences")
+    MARKED = ("sessions", "detection_log", "absences", "last_discard")
 
     def checkpoint(self) -> tuple[Any, ...]:
         return (self.snapshot, *(getattr(self.data, n) for n in self.MARKED))

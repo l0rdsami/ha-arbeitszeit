@@ -14,6 +14,7 @@ from .const import (
     UPDATE_INTERVAL_SECONDS,
 )
 from .engine import detection_signature
+from .entity import remove_stale
 from .export import async_register_view
 from .notifier import Notifier
 from .panel import (
@@ -32,7 +33,7 @@ _LOGGER = logging.getLogger(__name__)
 type ArbeitszeitConfigEntry = ConfigEntry[Runtime]
 
 
-PLATFORMS = ["sensor", "binary_sensor", "switch", "button", "select", "calendar"]
+PLATFORMS = ["sensor", "binary_sensor", "switch", "button", "calendar"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
@@ -55,6 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     runtime = Runtime(hass, entry, store)
     entry.runtime_data = runtime
     await runtime.async_initialise()
+    remove_stale(hass, entry, "select", ("session",))
     notifier = Notifier(hass, entry, runtime)
     notifier.start()
     entry.async_on_unload(notifier.stop)

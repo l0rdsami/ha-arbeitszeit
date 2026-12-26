@@ -8,6 +8,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.util import dt as dt_util
 
 from . import report_texts
@@ -17,10 +18,12 @@ from .const import (
     OPT_NOTIFY_PERSONS,
     OPT_NOTIFY_SCRIPT,
     SIGNAL_UPDATED,
+    UNDO_KEPT,
 )
 from .core.model import TrackerState
 from .core.tracker import ActionKind, stamp
 from .panel import PANEL_PATH
+from .texts import refusal
 
 if TYPE_CHECKING:
     from . import ArbeitszeitConfigEntry
@@ -33,6 +36,7 @@ TAP_EVENT = "mobile_app_notification_action"
 LIVE_PREFIX = "ARBEITSZEIT_"
 SESSION_TAG = "arbeitszeit_session"
 QUESTION_TAG = "arbeitszeit_frage"
+DISCARD_TAG = "arbeitszeit_verworfen"
 LIVE_ACTIONS = {
     "STOP_LEFT": ActionKind.STOP_LEFT,
     "STOP_NOW": ActionKind.STOP_NOW,
@@ -53,6 +57,7 @@ MONTHLY_TAG = "arbeitszeit_monatsbericht"
 REMINDER_TAG = "arbeitszeit_erinnerung"
 REPORT_EVENTS = ("report", "booking_reminder")
 BOOKING_PREFIX = "BOOKING_"
+UNDO = "UNDO"
 REMINDER_DONE = "REMINDER_DONE"
 
 
@@ -150,6 +155,8 @@ class Notifier:
         self._question_shows: str | None = None
         self._question_span: tuple[datetime, datetime] | None = None
         self._unsubs: list[Callable[[], None]] = []
+        self._discard_up = False
+        self._discard_expiry: Callable[[], None] | None = None
 
     @property
     def active(self) -> bool:
@@ -161,6 +168,7 @@ class Notifier:
 
     def start(self) -> None:
         self._remember_live()
+        self._watch_discard()
         self._unsubs = [
             self.hass.bus.async_listen(TAP_EVENT, self._on_tap),
             async_dispatcher_connect(self.hass, SIGNAL_UPDATED, self._clear_settled),
@@ -174,6 +182,8 @@ class Notifier:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
+        if self._discard_expiry is not None:
+            self._discard_expiry()
 
     def _push(
         self,
@@ -211,6 +221,47 @@ class Notifier:
             self._on_live_tap(
                 action.removeprefix(LIVE_PREFIX), str(event.data.get("reply_text", ""))
             )
+
+    def _watch_discard(self) -> None:
+        record = self.runtime.data.last_discard
+        self._discard_up = record is not None
+        if self._discard_expiry is not None:
+            self._discard_expiry()
+            self._discard_expiry = None
+        if record is not None:
+            self._discard_expiry = async_track_point_in_utc_time(
+                self.hass, self._expire_discard, record.at + UNDO_KEPT
+            )
+
+    @callback
+    def _expire_discard(self, _when: datetime) -> None:
+        self._discard_expiry = None
+        self.entry.async_create_task(
+            self.hass, self.runtime.drop_discard(), "arbeitszeit drop discard"
+        )
+
+    def _announce_discard(self) -> None:
+        record = self.runtime.data.last_discard
+        if record is None:
+            return
+        self._watch_discard()
+        span = f"{self._local(record.session.start)}\N{EN DASH}{self._local(record.at)}"
+        self._push(
+            "discard",
+            f"Verworfen: {span}",
+            DISCARD_TAG,
+            [_button(_bound(UNDO, record.session.id), "Rückgängig")],
+            sticky=True,
+        )
+
+    async def _undo(self, session_id: str) -> None:
+        try:
+            await self.runtime.undo_discard(session_id)
+        except ServiceValidationError as err:
+            reason = await refusal(self.hass, err) or "Es hat sich etwas geändert."
+            self._push("refusal", f"Nicht rückgängig gemacht: {reason}")
+        except HomeAssistantError:
+            _LOGGER.warning("Could not save the restored session")
 
     @staticmethod
     def _local(moment: datetime) -> str:
@@ -334,7 +385,7 @@ class Notifier:
             SESSION_TAG,
             [
                 _button(_bound("STOP", session.id), "Stoppen"),
-                _button(_bound("DISCARD", session.id), "Stimmt nicht"),
+                _button(_bound("DISCARD", session.id), "Sitzung verwerfen"),
             ],
             importance="low",
             sticky=True,
@@ -441,6 +492,9 @@ class Notifier:
     @callback
     def _clear_settled(self) -> None:
         snap = self.runtime.data.snapshot
+        if self._discard_up and self.runtime.data.last_discard is None:
+            self._watch_discard()
+            self._clear_tag(DISCARD_TAG)
         if self._check_up and snap is not None and not snap.einsatz.check_pending:
             self._check_up = False
             self._clear_tag(EINSATZ_TAG)
@@ -477,6 +531,11 @@ class Notifier:
             )
             return
         name, _, bound = action.partition(":")
+        if name == UNDO:
+            self.entry.async_create_task(
+                self.hass, self._undo(bound), "arbeitszeit undo discard"
+            )
+            return
         kind, break_id = LIVE_ACTIONS.get(name), None
         for prefix, break_kind in BREAK_ACTIONS.items():
             if kind is None and name.startswith(prefix):
@@ -507,12 +566,19 @@ class Notifier:
         session_id: str | None = None,
         asked: int | None = None,
     ) -> None:
+        discard = kind is ActionKind.DISCARD and session_id is not None
         try:
             accepted = await self.runtime.run_action(
-                lambda e: e.user_action(kind, break_id, session_id, asked)
+                lambda e: (
+                    e.discard_tapped(session_id)
+                    if discard
+                    else e.user_action(kind, break_id, session_id, asked)
+                )
             )
         except HomeAssistantError:
             _LOGGER.warning("Could not save the answer to the question")
             return
         if not accepted:
             self._refuse()
+        elif discard:
+            self._announce_discard()

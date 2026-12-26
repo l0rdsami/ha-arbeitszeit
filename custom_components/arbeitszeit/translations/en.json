@@ -152,9 +152,6 @@
     "calendar_open_end": {
       "message": "A running session has no end yet. End it with Stop instead."
     },
-    "no_session_selected": {
-      "message": "No session is selected. Please select a session first."
-    },
     "einsatz_no_match": {
       "message": "No call-out with an alarm at this time (±2 minutes)."
     },
@@ -172,6 +169,9 @@
     },
     "export_write_failed": {
       "message": "The CSV file could not be written. See the log for details."
+    },
+    "undo_gone": {
+      "message": "This discard can no longer be undone."
     }
   },
   "entity": {
@@ -243,11 +243,6 @@
     "button": {
       "stop_now": {
         "name": "Stop now"
-      }
-    },
-    "select": {
-      "session": {
-        "name": "Select session"
       }
     },
     "binary_sensor": {
@@ -354,7 +349,7 @@
       "fields": {
         "session_id": {
           "name": "Session",
-          "description": "Session id. Leave empty to use the session picked in Select session."
+          "description": "Session id."
         },
         "start": {
           "name": "New start",
@@ -380,7 +375,7 @@
       "fields": {
         "session_id": {
           "name": "Session",
-          "description": "Session id. Leave empty to use the session picked in Select session."
+          "description": "Session id."
         },
         "receipt": {
           "name": "Send a receipt",
@@ -480,7 +475,7 @@
       "fields": {
         "session_id": {
           "name": "Call-out",
-          "description": "Session id. Leave empty to use the session picked in Select session."
+          "description": "Session id."
         },
         "no_credit": {
           "name": "Do not credit",
