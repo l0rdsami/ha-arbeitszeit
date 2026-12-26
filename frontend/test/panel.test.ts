@@ -169,6 +169,15 @@ describe("the panel", () => {
       asked: 1766000000,
     });
   });
+  it("puts focus on the status after answering a question", async () => {
+    const hass = panelHass(asking("away"));
+    const el = await mount(hass);
+    click(el, "[data-question] [data-action=continue]");
+    await settle(el);
+    expect(
+      (el.shadowRoot!.activeElement as HTMLElement | null)?.dataset.status,
+    ).toBeDefined();
+  });
   it("shows a break question and the away question together", async () => {
     const el = await mount(
       panelHass({

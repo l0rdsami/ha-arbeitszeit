@@ -159,7 +159,7 @@ class Notifier:
         self._question_span: tuple[datetime, datetime] | None = None
         self._unsubs: list[Callable[[], None]] = []
         self._timer_from = dt_util.utcnow()
-        self._discard_up = False
+        self._discard_up = self._away_shown = False
         self._office_up: date | None = None
         self._discard_expiry: Callable[[], None] | None = None
 
@@ -267,6 +267,7 @@ class Notifier:
     async def _undo(self, session_id: str) -> None:
         try:
             await self.runtime.undo_discard(session_id)
+            self.resume_live()
         except ServiceValidationError as err:
             reason = await refusal(self.hass, err) or "Es hat sich etwas geändert."
             self._push("refusal", f"Nicht rückgängig gemacht: {reason}")
@@ -434,6 +435,7 @@ class Notifier:
             return
         text = f"Arbeitszeit läuft seit {self._local(session.start)}"
         self._timer_from = self._timer_start()
+        self._away_shown = away_since is not None
         if away_since is not None:
             text += f" · Weg seit {self._local(away_since)}"
         self._session_up = self._session_sent = True
@@ -543,6 +545,9 @@ class Notifier:
             return
         if self._wanted_session() and not self._session_sent:
             self._send_session(self._away_since())
+        waiting = [b for _, b in self.runtime.waiting_breaks()]
+        if waiting and self._question_shows is None and not self._asking():
+            self._ask_break(waiting[0].id, waiting[0].start, waiting[0].end)
         since = self._away_since()
         snap = self._engine.snapshot if self._engine is not None else None
         if not (self._asking() and self._question_shows is None):
@@ -586,7 +591,9 @@ class Notifier:
             self._session_up = False
             self._clear_tag(SESSION_TAG)
         elif (wanted and self._session_sent and not self._session_up) or (
-            wanted and self._session_up and self._timer_moved()
+            wanted
+            and self._session_up
+            and (self._timer_moved() or (self._away_shown and not self._away_since()))
         ):
             self._send_session(self._away_since())
         if self._question_shows is None or self._asking():

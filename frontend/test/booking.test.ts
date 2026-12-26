@@ -306,3 +306,68 @@ describe("the layout", () => {
     );
   });
 });
+describe("links with a query", () => {
+  it("are handled once and removed from the address", async () => {
+    const { el } = await mount(weekWith(WORKED), {}, "?book=1&csv=2026-11");
+    expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
+    expect(location.search).toBe("");
+  });
+  it("open the form again when the panel is already open", async () => {
+    const { el } = await mount(weekWith(WORKED));
+    history.replaceState(null, "", "/arbeitszeit?book=1");
+    window.dispatchEvent(
+      new CustomEvent("location-changed", { detail: { replace: false } }),
+    );
+    await settle(el);
+    expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
+    await press(el, "[data-action=cancel]");
+    window.dispatchEvent(new CustomEvent("location-changed"));
+    await settle(el);
+    expect(q(el, "arbeitszeit-week-booking")).toBeNull();
+  });
+  it("do not reopen the menu after it was closed", async () => {
+    const { el } = await mount(weekWith(WORKED), {}, "?csv=2026-11");
+    expect(q(el, "arbeitszeit-week-menu")).not.toBeNull();
+    await press(el, "[data-action=menu]");
+    window.dispatchEvent(new CustomEvent("location-changed"));
+    await settle(el);
+    expect(q(el, "arbeitszeit-week-menu")).toBeNull();
+  });
+});
+describe("answering a break question", () => {
+  it("moves the focus to the next open question", async () => {
+    const week = weekWith(
+      { 0: { worked_h: 4 } },
+      {
+        pending_breaks: [
+          {
+            id: "b1",
+            session_id: "s1",
+            date: "2026-12-07",
+            start_time: "10:00",
+            end_time: "10:30",
+          },
+        ],
+        einsatz_questions: [
+          {
+            kind: "unconfirmed",
+            session_id: "e1",
+            date: "2026-12-08",
+            start_time: "19:00",
+            end_time: "19:45",
+          },
+        ],
+      },
+    );
+    const { el, hass } = await mount(week);
+    hass.callWS.mockImplementation(async (m: Record<string, unknown>) =>
+      m.type === "arbeitszeit/week"
+        ? structuredClone({ ...week, pending_breaks: [] })
+        : {},
+    );
+    await press(el, "[data-break] [data-action=deduct]");
+    await settle(el);
+    const active = (el.shadowRoot as ShadowRoot).activeElement;
+    expect(active?.closest("[data-einsatz-question]")).not.toBeNull();
+  });
+});

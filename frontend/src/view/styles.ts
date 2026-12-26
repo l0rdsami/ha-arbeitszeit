@@ -218,6 +218,12 @@ export const viewStyles = css`
     font-size: 12px;
     color: var(--secondary-text-color);
   }
+  .booking .name {
+    min-width: 72px;
+  }
+  .booking .meta {
+    min-width: 180px;
+  }
   .hours {
     display: flex;
     flex-direction: column;

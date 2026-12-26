@@ -183,3 +183,24 @@ async def test_a_malformed_shown_is_refused_before_anything_changes(
 
     assert msg["success"] is False
     assert stored(hass_storage) == before
+
+
+async def test_a_credit_day_chosen_meanwhile_is_a_conflict(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    await setup(hass, freezer, "2026-12-08 10:00")
+    added = await call(
+        hass,
+        "add_session",
+        date=DAY,
+        start="21:30:00",
+        end="23:00:00",
+        kind="einsatz",
+    )
+    sid = added["session_id"]
+    client = await non_admin_client(hass, hass_ws_client)
+    await call(hass, "edit_einsatz", session_id=sid, credit_next_day=True)
+
+    msg = await save(client, sid, {"credit_next_day": False}, credit_next_day=False)
+
+    assert msg["result"]["conflicts"] == [{"field": "credit_next_day", "stored": True}]

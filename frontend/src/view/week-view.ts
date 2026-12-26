@@ -50,12 +50,38 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._where = "day";
     this._balance = false;
     this._gone = false;
-    const params = new URLSearchParams(location.search);
-    this._booking = params.get("book") === "1";
-    const csv = params.get("csv") ?? "";
-    this._csv = /^\d{4}-(0[1-9]|1[0-2])$/.test(csv) ? csv : undefined;
-    this._menu = this._csv !== undefined;
+    this._menu = false;
+    this._booking = false;
+    this._readLinks();
   }
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("location-changed", this._readLinks);
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener("location-changed", this._readLinks);
+  }
+  private _readLinks = () => {
+    const params = new URLSearchParams(location.search);
+    const csv = params.get("csv") ?? "";
+    const book = params.get("book") === "1";
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(csv);
+    if (month) {
+      this._csv = csv;
+      this._menu = true;
+    }
+    if (book) this._booking = true;
+    if (!month && !book) return;
+    params.delete("csv");
+    params.delete("book");
+    const query = params.toString();
+    history.replaceState(
+      history.state,
+      "",
+      `${location.pathname}${query ? `?${query}` : ""}${location.hash}`,
+    );
+  };
   private _typing() {
     const forms = this.renderRoot?.querySelectorAll<FormElement>(
       "arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-menu, arbeitszeit-week-booking",
@@ -109,8 +135,17 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     if (changed.has("_data") && week && this._openSession) {
       const day = week.days.find((d) => d.date === this._openDay);
       if (!day?.sessions.some((s) => s.id === this._openSession)) {
+        const typing = this.renderRoot
+          .querySelector("arbeitszeit-session-editor")
+          ?.contains((this.renderRoot as ShadowRoot).activeElement);
         this._openSession = undefined;
         this._gone = true;
+        if (typing)
+          void this.updateComplete.then(() =>
+            this.renderRoot
+              .querySelector<HTMLElement>(`[data-day="${this._openDay}"]`)
+              ?.focus(),
+          );
       }
     }
   }
@@ -280,7 +315,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
           >von
           ${target}${current ? " diese Woche · " : ""}${
             current ? this._renderBalanceButton(week) : nothing
-          }${past ? ` · Differenz ${formatDelta(week.totals.delta_h)}\u00a0h` : ""}</span
+          }${past && week.difference_h !== null ? ` · Differenz ${formatDelta(week.difference_h)}\u00a0h` : ""}</span
         >
       </div>
       ${
@@ -291,7 +326,13 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
               .start=${week.balance_start}
               .corrections=${week.corrections}
               .today=${week.today}
-              @az-changed=${(e: CustomEvent<string>) => this._changed(e, "top")}
+              @az-changed=${async (e: CustomEvent<string>) => {
+                this._changed(e, "top");
+                await this.updateComplete;
+                this.renderRoot
+                  .querySelector<HTMLElement>("[data-action=balance]")
+                  ?.focus();
+              }}
             ></arbeitszeit-balance>`
           : nothing
       }`;

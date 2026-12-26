@@ -364,7 +364,7 @@ class Runtime:
             days_without_booking=missing,
             week_days=week_days,
             open_session=self.open_work(),
-            needs_credit_day=ledger.needs_credit_day(),
+            needs_credit_day=ledger.credit_questions(),
             needs_manual=ledger.needs_manual_handling(),
             status=self.status(),
             away_since=self.engine and self.engine.snapshot.away_since,
@@ -379,6 +379,8 @@ class Runtime:
         notes = {b.date: b.note for b in self.data.bookings}
         names = self._holiday_names()
         figures = ledger.week_days(monday)
+        asked = {s.id for s in ledger.credit_questions()}
+        start = ledger.start_date
         days = [
             {
                 "date": fig.day.isoformat(),
@@ -389,6 +391,7 @@ class Runtime:
                 "recorded_h": hours(fig.recorded),
                 "booked_h": hours(fig.booked),
                 "diff_h": hours(fig.diff),
+                "before_start": fig.day < start,
                 "absence": absences.get(fig.day),
                 "absence_range": self._absence_range(fig.day),
                 "holiday": names.get(fig.day),
@@ -415,7 +418,7 @@ class Runtime:
                     for b in day_blocks(sessions, fig.day, self.tz, now)
                 ],
                 "sessions": [
-                    self._session_view(s, ledger)
+                    self._session_view(s, ledger, asked)
                     for s in sessions
                     if self._local(s.start).date() == fig.day
                 ],
@@ -423,6 +426,7 @@ class Runtime:
             for fig in figures
         ]
         total = ledger.period(figures)
+        counted = [f for f in figures if f.day >= start]
         return {
             "week_start": monday.isoformat(),
             "week_end": (monday + timedelta(days=6)).isoformat(),
@@ -454,6 +458,7 @@ class Runtime:
                 "target_h": hours(total.target),
                 "delta_h": hours(total.delta),
             },
+            "difference_h": hours(ledger.period(counted).delta) if counted else None,
             "days": days,
             "pending_breaks": self.pending_breaks(),
             "question": self.open_question(),
@@ -517,7 +522,9 @@ class Runtime:
     def _alarm_unanswered(self, s: Session) -> bool:
         return self._ends_with_alarm(s) and self.engine.snapshot.einsatz.check_pending
 
-    def _session_view(self, s: Session, ledger: Ledger) -> dict[str, Any]:
+    def _session_view(
+        self, s: Session, ledger: Ledger, asked: set[str]
+    ) -> dict[str, Any]:
         call = s.kind is SessionKind.EINSATZ
         credit = ledger.credit_date(s) if call else None
         return {
@@ -538,6 +545,7 @@ class Runtime:
             "crosses_cutoff": call and ledger.crosses_cutoff(s),
             "too_long": call and ledger.needs_manual(s),
             "credit_date": credit and credit.isoformat(),
+            "credit_question": s.id in asked,
             "credited_h": hours(ledger.credited(s)) if call and s.end else None,
             "lasted_h": hours(s.end - s.start) if call and s.end else None,
             "breaks": [
@@ -709,7 +717,8 @@ class Runtime:
             raise ValidationError("undo_gone")
         engine, kept = self.engine, record.session
         alone = not any(
-            s.start >= record.at and (s.kind is SessionKind.WORK or s.confirmed)
+            (s.end is None or s.end > record.at)
+            and (s.kind is SessionKind.WORK or s.confirmed)
             for s in self.data.sessions
         )
         live = (
@@ -718,16 +727,31 @@ class Runtime:
             and now - record.at <= UNDO_RUNNING
             and engine.snapshot.state is TrackerState.IDLE
         )
-        restored = replace(kept, end=None if live else record.at)
+        calls = record.snapshot.calls if record.snapshot else ()
+        waiting = {c.session_id for c in calls if not (c.confirmed or c.ended_at)}
+        alarm = min(
+            (
+                s.start
+                for s in self.data.sessions
+                if s.id in waiting and s.confirmed and s.start < record.at
+            ),
+            default=record.at,
+        )
+        if alarm <= kept.start:
+            raise ValidationError("session_overlap")
+        breaks = [
+            replace(b, end=min(b.end, alarm)) for b in kept.breaks if b.start < alarm
+        ]
+        restored = replace(kept, end=None if live else alarm, breaks=breaks)
         check.check_no_overlap(
             self.data.sessions, SessionKind.WORK, restored.start, restored.end
         )
-        if not live:
+        if engine is None:
             sessions = [*self.data.sessions, restored]
             await self._commit(sessions=sessions, last_discard=None)
             return
         mark = engine.checkpoint()
-        engine.revive(restored)
+        engine.revive(restored, live)
         await self._persist(mark)
 
     async def drop_discard(self) -> None:

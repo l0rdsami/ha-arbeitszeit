@@ -304,7 +304,7 @@ export class DayEntry extends FormElement {
             )
       }
       <div class="fields">
-        ${hoursField("hours", "Stunden", this._hours(), (hours) => this._set({ hours }), { placeholder: "7:00" })}
+        ${hoursField("hours", "Stunden", this._hours(), (hours) => this._set({ hours }), { placeholder: "7:00", max: 24 })}
         ${textField("note", "Notiz", this._entry.note ?? this.day.booked_note ?? "", (note) => this._set({ note }), { cls: "grow" })}
       </div>`;
   }

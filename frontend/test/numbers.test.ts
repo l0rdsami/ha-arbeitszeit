@@ -276,6 +276,7 @@ describe("the week", () => {
         week_start: "2026-11-30",
         week_end: "2026-12-06",
         totals: { worked_h: 35.5, credit_h: 0, target_h: 35, delta_h: 0.5 },
+        difference_h: 0.5,
       },
     );
     const { el } = await mount(past);
@@ -501,4 +502,270 @@ describe("opening the CSV of a reported month", () => {
       expect(q(el, "[data-field=export-period]")).toBeNull();
     },
   );
+});
+
+describe("reviewed details", () => {
+  const visit = (query: string) =>
+    window.history.replaceState(null, "", `/arbeitszeit${query}`);
+  const focused = (el: HTMLElement) =>
+    el.shadowRoot!.activeElement as HTMLElement | null;
+  const unconfirmed = (id: string, date = "2026-12-09") => ({
+    kind: "unconfirmed" as const,
+    session_id: id,
+    date,
+    start_time: "18:00",
+    end_time: "18:40",
+  });
+  const credit = (date: string) => ({
+    kind: "credit_day" as const,
+    session_id: "n1",
+    date,
+    start_time: "21:30",
+    end_time: "23:20",
+  });
+
+  it("opens the CSV of a month when the panel is already open", async () => {
+    visit("");
+    const { el } = await mount(week());
+    expect(q(el, "[data-field=export-period]")).toBeNull();
+    visit("?csv=2026-11");
+    window.dispatchEvent(new Event("location-changed"));
+    await settle(el);
+    expect(input(el, "export-from").value).toBe("2026-11-01");
+    expect(input(el, "export-to").value).toBe("2026-11-30");
+  });
+  it("stops listening for it once the panel is gone", async () => {
+    visit("");
+    const { el } = await mount(week());
+    el.remove();
+    visit("?csv=2026-11");
+    window.dispatchEvent(new Event("location-changed"));
+    expect(q(el, "[data-field=export-period]")).toBeNull();
+  });
+
+  it("deletes a correction whose id starts with a digit and keeps the focus on the Saldo", async () => {
+    const { el, hass } = await mount(
+      week(
+        {},
+        {
+          corrections: [
+            { id: "3f2a", date: "2026-12-03", hours: 1, reason: "" },
+            { id: "9c1b", date: "2026-12-04", hours: 1, reason: "" },
+          ],
+        },
+      ),
+    );
+    await press(el, "[data-action=balance]");
+    await press(el, '[data-correction="3f2a"] [data-action=delete-correction]');
+    expect(focused(el)?.dataset.action).toBe("cancel-delete");
+    await press(el, '[data-correction="3f2a"] [data-action=cancel-delete]');
+    expect(focused(el)?.dataset.action).toBe("delete-correction");
+    expect(
+      focused(el)
+        ?.closest("[data-correction]")
+        ?.getAttribute("data-correction"),
+    ).toBe("3f2a");
+    await press(el, '[data-correction="3f2a"] [data-action=delete-correction]');
+    await press(el, '[data-correction="3f2a"] [data-action=confirm-delete]');
+    expect(calls(hass)).toEqual([["delete_adjustment", { id: "3f2a" }]]);
+    expect(focused(el)?.dataset.action).toBe("balance");
+  });
+  it("says nothing about a deletion that was refused", async () => {
+    const { el, hass } = await mount(
+      week(
+        {},
+        {
+          corrections: [{ id: "j1", date: "2026-12-03", hours: 1, reason: "" }],
+        },
+      ),
+    );
+    hass.callService.mockRejectedValueOnce({ message: "Abgelehnt" });
+    await press(el, "[data-action=balance]");
+    await press(el, "[data-correction=j1] [data-action=delete-correction]");
+    await press(el, "[data-correction=j1] [data-action=confirm-delete]");
+    expect(text(el)).not.toContain("gelöscht");
+    expect(focused(el)?.dataset.action).not.toBe("balance");
+  });
+  it("goes back to the Löschen of the same question after Nein", async () => {
+    const { el } = await mount(
+      week({}, { einsatz_questions: [unconfirmed("u1"), unconfirmed("u2")] }),
+    );
+    await press(el, "[data-einsatz-question=u2] [data-action=delete-einsatz]");
+    expect(focused(el)?.dataset.action).toBe("cancel-delete");
+    await press(el, "[data-einsatz-question=u2] [data-action=cancel-delete]");
+    expect(focused(el)?.dataset.action).toBe("delete-einsatz");
+    expect(
+      focused(el)
+        ?.closest("[data-einsatz-question]")
+        ?.getAttribute("data-einsatz-question"),
+    ).toBe("u2");
+  });
+  it("moves the focus on to the next question once one is answered", async () => {
+    const both = week(
+      {},
+      { einsatz_questions: [unconfirmed("u1"), unconfirmed("u2")] },
+    );
+    const { el, hass } = await mount(both);
+    hass.callWS.mockImplementation(async (msg: Record<string, unknown>) =>
+      msg.type === "arbeitszeit/week"
+        ? { ...both, einsatz_questions: [unconfirmed("u2")] }
+        : {},
+    );
+    await press(el, "[data-einsatz-question=u1] [data-action=confirm-einsatz]");
+    expect(q(el, "[data-einsatz-question=u1]")).toBeNull();
+    expect(
+      focused(el)
+        ?.closest("[data-einsatz-question]")
+        ?.getAttribute("data-einsatz-question"),
+    ).toBe("u2");
+  });
+  it("moves the focus to the day of the last question once it is answered", async () => {
+    const one = week(
+      {},
+      { einsatz_questions: [unconfirmed("u1", "2026-12-08")] },
+    );
+    const { el, hass } = await mount(one);
+    hass.callWS.mockImplementation(async (msg: Record<string, unknown>) =>
+      msg.type === "arbeitszeit/week" ? { ...one, einsatz_questions: [] } : {},
+    );
+    await press(el, "[data-einsatz-question=u1] [data-action=confirm-einsatz]");
+    expect(focused(el)?.dataset.day).toBe("2026-12-08");
+  });
+  it("keeps the focus on a question whose answer was refused", async () => {
+    const one = week({}, { einsatz_questions: [unconfirmed("u1")] });
+    const { el, hass } = await mount(one);
+    hass.callWS.mockRejectedValueOnce(new Error("Abgelehnt"));
+    await press(el, "[data-einsatz-question=u1] [data-action=confirm-einsatz]");
+    expect(q(el, "[data-einsatz-question=u1]")).not.toBeNull();
+    expect(focused(el)?.dataset.day).toBeUndefined();
+  });
+
+  const past = (difference_h: number | null, days = {}) =>
+    week(days, {
+      week_start: "2026-11-30",
+      week_end: "2026-12-06",
+      totals: { worked_h: 0, credit_h: 0, target_h: 35, delta_h: -35 },
+      difference_h,
+    });
+  it("shows the difference of the days from the start of the balance", async () => {
+    const { el } = await mount(past(-21));
+    expect(t(q(el, ".totals"))).toContain("Differenz −21:00 h");
+  });
+  it("shows no difference for a week entirely before the start", async () => {
+    const { el } = await mount(past(null));
+    expect(t(q(el, ".totals"))).not.toContain("Differenz");
+  });
+  it("shows no difference on the days before the start", async () => {
+    const { el } = await mount(
+      week({
+        0: { worked_h: 8, before_start: true },
+        1: { worked_h: 8 },
+      }),
+    );
+    expect(t(q(el, '[data-day="2026-12-07"]'))).not.toContain("+1:00");
+    expect(t(q(el, '[data-day="2026-12-08"]'))).toContain("+1:00");
+  });
+
+  it("flags a missing credit day only where the question is asked", async () => {
+    const call = (id: string, over = {}) =>
+      session(id, {
+        kind: "einsatz",
+        date: "2026-12-08",
+        crosses_cutoff: true,
+        credit_date: null,
+        ...over,
+      });
+    const { el } = await mount(
+      week({
+        1: { sessions: [call("c", { credit_question: false })] },
+        2: {
+          sessions: [call("d", { date: "2026-12-09", credit_question: true })],
+        },
+      }),
+    );
+    expect(t(q(el, '[data-day="2026-12-08"]'))).not.toContain(
+      "Anrechnungstag fehlt",
+    );
+    expect(t(q(el, '[data-day="2026-12-09"]'))).toContain(
+      "Anrechnungstag fehlt",
+    );
+  });
+
+  it("marks a correction exactly on the start day as counting and the day before as not", async () => {
+    const { el } = await mount(
+      week(
+        {},
+        {
+          balance_start: { date: "2026-12-05", hours: 0 },
+          corrections: [
+            { id: "a", date: "2026-12-04", hours: 1, reason: "" },
+            { id: "b", date: "2026-12-05", hours: 1, reason: "" },
+            { id: "c", date: "2026-12-09", hours: 1, reason: "" },
+            { id: "d", date: "2026-12-10", hours: 1, reason: "" },
+          ],
+        },
+      ),
+    );
+    await press(el, "[data-action=balance]");
+    expect(t(q(el, "[data-correction=a]"))).toContain("zählt nicht");
+    expect(t(q(el, "[data-correction=b]"))).not.toContain("zählt");
+    expect(t(q(el, "[data-correction=c]"))).not.toContain("zählt");
+    expect(t(q(el, "[data-correction=d]"))).toContain("zählt ab diesem Tag");
+  });
+  it("names the year of a date outside the current one", async () => {
+    const { el } = await mount(
+      week(
+        {},
+        {
+          balance_start: { date: "2025-12-01", hours: 0 },
+          corrections: [
+            { id: "a", date: "2025-12-28", hours: 1, reason: "" },
+            { id: "b", date: "2026-12-03", hours: 1, reason: "" },
+            { id: "c", date: "2027-01-02", hours: 1, reason: "" },
+          ],
+        },
+      ),
+    );
+    await press(el, "[data-action=balance]");
+    const shown = t(q(el, "[data-balance]"));
+    expect(shown).toContain("am 01.12.2025");
+    expect(shown).toContain("28.12.2025 +1:00 h");
+    expect(shown).toContain("03.12. +1:00 h");
+    expect(shown).toContain("02.01.2027 +1:00 h");
+  });
+  it("names the date of an Einsatz question older than six days", async () => {
+    const { el } = await mount(
+      week({}, { einsatz_questions: [credit("2026-12-03")] }),
+    );
+    expect(t(q(el, "[data-einsatz-question=n1]"))).toContain(
+      "Einsatz Do 21:30–23:20 anrechnen?",
+    );
+    document.body.innerHTML = "";
+    const older = await mount(
+      week({}, { einsatz_questions: [credit("2026-12-02")] }),
+    );
+    expect(t(q(older.el, "[data-einsatz-question=n1]"))).toContain(
+      "Einsatz Mi 02.12. 21:30–23:20 anrechnen?",
+    );
+  });
+  it("names the year of an old Einsatz question from another year", async () => {
+    const { el } = await mount(
+      week({}, { einsatz_questions: [credit("2025-12-30")] }),
+    );
+    expect(t(q(el, "[data-einsatz-question=n1]"))).toContain(
+      "Einsatz Di 30.12.2025 21:30–23:20 anrechnen?",
+    );
+  });
+  it("shows no preview for a booking over 24 hours", async () => {
+    const { el } = await mount(week());
+    await open(el);
+    await press(el, "[data-action=add]");
+    await press(el, "[data-action=add-booking]");
+    type(el, "hours", "25,5");
+    await settle(el);
+    expect(q(el, "[data-preview]")).toBeNull();
+    type(el, "hours", "7,45");
+    await settle(el);
+    expect(t(q(el, "[data-preview]"))).toContain("= 7:27 h");
+  });
 });

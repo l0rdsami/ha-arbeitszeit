@@ -143,7 +143,7 @@ export class WeekBooking extends FormElement {
         >${row.earlier ? "Vorwoche · " : ""}${what}
         ${formatHours(row.recorded)}&nbsp;h</span
       >
-      ${hoursField(`hours-${row.date}`, "Gebucht", this._value(row), (value) => this._set(row, value), { placeholder: "7:00", cls: "end" })}
+      ${hoursField(`hours-${row.date}`, "Gebucht", this._value(row), (value) => this._set(row, value), { placeholder: "7:00" })}
     </div>`;
   }
   render() {

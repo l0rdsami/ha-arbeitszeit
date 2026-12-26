@@ -295,7 +295,9 @@ class Ledger:
         return [
             s
             for s in self.needs_credit_day()
-            if any(
+            if s.end is not None
+            and self._local_date(s.start) >= self.start_date
+            and any(
                 self._could_credit(s, self._local_date(s.start) + timedelta(days=i))
                 for i in (0, 1)
             )

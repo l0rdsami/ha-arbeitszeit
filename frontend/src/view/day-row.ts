@@ -12,12 +12,6 @@ import type { DayView, SessionView, WeekData } from "../types";
 import { ABSENCE, KIND } from "./labels";
 export const openBreak = (s: SessionView) =>
   s.breaks.some((b) => b.status === "pending");
-const missingCreditDay = (s: SessionView) =>
-  s.crosses_cutoff &&
-  s.confirmed &&
-  !s.no_credit &&
-  !s.too_long &&
-  s.credit_date === null;
 function figures(day: DayView, today: string): [string, string] {
   const credited = day.worked_h + day.einsatz_credit_h;
   if (day.date === today) return [formatHours(credited), "heute"];
@@ -28,7 +22,7 @@ function figures(day: DayView, today: string): [string, string] {
   ];
 }
 const excluded = (day: DayView) =>
-  day.absence === "buerotag" && day.office_h === null;
+  day.before_start || (day.absence === "buerotag" && day.office_h === null);
 const counting = (day: DayView) => !day.absence || day.office_h !== null;
 function absenceLabel(day: DayView): string {
   if (day.absence !== "buerotag") return ABSENCE[day.absence!] ?? day.absence!;
@@ -58,7 +52,7 @@ function notes(day: DayView, week: WeekData, breaks: boolean): string[] {
     found.push(
       `${KIND[b.kind]} von ${weekdayName(b.date)}, ${b.start_time} Uhr`,
     );
-  if (crediting && day.sessions.some(missingCreditDay))
+  if (crediting && day.sessions.some((s) => s.credit_question))
     found.push("Anrechnungstag fehlt");
   if (day.sessions.some((s) => !s.confirmed)) found.push("Einsatz unbestätigt");
   if (breaks && day.sessions.some(openBreak)) found.push("Pause offen");

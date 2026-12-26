@@ -86,6 +86,16 @@ ADOPT_DROPS = (
     tracker.TimerName.DESK_RETURN,
 )
 
+SESSION_TIMERS = (*ADOPT_DROPS, tracker.TimerName.CHECK)
+SESSION_FIELDS = (
+    "state",
+    "away_since",
+    "away_cause",
+    "asked_at",
+    "hold_away",
+    "desk_floor",
+)
+
 
 def picked(options: Any, keys: tuple[str, ...]) -> dict[str, str]:
     return {key: options[key] for key in keys if options.get(key)}
@@ -502,25 +512,38 @@ class Engine:
 
     def discard_tapped(self, session_id: str) -> bool:
         before = next((s for s in self.data.sessions if s.id == session_id), None)
+        snapshot = self.snapshot
         done = self.user_action(tracker.ActionKind.DISCARD, session_id=session_id)
         if done and before is not None:
-            self.data.last_discard = Discarded(before, dt_util.utcnow())
+            self.data.last_discard = Discarded(before, dt_util.utcnow(), snapshot)
         return done
 
-    def revive(self, session: Session) -> None:
+    def revive(self, session: Session, live: bool = True) -> None:
         self.data.sessions = [*self.data.sessions, session]
-        self._adopt(session)
+        if live:
+            self._adopt(session)
         waiting = tuple(b.id for b in session.breaks if b.status is BreakStatus.PENDING)
         snap = self.snapshot
         self.snapshot = self.data.snapshot = replace(
             snap,
-            rearm_required=False,
+            rearm_required=snap.rearm_required and not live,
             pending_breaks=(*snap.pending_breaks, *waiting),
             break_sessions={
                 **snap.break_sessions,
                 **dict.fromkeys(waiting, session.id),
             },
         )
+        if live and (old := self.data.last_discard.snapshot) is not None:
+            timers = {n: d for n, d in old.timers.items() if n in SESSION_TIMERS}
+            origins = {n: d for n, d in old.timer_origins.items() if n in timers}
+            self.snapshot = self.data.snapshot = replace(
+                self.snapshot,
+                **{name: getattr(old, name) for name in SESSION_FIELDS},
+                timers={**self.snapshot.timers, **timers},
+                timer_origins={**self.snapshot.timer_origins, **origins},
+            )
+            for name, deadline in timers.items():
+                self._set_timer(name, deadline)
         self.data.last_discard = None
 
     def answer_break(self, break_id: str, deduct: bool) -> bool:

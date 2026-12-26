@@ -22,6 +22,7 @@ export interface SessionView {
   crosses_cutoff: boolean;
   too_long: boolean;
   credit_date: string | null;
+  credit_question: boolean;
   credited_h: number | null;
   lasted_h: number | null;
   breaks: BreakView[];
@@ -65,6 +66,7 @@ export interface DayView {
   recorded_h: number;
   booked_h: number | null;
   diff_h: number | null;
+  before_start: boolean;
   booked_note: string | null;
   absence: string | null;
   absence_range: AbsenceRange | null;
@@ -126,6 +128,7 @@ export interface WeekData extends Current {
   corrections: StoredCorrection[];
   einsatz_questions: EinsatzQuestion[];
   totals: Figures;
+  difference_h: number | null;
   days: DayView[];
   unbooked_before: UnbookedDay[];
   pending_breaks: PendingBreak[];

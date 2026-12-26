@@ -16,12 +16,12 @@ export class BalanceList extends FormElement {
   declare private _deleting?: string;
   private async _ask(id: string) {
     this._deleting = id;
-    await this.focusOn(`[data-correction=${id}] [data-action=cancel-delete]`);
+    await this.focusOn(`[data-correction="${id}"] [data-action=cancel-delete]`);
   }
   private async _cancel(id: string) {
     this._deleting = undefined;
     await this.focusOn(
-      `[data-correction=${id}] [data-action=delete-correction]`,
+      `[data-correction="${id}"] [data-action=delete-correction]`,
     );
   }
   private async _delete(id: string) {
@@ -39,7 +39,7 @@ export class BalanceList extends FormElement {
     const reason = c.reason ? ` · ${c.reason}` : "";
     return html`<div class="line" data-correction=${c.id}>
       <span
-        >${formatDay(c.date)} ${formatDelta(c.hours)}
+        >${formatDay(c.date, this.today)} ${formatDelta(c.hours)}
         h${reason}${this._note(c)}</span
       >
       <span class="end">
@@ -61,7 +61,7 @@ export class BalanceList extends FormElement {
     return html`<div class="menu">
       <p>
         Startsaldo ${formatDelta(this.start.hours)} h am
-        ${formatDay(this.start.date)}
+        ${formatDay(this.start.date, this.today)}
       </p>
       ${
         this.corrections.length
