@@ -61,6 +61,8 @@ export interface DayView {
   target_h: number;
   worked_h: number;
   einsatz_credit_h: number;
+  office_h: number | null;
+  recorded_h: number;
   booked_h: number | null;
   diff_h: number | null;
   booked_note: string | null;
@@ -71,6 +73,10 @@ export interface DayView {
   carried: CarriedCall[];
   blocks: BlockView[];
   sessions: SessionView[];
+}
+export interface UnbookedDay {
+  date: string;
+  recorded_h: number;
 }
 export interface PendingBreak {
   id: string;
@@ -121,6 +127,7 @@ export interface WeekData extends Current {
   einsatz_questions: EinsatzQuestion[];
   totals: Figures;
   days: DayView[];
+  unbooked_before: UnbookedDay[];
   pending_breaks: PendingBreak[];
   question: OpenQuestion | null;
 }

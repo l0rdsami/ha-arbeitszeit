@@ -22,19 +22,27 @@ function figures(day: DayView, today: string): [string, string] {
   const credited = day.worked_h + day.einsatz_credit_h;
   if (day.date === today) return [formatHours(credited), "heute"];
   if (!credited && (day.date > today || !day.target_h)) return ["–", ""];
-  const excluded = day.absence === "buerotag";
   return [
     formatHours(credited),
-    excluded ? "" : formatDelta(credited - day.target_h),
+    excluded(day) ? "" : formatDelta(credited - day.target_h),
   ];
 }
+const excluded = (day: DayView) =>
+  day.absence === "buerotag" && day.office_h === null;
+const counting = (day: DayView) => !day.absence || day.office_h !== null;
+function absenceLabel(day: DayView): string {
+  if (day.absence !== "buerotag") return ABSENCE[day.absence!] ?? day.absence!;
+  return day.office_h === null
+    ? "Bürotag, zählt nicht: Bürozeit fehlt"
+    : `Bürotag · Büro ${formatHours(day.office_h)}`;
+}
 function left(day: DayView): number {
-  return day.absence ? 0 : day.target_h - day.worked_h - day.einsatz_credit_h;
+  return counting(day) ? day.target_h - day.worked_h - day.einsatz_credit_h : 0;
 }
 function notes(day: DayView, week: WeekData, breaks: boolean): string[] {
   const found: string[] = [];
   const crediting = week.crediting;
-  if (day.absence) found.push(ABSENCE[day.absence] ?? day.absence);
+  if (day.absence) found.push(absenceLabel(day));
   if (day.holiday) found.push(day.holiday);
   for (const c of day.corrections)
     found.push(

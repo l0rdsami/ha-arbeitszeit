@@ -38,6 +38,8 @@ export const day = (i: number, over: Record<string, unknown> = {}) => ({
   target_h: i < 5 ? 7 : 0,
   worked_h: 0,
   einsatz_credit_h: 0,
+  office_h: null,
+  recorded_h: Number(over.worked_h ?? 0) + Number(over.einsatz_credit_h ?? 0),
   booked_h: null,
   diff_h: null,
   booked_note: null,
@@ -132,6 +134,7 @@ export const WEEK: WeekData = {
     day(5),
     day(6),
   ],
+  unbooked_before: [],
   pending_breaks: [
     {
       id: "b1",

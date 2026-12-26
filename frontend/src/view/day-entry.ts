@@ -1,6 +1,11 @@
 import { html, nothing } from "lit";
 import { endDate, parseTime, duration } from "../logic/edit";
-import { formatDay, formatHours, weekdayName } from "../logic/format";
+import {
+  formatDay,
+  formatHours,
+  hoursUnit,
+  weekdayName,
+} from "../logic/format";
 import type { AbsenceRange, DayView } from "../types";
 import { ABSENCE } from "./labels";
 import {
@@ -18,6 +23,7 @@ const KINDS = {
   einsatz: "Einsatz",
   absence: "Abwesenheit oder Bürotag",
   booking: "Gebuchte Stunden",
+  office: "Bürozeit",
 } as const;
 type Kind = keyof typeof KINDS;
 interface Entry {
@@ -135,6 +141,52 @@ export class DayEntry extends FormElement {
       },
       "Gespeichert",
     );
+  }
+  private _saveOffice() {
+    return this._submit(
+      "set_office_hours",
+      { date: this.day.date, hours: this._officeHours() },
+      "Gespeichert",
+    );
+  }
+  private _officeHours() {
+    const stored = this.day.office_h;
+    return this._entry.hours ?? (stored === null ? "" : formatHours(stored));
+  }
+  private _renderOfficeLine() {
+    if (this.day.absence !== "buerotag") return nothing;
+    const stored = this.day.office_h;
+    return html`<div class="line" data-office>
+      <span
+        >${
+          stored === null
+            ? "Bürotag, zählt nicht: Bürozeit fehlt"
+            : `Bürozeit ${hoursUnit(stored)}`
+        }</span
+      >
+      ${button(
+        "office",
+        stored === null ? "Bürozeit eintragen" : "Ändern",
+        () => {
+          this._open = true;
+          this._choose("office");
+        },
+      )}
+    </div>`;
+  }
+  private _renderOfficeFields() {
+    const stored = this.day.office_h;
+    return html`${
+        stored === null
+          ? nothing
+          : this._renderRemove(
+              `Bürozeit: ${formatHours(stored)}`,
+              "delete_office_hours",
+            )
+      }
+      <div class="fields">
+        ${hoursField("office", "Stunden im Büro (netto)", this._officeHours(), (hours) => this._set({ hours }), { placeholder: "7:30" })}
+      </div>`;
   }
   private _hours() {
     const booked = this.day.booked_h;
@@ -260,6 +312,7 @@ export class DayEntry extends FormElement {
     const save = () => {
       if (kind === "absence") return this._saveAbsence();
       if (kind === "booking") return this._saveBooking();
+      if (kind === "office") return this._saveOffice();
       return this._saveSession(kind);
     };
     return html`<form
@@ -275,7 +328,9 @@ export class DayEntry extends FormElement {
           ? this._renderAbsenceFields()
           : kind === "booking"
             ? this._renderBookingFields()
-            : this._renderSessionFields()
+            : kind === "office"
+              ? this._renderOfficeFields()
+              : this._renderSessionFields()
       }
       ${errorBox(this._error)}
       <div class="actions">
@@ -287,7 +342,7 @@ export class DayEntry extends FormElement {
     </form>`;
   }
   render() {
-    return html`<button
+    return html`${this._renderOfficeLine()}<button
         type="button"
         class="add"
         data-action="add"
@@ -303,17 +358,19 @@ export class DayEntry extends FormElement {
       ${
         this._open
           ? html`<div class="actions">
-              ${Object.entries(KINDS).map(
-                ([kind, label]) =>
-                  html`<button
-                    type="button"
-                    data-action="add-${kind}"
-                    aria-pressed=${this._kind === kind}
-                    @click=${() => this._choose(kind as Kind)}
-                  >
-                    ${label}
-                  </button>`,
-              )}
+              ${Object.entries(KINDS)
+                .filter(([kind]) => kind !== "office")
+                .map(
+                  ([kind, label]) =>
+                    html`<button
+                      type="button"
+                      data-action="add-${kind}"
+                      aria-pressed=${this._kind === kind}
+                      @click=${() => this._choose(kind as Kind)}
+                    >
+                      ${label}
+                    </button>`,
+                )}
             </div>`
           : nothing
       }
