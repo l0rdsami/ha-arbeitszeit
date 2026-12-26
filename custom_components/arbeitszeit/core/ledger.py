@@ -47,12 +47,26 @@ class DayFigures(PeriodFigures):
     excluded: bool
     booked: timedelta | None = None
     flex: bool = False
+    buerotag: bool = False
+    office: timedelta | None = None
+
+    @property
+    def home(self) -> timedelta:
+        return self.worked - (self.office or ZERO)
 
     @property
     def diff(self) -> timedelta | None:
         if self.booked is None:
             return None
-        return self.booked - (self.worked if self.excluded else self.credited)
+        return self.booked - (self.home if self.buerotag else self.credited)
+
+    @property
+    def needs_booking(self) -> bool:
+        if self.booked is not None:
+            return False
+        if self.buerotag:
+            return self.home > ZERO
+        return bool((self.target and not self.flex) or self.worked)
 
 
 @dataclass(frozen=True)
@@ -96,7 +110,13 @@ class Ledger:
         self._now = now
         self._base = base
         self._holidays = holidays
+        absences = list(absences)
         self._absences = {a.date: a.kind for a in absences}
+        self._office = {
+            a.date: timedelta(minutes=a.office_minutes)
+            for a in absences
+            if a.kind is AbsenceKind.BUEROTAG and a.office_minutes is not None
+        }
         self._adjustments = list(adjustments)
         self._bookings = {b.date: timedelta(minutes=b.minutes) for b in bookings}
         self._crediting = crediting
@@ -137,12 +157,8 @@ class Ledger:
         return session.end if session.end is not None else self._now
 
     def _target(self, day: date) -> int:
-        return target_minutes(
-            day,
-            self._schedules,
-            self._holidays,
-            self._absences.get(day),
-        )
+        absence = None if day in self._office else self._absences.get(day)
+        return target_minutes(day, self._schedules, self._holidays, absence)
 
     def _work(
         self, day: date
@@ -177,7 +193,7 @@ class Ledger:
         return _overlap(s.start, end, s.start, end) - breaks
 
     def _worked(self, day: date) -> timedelta:
-        return self._work(day)[0]
+        return self._work(day)[0] + self._office.get(day, ZERO)
 
     def _einsatz_window(self, day: date) -> tuple[datetime, datetime]:
         return (
@@ -340,9 +356,12 @@ class Ledger:
             worked=worked,
             einsatz=sum((d for _, d, _ in calls), ZERO),
             credit=sum((c for _, c in self._shares(calls, target, worked)), ZERO),
-            excluded=self._absences.get(day) is AbsenceKind.BUEROTAG,
+            excluded=self._absences.get(day) is AbsenceKind.BUEROTAG
+            and day not in self._office,
             booked=self._bookings.get(day),
             flex=self._absences.get(day) is AbsenceKind.GLEITTAG,
+            buerotag=self._absences.get(day) is AbsenceKind.BUEROTAG,
+            office=self._office.get(day),
         )
 
     def days(self, first: date, count: int) -> list[DayFigures]:

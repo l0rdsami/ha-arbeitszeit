@@ -64,6 +64,7 @@ class Absence:
     kind: AbsenceKind
     source: AbsenceSource = AbsenceSource.MANUAL
     note: str = ""
+    office_minutes: int | None = None
 
 
 @dataclass(frozen=True)
