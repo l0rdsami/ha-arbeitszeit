@@ -654,17 +654,22 @@ class Runtime:
             and now - record.at <= UNDO_RUNNING
             and engine.snapshot.state is TrackerState.IDLE
         )
+        calls = record.snapshot.calls if record.snapshot else ()
+        waiting = {c.session_id for c in calls if not (c.confirmed or c.ended_at)}
         alarm = min(
             (
                 s.start
                 for s in self.data.sessions
-                if s.kind is SessionKind.EINSATZ
-                and s.confirmed
-                and kept.start < s.start < record.at
+                if s.id in waiting and s.confirmed and s.start < record.at
             ),
             default=record.at,
         )
-        restored = replace(kept, end=None if live else alarm)
+        if alarm <= kept.start:
+            raise ValidationError("session_overlap")
+        breaks = [
+            replace(b, end=min(b.end, alarm)) for b in kept.breaks if b.start < alarm
+        ]
+        restored = replace(kept, end=None if live else alarm, breaks=breaks)
         check.check_no_overlap(
             self.data.sessions, SessionKind.WORK, restored.start, restored.end
         )

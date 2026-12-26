@@ -123,7 +123,8 @@ export class SessionEditor extends FormElement {
         buildEinsatz(this.session, this._draft)),
     };
     return this._clashes.map((c) => {
-      const mine = mineOf(c.field, data) ?? c.mine;
+      const own = mineOf(c.field, data);
+      const mine = own === undefined ? c.mine : own;
       return html`<div
         class="conflict"
         role="alert"

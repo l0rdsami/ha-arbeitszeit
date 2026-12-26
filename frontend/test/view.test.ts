@@ -1440,10 +1440,43 @@ describe("saving over a value changed meanwhile", () => {
     });
   });
 });
+describe("the button of a cleared employer value", () => {
+  it("names the empty value it will save", async () => {
+    const einsatz = call("e", {
+      date: "2026-12-08",
+      start_time: "19:00",
+      end_time: "19:45",
+      crosses_cutoff: false,
+      credit_date: "2026-12-08",
+      employer_minutes: 45,
+    });
+    const { el, hass } = await mount(weekWith({ 1: { sessions: [einsatz] } }));
+    await openSession(el, "2026-12-08", "e");
+    hass.callWS.mockImplementationOnce(async () => ({
+      conflicts: [{ field: "employer_minutes", stored: 60 }],
+    }));
+    type(el, "hours", "0:30");
+    await press(el, "[data-action=save]");
+    type(el, "hours", "");
+    await settle(el);
+    expect(t(q(el, "[data-action=keep-mine]"))).toContain("(leer)");
+  });
+});
 describe("focus when the open session disappears", () => {
+  it("leaves focus alone while typing elsewhere", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    const other = q(el, '[data-day="2026-12-08"]')!;
+    other.focus();
+    hass.callWS.mockImplementation(async () => structuredClone(weekWith({})));
+    hass.changed();
+    await settle(el);
+    expect(el.shadowRoot!.activeElement).toBe(other);
+  });
   it("goes to the day when the edited session was deleted elsewhere", async () => {
     const { el, hass } = await mount();
     await openSession(el, "2026-12-07", "s1");
+    input(el, "note").focus();
     hass.callWS.mockImplementation(async () => structuredClone(weekWith({})));
     hass.changed();
     await settle(el);

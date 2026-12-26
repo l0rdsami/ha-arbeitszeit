@@ -20,6 +20,7 @@ from .test_live_mode import (
     status,
 )
 from .test_notifications import ON, phone_of, v
+from .test_panel import non_admin_client
 
 
 def messages(phone, tag):
@@ -223,3 +224,91 @@ async def test_the_away_time_leaves_the_notification_after_midnight(
     await run_to(hass, freezer, "2026-12-08 00:05")
 
     assert "Weg seit" not in messages(phone, SESSION_TAG)[-1]
+
+
+async def test_an_einsatz_entered_before_the_discard_does_not_cut_a_late_undo(
+    hass, hass_storage, freezer
+):
+    phone_of(hass)
+    await working(hass, freezer)
+    await run_to(hass, freezer, "14:00")
+    await call(
+        hass,
+        "add_session",
+        date="2026-12-07",
+        start="10:00:00",
+        end="10:30:00",
+        kind="einsatz",
+    )
+    await press(hass, "DISCARD")
+    await run_to(hass, freezer, "14:10")
+
+    await press(hass, "UNDO")
+
+    works = [s for s in stored(hass_storage) if s["kind"] == "work"]
+    assert [span(s) for s in works] == [(utc("08:02"), utc("14:00"))]
+
+
+async def test_an_einsatz_confirmed_in_the_panel_does_not_cut_a_late_undo(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    phone_of(hass)
+    await working(hass, freezer)
+    await at(hass, freezer, "10:00", einsatz_alarm="on")
+    await at(hass, freezer, "10:50", einsatz_alarm="off")
+    (einsatz,) = [s for s in stored(hass_storage) if s["kind"] == "einsatz"]
+    await run_to(hass, freezer, "11:05")
+    client = await non_admin_client(hass, hass_ws_client)
+    await client.send_json_auto_id(
+        {"type": "arbeitszeit/confirm_session", "session_id": einsatz["id"]}
+    )
+    assert (await client.receive_json())["success"]
+    await run_to(hass, freezer, "16:00")
+    await press(hass, "DISCARD")
+    await run_to(hass, freezer, "16:10")
+
+    await press(hass, "UNDO")
+
+    works = [s for s in stored(hass_storage) if s["kind"] == "work"]
+    assert [span(s) for s in works] == [(utc("08:02"), utc("16:00"))]
+
+
+async def test_an_undo_that_would_count_a_minute_twice_is_refused(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await setup_detection(hass, freezer, options=LIVE)
+    await at(hass, freezer, "09:00", einsatz_alarm="on")
+    await advance(hass, freezer, "09:02")
+    await call(hass, "start")
+    await run_to(hass, freezer, "09:05")
+    await press(hass, "DISCARD")
+    await at(hass, freezer, "09:06", person="not_home", presence="off")
+    await run_to(hass, freezer, "09:07")
+
+    await press(hass, "UNDO")
+
+    assert [s for s in stored(hass_storage) if s["kind"] == "work"] == []
+    assert len(undo_messages(phone)) == 1
+
+
+async def test_a_break_is_clipped_with_the_session_at_the_alarm(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await asked(hass, freezer, LIVE)
+    await at(hass, freezer, "09:15", einsatz_alarm="on")
+    await at(hass, freezer, "09:20", presence="on", einsatz_alarm="on")
+    await run_to(hass, freezer, "09:23")
+    await press(hass, "DISCARD")
+    await at(hass, freezer, "09:24", person="not_home", presence="off")
+    await run_to(hass, freezer, "09:25")
+
+    await press(hass, "UNDO")
+
+    (work,) = [s for s in stored(hass_storage) if s["kind"] == "work"]
+    assert span(work)[1] == utc("09:15")
+    assert [(b["start"], b["end"]) for b in work["breaks"]] == [
+        (utc("09:00"), utc("09:15"))
+    ]
+    assert "09:00–09:15" in messages(phone, QUESTION_TAG)[-1]
