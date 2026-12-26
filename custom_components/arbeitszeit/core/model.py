@@ -169,6 +169,7 @@ class TrackerSnapshot:
     desk_floor: datetime | None = None
     desk_due: datetime | None = None
     open_session_source: SessionSource | None = None
+    last_at_desk: bool | None = None
 
 
 @dataclass(frozen=True)

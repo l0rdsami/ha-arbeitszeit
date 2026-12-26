@@ -3,7 +3,7 @@ import pytest
 from custom_components.arbeitszeit.core.model import EinsatzPhase, SessionKind
 from custom_components.arbeitszeit.core.tracker import EventName, OpenSession
 
-from .tracker_sim import Sim, h, t
+from .tracker_sim import ActionKind, Sim, h, t
 
 CHECK = EventName.EINSATZ_CHECK
 
@@ -230,3 +230,40 @@ def test_hours_and_credit_do_not_depend_on_the_restart(restart):
     assert (call.start, call.end, call.confirmed) == (t(14, 32), t(16, 32), True)
     assert sim.worked() == h(6, 32)
     assert sim.credit() == h(0, 28)
+
+
+def asked_by_timeout() -> Sim:
+    sim = confirmed_call()
+    sim.restore(t(19, 40), einsatz_alarm=None)
+    sim.advance(t(19, 50))
+    assert sim.snap.einsatz.check_pending is True
+    return sim
+
+
+def settle_by_button(sim: Sim, moment) -> None:
+    sim.act(
+        ActionKind.EINSATZ_ENDED, t(19, 55), session_id=calls(sim)[0].id, moment=moment
+    )
+
+
+def settle_by_delete(sim: Sim, moment) -> None:
+    sim.act(ActionKind.DELETE, t(19, 55), session_id=calls(sim)[0].id)
+
+
+@pytest.mark.parametrize("settle", [settle_by_button, settle_by_delete])
+@pytest.mark.parametrize("moment", [None, t(19, 30)])
+def test_a_call_settled_with_the_alarm_unknown_does_not_start_on_the_same_alarm(
+    settle, moment
+):
+    sim = asked_by_timeout()
+
+    settle(sim, moment)
+    sim.sig(t(19, 56), einsatz_alarm=None)
+    sim.sig(t(20, 10), einsatz_alarm=True)
+    sim.sig(t(20, 11), einsatz_alarm=True)
+
+    assert len(sim.all_of(OpenSession)) == 1
+    assert sim.snap.einsatz.phase is EinsatzPhase.NONE
+    sim.sig(t(20, 20), einsatz_alarm=False)
+    sim.sig(t(20, 30), einsatz_alarm=True)
+    assert len(sim.all_of(OpenSession)) == 2

@@ -50,7 +50,7 @@ BREAK_ACTIONS = {
     "BREAK_DEDUCT_": ActionKind.BREAK_DEDUCT,
     "BREAK_KEEP_": ActionKind.BREAK_KEEP,
 }
-LIVE_EVENTS = ("started", "left_desk", "resumed", "break_question")
+LIVE_EVENTS = ("started", "left_desk", "resumed", "break_question", "check_question")
 EINSATZ_TAG = "arbeitszeit_einsatz"
 REPORT_TAG = "arbeitszeit_bericht"
 MONTHLY_TAG = "arbeitszeit_monatsbericht"
@@ -286,6 +286,12 @@ class Notifier:
                 sid = data.get("session_id")
                 if since is not None and asked is not None and sid:
                     self._ask_to_stop(since, str(sid), asked)
+            case "check_question":
+                start = self._moment(data.get("start"))
+                asked = self._moment(data.get("asked_at"))
+                sid = data.get("session_id")
+                if start is not None and asked is not None and sid:
+                    self._ask_to_continue(start, str(sid), asked)
             case "break_question":
                 start, end = (
                     self._moment(data.get("start")),
@@ -422,6 +428,20 @@ class Notifier:
             ],
         )
 
+    def _ask_to_continue(
+        self, start: datetime, session_id: str, asked: datetime
+    ) -> None:
+        token = (session_id, stamp(asked))
+        self._question(
+            "continue",
+            "stop",
+            f"Arbeitszeit läuft seit {self._local(start)}. Noch dabei?",
+            [
+                _button(_bound("CONTINUE", *token), "Weiterarbeiten"),
+                _button(_bound("STOP_NOW", *token), "Jetzt beenden"),
+            ],
+        )
+
     def _ask_break(self, break_id: str, start: datetime, end: datetime) -> None:
         minutes = round((end - start).total_seconds() / 60)
         self._question(
@@ -443,7 +463,7 @@ class Notifier:
         real = {s.id for s in self.runtime.data.sessions}
         self._check_up = snap.einsatz.check_pending
         self._session_up = snap.open_session_id in real
-        asking = snap.state is TrackerState.ASKING and snap.open_session_id in real
+        asking = snap.asked_at is not None and snap.open_session_id in real
         self._question_shows = (
             "stop" if asking else next(iter(snap.pending_breaks), None)
         )
@@ -464,14 +484,14 @@ class Notifier:
             self._send_session(self._away_since())
         since = self._away_since()
         snap = self._engine.snapshot if self._engine is not None else None
-        if (
-            self._asking()
-            and self._question_shows is None
-            and since is not None
-            and snap.open_session_id
-            and snap.asked_at is not None
-        ):
+        if not (self._asking() and self._question_shows is None):
+            return
+        if since is not None:
             self._ask_to_stop(since, snap.open_session_id, snap.asked_at)
+        elif snap.open_session_start is not None:
+            self._ask_to_continue(
+                snap.open_session_start, snap.open_session_id, snap.asked_at
+            )
 
     def _away_since(self) -> datetime | None:
         engine = self._engine
@@ -484,10 +504,7 @@ class Notifier:
         return self._engine is not None and self._engine.tracks_real_session
 
     def _asking(self) -> bool:
-        return (
-            self._wanted_session()
-            and self._engine.snapshot.state is TrackerState.ASKING
-        )
+        return self._wanted_session() and self._engine.snapshot.asked_at is not None
 
     @callback
     def _clear_settled(self) -> None:

@@ -30,6 +30,7 @@ class TimerName(StrEnum):
     BUERO_ZONE = "buero_zone"
     DESK_RETURN = "desk_return"
     EINSATZ_UNKNOWN = "einsatz_unknown"
+    CHECK = "check"
 
 
 READING_TIMERS = (TimerName.START_DEBOUNCE, TimerName.DESK_RETURN)
@@ -61,6 +62,7 @@ class EventName(StrEnum):
     LEFT_DESK = "left_desk"
     RESUMED = "resumed"
     BREAK_QUESTION = "break_question"
+    CHECK_QUESTION = "check_question"
     BREAK_ANSWERED = "break_answered"
     STOPPED = "stopped"
     DISCARDED = "discarded"
@@ -102,6 +104,8 @@ class TrackerConfig:
     einsatz_unknown: timedelta = timedelta(minutes=5)
     office_zone_min: timedelta = timedelta(hours=1)
     desk_return_debounce: timedelta = timedelta(minutes=2)
+    check_every: timedelta = timedelta(hours=2)
+    check_wait: timedelta = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -309,6 +313,7 @@ class _Run:
         self.desk_floor = _utc(snap.desk_floor)
         self.desk_due = _utc(snap.desk_due)
         self.open_session_source = snap.open_session_source
+        self.last_at_desk = snap.last_at_desk
         self.einsatz = replace(
             snap.einsatz,
             alarm_at=_utc(snap.einsatz.alarm_at),
@@ -406,12 +411,23 @@ class _Run:
                     asked_at=deadline,
                 )
                 self.set_timer(TimerName.AUTO_STOP, deadline + cfg.auto_stop)
+        elif name == TimerName.CHECK:
+            if self.state is TrackerState.WORKING and self.hold_away is AwayCause.DESK:
+                self.asked_at = deadline
+                self.emit(
+                    EventName.CHECK_QUESTION,
+                    session_id=self.open_session_id,
+                    start=self.open_session_start,
+                    asked_at=deadline,
+                )
+                self.set_timer(TimerName.AUTO_STOP, deadline + cfg.check_wait)
         elif name == TimerName.AUTO_STOP:
-            if (
-                self.state is TrackerState.ASKING
-                and TimerName.DESK_RETURN not in self.timers
-            ):
+            if TimerName.DESK_RETURN in self.timers:
+                return
+            if self.state is TrackerState.ASKING:
                 self._close_work(self.away_since or deadline, CloseReason.AUTO)
+            elif self._check_open():
+                self._close_work(self.asked_at, CloseReason.AUTO)
         elif name == TimerName.PC_DEBOUNCE:
             if self.has_session:
                 self._close_work(origin or deadline - cfg.pc_debounce, CloseReason.PC)
@@ -448,6 +464,7 @@ class _Run:
             TimerName.AUTO_STOP,
             TimerName.PC_DEBOUNCE,
             TimerName.DESK_RETURN,
+            TimerName.CHECK,
         ):
             self.cancel_timer(name)
         return sid
@@ -487,6 +504,7 @@ class _Run:
 
     def on_signals(self, sig: Signals) -> None:
         self.desk_due = sig.desk_due
+        self.last_at_desk = sig.at_desk
         self._end_due_hold(sig.at, absent_since=sig.desk_free_since)
         self.last_laptop_in_use = sig.laptop_in_use
         self._einsatz_signals(sig)
@@ -523,9 +541,16 @@ class _Run:
             self._end_desk_hold(since or began + self.cfg.desk_return_debounce, now)
             self.fire_due(now, skip=READING_TIMERS)
 
+    def _check_open(self) -> bool:
+        return self.state is TrackerState.WORKING and self.asked_at is not None
+
     def _end_desk_hold(self, since: datetime, now: datetime) -> None:
         self.hold_away = None
         self.desk_floor = since
+        self.cancel_timer(TimerName.CHECK)
+        if self._check_open():
+            self.cancel_timer(TimerName.AUTO_STOP)
+            self.asked_at = None
         if self.last_laptop_in_use is False:
             self._go_away(AwayCause.IDLE, since, now)
 
@@ -609,6 +634,8 @@ class _Run:
         ):
             assert self.asked_at is not None
             self.set_timer(TimerName.AUTO_STOP, self.asked_at + cfg.auto_stop)
+        elif self._check_open() and TimerName.AUTO_STOP not in self.timers:
+            self.set_timer(TimerName.AUTO_STOP, self.asked_at + cfg.check_wait)
         self.fire_due(now, skip=READING_TIMERS)
 
     def _confirm_return(self, at: datetime) -> None:
@@ -693,8 +720,12 @@ class _Run:
         if kind is ActionKind.STOP_LEFT and asking:
             assert self.away_since is not None
             self._close_work(self.away_since, CloseReason.LEFT, rearm=True)
-        elif kind is ActionKind.STOP_NOW and asking:
+        elif kind is ActionKind.STOP_NOW and (asking or self._check_open()):
             self._close_work(act.at, CloseReason.NOW, rearm=True)
+        elif kind is ActionKind.CONTINUE and self._check_open():
+            self.asked_at = None
+            self.cancel_timer(TimerName.AUTO_STOP)
+            self.set_timer(TimerName.CHECK, act.at + self.cfg.check_every)
         elif kind is ActionKind.CONTINUE and asking:
             self.cancel_timer(TimerName.AUTO_STOP)
             cause = self.away_cause
@@ -706,6 +737,9 @@ class _Run:
             assert act.moment is not None
             self._open_work(act.moment, SessionSource.MANUAL)
             self.desk_floor = max(act.moment, act.at)
+            if self.last_at_desk is False:
+                self.hold_away = AwayCause.DESK
+                self.set_timer(TimerName.CHECK, act.at + self.cfg.check_every)
         elif kind in (ActionKind.STOP, ActionKind.MANUAL_STOP) and self.has_session:
             self._close_work(act.moment or act.at, CloseReason.MANUAL, rearm=True)
         elif kind is ActionKind.DISCARD and self.has_session:
@@ -789,7 +823,8 @@ class _Run:
         call = self._open_call()
         assert call is not None
         self.calls.remove(call)
-        self.einsatz = EinsatzSnapshot(deleted=not self.einsatz.check_pending)
+        ein = self.einsatz
+        self.einsatz = EinsatzSnapshot(deleted=not ein.check_pending or ein.unseen)
         self.cancel_timer(TimerName.EINSATZ_CONFIRM)
         self.cancel_timer(TimerName.EINSATZ_UNKNOWN)
         self.effects.append(DiscardSession(call.session_id, "deleted"))
@@ -873,7 +908,7 @@ class _Run:
 
     def _end_call(self, at: datetime, now: datetime | None = None) -> None:
         call = self._open_call()
-        self.einsatz = EinsatzSnapshot()
+        self.einsatz = EinsatzSnapshot(deleted=self.einsatz.unseen)
         self.cancel_timer(TimerName.EINSATZ_CONFIRM)
         self.cancel_timer(TimerName.EINSATZ_UNKNOWN)
         if call is None:
