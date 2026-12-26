@@ -327,6 +327,19 @@ describe("undo", () => {
     expect(ids(el)).toEqual(["n1", "n3", "n2"]);
     expect(q(el, '[data-call="n1"] [style]')).toBeNull();
   });
+  it("leaves a row that drops out of the list at its place", async () => {
+    const { el, hass } = await panel({ einsatz_questions: SHOWN });
+    await unfold(el);
+    await press(el, '[data-call="n3"] .head');
+    const left = SHOWN.filter((c) => c.session_id !== "n3");
+    hass.callWS.mockImplementation(async (msg: Record<string, unknown>) =>
+      msg.type === "arbeitszeit/week"
+        ? { ...WEEK, pending_breaks: [], einsatz_questions: left }
+        : {},
+    );
+    await press(el, "[data-action=credit-none]");
+    expect(ids(el)).toEqual(["n1", "n3", "n2"]);
+  });
   it("is gone once the list is folded", async () => {
     const { el } = await open();
     await press(el, "[data-action=credit-none]");

@@ -241,9 +241,12 @@ export class OpenCalls extends FormElement {
     const sorted = [...rows.values()]
       .sort((a, b) => order(a).localeCompare(order(b)))
       .map((c) => c.session_id);
-    const kept = this._order.filter((id) => rows.has(id));
-    const ids = [...kept, ...sorted.filter((id) => !kept.includes(id))];
-    if (this._unfolded) this._order = ids;
+    const places = [
+      ...this._order,
+      ...sorted.filter((id) => !this._order.includes(id)),
+    ];
+    if (this._unfolded) this._order = places;
+    const ids = places.filter((id) => rows.has(id));
     return html`<section class="box calls az">
       <button
         type="button"

@@ -48,6 +48,9 @@ export const viewStyles = css`
     align-items: center;
     gap: 8px;
   }
+  .whole {
+    white-space: nowrap;
+  }
   .az .actions[hidden] {
     display: none;
   }

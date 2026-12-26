@@ -339,7 +339,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   }
   private _renderBooked({ booking, totals }: WeekData) {
     const recorded = booking?.recorded_h ?? totals.worked_h;
-    let rest = "";
+    let rest: unknown = "";
     if (booking) {
       const booked = booking.booked_h ?? 0;
       const open = Math.round(recorded * 60) - Math.round(booked * 60);
@@ -348,7 +348,8 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
           ? `noch ${hoursUnit(open / 60)} zu buchen`
           : `${hoursUnit(-open / 60)} zu viel`;
       rest = open
-        ? ` · gebucht ${formatHours(booked)} · ${left}`
+        ? html` · gebucht ${formatHours(booked)} ·
+            <span class="whole">${left}</span>`
         : " · alles gebucht";
     }
     return html`<div ?data-booked=${booking !== undefined}>

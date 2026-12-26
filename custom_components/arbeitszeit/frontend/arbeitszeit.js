@@ -451,6 +451,9 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
     align-items: center;
     gap: 8px;
   }
+  .whole {
+    white-space: nowrap;
+  }
   .az .actions[hidden] {
     display: none;
   }
@@ -842,7 +845,8 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       @change=${this._typed}
       @az-changed=${this._changed}
       @az-done=${e=>{this._toggleBooking(!1),e.detail&&this._changed(e,`top`)}}
-    ></arbeitszeit-week-booking>`}_renderBooked({booking:e,totals:t}){let n=e?.recorded_h??t.worked_h,r=``;if(e){let t=e.booked_h??0,i=Math.round(n*60)-Math.round(t*60),a=i>0?`noch ${N(i/60)} zu buchen`:`${N(-i/60)} zu viel`;r=i?` · gebucht ${M(t)} · ${a}`:` · alles gebucht`}return w`<div ?data-booked=${e!==void 0}>
+    ></arbeitszeit-week-booking>`}_renderBooked({booking:e,totals:t}){let n=e?.recorded_h??t.worked_h,r=``;if(e){let t=e.booked_h??0,i=Math.round(n*60)-Math.round(t*60),a=i>0?`noch ${N(i/60)} zu buchen`:`${N(-i/60)} zu viel`;r=i?w` · gebucht ${M(t)} ·
+            <span class="whole">${a}</span>`:` · alles gebucht`}return w`<div ?data-booked=${e!==void 0}>
       <strong>${M(n)}</strong>&nbsp;h gearbeitet${r}
     </div>`}_renderTotal({week_start:e,today:t,total:n}){if(!n||!B(e,t))return E;let{booked_h:r,worked_h:i,until:a}=n;if(!r&&!i)return E;let o=[...n.open_weeks.map(e=>({monday:e.week_start,words:`noch ${N(e.open_h)}`})),...(n.over_weeks??[]).map(e=>({monday:e.week_start,words:`${N(e.over_h)} zu viel`}))],s=this._allWeeks?o:o.slice(0,3);return w`<div class="meta booked" data-total>
         Insgesamt gebucht ${M(r)} von ${N(i)}
@@ -1160,7 +1164,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
               ${G(`undo`,`Rückgängig`,()=>this._tap(()=>this._undo(e)))}
             </div>`:s}
       ${t&&i?this._renderForm(t):E}
-    </div>`}render(){let e=Object.values(this._done);if(!this.calls.length&&!e.length)return E;let t=this.calls.filter(e=>e.form_handed_in===null).length,n=[...jn(t,`Formular offen`,`Formulare offen`),...jn(this.calls.length-t,`Gutschrift offen`,`Gutschriften offen`)],r=new Map([...this.calls,...e.map(e=>e.call)].map(e=>[e.session_id,e])),i=[...r.values()].sort((e,t)=>An(e).localeCompare(An(t))).map(e=>e.session_id),a=this._order.filter(e=>r.has(e)),o=[...a,...i.filter(e=>!a.includes(e))];return this._unfolded&&(this._order=o),w`<section class="box calls az">
+    </div>`}render(){let e=Object.values(this._done);if(!this.calls.length&&!e.length)return E;let t=this.calls.filter(e=>e.form_handed_in===null).length,n=[...jn(t,`Formular offen`,`Formulare offen`),...jn(this.calls.length-t,`Gutschrift offen`,`Gutschriften offen`)],r=new Map([...this.calls,...e.map(e=>e.call)].map(e=>[e.session_id,e])),i=[...r.values()].sort((e,t)=>An(e).localeCompare(An(t))).map(e=>e.session_id),a=[...this._order,...i.filter(e=>!this._order.includes(e))];this._unfolded&&(this._order=a);let o=a.filter(e=>r.has(e));return w`<section class="box calls az">
       <button
         type="button"
         class="fold"
