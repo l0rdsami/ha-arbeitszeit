@@ -767,7 +767,9 @@ class _Run:
             pending = ein.check_pending and not ein.unseen
             self.einsatz = replace(ein, unseen=False, check_pending=pending)
         else:
-            self.einsatz = replace(ein, unseen=False)
+            left = ein.unseen and ein.left_at is not None
+            phase = EinsatzPhase.ACTIVE if left else ein.phase
+            self.einsatz = replace(ein, unseen=False, phase=phase)
             self._ask_call()
 
     def _ask_call(self) -> None:
@@ -815,9 +817,6 @@ class _Run:
             self._call_starts(sig, prior_home)
         elif ein.unseen and sig.einsatz_alarm is not None:
             self._alarm_seen(alarm=sig.einsatz_alarm)
-            if sig.einsatz_alarm is False and ein.phase is EinsatzPhase.PENDING:
-                self.einsatz = replace(self.einsatz, phase=EinsatzPhase.ACTIVE)
-                self.cancel_timer(TimerName.EINSATZ_CONFIRM)
         elif sig.einsatz_alarm is True and ein.check_pending:
             self._end_call(sig.at)
             self._call_starts(sig, prior_home)

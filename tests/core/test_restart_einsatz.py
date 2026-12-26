@@ -292,3 +292,25 @@ def test_a_restart_that_already_reads_off_still_confirms_by_leaving_in_time():
     sim.restore(t(19, 3), einsatz_alarm=False)
     sim.sig(t(19, 5), einsatz_alarm=False, person_home=False)
     assert calls(sim)[0].confirmed is True
+
+
+def test_off_after_an_unknown_start_still_confirms_by_leaving_in_time():
+    sim = pending_call()
+    sim.restore(t(19, 3), einsatz_alarm=None)
+    sim.sig(t(19, 3, 1), einsatz_alarm=False)
+    assert asked(sim) == 1
+    sim.sig(t(19, 5), einsatz_alarm=False, person_home=False)
+    assert calls(sim)[0].confirmed is True
+    assert [c.limit for c in clipped(sim)] == [t(19, 0)]
+
+
+@pytest.mark.parametrize("second", [t(19, 6), t(19, 30)])
+def test_off_in_a_second_start_after_leaving_while_unknown_only_asks(second):
+    sim = pending_call()
+    sim.restore(t(19, 3), einsatz_alarm=None)
+    sim.sig(t(19, 4), einsatz_alarm=None, person_home=False)
+    sim.restore(second, einsatz_alarm=False)
+    sim.sig(second + h(minutes=1), einsatz_alarm=False, person_home=False)
+    assert asked(sim) == 1
+    assert calls(sim)[0].confirmed is False
+    assert clipped(sim) == []

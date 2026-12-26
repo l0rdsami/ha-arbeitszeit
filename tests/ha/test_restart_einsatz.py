@@ -258,3 +258,23 @@ async def test_ten_minutes_running_out_while_unknown_still_confirm_a_call_left_i
     assert einsatz["confirmed"] is True
     (work,) = [s for s in stored(hass_storage) if s["kind"] == "work"]
     assert work["end"] == utc(when(WORK, "10:00"))
+
+
+async def test_a_first_off_after_an_unknown_start_still_confirms_by_leaving_in_time(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    entry = await setup_detection(hass, freezer, now=when(WORK, "07:50"), options=LIVE)
+    await at(hass, freezer, when(WORK, "08:00"), presence="on", power="160.0")
+    await run_to(hass, freezer, when(WORK, "08:05"))
+    await at(hass, freezer, when(WORK, "10:00"), einsatz_alarm="on")
+    await run_to(hass, freezer, when(WORK, "10:01"))
+    await blind_restart(hass, entry, freezer, when(WORK, "10:03"), "off")
+    await at(hass, freezer, when(WORK, "10:05"), person="not_home", presence="off")
+    await run_to(hass, freezer, when(WORK, "10:08"))
+
+    (einsatz,) = calls_now(hass_storage)
+    assert einsatz["confirmed"] is True
+    (work,) = [s for s in stored(hass_storage) if s["kind"] == "work"]
+    assert work["end"] == utc(when(WORK, "10:00"))
+    assert pushes(phone) == [CHECK]
