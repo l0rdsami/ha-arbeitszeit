@@ -505,7 +505,7 @@ async def test_equal_labels_in_the_fall_back_hour_get_the_zone_name(
                 {"no_credit": True},
                 {"employer_credit_hours": "1:00"},
             ],
-            (True, 60),
+            (False, 60),
         ),
         (
             [

@@ -154,6 +154,9 @@
     },
     "undo_gone": {
       "message": "This discard can no longer be undone."
+    },
+    "credit_too_long": {
+      "message": "“{value}” is more than 24:00 for one call-out. Write hours with a colon, so 45 minutes is 0:45."
     }
   },
   "entity": {

@@ -130,8 +130,8 @@ async def test_the_credit_choices_are_checked_too(
     )
     sid = added["session_id"]
     client = await non_admin_client(hass, hass_ws_client)
-    await call(hass, "edit_einsatz", session_id=sid, no_credit=True)
     await call(hass, "edit_einsatz", session_id=sid, employer_credit_hours="0:45")
+    await call(hass, "edit_einsatz", session_id=sid, no_credit=True)
 
     msg = await save(
         client,

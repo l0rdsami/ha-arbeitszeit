@@ -154,6 +154,9 @@
     },
     "undo_gone": {
       "message": "Das Verwerfen lässt sich nicht mehr rückgängig machen."
+    },
+    "credit_too_long": {
+      "message": "„{value}“ ist mehr als 24:00 für einen Einsatz. Stunden mit Doppelpunkt angeben, 45 Minuten also als 0:45."
     }
   },
   "entity": {

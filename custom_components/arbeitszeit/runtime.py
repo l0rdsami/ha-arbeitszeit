@@ -564,7 +564,9 @@ class Runtime:
             "open": s.id in asked,
             "estimated": call and ledger.estimated(s),
             "credited_h": hours(ledger.credited(s)) if call and s.end else None,
-            "lasted_h": hours(s.end - s.start) if call and s.end else None,
+            "lasted_h": hours(s.end.astimezone(UTC) - s.start.astimezone(UTC))
+            if call and s.end
+            else None,
             "breaks": [
                 {
                     "id": b.id,
@@ -841,9 +843,12 @@ class Runtime:
             changes["employer_credit_minutes"] = None
         elif employer_credit_hours is not None:
             text = employer_credit_hours.strip()
-            changes["employer_credit_minutes"] = (
-                check.parse_hours(text) if text else None
-            )
+            minutes = check.parse_hours(text) if text else None
+            changes["employer_credit_minutes"] = minutes
+            if minutes is not None:
+                check.check_credit_minutes(minutes, text)
+                changes["confirmed"] = True
+                changes.setdefault("no_credit", False)
         if not changes:
             raise ValidationError("nothing_to_change")
         return replace(current, **changes)
@@ -883,16 +888,44 @@ class Runtime:
     async def _store_edit(
         self, current: Session, edited: Session, finish: datetime | None
     ) -> None:
-        if finish is None:
+        confirms = edited.confirmed and not current.confirmed
+        if finish is None and not confirms:
             await self._store_session(current, edited)
             return
         engine = self.engine
+        if engine is None:
+            await self._commit(
+                sessions=self._replaced(edited), **self._confirmed_call(edited.id)
+            )
+            return
         mark = engine.checkpoint()
-        engine.put_session(edited)
-        if not engine.end_einsatz(finish):
-            engine.rollback(mark)
-            raise ValidationError("ends_with_alarm")
+        calls = engine.snapshot.calls
+        call = next(
+            (c for c in calls if c.session_id == edited.id and not c.confirmed), None
+        )
+        if confirms and call is not None:
+            engine.confirm_einsatz(call.alarm_at)
+        if finish is None:
+            engine.edit_call(edited)
+        else:
+            engine.put_session(edited)
+            if not engine.end_einsatz(finish):
+                engine.rollback(mark)
+                raise ValidationError("ends_with_alarm")
         await self._persist(mark)
+
+    def _confirmed_call(self, session_id: str) -> dict[str, Any]:
+        if (snapshot := self.data.snapshot) is None:
+            return {}
+        calls = tuple(
+            replace(c, confirmed=True) if c.session_id == session_id else c
+            for c in snapshot.calls
+        )
+        return (
+            {}
+            if calls == snapshot.calls
+            else {"snapshot": replace(snapshot, calls=calls)}
+        )
 
     @_translated
     async def edit_session(
@@ -966,27 +999,9 @@ class Runtime:
     async def confirm_session(self, session_id: str) -> None:
         if self._session(session_id).kind is not SessionKind.EINSATZ:
             raise ValidationError("not_einsatz")
-        calls = self.engine.snapshot.calls if self.engine else ()
-        call = next(
-            (c for c in calls if c.session_id == session_id and not c.confirmed), None
-        )
-        if call is not None:
-            await self.run_action(
-                lambda e: e.confirm_einsatz(call.alarm_at), lambda r: r == "confirmed"
-            )
         session = self._session(session_id)
-        changes: dict[str, Any] = {}
         if not session.confirmed:
-            changes["sessions"] = self._replaced(replace(session, confirmed=True))
-        if self.engine is None and (snapshot := self.data.snapshot) is not None:
-            stored = tuple(
-                replace(c, confirmed=True) if c.session_id == session_id else c
-                for c in snapshot.calls
-            )
-            if stored != snapshot.calls:
-                changes["snapshot"] = replace(snapshot, calls=stored)
-        if changes:
-            await self._commit(**changes)
+            await self._store_edit(session, replace(session, confirmed=True), None)
 
     @_translated
     async def set_break(self, break_id: str, deduct: bool, shown: str) -> None:
@@ -1240,6 +1255,6 @@ class Runtime:
             employer_credit_hours,
             clear_employer_credit,
         )
-        await self._commit(sessions=self._replaced(edited))
+        await self._store_edit(current, edited, None)
         label = self.label_of(current.id)
         return {"session": label}

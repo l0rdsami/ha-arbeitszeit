@@ -26,6 +26,7 @@ class ValidationError(Exception):
 
 
 MAX_BOOKING_MINUTES = 168 * 60
+MAX_CREDIT_MINUTES = 24 * 60
 
 
 def parse_hours(text: str) -> int:
@@ -49,6 +50,11 @@ def parse_hours(text: str) -> int:
 def check_booking_minutes(minutes: int, text: str) -> None:
     if minutes > MAX_BOOKING_MINUTES:
         raise ValidationError("booking_too_long", value=text)
+
+
+def check_credit_minutes(minutes: int, text: str) -> None:
+    if minutes > MAX_CREDIT_MINUTES:
+        raise ValidationError("credit_too_long", value=text)
 
 
 def check_times(start: datetime, end: datetime | None) -> None:
