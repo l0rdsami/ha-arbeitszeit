@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 _EINSATZ_CUTOFF = time(22, 0)
 ZERO = timedelta(0)
+_WORKING_ABSENCES = (AbsenceKind.BUEROTAG, AbsenceKind.GLEITTAG)
 
 
 @dataclass(frozen=True)
@@ -203,8 +204,7 @@ class Ledger:
 
     def _free(self, day: date) -> bool:
         return (
-            self._target(day) == 0
-            and self._absences.get(day) is not AbsenceKind.BUEROTAG
+            self._target(day) == 0 and self._absences.get(day) not in _WORKING_ABSENCES
         )
 
     def on_free_days(self, s: Session) -> bool:

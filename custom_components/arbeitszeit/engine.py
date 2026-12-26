@@ -455,6 +455,11 @@ class Engine:
             return "confirmed"
         return "no_match" if self._logged(effects, "einsatz_no_match") else "noop"
 
+    def put_session(self, edited: Session) -> None:
+        self.data.sessions = [
+            edited if s.id == edited.id else s for s in self.data.sessions
+        ]
+
     def end_einsatz(self, end: datetime) -> bool:
         effects = self._action(tracker.ActionKind.EINSATZ_ENDED, moment=end)
         return any(isinstance(e, tracker.CloseSession) for e in effects)

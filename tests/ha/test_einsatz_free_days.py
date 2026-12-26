@@ -1,6 +1,9 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.storage import Store
 from pytest_homeassistant_custom_component.common import async_capture_events
 
 from custom_components.arbeitszeit.core.model import (
@@ -9,7 +12,7 @@ from custom_components.arbeitszeit.core.model import (
     SessionSource,
 )
 
-from ._detect import at, exactly, run_to, setup_detection, span, utc
+from ._detect import advance, at, exactly, run_to, setup_detection, span, utc
 from ._helpers import call, local
 from ._store_data import stored
 from .test_detection_restart import restart
@@ -412,4 +415,102 @@ async def test_a_running_alarm_still_refuses_an_end_from_the_panel(
     )
 
     assert msg["error"]["translation_key"] == "ends_with_alarm"
+    assert calls_of(stored(hass_storage), "einsatz") == [running]
+
+
+async def test_an_end_entered_days_later_does_not_expire_the_call_at_once(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    entry = await setup_detection(
+        hass, freezer, now="2026-12-07 07:50", options=EINSATZ, person="not_home"
+    )
+    await at(hass, freezer, "2026-12-07 18:00", einsatz_alarm="on")
+    await restart(hass, entry, freezer, "2026-12-07 18:30", einsatz_alarm="off")
+    await run_to(hass, freezer, "2026-12-07 18:40")
+    await advance(hass, freezer, "2026-12-09 08:00")
+    client = await admin_client(hass, hass_ws_client)
+    (running,) = calls_of(stored(hass_storage), "einsatz")
+
+    msg = await send(
+        client,
+        "save_session",
+        session_id=running["id"],
+        end="2026-12-07 19:00:00",
+        note="Brand",
+    )
+    await advance(hass, freezer, "2026-12-09 08:30")
+
+    assert msg["success"], msg
+    (kept_one,) = calls_of(stored(hass_storage), "einsatz")
+    assert kept_one["note"] == "Brand"
+    assert kept_one["end"] == utc("2026-12-07 19:00")
+    await advance(hass, freezer, "2026-12-10 08:30")
+    assert calls_of(stored(hass_storage), "einsatz") == []
+
+
+async def test_a_failed_save_of_an_end_with_a_note_changes_nothing(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    entry = await after_restart(hass, freezer, SAT)
+    client = await admin_client(hass, hass_ws_client)
+    (running,) = calls_of(stored(hass_storage), "einsatz")
+    before = entry.runtime_data.engine.snapshot
+
+    with patch.object(Store, "async_save", side_effect=OSError("disk full")):
+        msg = await send(
+            client,
+            "save_session",
+            session_id=running["id"],
+            end=f"{SAT} 10:20:00",
+            note="Brand",
+        )
+
+    assert msg["success"] is False
+    assert entry.runtime_data.engine.snapshot == before
+    (now,) = [s for s in entry.runtime_data.data.sessions if s.kind.value == "einsatz"]
+    assert (now.end, now.note, now.source.value) == (None, "", "detected")
+    assert entry.runtime_data.engine.snapshot.einsatz.check_pending is True
+
+    msg = await send(
+        client, "save_session", session_id=running["id"], end=f"{SAT} 10:20:00"
+    )
+
+    assert msg["success"], msg
+    assert await kept(hass, hass_storage) == 0
+
+
+async def test_edit_session_closes_an_unanswered_call_at_the_end(
+    hass, hass_storage, freezer
+):
+    ended = async_capture_events(hass, "arbeitszeit_einsatz_ended")
+    await after_restart(hass, freezer, "2026-12-07")
+    (running,) = calls_of(stored(hass_storage), "einsatz")
+
+    await call(
+        hass, "edit_session", session_id=running["id"], end="2026-12-07 10:20:00"
+    )
+    await at(hass, freezer, "2026-12-07 15:00", einsatz_alarm="on")
+    await run_to(hass, freezer, "2026-12-07 15:10")
+
+    first, second = exactly(calls_of(stored(hass_storage), "einsatz"), 2)
+    assert span(first) == (utc("2026-12-07 10:00"), utc("2026-12-07 10:20"))
+    assert second["end"] is None
+    assert [e.data["end"] for e in ended] == [utc("2026-12-07 10:20")]
+
+
+async def test_edit_session_refuses_an_end_while_the_alarm_is_on(
+    hass, hass_storage, freezer
+):
+    await working(hass, freezer, "2026-12-07")
+    await at(hass, freezer, "2026-12-07 10:00", einsatz_alarm="on")
+    await at(hass, freezer, "2026-12-07 10:04", person="not_home", presence="off")
+    await run_to(hass, freezer, "2026-12-07 10:30")
+    (running,) = calls_of(stored(hass_storage), "einsatz")
+
+    with pytest.raises(ServiceValidationError) as err:
+        await call(
+            hass, "edit_session", session_id=running["id"], end="2026-12-07 10:20:00"
+        )
+
+    assert err.value.translation_key == "ends_with_alarm"
     assert calls_of(stored(hass_storage), "einsatz") == [running]

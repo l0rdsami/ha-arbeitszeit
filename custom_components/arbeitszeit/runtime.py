@@ -720,6 +720,40 @@ class Runtime:
         else:
             await self._commit(sessions=self._replaced(edited))
 
+    @staticmethod
+    def _retimes(
+        start: datetime | None, end: datetime | None, note: str | None
+    ) -> bool:
+        return start is not None or end is not None or note is not None
+
+    def _split_end(
+        self,
+        current: Session,
+        start: datetime | None,
+        end: datetime | None,
+        note: str | None,
+    ) -> tuple[datetime | None, datetime | None]:
+        if end is None or not self._ends_with_alarm(current):
+            return end, None
+        if not self._alarm_unanswered(current):
+            raise ValidationError("ends_with_alarm")
+        self._retimed(current, start, end, note)
+        return None, self._aware(end)
+
+    async def _store_edit(
+        self, current: Session, edited: Session, finish: datetime | None
+    ) -> None:
+        if finish is None:
+            await self._store_session(current, edited)
+            return
+        engine = self.engine
+        mark = engine.checkpoint()
+        engine.put_session(edited)
+        if not engine.end_einsatz(finish):
+            engine.rollback(mark)
+            raise ValidationError("ends_with_alarm")
+        await self._persist(mark)
+
     @_translated
     async def edit_session(
         self,
@@ -732,8 +766,10 @@ class Runtime:
         current = self._target(session_id)
         if start is None and end is None and note is None:
             raise ValidationError("nothing_to_change")
-        edited = self._retimed(current, start, end, note)
-        await self._store_session(current, edited)
+        end, finish = self._split_end(current, start, end, note)
+        retime = self._retimes(start, end, note)
+        edited = self._retimed(current, start, end, note) if retime else current
+        await self._store_edit(current, edited, finish)
         label = self.label_of(edited.id)
         self._receipt(receipt, f"Geändert: {label}")
         return {"session": label}
@@ -751,13 +787,8 @@ class Runtime:
         retime = start is not None or end is not None or note is not None
         if not retime and not credit:
             raise ValidationError("nothing_to_change")
-        closing = end is not None and self._alarm_unanswered(current)
-        if end is not None and self._ends_with_alarm(current) and not closing:
-            raise ValidationError("ends_with_alarm")
-        finish = self._aware(end) if closing else None
-        if closing:
-            self._retimed(current, start, end, note)
-            end, retime = None, start is not None or note is not None
+        end, finish = self._split_end(current, start, end, note)
+        retime = self._retimes(start, end, note)
         edited = self._retimed(current, start, end, note) if retime else current
         if self._day_of(edited.start) != self._day_of(current.start):
             edited = replace(edited, credit_next_day=None)
@@ -765,13 +796,7 @@ class Runtime:
             raise ValidationError("credit_day_after_save")
         if credit:
             edited = self._recredited(edited, **credit)
-        if closing:
-            if edited != current:
-                await self._store_session(current, edited)
-            if not await self.run_action(lambda e: e.end_einsatz(finish)):
-                raise ValidationError("ends_with_alarm")
-            return
-        await self._store_session(current, edited)
+        await self._store_edit(current, edited, finish)
 
     @_translated
     async def confirm_session(self, session_id: str) -> None:

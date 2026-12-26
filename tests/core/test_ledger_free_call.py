@@ -93,3 +93,7 @@ def test_a_thursday_call_past_midnight_into_a_free_friday_is_kept():
 
 def test_a_call_from_saturday_evening_into_the_working_monday_einsatz_day_is_kept():
     assert not free(einsatz(SAT, (21, 0), (22, 30), end_day=SUN))
+
+
+def test_a_gleittag_is_never_free_even_when_its_target_is_zero():
+    assert not free(einsatz(SAT, 10, (10, 30)), absence(SAT, AbsenceKind.GLEITTAG))
