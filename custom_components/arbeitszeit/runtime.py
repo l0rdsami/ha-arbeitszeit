@@ -770,8 +770,15 @@ class Runtime:
         retime = self._retimes(start, end, note)
         edited = self._retimed(current, start, end, note) if retime else current
         await self._store_edit(current, edited, finish)
-        label = self.label_of(edited.id)
-        self._receipt(receipt, f"Geändert: {label}")
+        if any(x.id == edited.id for x in self.data.sessions):
+            label = self.label_of(edited.id)
+            self._receipt(receipt, f"Geändert: {label}")
+        else:
+            label = self._label(replace(edited, end=finish))
+            self._receipt(
+                receipt,
+                f"Einsatz beendet und nicht behalten, die Tage sind frei: {label}",
+            )
         return {"session": label}
 
     @_translated
