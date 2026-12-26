@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../src/main";
 import type { Hass } from "../src/types";
 import {
+  DETECTION,
   SUMMARY,
   WEEK,
   click,
@@ -305,6 +306,32 @@ describe("arbeitszeit-detection", () => {
     expect(t(q(el, "[data-signal=pc_active]"))).toMatch(/Nein/);
     expect(t(q(el, "[data-signal=start_ok]"))).toMatch(/Unbekannt/);
     expect(text(el)).toContain("160");
+  });
+  it("calls a start that only the re-arm rule blocks paused", async () => {
+    const el = await mount(
+      "arbeitszeit-detection",
+      fakeHass({
+        "arbeitszeit/detection": {
+          ...DETECTION,
+          signals: { ...DETECTION.signals, start_ok: true },
+          paused: true,
+        },
+      }),
+    );
+    expect(t(q(el, "[data-signal=start_ok]"))).toContain("Pausiert");
+    expect(t(q(el, "[data-signal=start_ok]"))).not.toContain("Ja");
+  });
+  it("shows an allowed start as yes while not paused", async () => {
+    const el = await mount(
+      "arbeitszeit-detection",
+      fakeHass({
+        "arbeitszeit/detection": {
+          ...DETECTION,
+          signals: { ...DETECTION.signals, start_ok: true },
+        },
+      }),
+    );
+    expect(t(q(el, "[data-signal=start_ok]"))).toContain("Ja");
   });
   it("can hide the signals", async () => {
     const el = await mount("arbeitszeit-detection", fakeHass(), {

@@ -136,11 +136,16 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   private async _closeSession(e: CustomEvent<string>, id: string) {
     this._openSession = undefined;
     this._message = e.detail;
+    await this.updateComplete;
+    this._focusRow(id, e.detail !== DELETED);
     await this._load();
     this._gone = false;
     await this.updateComplete;
+    this._focusRow(id, e.detail !== DELETED);
+  }
+  private _focusRow(id: string, session: boolean) {
     const row =
-      e.detail !== DELETED &&
+      session &&
       this.renderRoot.querySelector<HTMLElement>(`[data-session="${id}"]`);
     const day = `[data-day="${this._openDay}"]`;
     (row || this.renderRoot.querySelector<HTMLElement>(day))?.focus();

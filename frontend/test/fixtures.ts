@@ -11,6 +11,8 @@ export const SUMMARY: SummaryData = {
   status: "arbeitet",
   running: RUNNING,
   token: "t1",
+  away_since: null,
+  paused: false,
   running_since: "2026-12-09T07:30:00+00:00",
   today: { worked_h: 4, credit_h: 0, target_h: 7, delta_h: -3 },
   week: { worked_h: 7.5, credit_h: 0.75, target_h: 35, delta_h: -26.75 },
@@ -29,6 +31,7 @@ export const DETECTION: DetectionData = {
   },
   power_w: 160,
   baseline_w: 41,
+  paused: false,
 };
 export const day = (i: number, over: Record<string, unknown> = {}) => ({
   date: `2026-12-${String(7 + i).padStart(2, "0")}`,
@@ -76,6 +79,9 @@ export const WEEK: WeekData = {
   status: "inaktiv",
   running: null,
   token: "t0",
+  away_since: null,
+  paused: false,
+  question: null,
   balance_h: 3.5,
   totals: { worked_h: 7.5, credit_h: 0.75, target_h: 35, delta_h: -26.75 },
   days: [
@@ -227,8 +233,10 @@ export function check(el: HTMLElement, name: string, value: boolean) {
   node.checked = value;
   node.dispatchEvent(new Event("change", { bubbles: true }));
 }
-export const saves = (hass: FakeHass) =>
+const sent = (hass: FakeHass) =>
   hass.callWS.mock.calls
     .map((c) => c[0] as Record<string, unknown>)
-    .filter((m) => m.type === "arbeitszeit/save_session")
-    .map(({ type: _type, ...fields }) => fields);
+    .filter((m) => m.type === "arbeitszeit/save_session");
+export const saves = (hass: FakeHass) =>
+  sent(hass).map(({ type: _type, shown: _shown, ...fields }) => fields);
+export const shownOf = (hass: FakeHass) => sent(hass).map((m) => m.shown);

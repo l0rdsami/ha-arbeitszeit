@@ -13,6 +13,9 @@ export interface BarLock {
   tap?: object;
 }
 
+const PAUSED =
+  "startet erst wieder automatisch, wenn du den Schreibtisch kurz verlässt";
+
 const STATUS: Record<Status, string> = {
   inaktiv: "Inaktiv",
   arbeitet: "Arbeitet",
@@ -102,12 +105,21 @@ export class StatusBar extends FormElement {
     </button>`;
   }
 
+  private _label() {
+    const { status, running, away_since, paused } = this.current;
+    if (away_since && (status === "weg" || status === "nachfrage"))
+      return `Weg seit ${away_since}`;
+    return paused && status === "inaktiv" && !running
+      ? `${STATUS.inaktiv} · ${PAUSED}`
+      : STATUS[status];
+  }
+
   render() {
     const { status, running } = this.current;
     return html`<div class="status-bar">
       <span class="dot ${status}" aria-hidden="true"></span>
       <span class="what"
-        ><strong role="status" data-status>${STATUS[status]}</strong>
+        ><strong role="status" data-status>${this._label()}</strong>
         ${running ? html`<span class="meta">${this._since(running)}</span>` : nothing}</span
       >
       ${status === "einsatz" ? nothing : this._button(running)}

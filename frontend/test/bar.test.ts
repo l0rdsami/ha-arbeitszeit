@@ -18,7 +18,8 @@ type El = HTMLElement & {
   setConfig?(config: Record<string, unknown>): void;
   updateComplete: Promise<boolean>;
 };
-type State = Pick<SummaryData, "status" | "running" | "token">;
+type State = Pick<SummaryData, "status" | "running" | "token"> &
+  Partial<Pick<SummaryData, "away_since" | "paused">>;
 async function mount(tag: string, hass: Hass) {
   const el = document.createElement(tag) as El;
   el.setConfig?.({ type: `custom:${tag}` });
@@ -435,3 +436,50 @@ describe("the card with every tile switched off", () => {
     expect(location.pathname).toBe("/arbeitszeit");
   });
 });
+
+describe.each(["arbeitszeit-panel", "arbeitszeit-summary"])(
+  "away and paused in %s",
+  (tag) => {
+    it.each(["weg", "nachfrage"] as const)(
+      "says since when the user is away in state %s",
+      async (status) => {
+        const el = await mount(
+          tag,
+          fakeHass(answers({ ...WORKING, status, away_since: "12:05" })),
+        );
+        expect(bar(el)).toContain("Weg seit 12:05");
+        expect(bar(el)).not.toContain("Nachfrage");
+        expect(bar(el)).toContain("seit 08:30 · 0:45 h");
+        expect(t(barButton(el))).toContain("Stoppen");
+      },
+    );
+    it("keeps the plain word while no away time is known", async () => {
+      const el = await mount(
+        tag,
+        fakeHass(answers({ ...WORKING, status: "nachfrage" })),
+      );
+      expect(bar(el)).toContain("Nachfrage");
+      expect(bar(el)).not.toContain("Weg seit");
+    });
+    it("says why an idle bar does not start by itself", async () => {
+      const hass = fakeHass(answers({ ...IDLE, paused: true }));
+      const el = await mount(tag, hass);
+      expect(bar(el)).toContain(
+        "Inaktiv · startet erst wieder automatisch, wenn du den Schreibtisch kurz verlässt",
+      );
+      await press(el, "arbeitszeit-status-bar button");
+      expect(taps(hass)).toEqual([["start", "t0"]]);
+    });
+    it("stays silent about pausing while something runs", async () => {
+      const el = await mount(
+        tag,
+        fakeHass(answers({ ...WORKING, paused: true })),
+      );
+      expect(bar(el)).not.toContain("startet erst wieder");
+    });
+    it("shows the plain idle state when start is not paused", async () => {
+      const el = await mount(tag, fakeHass(answers(IDLE)));
+      expect(bar(el)).not.toContain("startet erst wieder");
+    });
+  },
+);

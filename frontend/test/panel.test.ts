@@ -124,6 +124,76 @@ describe("the panel", () => {
       deduct: true,
     });
   });
+  const asking = (kind: "away" | "check", since = "12:05"): WeekData => ({
+    ...PANEL_WEEK,
+    pending_breaks: [],
+    question: { kind, session_id: "s1", asked: 1766000000, since },
+  });
+  it("asks the away question under open questions", async () => {
+    const el = await mount(panelHass(asking("away")));
+    expect(text(el)).toContain("Offene Fragen");
+    expect(text(el)).toContain("Weg seit 12:05. Arbeitszeit beenden?");
+    expect(text(el)).toContain("Als ich gegangen bin (12:05)");
+    expect(text(el)).toContain("Jetzt");
+    expect(text(el)).toContain("Weiterarbeiten");
+  });
+  it.each([
+    ["stop-left", "stop_left"],
+    ["stop-now", "stop_now"],
+    ["continue", "continue"],
+  ])("answers the away question with %s like a tap", async (action, answer) => {
+    const hass = panelHass(asking("away"));
+    const el = await mount(hass);
+    hass.callWS.mockClear();
+    click(el, `[data-question] [data-action=${action}]`);
+    await settle(el);
+    expect(hass.callWS).toHaveBeenCalledWith({
+      type: "arbeitszeit/answer_question",
+      answer,
+      session_id: "s1",
+      asked: 1766000000,
+    });
+  });
+  it("asks the sofa question with its two answers", async () => {
+    const hass = panelHass(asking("check", "18:00"));
+    const el = await mount(hass);
+    expect(text(el)).toContain("Arbeitszeit läuft seit 18:00. Noch dabei?");
+    expect(q(el, "[data-question] [data-action=stop-left]")).toBeNull();
+    hass.callWS.mockClear();
+    click(el, "[data-question] [data-action=stop-now]");
+    await settle(el);
+    expect(hass.callWS).toHaveBeenCalledWith({
+      type: "arbeitszeit/answer_question",
+      answer: "stop_now",
+      session_id: "s1",
+      asked: 1766000000,
+    });
+  });
+  it("shows a break question and the away question together", async () => {
+    const el = await mount(
+      panelHass({
+        ...asking("away"),
+        pending_breaks: PANEL_WEEK.pending_breaks,
+      }),
+    );
+    expect(q(el, "[data-break=b1]")).not.toBeNull();
+    expect(q(el, "[data-question]")).not.toBeNull();
+  });
+  it("shows no section without a question", async () => {
+    const el = await mount(panelHass({ ...PANEL_WEEK, pending_breaks: [] }));
+    expect(text(el)).not.toContain("Offene Fragen");
+  });
+  it("says so when the question was answered elsewhere meanwhile", async () => {
+    const hass = panelHass(asking("away"));
+    const el = await mount(hass);
+    hass.callWS.mockRejectedValueOnce({
+      code: "not_found",
+      message: "Diese Frage ist nicht mehr offen.",
+    });
+    click(el, "[data-question] [data-action=continue]");
+    await settle(el);
+    expect(text(el)).toContain("Diese Frage ist nicht mehr offen.");
+  });
   it("says so when the data cannot be loaded", async () => {
     const hass = panelHass();
     hass.callWS.mockRejectedValue({

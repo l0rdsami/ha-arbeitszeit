@@ -41,7 +41,9 @@ export class ArbeitszeitDetectionCard extends ArbeitszeitCard<DetectionData> {
                   ([key, label]) =>
                     html`<div data-signal=${key}>
                       <span class="meta">${label}</span>
-                      <strong>${yesNo(data.signals[key])}</strong>
+                      <strong
+                        >${key === "start_ok" && data.paused ? "Pausiert" : yesNo(data.signals[key])}</strong
+                      >
                     </div>`,
                 )}
               </div>

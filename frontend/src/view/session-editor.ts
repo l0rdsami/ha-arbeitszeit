@@ -2,16 +2,23 @@ import { html, nothing } from "lit";
 import {
   buildEditSession,
   buildEinsatz,
+  buildShown,
   chosenDays,
+  conflictText,
   creditsNextDay,
+  draftKeys,
   duration,
   employerText,
+  mineOf,
   retimed,
+  showValue,
   validTime,
+  type Clash,
+  type Conflict,
   type Draft,
 } from "../logic/edit";
 import { weekdayName } from "../logic/format";
-import { addDays } from "../logic/week";
+import { addDays, daysBetween } from "../logic/week";
 import type { BreakView, SessionView } from "../types";
 import {
   BAD_TIME,
@@ -33,6 +40,7 @@ export class SessionEditor extends FormElement {
     today: { attribute: false },
     _draft: { state: true },
     _confirming: { state: true },
+    _clashes: { state: true },
   };
   declare session: SessionView;
   declare showBreaks: boolean;
@@ -40,10 +48,19 @@ export class SessionEditor extends FormElement {
   declare today: string;
   declare private _draft: Draft;
   declare private _confirming: boolean;
+  declare private _clashes: Clash[];
+  private _opened?: SessionView;
+  private _rebased: Record<string, unknown> = {};
   constructor() {
     super();
     this._draft = {};
     this._confirming = false;
+    this._clashes = [];
+  }
+  willUpdate() {
+    if (this.dirty || this._clashes.length) return;
+    this._opened = this.session;
+    this._rebased = {};
   }
   get dirty() {
     return Object.keys(this._draft).length > 0;
@@ -67,10 +84,43 @@ export class SessionEditor extends FormElement {
       ...(session.kind === "einsatz" && buildEinsatz(session, draft)),
     };
     if (!("session_id" in data)) return (this._error = "Nichts geändert.");
-    const message = { type: "arbeitszeit/save_session", ...data };
-    if (await this.send(() => this.hass!.callWS(message)))
-      this.emit("az-done", "Gespeichert");
-    else this.emit("az-changed");
+    const shown = buildShown(this._opened ?? session, data, this._rebased);
+    const message = { type: "arbeitszeit/save_session", ...data, shown };
+    let answer: { conflicts?: Conflict[] } | undefined;
+    const saved = await this.send(async () => {
+      answer = await this.hass!.callWS(message);
+    });
+    if (!saved) return this.emit("az-changed");
+    if (answer?.conflicts?.length)
+      this._clashes = answer.conflicts.map((c) => ({
+        ...c,
+        mine: mineOf(c.field, data),
+      }));
+    else this.emit("az-done", "Gespeichert");
+  }
+  private async _resolve(clash: Clash, mine: boolean) {
+    this._rebased[clash.field] = clash.stored;
+    this._clashes = this._clashes.filter((c) => c !== clash);
+    if (!mine) {
+      const draft = { ...this._draft };
+      for (const key of draftKeys(clash.field)) delete draft[key];
+      this._draft = draft;
+      this.emit("az-changed");
+    }
+    if (mine && !this._clashes.length) await this._save();
+  }
+  private _renderClashes() {
+    const session = this._opened ?? this.session;
+    return this._clashes.map(
+      (c) =>
+        html`<div class="conflict" role="alert" data-conflict=${c.field}>
+          <p>${conflictText(session, c)}</p>
+          <div class="actions">
+            ${button("keep-mine", `Meinen Wert speichern (${showValue(session, c.field, c.mine)})`, () => this._resolve(c, true), "primary")}
+            ${button("take-stored", `${showValue(session, c.field, c.stored)} übernehmen`, () => this._resolve(c, false))}
+          </div>
+        </div>`,
+    );
   }
   private async _ask(confirming: boolean) {
     this._confirming = confirming;
@@ -109,7 +159,14 @@ export class SessionEditor extends FormElement {
   private _renderDay(which: "start" | "end") {
     const days = chosenDays(this.session, this._draft);
     const chosen = days[which];
-    const options = [...new Set([0, 1, chosen])].sort((a, b) => a - b);
+    const open =
+      which === "end" && this.session.running
+        ? Array.from(
+            { length: daysBetween(this.session.date, this.today) + 1 },
+            (_, i) => i,
+          )
+        : [];
+    const options = [...new Set([0, 1, chosen, ...open])].sort((a, b) => a - b);
     const set = (value: number) =>
       this._set(which === "start" ? { startDay: value } : { endDay: value });
     return html`<label class="field"
@@ -275,7 +332,7 @@ export class SessionEditor extends FormElement {
       </div>
       ${session.kind === "einsatz" ? this._renderEinsatz() : nothing}
       ${this.showBreaks ? session.breaks.map((b) => this._renderBreak(b)) : nothing}
-      ${errorBox(this._error)}
+      ${errorBox(this._error)} ${this._renderClashes()}
       <div class="actions">
         <button type="submit" class="primary" data-action="save">
           Speichern
