@@ -40,6 +40,9 @@ add_session:
     note:
       selector:
         text:
+    cut_work:
+      selector:
+        boolean:
 
 edit_session:
   fields:
@@ -56,6 +59,9 @@ edit_session:
     note:
       selector:
         text:
+    cut_work:
+      selector:
+        boolean:
 
 delete_session:
   fields:

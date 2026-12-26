@@ -578,6 +578,24 @@ class Engine:
         if edited.end is not None:
             self._action(tracker.ActionKind.MANUAL_STOP, moment=edited.end)
 
+    def recut(
+        self,
+        sessions: list[Session],
+        snapshot: tracker.TrackerSnapshot,
+        pieces: dict[str, list[Session]],
+    ) -> None:
+        runs = self.tracks_real_session and self.snapshot.open_session_id in pieces
+        left = pieces[self.snapshot.open_session_id] if runs else []
+        self.data.sessions = sessions
+        self.snapshot = self.data.snapshot = snapshot
+        if not runs:
+            return
+        if left and left[-1].end is None:
+            self.edit_open(left[-1])
+        else:
+            end = left[-1].end if left else self.snapshot.open_session_start
+            self._action(tracker.ActionKind.MANUAL_STOP, moment=end)
+
     def edit_call(self, edited: Session) -> None:
         self.put_session(edited)
         snap = self.snapshot

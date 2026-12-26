@@ -1,13 +1,14 @@
 import re
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
-from .model import AbsenceKind, SessionKind
+from .model import AbsenceKind, SessionKind, SessionSource
 from .schedule import scheduled_minutes
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
     from datetime import date
     from zoneinfo import ZoneInfo
 
@@ -174,3 +175,72 @@ def _has_session(
 
 def _dates(days: Iterable[date]) -> str:
     return ", ".join(d.strftime("%d.%m.%Y") for d in days)
+
+
+def overlapping(
+    sessions: Iterable[Session], entered: Session, ignore_id: str | None = None
+) -> list[Session]:
+    other = (
+        SessionKind.EINSATZ if entered.kind is SessionKind.WORK else SessionKind.WORK
+    )
+    end = entered.end or _FOREVER
+    return [
+        s
+        for s in sessions
+        if s.kind is other
+        and s.id != ignore_id
+        and (s.kind is SessionKind.WORK or s.confirmed)
+        and s.start < end
+        and entered.start < (s.end or _FOREVER)
+    ]
+
+
+def carve(
+    session: Session, holes: Iterable[Session], new_id: Callable[[], str]
+) -> list[Session]:
+    spans = [(session.start, session.end or _FOREVER)]
+    for hole in holes:
+        stop = hole.end or _FOREVER
+        spans = [
+            (a, b)
+            for start, end in spans
+            for a, b in ((start, min(end, hole.start)), (max(start, stop), end))
+            if a < b
+        ]
+    keeps = len(spans) - 1 if session.end is None else 0
+    seen: set[str] = set()
+    pieces = []
+    for i, (start, end) in enumerate(spans):
+        breaks = []
+        for b in session.breaks:
+            if (a := max(b.start, start)) < (z := min(b.end, end)):
+                bid = new_id() if b.id in seen else b.id
+                seen.add(b.id)
+                breaks.append(replace(b, id=bid, start=a, end=z))
+        pieces.append(
+            replace(
+                session,
+                id=session.id if i == keeps else new_id(),
+                start=start,
+                end=None if end is _FOREVER else end,
+                breaks=breaks,
+                source=SessionSource.EDITED,
+            )
+        )
+    return pieces
+
+
+def cut_out(
+    sessions: list[Session], session_id: str, new_id: Callable[[], str]
+) -> dict[str, list[Session]]:
+    entered = next((s for s in sessions if s.id == session_id), None)
+    if entered is None or not (entered.kind is SessionKind.WORK or entered.confirmed):
+        return {}
+    others = overlapping(sessions, entered, session_id)
+    if not others:
+        return {}
+    if entered.kind is SessionKind.EINSATZ:
+        return {s.id: carve(s, [entered], new_id) for s in others}
+    if not (pieces := carve(entered, others, new_id)):
+        raise ValidationError("einsatz_covers_work")
+    return {entered.id: pieces}

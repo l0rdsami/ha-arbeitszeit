@@ -157,6 +157,9 @@
     },
     "credit_too_long": {
       "message": "“{value}” is more than 24:00 for one call-out. Write hours with a colon, so 45 minutes is 0:45."
+    },
+    "einsatz_covers_work": {
+      "message": "The work lies entirely within the Einsatz, nothing is left to save."
     }
   },
   "entity": {
@@ -319,6 +322,10 @@
         "end_date": {
           "name": "End date",
           "description": "Only if the session ends on another day; defaults to the date."
+        },
+        "cut_work": {
+          "name": "Cut work",
+          "description": "Cuts the Einsatz out of overlapping work."
         }
       }
     },
@@ -341,6 +348,10 @@
         "note": {
           "name": "Note",
           "description": "Leave empty to keep it."
+        },
+        "cut_work": {
+          "name": "Cut work",
+          "description": "Cuts the Einsatz out of overlapping work."
         }
       }
     },

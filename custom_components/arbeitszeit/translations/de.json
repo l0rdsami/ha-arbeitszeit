@@ -157,6 +157,9 @@
     },
     "credit_too_long": {
       "message": "„{value}“ ist mehr als 24:00 für einen Einsatz. Stunden mit Doppelpunkt angeben, 45 Minuten also als 0:45."
+    },
+    "einsatz_covers_work": {
+      "message": "Die Arbeit liegt ganz im Einsatz, es bleibt nichts zu speichern."
     }
   },
   "entity": {
@@ -319,6 +322,10 @@
         "end_date": {
           "name": "Enddatum",
           "description": "Nur wenn die Sitzung an einem anderen Tag endet; Standard ist das Datum."
+        },
+        "cut_work": {
+          "name": "Arbeit kürzen",
+          "description": "Schneidet den Einsatz aus überlappender Arbeit heraus."
         }
       }
     },
@@ -341,6 +348,10 @@
         "note": {
           "name": "Notiz",
           "description": "Leer lassen, um sie zu behalten."
+        },
+        "cut_work": {
+          "name": "Arbeit kürzen",
+          "description": "Schneidet den Einsatz aus überlappender Arbeit heraus."
         }
       }
     },
