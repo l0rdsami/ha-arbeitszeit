@@ -1,6 +1,6 @@
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
-import { FormElement, button, errorBox, hoursField, textField } from "./form";
+import { FormElement, button, errorBox, textField } from "./form";
 const EXPORT_PERIODS: Record<string, string> = {
   this_week: "Diese Woche",
   last_week: "Letzte Woche",
@@ -14,18 +14,13 @@ interface Fields {
   period?: string;
   from?: string;
   to?: string;
-  amount?: string;
-  reason?: string;
-  date?: string;
 }
 export class WeekMenu extends FormElement {
   static properties = {
     ...FormElement.properties,
-    today: { attribute: false },
     csv: { attribute: false },
     _fields: { state: true },
   };
-  declare today: string;
   declare csv?: string;
   declare private _fields: Fields;
   constructor() {
@@ -43,10 +38,6 @@ export class WeekMenu extends FormElement {
       from,
       to: `${year}-${pad(month)}-${pad(last)}`,
     });
-  }
-  get dirty() {
-    const { amount, reason, date } = this._fields;
-    return [amount, reason, date].some((value) => value !== undefined);
   }
   private _set(change: Fields) {
     this._fields = { ...this._fields, ...change };
@@ -67,24 +58,11 @@ export class WeekMenu extends FormElement {
       link.click();
     });
   }
-  private async _adjust() {
-    const { amount = "", reason = "", date = this.today } = this._fields;
-    if (!amount.trim() || !reason.trim())
-      return (this._error = "Bitte Stunden und Grund eingeben.");
-    if (!date) return (this._error = "Bitte ein Datum eingeben.");
-    const hours = amount.trim().replace("−", "-");
-    const data = { hours, reason, date };
-    if (await this.send(() => this.service("adjust_balance", data)))
-      this.emit("az-done", "Saldo korrigiert");
-  }
   render() {
     const { period = "this_month" } = this._fields;
     return html`<div class="menu">
       ${errorBox(this._error)}
-      <section
-        @input=${(e: Event) => e.stopPropagation()}
-        @change=${(e: Event) => e.stopPropagation()}
-      >
+      <section>
         <h3>CSV herunterladen</h3>
         <div class="fields">
           <label class="field"
@@ -113,22 +91,6 @@ export class WeekMenu extends FormElement {
           ${button("export", "Herunterladen", () => this._export())}
         </div>
       </section>
-      <form
-        @submit=${(e: Event) => {
-          e.preventDefault();
-          void this._adjust();
-        }}
-      >
-        <h3>Saldo-Korrektur</h3>
-        <div class="fields">
-          ${hoursField("amount", "Stunden (z. B. −1:30)", this._fields.amount ?? "", (amount) => this._set({ amount }), { negative: true })}
-          ${textField("reason", "Grund", this._fields.reason ?? "", (reason) => this._set({ reason }), { cls: "grow" })}
-          ${textField("date", "Datum", this._fields.date ?? this.today, (date) => this._set({ date }), { type: "date" })}
-        </div>
-        <div class="actions">
-          <button type="submit" data-action="adjust">Korrigieren</button>
-        </div>
-      </form>
     </div>`;
   }
 }

@@ -5,10 +5,14 @@
 
 Replaces the booking parts of 0014 and 0008 and the editing part of 0005. All points were decided by the user on 2026-12-26 unless listed under „Not decided by the user“.
 
+(Partly replaced by 0018: credited calls are no longer booked (0018).)
+
 ## Context
 The hours the user types into the company system per day are not exact; only the weekly total has to match. Form blueprints and calendar editing were second ways to do what the panel does.
 
 ## Decision
+(Partly replaced by 0018: no Saldo anywhere, a Bürotag counts with all recorded hours including Einsatz credit, and the overall difference covers all finished weeks.)
+
 - Booked hours are one total per week (Monday to Sunday). To book is the sum of the recorded hours the comparison uses (a Bürotag with its home part only), in whole minutes with half a minute up, so that message, panel and sensors compare the same number. The Saldo is never affected.
 - The reminder names the total to book, the days as a guide, what is still open in last week, and the Saldo. „Woche gebucht“ stores the totals the message showed, both weeks in one step. If a total was stored or changed meanwhile, nothing is overwritten and a message names the stored value.
 - The panel shows booked against recorded per week; „Woche buchen“ has one field, plus one for last week while hours are open there. The conflict question of 0012 stays.

@@ -2,7 +2,7 @@ import { css, html, nothing } from "lit";
 import { canOpen } from "../logic/open";
 import "../view/status-bar";
 import { barStyles } from "../view/status-bar";
-import { formatDelta, formatHours } from "../logic/format";
+import { einsatzPart, formatHours, hoursUnit } from "../logic/format";
 import type { Figures, SummaryData } from "../types";
 import { ArbeitszeitCard, cardStyles } from "./base";
 export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
@@ -12,14 +12,14 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
   protected message() {
     return { type: "arbeitszeit/summary" };
   }
-  private _period(name: string, label: string, f: Figures) {
-    const credited = f.worked_h + f.credit_h;
-    return html`<div class="tile" data-tile=${name}>
-      <small>${label}</small>
-      <strong>${formatHours(credited)}</strong>
-      <span class="meta"
-        >Soll ${formatHours(f.target_h)} · ${formatDelta(f.delta_h)}</span
-      >
+  private _week({ worked_h, credit_h, estimated_h, target_h }: Figures) {
+    const sum = worked_h + credit_h;
+    const part = einsatzPart(credit_h, estimated_h);
+    return html`<div class="tile" data-tile="week">
+      <small>Woche</small>
+      <strong>${target_h ? formatHours(sum) : hoursUnit(sum)}</strong>
+      ${target_h ? html`<span class="meta">von ${hoursUnit(target_h)}</span>` : nothing}
+      ${part ? html`<span class="meta" data-einsatz-part>${part}</span>` : nothing}
     </div>`;
   }
   private _openLink() {
@@ -28,22 +28,7 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
       : nothing;
   }
   protected body(data: SummaryData) {
-    const tiles = html`
-      <div class="tiles">
-        ${this._flag("show_week") ? this._period("week", "Woche", data.week) : nothing}
-        ${
-          this._flag("show_balance")
-            ? html`<div class="tile" data-tile="balance">
-                <small>Saldo</small>
-                <strong>${formatDelta(data.balance_h)}</strong>
-                <span class="meta"
-                  >inkl. heute ${formatDelta(data.balance_incl_today_h)}</span
-                >
-              </div>`
-            : nothing
-        }
-      </div>
-    `;
+    const week = this._flag("show_week");
     return html`<arbeitszeit-status-bar
         .hass=${this.hass}
         .current=${data}
@@ -52,8 +37,8 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
         .showToday=${this._flag("show_today")}
       ></arbeitszeit-status-bar>
       ${
-        this._flag("show_week") || this._flag("show_balance")
-          ? this._link(tiles)
+        week
+          ? this._link(html`<div class="tiles">${this._week(data.week)}</div>`)
           : this._openLink()
       }`;
   }

@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
@@ -153,73 +151,14 @@ async def test_a_step_with_nothing_to_offer_aborts(
     assert result["reason"] == reason
 
 
-@pytest.mark.parametrize(
-    ("start_date", "text", "minutes", "balance"),
-    [
-        ("2026-12-01", "5:30", 330, 5.5 - 42.0),
-        ("2026-12-08", "-2,5", -150, -2.5 - 7.0),
-    ],
-)
-async def test_balance_start_and_starting_balance_can_be_edited(
-    hass, hass_storage, freezer, start_date, text, minutes, balance
-):
+async def test_the_start_date_can_be_edited(hass, hass_storage, freezer):
     entry = await setup(hass, freezer, NOW)
 
-    result = await open_step(hass, entry, "balance", "balance_start")
-    result = await submit(
-        hass, result, {"start_date": start_date, "start_balance": "abc"}
-    )
-    assert result["errors"] == {"start_balance": "invalid_hours"}
-    result = await submit(
-        hass, result, {"start_date": start_date, "start_balance": text}
-    )
+    result = await open_step(hass, entry, "start_date")
+    result = await submit(hass, result, {"start_date": "2026-12-01"})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert hours(hass, entry, "balance") == pytest.approx(balance)
-    assert stored(hass_storage, "balance_base") == {
-        "start_date": start_date,
-        "start_minutes": minutes,
-    }
-
-
-async def _worked_monday(hass, freezer):
-    entry = await setup(hass, freezer, "2026-12-07 16:30")
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="08:00:00",
-        end="16:00:00",
-        kind="work",
-    )
-    await move_to(hass, freezer, NOW)
-    return entry
-
-
-async def test_a_confirmed_reset_zeroes_the_balance_and_keeps_the_sessions(
-    hass, hass_storage, freezer
-):
-    entry = await _worked_monday(hass, freezer)
-    sessions_before = deepcopy(stored(hass_storage))
-    await call(hass, "adjust_balance", hours="2:00", reason="synthetic")
-    assert hours(hass, entry, "balance") == pytest.approx(-4.0)
-
-    result = await open_step(hass, entry, "balance", "balance_reset")
-    result = await submit(hass, result, {"confirm": False})
-    assert result["errors"] == {"confirm": "confirm_required"}
-    assert hours(hass, entry, "balance") == pytest.approx(-4.0)
-    result = await submit(hass, result, {"confirm": True})
-
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert stored(hass_storage) == sessions_before
-    assert hours(hass, entry, "balance") == pytest.approx(0.0)
-    assert stored(hass_storage, "balance_base") == {
-        "start_date": "2026-12-09",
-        "start_minutes": -120,
-    }
-    assert hours(hass, entry, "week") == pytest.approx(8.0)
-    await move_to(hass, freezer, "2026-12-10 10:00")
-    assert hours(hass, entry, "balance") == pytest.approx(-7.0)
+    assert stored(hass_storage, "balance_base") == {"start_date": "2026-12-01"}
 
 
 async def test_options_of_an_entry_that_is_not_loaded_abort_with_a_reason(
@@ -341,22 +280,6 @@ async def test_holiday_switches_change_the_targets(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert targets(hass, entry) == [7.0, 7.0, 7.0, 0.0, 7.0, 0.0, 0.0]
-
-
-@pytest.mark.parametrize(
-    ("start", "incl_today"),
-    [("2026-12-08", 0.0), ("2026-12-07", -7.0)],
-)
-async def test_balance_incl_today_counts_today_only_from_the_start_day_on(
-    hass, hass_storage, freezer, start, incl_today
-):
-    entry = await setup(hass, freezer, "2026-12-07 08:00")
-
-    result = await open_step(hass, entry, "balance", "balance_start")
-    await submit(hass, result, {"start_date": start, "start_balance": "0:00"})
-
-    assert hours(hass, entry, "balance") == pytest.approx(0.0)
-    assert hours(hass, entry, "balance_incl_today") == pytest.approx(incl_today)
 
 
 async def test_the_known_regional_days_get_fixed_german_labels(

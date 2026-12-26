@@ -72,19 +72,15 @@ async def test_an_unbookable_range_is_refused(
     nothing_stored(hass_storage)
 
 
-@pytest.mark.parametrize(
-    ("kind", "target", "balance"),
-    [("urlaub", 0.0, 0.0), ("krank", 0.0, 0.0), ("gleittag", 7.0, -7.0)],
-)
+@pytest.mark.parametrize("kind", ["urlaub", "krank", "gleittag"])
 async def test_an_absence_today_sets_the_target_and_deleting_it_restores_it(
-    hass, hass_storage, freezer, kind, target, balance
+    hass, hass_storage, freezer, kind
 ):
     entry = await setup(hass, freezer, "2026-12-07 08:00")
 
     await absent(hass, "2026-12-07", kind)
 
-    assert hours(hass, entry, "target_today") == pytest.approx(target)
-    assert hours(hass, entry, "balance_incl_today") == pytest.approx(balance)
+    assert hours(hass, entry, "target_today") == pytest.approx(0.0)
     await call(hass, "delete_absence", date="2026-12-07")
     assert hours(hass, entry, "target_today") == pytest.approx(7.0)
     assert stored(hass_storage, "absences") == []
@@ -124,7 +120,7 @@ async def test_an_absence_over_a_taken_day_needs_force_and_replaces(
     assert hours(hass, entry, "target_today") == pytest.approx(0.0)
 
 
-async def test_office_day_over_a_session_needs_no_force_and_is_left_out(
+async def test_office_day_over_a_session_needs_no_force_and_keeps_its_hours(
     hass, hass_storage, freezer
 ):
     entry = await setup(hass, freezer, "2026-12-07 16:00")
@@ -132,9 +128,9 @@ async def test_office_day_over_a_session_needs_no_force_and_is_left_out(
 
     await absent(hass, "2026-12-07", "buerotag")
 
-    assert hours(hass, entry, "week") == pytest.approx(0.0)
-    assert hours(hass, entry, "month") == pytest.approx(0.0)
-    assert hours(hass, entry, "balance_incl_today") == pytest.approx(0.0)
+    assert hours(hass, entry, "week") == pytest.approx(4.0)
+    assert hours(hass, entry, "month") == pytest.approx(4.0)
+    assert hours(hass, entry, "target_today") == pytest.approx(0.0)
 
 
 @pytest.mark.parametrize(

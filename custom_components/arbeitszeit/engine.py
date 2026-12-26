@@ -763,7 +763,7 @@ class Engine:
         )
         data.absences = sorted([*data.absences, absence], key=lambda a: a.date)
         self._notify(
-            f"Bürotag erkannt: {day.strftime('%d.%m.')} zählt nicht. "
+            f"Bürotag erkannt: {day.strftime('%d.%m.')} hat kein Soll. "
             "Rückgängig über „Abwesenheit oder Bürotag“."
         )
         return True

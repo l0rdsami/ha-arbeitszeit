@@ -12,6 +12,7 @@ from homeassistant.const import EntityCategory, UnitOfPower, UnitOfTime
 from .engine import signal_values
 from .entity import ArbeitszeitEntity, DetectionEntity, remove_stale
 from .runtime import hours as h
+from .runtime import open_weeks
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -30,7 +31,18 @@ DETECTION_KEYS = ("detection", "base_load", "sleep_delta")
 
 
 def period(p: PeriodFigures) -> dict[str, float]:
-    return {k: h(getattr(p, k)) for k in ("worked", "credit", "target", "delta")}
+    keys = ("worked", "credit", "estimated", "target")
+    return {k: h(getattr(p, k)) for k in keys}
+
+
+def _month(s: Summary) -> dict[str, Any]:
+    return {
+        "worked": h(s.month.worked),
+        "credit": h(s.month.credit),
+        "estimated": h(s.month.estimated),
+        "abwesenheiten": s.month_absences,
+        "offene_wochen": open_weeks(s.month_open),
+    }
 
 
 def iso(moment) -> str | None:
@@ -46,7 +58,6 @@ def _week_days(s: Summary) -> list[dict[str, Any]]:
         {
             "datum": d.day.isoformat(),
             "gearbeitet_h": h(d.worked),
-            "buero_h": h(d.office),
             "einsatz_angerechnet_h": h(d.credit),
             "soll_h": h(d.target),
         }
@@ -88,28 +99,27 @@ DESCRIPTIONS = [
         "today", lambda s: h(s.today.credited), lambda s: period(s.today)
     ),
     _hours_description("week", lambda s: h(s.week.credited), lambda s: period(s.week)),
-    _hours_description(
-        "month", lambda s: h(s.month.credited), lambda s: period(s.month)
-    ),
+    _hours_description("month", lambda s: h(s.month.worked), _month),
     _hours_description("target_today", lambda s: h(s.today.target)),
     _hours_description("einsatz_today", lambda s: h(s.today.einsatz)),
     _hours_description(
         "einsatz_credited_today",
         lambda s: h(s.today.credit),
         lambda s: {
-            "anrechnungstag_fehlt": _calls(s.needs_credit_day),
-            "manuell_zu_behandeln": _calls(s.needs_manual),
+            "gutschrift_offen": _calls(s.open_calls),
         },
     ),
-    _hours_description("balance", lambda s: h(s.balance)),
-    _hours_description("balance_incl_today", lambda s: h(s.balance_incl_today)),
     _hours_description(
         "week_overview",
         lambda s: h(s.week.credited),
         lambda s: {"tage": _week_days(s)},
     ),
     _hours_description("booked_diff_week", lambda s: h(s.booked_diff_week)),
-    _hours_description("booked_diff_total", lambda s: h(s.booked_diff_total)),
+    _hours_description(
+        "booked_diff_total",
+        lambda s: h(s.booked_diff_total),
+        lambda s: {"offene_wochen": open_weeks(s.open_weeks)},
+    ),
 ]
 
 
@@ -119,6 +129,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     runtime = entry.runtime_data
+    remove_stale(hass, entry, "sensor", ("balance", "balance_incl_today"))
     async_add_entities(ArbeitszeitSensor(runtime, d) for d in DESCRIPTIONS)
     engine = runtime.engine
     if engine is None:

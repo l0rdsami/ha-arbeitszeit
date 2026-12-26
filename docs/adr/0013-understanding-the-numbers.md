@@ -3,7 +3,11 @@
 - Status: Accepted
 - Date: 2026-12-26
 
+(Partly replaced by 0018: the credit day question and the credit note are replaced by 0018.)
+
 ## Decision
+(Partly replaced by 0018: the points on balance corrections, the week difference and the balance column are gone; „start of the balance“ is the start date.)
+
 All points below were decided by the user on 2026-12-26 unless a date says otherwise.
 - Balance corrections are shown and removable in the panel (tap on the Saldo), also stored ones. There is no full account history. A correction dated today counts at once (decided 2026-12-02), so the label then reads „Saldo bis gestern, mit Korrektur von heute“. The CSV gets a column „Korrektur“ so that the Saldo adds up from row to row; the reason stays out, because the CSV contains no notes.
 - An Einsatz crossing 22:00 without a credit day is a question under „Offene Fragen“ and stays until answered. The user picks the day; nothing is credited before (decided 2026-12-02). The question is asked only if one of the two days could credit anything: a day with no target, or already filled by work and other calls, has no room. Hours stated by the employer are credited whatever the room, so they always make the question worth asking.

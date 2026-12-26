@@ -13,7 +13,6 @@ if TYPE_CHECKING:
 
     from .model import (
         Absence,
-        Adjustment,
         BalanceBase,
         Booking,
         Schedule,
@@ -30,32 +29,18 @@ class PeriodFigures:
     worked: timedelta
     credit: timedelta
     target: timedelta
+    estimated: timedelta
 
     @property
     def credited(self) -> timedelta:
         return self.worked + self.credit
-
-    @property
-    def delta(self) -> timedelta:
-        return self.credited - self.target
 
 
 @dataclass(frozen=True)
 class DayFigures(PeriodFigures):
     day: date
     einsatz: timedelta
-    excluded: bool
-    flex: bool = False
     buerotag: bool = False
-    office: timedelta | None = None
-
-    @property
-    def home(self) -> timedelta:
-        return self.worked - (self.office or ZERO)
-
-    @property
-    def recorded(self) -> timedelta:
-        return self.home if self.buerotag else self.credited
 
 
 @dataclass(frozen=True)
@@ -66,8 +51,6 @@ class ExportDay:
     begin: datetime | None
     end: datetime | None
     breaks: timedelta | None
-    balance: timedelta
-    correction: timedelta | None = None
 
 
 def _overlap(
@@ -89,7 +72,6 @@ class Ledger:
         base: BalanceBase,
         holidays: frozenset[date] = frozenset(),
         absences: Iterable[Absence] = (),
-        adjustments: Iterable[Adjustment] = (),
         bookings: Iterable[Booking] = (),
         crediting: bool = True,
     ) -> None:
@@ -99,14 +81,7 @@ class Ledger:
         self._now = now
         self._base = base
         self._holidays = holidays
-        absences = list(absences)
         self._absences = {a.date: a.kind for a in absences}
-        self._office = {
-            a.date: timedelta(minutes=a.office_minutes)
-            for a in absences
-            if a.kind is AbsenceKind.BUEROTAG and a.office_minutes is not None
-        }
-        self._adjustments = list(adjustments)
         self._bookings = {b.date: timedelta(minutes=b.minutes) for b in bookings}
         self._crediting = crediting
         self._work_days: defaultdict[date, list[Session]] = defaultdict(list)
@@ -123,17 +98,11 @@ class Ledger:
     def _touched(self, s: Session) -> Iterator[date]:
         first, last = s.start, max(self._end(s), s.start)
         if s.kind is SessionKind.WORK:
-            span = [self._local_date(first), self._local_date(last)]
+            low, high = self._local_date(first), self._local_date(last)
         else:
-            credit = self._local_date(s.start)
-            span = [
-                self._einsatz_day(s.start),
-                self._einsatz_day(max(self._last_instant(s), s.start)),
-                credit,
-                credit + timedelta(days=1),
-            ]
-        for i in range((max(span) - min(span)).days + 1):
-            yield min(span) + timedelta(days=i)
+            low, high = self._einsatz_day(first), self.einsatz_date(s)
+        for i in range((high - low).days + 1):
+            yield low + timedelta(days=i)
 
     @property
     def today(self) -> date:
@@ -146,8 +115,17 @@ class Ledger:
         return session.end if session.end is not None else self._now
 
     def _target(self, day: date) -> int:
-        absence = None if day in self._office else self._absences.get(day)
-        return target_minutes(day, self._schedules, self._holidays, absence)
+        return target_minutes(
+            day, self._schedules, self._holidays, self._absences.get(day)
+        )
+
+    def _room(self, day: date) -> timedelta:
+        absence = self._absences.get(day)
+        if absence is AbsenceKind.GLEITTAG:
+            absence = None
+        return timedelta(
+            minutes=target_minutes(day, self._schedules, self._holidays, absence)
+        )
 
     def _work(
         self, day: date
@@ -181,9 +159,6 @@ class Ledger:
         )
         return _overlap(s.start, end, s.start, end) - breaks
 
-    def _worked(self, day: date) -> timedelta:
-        return self._work(day)[0] + self._office.get(day, ZERO)
-
     def _einsatz_window(self, day: date) -> tuple[datetime, datetime]:
         return (
             self._at(day - timedelta(days=1), _EINSATZ_CUTOFF),
@@ -196,17 +171,10 @@ class Ledger:
             return local.date() + timedelta(days=1)
         return local.date()
 
-    def _credit_day(self, s: Session) -> date:
-        first = self._local_date(s.start)
-        return first + timedelta(days=1) if s.credit_next_day else first
-
-    def _last_instant(self, s: Session) -> datetime:
+    def einsatz_date(self, s: Session) -> date:
         end = self._end(s)
-        return end - timedelta(microseconds=1) if end > s.start else end
-
-    def crosses_cutoff(self, s: Session) -> bool:
-        last = self._last_instant(s)
-        return self._einsatz_day(s.start) != self._einsatz_day(last)
+        last = end - timedelta(microseconds=1) if end > s.start else end
+        return self._einsatz_day(last)
 
     def _free(self, day: date) -> bool:
         return (
@@ -218,140 +186,94 @@ class Ledger:
         days = (
             first,
             first + timedelta(days=1),
-            self._einsatz_day(self._last_instant(s)),
+            self.einsatz_date(s),
         )
         return all(self._free(day) for day in days)
 
     def credit_date(self, s: Session) -> date | None:
-        if not self.crosses_cutoff(s):
-            return self._einsatz_day(s.start)
-        if s.credit_next_day is None or self.needs_manual(s):
-            return None
-        return self._credit_day(s)
+        end = self.einsatz_date(s)
+        split = s.employer_credit_minutes is None and self._einsatz_day(s.start) != end
+        return None if split else end
 
     def carried(self, day: date) -> list[tuple[Session, timedelta]]:
-        target = timedelta(minutes=self._target(day))
-        calls = self._einsatz_sessions(day)
         return [
             (s, part)
-            for s, part in self._shares(calls, target, self._worked(day))
+            for s, part in self._shares(day, self._work(day)[0])
             if part > ZERO and self._local_date(s.start) != day
         ]
 
-    def needs_manual(self, s: Session) -> bool:
-        last = self._last_instant(s)
-        calendar = self._local_date(last) - self._local_date(s.start)
-        marks = self._einsatz_day(last) - self._einsatz_day(s.start)
-        return calendar > timedelta(days=1) or marks > timedelta(days=1)
+    def estimated(self, s: Session) -> bool:
+        return (
+            self._crediting
+            and s.confirmed
+            and not s.no_credit
+            and s.employer_credit_minutes is None
+        )
 
-    def _creditable_call(self, s: Session) -> bool:
-        return s.kind is SessionKind.EINSATZ and s.confirmed and not s.no_credit
-
-    def needs_credit_day(self) -> list[Session]:
+    def open_calls(self) -> list[Session]:
         return [
             s
             for s in self._sessions
-            if self._creditable_call(s)
-            and s.credit_next_day is None
-            and self.crosses_cutoff(s)
-            and not self.needs_manual(s)
-        ]
-
-    def needs_manual_handling(self) -> list[Session]:
-        return [
-            s
-            for s in self._sessions
-            if self._creditable_call(s) and self.needs_manual(s)
-        ]
-
-    def _could_credit(self, s: Session, day: date) -> bool:
-        if s.employer_credit_minutes is not None:
-            return s.employer_credit_minutes > 0
-        target, worked = timedelta(minutes=self._target(day)), self._worked(day)
-        others = [call for call in self._einsatz_sessions(day) if call[0] is not s]
-        taken = sum((part for _, part in self._shares(others, target, worked)), ZERO)
-        return target - worked - taken > ZERO
-
-    def credit_questions(self) -> list[Session]:
-        if not self._crediting:
-            return []
-        return [
-            s
-            for s in self.needs_credit_day()
-            if s.end is not None
-            and self._local_date(s.start) >= self.start_date
-            and any(
-                self._could_credit(s, self._local_date(s.start) + timedelta(days=i))
-                for i in (0, 1)
-            )
+            if s.kind is SessionKind.EINSATZ
+            and s.end is not None
+            and self.estimated(s)
+            and self.einsatz_date(s) >= self.start_date
         ]
 
     def credited(self, s: Session) -> timedelta:
-        total = ZERO
-        for day in self._touched(s):
-            target, worked = timedelta(minutes=self._target(day)), self._worked(day)
-            shares = self._shares(self._einsatz_sessions(day), target, worked)
-            total += sum((part for other, part in shares if other is s), ZERO)
-        return total
+        return sum(
+            (
+                part
+                for day in self._touched(s)
+                for other, part in self._shares(day, self._work(day)[0])
+                if other is s
+            ),
+            ZERO,
+        )
 
-    def _einsatz_sessions(self, day: date) -> list[tuple[Session, timedelta, bool]]:
+    def _calls(self, day: date) -> list[tuple[Session, timedelta]]:
         lo, hi = self._einsatz_window(day)
-        found = []
-        for s in self._call_days.get(day, ()):
-            if not self.crosses_cutoff(s):
-                part, creditable = _overlap(s.start, self._end(s), lo, hi), True
-            elif s.credit_next_day is None or self.needs_manual(s):
-                part, creditable = _overlap(s.start, self._end(s), lo, hi), False
-            elif day == self._credit_day(s):
-                part, creditable = self._end(s) - s.start, True
-            else:
-                continue
-            if part > ZERO:
-                found.append((s, part, creditable))
-        return found
+        return [
+            (s, _overlap(s.start, self._end(s), lo, hi))
+            for s in sorted(self._call_days.get(day, ()), key=lambda s: s.start)
+        ]
 
-    def _shares(
-        self,
-        calls: list[tuple[Session, timedelta, bool]],
-        target: timedelta,
-        worked: timedelta,
-    ) -> list[tuple[Session, timedelta]]:
+    def _shares(self, day: date, worked: timedelta) -> list[tuple[Session, timedelta]]:
         if not self._crediting:
             return []
-        eligible = sorted(
-            ((s, d) for s, d, ok in calls if ok and s.confirmed and not s.no_credit),
-            key=lambda call: call[0].start,
-        )
-        employer = {
+        calls = [(s, d) for s, d in self._calls(day) if s.confirmed and not s.no_credit]
+        stated = {
             s.id: timedelta(minutes=s.employer_credit_minutes)
-            for s, _ in eligible
-            if s.employer_credit_minutes is not None
+            for s, _ in calls
+            if s.employer_credit_minutes is not None and self.einsatz_date(s) == day
         }
-        room = max(ZERO, target - worked - sum(employer.values(), ZERO))
+        room = max(ZERO, self._room(day) - worked - sum(stated.values(), ZERO))
+        office = self._absences.get(day) is AbsenceKind.BUEROTAG
         shares = []
-        for s, duration in eligible:
-            part = employer.get(s.id)
-            if part is None:
+        for s, duration in calls:
+            if s.employer_credit_minutes is not None:
+                part = stated.get(s.id, ZERO)
+            elif office:
+                part = duration
+            else:
                 part = min(duration, room)
                 room -= part
             shares.append((s, part))
         return shares
 
     def day(self, day: date) -> DayFigures:
-        target = timedelta(minutes=self._target(day))
-        worked = self._worked(day)
-        calls = self._einsatz_sessions(day)
+        worked = self._work(day)[0]
+        shares = self._shares(day, worked)
         return DayFigures(
             day=day,
-            target=target,
+            target=timedelta(minutes=self._target(day)),
             worked=worked,
-            einsatz=sum((d for _, d, _ in calls), ZERO),
-            credit=sum((c for _, c in self._shares(calls, target, worked)), ZERO),
-            excluded=self._absences.get(day) is AbsenceKind.BUEROTAG
-            and day not in self._office,
-            flex=self._absences.get(day) is AbsenceKind.GLEITTAG,
+            einsatz=sum((d for _, d in self._calls(day)), ZERO),
+            credit=sum((part for _, part in shares), ZERO),
+            estimated=sum(
+                (part for s, part in shares if s.employer_credit_minutes is None), ZERO
+            ),
             buerotag=self._absences.get(day) is AbsenceKind.BUEROTAG,
-            office=self._office.get(day),
         )
 
     def days(self, first: date, count: int) -> list[DayFigures]:
@@ -362,11 +284,12 @@ class Ledger:
 
     @staticmethod
     def period(days: Iterable[DayFigures]) -> PeriodFigures:
-        figures = [f for f in days if not f.excluded]
+        figures = list(days)
         return PeriodFigures(
             worked=sum((f.worked for f in figures), ZERO),
             credit=sum((f.credit for f in figures), ZERO),
             target=sum((f.target for f in figures), ZERO),
+            estimated=sum((f.estimated for f in figures), ZERO),
         )
 
     @property
@@ -379,47 +302,10 @@ class Ledger:
         length = monthrange(day.year, day.month)[1] - (begin - first).days
         return self.period(self.days(begin, max(length, 0)))
 
-    def _total(self, before: date, adjusted: date) -> timedelta:
-        start = self._base.start_date
-        total = timedelta(minutes=self._base.start_minutes)
-        total += sum(
-            (
-                f.delta
-                for f in self.days(start, (before - start).days)
-                if not f.excluded
-            ),
-            ZERO,
-        )
-        return total + sum(
-            (
-                timedelta(minutes=a.minutes)
-                for a in self._adjustments
-                if start <= a.date <= adjusted
-            ),
-            ZERO,
-        )
-
-    def balances(self) -> tuple[timedelta, timedelta]:
-        today = self.today
-        total = self._total(today, today)
-        if today < self._base.start_date:
-            return total, total
-        now = self.day(today)
-        return total, total + (ZERO if now.excluded else now.delta)
-
-    def closing_balance(self, last: date) -> timedelta:
-        return self._total(last + timedelta(days=1), last)
-
     def export_days(self, first: date, last: date) -> list[ExportDay]:
-        balance = self.closing_balance(first - timedelta(days=1))
         rows = []
         for figures in self.days(first, (last - first).days + 1):
             day = figures.day
-            if not figures.excluded:
-                balance += figures.delta
-            corrections = [a.minutes for a in self._adjustments if a.date == day]
-            correction = timedelta(minutes=sum(corrections)) if corrections else None
-            balance += correction or ZERO
             _, begin, end, breaks = self._work(day)
             rows.append(
                 ExportDay(
@@ -429,14 +315,12 @@ class Ledger:
                     begin=begin,
                     end=end,
                     breaks=None if begin is None else breaks,
-                    balance=balance,
-                    correction=correction,
                 )
             )
         return rows
 
     def week_booking(self, monday: date) -> tuple[timedelta, timedelta | None]:
-        recorded = sum((f.recorded for f in self.week_days(monday)), ZERO)
+        recorded = self.period(self.week_days(monday)).worked
         minutes = int(recorded / timedelta(minutes=1) + 0.5)
         return timedelta(minutes=minutes), self._bookings.get(monday)
 
@@ -444,8 +328,33 @@ class Ledger:
         recorded, booked = self.week_booking(monday)
         return None if booked is None else booked - recorded
 
+    def _open(self, monday: date) -> timedelta:
+        recorded, booked = self.week_booking(monday)
+        return recorded - (booked or ZERO)
+
+    def _finished_weeks(self, first: date, last: date) -> Iterator[date]:
+        monday = week_start(max(first, self._base.start_date))
+        while monday <= last and monday < week_start(self.today):
+            yield monday
+            monday += timedelta(days=7)
+
+    def totals(self) -> tuple[timedelta, timedelta, list[tuple[date, timedelta]]]:
+        weeks = list(self._finished_weeks(self.start_date, self.today))
+        current = week_start(self.today)
+        if current >= week_start(self.start_date) and current in self._bookings:
+            weeks.append(current)
+        booked = sum((self._bookings.get(monday, ZERO) for monday in weeks), ZERO)
+        worked = sum((self.week_booking(monday)[0] for monday in weeks), ZERO)
+        return booked, worked, self._under(weeks)
+
     def booked_diff_total(self) -> timedelta:
-        start, today = week_start(self._base.start_date), self.today
-        return sum(
-            (self.booked_diff(m) for m in self._bookings if start <= m <= today), ZERO
-        )
+        booked, worked, _ = self.totals()
+        return booked - worked
+
+    def _under(self, weeks: Iterable[date]) -> list[tuple[date, timedelta]]:
+        return [(m, short) for m in weeks if (short := self._open(m)) > ZERO]
+
+    def open_weeks(self, month: date) -> list[tuple[date, timedelta]]:
+        first = month.replace(day=1)
+        last = first.replace(day=monthrange(first.year, first.month)[1])
+        return self._under(self._finished_weeks(first, last))

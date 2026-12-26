@@ -1,12 +1,14 @@
 import { css, html, nothing } from "lit";
 import {
   formatDay,
+  einsatzPart,
   formatHours,
+  hoursUnit,
   weekLabel,
   weekdayIndex,
   weekdayShort,
 } from "../logic/format";
-import type { DayView, WeekData } from "../types";
+import type { Figures, DayView, WeekData } from "../types";
 import { ArbeitszeitCard, cardStyles } from "./base";
 export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
   protected readonly defaultTitle = "Woche";
@@ -17,8 +19,8 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
   private _bar(day: DayView, scale: number) {
     const pct = (hours: number) => `${Math.round((hours / scale) * 100)}%`;
     const einsatz = this._flag("show_einsatz");
+    const worked = day.worked_h + (einsatz ? 0 : day.einsatz_credit_h);
     return html`<div class="bar">
-      <div class="target" data-target style="bottom:${pct(day.target_h)}"></div>
       <div class="stack">
         ${
           einsatz && day.einsatz_credit_h > 0
@@ -29,18 +31,25 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
               ></div>`
             : nothing
         }
-        <div
-          class="worked"
-          data-worked
-          style="height:${pct(day.worked_h)}"
-        ></div>
+        <div class="worked" data-worked style="height:${pct(worked)}"></div>
       </div>
     </div>`;
   }
+  private _sum({ worked_h, credit_h, target_h }: Figures) {
+    const sum = worked_h + credit_h;
+    return target_h
+      ? `${formatHours(sum)} von ${hoursUnit(target_h)}`
+      : hoursUnit(sum);
+  }
+  private _einsatz({ credit_h, estimated_h }: Figures) {
+    const part = einsatzPart(credit_h, estimated_h);
+    return part
+      ? html`<div class="meta" data-einsatz-part>${part}</div>`
+      : nothing;
+  }
   protected body(week: WeekData) {
     const einsatz = this._flag("show_einsatz");
-    const credited = (d: DayView) =>
-      d.worked_h + (einsatz ? d.einsatz_credit_h : 0);
+    const credited = (d: DayView) => d.worked_h + d.einsatz_credit_h;
     const scale = Math.max(
       1,
       ...week.days.map((d) => Math.max(d.target_h, credited(d))),
@@ -48,12 +57,9 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
     return this._link(html`
       <div class="head">
         <span>${weekLabel(week.week_start, week.week_end)}</span>
-        <span class="meta"
-          >Ist
-          ${formatHours(week.totals.worked_h + (einsatz ? week.totals.credit_h : 0))}
-          · Soll ${formatHours(week.totals.target_h)}</span
-        >
+        <span class="meta">${this._sum(week.totals)}</span>
       </div>
+      ${this._einsatz(week.totals)}
       <div class="days">
         ${week.days.map(
           (d) =>
@@ -125,13 +131,6 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
       }
       .einsatz {
         background: var(--warning-color, #ff9800);
-      }
-      .target {
-        position: absolute;
-        left: 0;
-        right: 0;
-        border-top: 2px dashed var(--primary-text-color);
-        z-index: 1;
       }
       small {
         color: var(--secondary-text-color);

@@ -6,7 +6,6 @@ import {
   buildShown,
   chosenDays,
   conflictText,
-  creditsNextDay,
   draftKeys,
   duration,
   employerText,
@@ -242,51 +241,17 @@ export class SessionEditor extends FormElement {
       ? nothing
       : html`<p class="meta" data-duration>Dauer ${hours} h</p>`;
   }
-  private _renderCreditDay() {
-    const session = this.session;
-    if (!this.crediting) return nothing;
-    if (session.too_long)
-      return html`<p class="warn">
-        Zu lang für einen Anrechnungstag: Dieser Einsatz wird nicht angerechnet.
-      </p>`;
-    const changed = retimed(session, this._draft);
-    if (!session.crosses_cutoff) {
-      if (!session.confirmed || changed) return nothing;
-      const hours = this._draft.hours ?? employerText(session.employer_minutes);
-      const limit = hours.trim() ? "" : ", höchstens bis zum Soll";
-      return html`<p class="meta">
-        Zählt für ${weekdayName(session.credit_date!)}${limit}.
-      </p>`;
-    }
-    if (changed)
-      return html`<p class="meta">Anrechnungstag nach dem Speichern wählen</p>`;
-    const chosen = this._draft.nextDay ?? creditsNextDay(session);
-    const choice = (name: string, next: boolean) =>
-      html`<label class="check"
-        ><input
-          type="radio"
-          name="credit-${session.id}"
-          data-field=${name}
-          .checked=${chosen === next}
-          @change=${() => this._set({ nextDay: next })}
-        />
-        ${weekdayName(addDays(session.date, next ? 1 : 0))}</label
-      >`;
-    return html`<fieldset>
-        <legend>Anrechnungstag</legend>
-        ${choice("next-day-no", false)} ${choice("next-day-yes", true)}
-      </fieldset>
-      ${
-        chosen === undefined
-          ? html`<p class="warn">
-              Noch nicht angerechnet: Bitte den Anrechnungstag wählen.
-            </p>`
-          : nothing
-      }`;
+  private _renderCredit() {
+    const { confirmed, credit_date } = this.session;
+    const shown = this.crediting && confirmed && credit_date;
+    return shown && !retimed(this.session, this._draft)
+      ? html`<p class="meta">Zählt für ${weekdayName(credit_date)}.</p>`
+      : nothing;
   }
   private _renderEinsatz() {
     const session = this.session;
-    const credit = this._draft.credit ?? !session.no_credit;
+    const credit =
+      this._draft.credit ?? (!session.no_credit || !!this._draft.hours?.trim());
     return html`${
         session.confirmed
           ? nothing
@@ -299,13 +264,13 @@ export class SessionEditor extends FormElement {
       <div class="fields">
         ${hoursField(
           "hours",
-          "Stunden laut Arbeitgeber (optional)",
+          "Stunden laut Arbeitgeber",
           this._draft.hours ?? employerText(session.employer_minutes),
           (value) => this._set({ hours: value }),
           { placeholder: "0:45" },
         )}
       </div>
-      ${credit ? this._renderCreditDay() : nothing}`;
+      ${credit ? this._renderCredit() : nothing}`;
   }
   private _renderBreak(brk: BreakView) {
     const times = `Pause ${brk.start_time}–${brk.end_time}`;

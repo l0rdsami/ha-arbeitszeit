@@ -3,7 +3,6 @@ import "../src/main";
 import type { Hass } from "../src/types";
 import {
   DETECTION,
-  SUMMARY,
   WEEK,
   click,
   fakeHass,
@@ -116,27 +115,13 @@ describe.each(CARDS)("%s (shared behaviour)", (tag) => {
   });
 });
 describe("arbeitszeit-summary", () => {
-  it("shows week and balance equal to the data", async () => {
+  it("shows the week equal to the data", async () => {
     const hass = fakeHass();
     const el = await mount("arbeitszeit-summary", hass);
     expect(hass.callWS).toHaveBeenCalledWith({ type: "arbeitszeit/summary" });
     expect(t(q(el, "[data-tile=week]"))).toContain("8:15");
     expect(t(q(el, "[data-tile=week]"))).toContain("35:00");
-    expect(t(q(el, "[data-tile=balance]"))).toContain("3:30");
-    expect(t(q(el, "[data-tile=balance]"))).toContain("0:30");
-  });
-  it("shows the delta the integration sent, not one recomputed from rounded figures", async () => {
-    const el = await mount(
-      "arbeitszeit-summary",
-      fakeHass({
-        "arbeitszeit/summary": {
-          ...SUMMARY,
-          week: { worked_h: 4, credit_h: 0, target_h: 7, delta_h: -2.5 },
-        },
-      }),
-    );
-    expect(t(q(el, "[data-tile=week]"))).toContain("−2:30");
-    expect(t(q(el, "[data-tile=week]"))).not.toContain("−3:00");
+    expect(q(el, "[data-tile=balance]")).toBeNull();
   });
   it("shows that a session is running", async () => {
     const el = await mount("arbeitszeit-summary", fakeHass());
@@ -144,20 +129,20 @@ describe("arbeitszeit-summary", () => {
   });
   it("can hide tiles", async () => {
     const el = await mount("arbeitszeit-summary", fakeHass(), {
+      show_today: false,
       show_balance: false,
     });
-    expect(q(el, "[data-tile=balance]")).toBeNull();
+    expect(q(el, "[data-today]")).toBeNull();
     expect(q(el, "[data-tile=week]")).not.toBeNull();
   });
 });
 describe("arbeitszeit-week", () => {
-  it("draws one bar per day with the worked share and a target line", async () => {
+  it("draws one bar per day with the worked share", async () => {
     const el = await mount("arbeitszeit-week", fakeHass());
     expect(qa(el, "[data-day]")).toHaveLength(7);
     const monday = q(el, "[data-day=2026-12-07]")!;
     const worked = monday.querySelector("[data-worked]");
     expect(worked).not.toBeNull();
-    expect(monday.querySelector("[data-target]")).not.toBeNull();
     expect(t(monday)).toContain("4:00");
     const w = (n: Element) =>
       parseFloat(
@@ -180,31 +165,6 @@ describe("arbeitszeit-week", () => {
     expect(text(el)).toContain("8:15");
     expect(text(el)).toContain("35:00");
   });
-  it("leaves the Einsatz credit out of the header when show_einsatz is off", async () => {
-    const el = await mount("arbeitszeit-week", fakeHass(), {
-      show_einsatz: false,
-    });
-    expect(text(el)).toContain("7:30");
-    expect(text(el)).not.toContain("8:15");
-  });
-  it.each([
-    [true, "8:15"],
-    [false, "7:30"],
-  ] as const)(
-    "excludes office hours from the total with show_einsatz=%s",
-    async (show_einsatz, total) => {
-      const days = WEEK.days.map((d, i) =>
-        i === 2 ? { ...d, worked_h: 6, absence: "buerotag" } : d,
-      );
-      const el = await mount(
-        "arbeitszeit-week",
-        fakeHass({ "arbeitszeit/week": { ...WEEK, days } }),
-        { show_einsatz },
-      );
-      expect(t(q(el, ".head"))).toContain(total);
-      expect(t(q(el, "[data-day=2026-12-09]"))).toContain("6:00");
-    },
-  );
   it("marks today", async () => {
     const el = await mount("arbeitszeit-week", fakeHass());
     expect(q(el, "[data-day=2026-12-09]")!.classList.contains("today")).toBe(
@@ -346,7 +306,7 @@ describe("the editors", () => {
       "text",
       "Neu",
     ]),
-    ["arbeitszeit-summary", "show_balance", "checkbox", false],
+    ["arbeitszeit-summary", "show_week", "checkbox", false],
     ["arbeitszeit-week", "show_einsatz", "checkbox", false],
     ["arbeitszeit-sessions", "show_breaks", "checkbox", false],
     ["arbeitszeit-detection", "show_signals", "checkbox", false],

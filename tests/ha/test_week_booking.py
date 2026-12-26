@@ -96,20 +96,19 @@ async def test_an_added_up_week_is_compared_with_the_recorded_week(
     assert booking["booked_h"] == pytest.approx(13.75)
 
 
-async def test_the_week_to_book_counts_calls_the_home_part_and_the_weekend(
+async def test_the_week_to_book_counts_a_buerotag_and_the_weekend_but_no_call(
     hass, hass_ws_client, hass_storage, freezer
 ):
     await setup(hass, freezer, "2026-12-13 20:00")
     await work(hass, MON, "08:00", "13:00")
     await work(hass, MON, "14:00", "16:00", kind="einsatz")
     await call(hass, "add_absence", start_date=TUE, end_date=TUE, kind="buerotag")
-    await call(hass, "set_office_hours", date=TUE, hours="6:00")
     await work(hass, TUE, "18:00", "20:00")
     await work(hass, SUN, "10:00", "11:30")
 
     booking = await booking_of(hass, hass_ws_client)
 
-    assert booking["recorded_h"] == pytest.approx(10.5)
+    assert booking["recorded_h"] == pytest.approx(8.5)
     assert booking["booked_h"] is None
 
 
@@ -119,6 +118,7 @@ async def test_the_week_to_book_counts_calls_the_home_part_and_the_weekend(
 async def test_last_week_is_offered_while_hours_are_open_there(
     hass, hass_ws_client, hass_storage, freezer, booked, open_
 ):
+    seed(hass_storage)
     await setup(hass, freezer, NOW)
     await work(hass, LAST_THU, "08:00", "15:00")
     if booked:
@@ -131,6 +131,21 @@ async def test_last_week_is_offered_while_hours_are_open_there(
         assert before["week_start"] == LAST_MON
         assert before["recorded_h"] == pytest.approx(7.0)
         assert before["booked_h"] == (5.0 if booked else None)
+
+
+@pytest.mark.parametrize(
+    ("start", "offered"), [(LAST_FRI, True), (MON, False), (THU, False)]
+)
+async def test_a_week_wholly_before_the_start_date_is_not_offered(
+    hass, hass_ws_client, hass_storage, freezer, start, offered
+):
+    seed(hass_storage, start=start)
+    await setup(hass, freezer, NOW)
+    await work(hass, LAST_THU, "08:00", "15:00")
+
+    before = (await booking_of(hass, hass_ws_client))["before"]
+
+    assert (before is not None) is offered
 
 
 async def test_only_the_week_before_the_shown_one_is_offered(
@@ -259,14 +274,16 @@ async def test_a_total_changed_meanwhile_stops_the_whole_save(
     assert stored(hass_storage, "bookings") == before
 
 
-async def test_the_sensors_count_booked_weeks_only(hass, hass_storage, freezer):
+async def test_the_total_counts_finished_weeks_and_a_booked_current_week(
+    hass, hass_storage, freezer
+):
     seed(hass_storage, start="2026-11-23")
     entry = await setup(hass, freezer, NOW)
     await work(hass, LAST_THU, "08:00", "15:00")
     await work(hass, MON, "08:00", "15:00")
 
     assert state(hass, entry, "booked_diff_week").state == "unknown"
-    assert float(state(hass, entry, "booked_diff_total").state) == 0
+    assert float(state(hass, entry, "booked_diff_total").state) == -7
 
     await book(hass, LAST_MON, "6:30")
     assert state(hass, entry, "booked_diff_week").state == "unknown"
@@ -289,15 +306,6 @@ async def test_the_total_difference_leaves_out_weeks_before_the_start_date(
     await book(hass, "2026-12-14", "3:00")
 
     assert float(state(hass, entry, "booked_diff_total").state) == 1.0
-
-
-async def test_the_booking_never_changes_the_balance(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, NOW)
-    before = state(hass, entry, "balance").state
-
-    await book(hass, MON, "99:00")
-
-    assert state(hass, entry, "balance").state == before
 
 
 async def remind(hass, freezer, hass_storage, last=True):
@@ -338,8 +346,7 @@ async def test_the_reminder_names_the_total_the_days_and_last_week(
         "Mo 7:00 \u00b7 Di 6:00",
         "Vorwoche: noch 3:25 h",
     ]
-    assert lines[3].startswith("Saldo ")
-    assert len(lines) == 4
+    assert len(lines) == 3
     assert [a["title"] for a in sent["data"]["actions"]] == [
         "Woche gebucht",
         "Öffnen",

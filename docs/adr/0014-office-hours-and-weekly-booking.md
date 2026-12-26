@@ -5,7 +5,11 @@
 
 All points were decided by the user on 2026-12-26 unless listed under „Not decided by the user“.
 
+(Partly replaced by 0018: crediting is replaced by 0018.)
+
 ## Decision
+(Replaced by 0018, except that a Bürotag is never free for Einsätze.)
+
 - A Bürotag can hold one number, the net hours in the office, stored on the Bürotag absence (`office_minutes`; older data loads without it). With hours the day has its normal target and office, home work and credited Einsatz count towards Ist, difference, week and Saldo. Without hours it stays out as decided on 2026-12-01. An entered 0 counts as entered; removing the hours puts the day out again; past days change only when hours are entered. Removing the Bürotag removes its hours.
 - Hours are entered in the panel, by `set_office_hours` / `delete_office_hours`, or by replying to the notification. The CSV has a column „Büro“ after „Gearbeitet“.
 - (Timing replaced by 0016.) Two hours after leaving the office zone a question is sent if the day is a Bürotag without hours. Returning cancels it, a later leaving starts it anew, and after it was sent a return and a new leaving resend it under the same tag. The deadline is stored in the tracker timers; one that fell due during downtime is sent at the start, one older than 24 h is dropped. If the person was in the zone when Home Assistant stopped and is outside at the start, it is armed two hours after the start. A Bürotag entered by hand without a zone visit asks nothing. The question names the day of the visit, also when the leaving falls after midnight. A downtime question for a day that ended more than 24 h before the start is not asked; the panel still shows „Bürozeit fehlt“. Entering hours elsewhere clears the notification, also after a restart. A reply to a question whose hours were entered meanwhile is refused and names the stored value; a refused reply for an older day does not replace a newer question. Entering a Bürotag again with „Trotzdem eintragen“ keeps its hours.

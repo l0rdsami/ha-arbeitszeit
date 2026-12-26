@@ -4,6 +4,8 @@
 - Date: 2026-12-16
 
 ## Decision
+(Partly replaced by 0018: no running balance, no Differenz, Büro, Soll or Korrektur columns.)
+
 - The file is written into the folder `arbeitszeit` of the local media directory, never under `/config/www`, which is served without a login. Home Assistant's media browser and its `/media` view serve only audio, video and images, so a CSV cannot be opened there; the panel downloads it instead through an authenticated view of the integration at `/api/arbeitszeit/export/<name>`. The panel command `arbeitszeit/export` creates the file and returns a path signed for 60 seconds, so the browser can download it without a header. The response is sent with `Cache-Control: no-store`: a proxy such as Cloudflare caches `.csv` files by default and could otherwise serve the file after the signature has expired. The view serves only names of the form `arbeitszeit_<from>_<to>.csv` and refuses everything else, so no path leaves the folder.
 - Every figure comes from the ledger. `Ledger.export_days` returns the day figures plus the first start, the last end, the deducted breaks and the running balance of each day, computed in one pass from the closing balance before the first day; calling `closing_balance` per row would take quadratic time for a year. A session over midnight is cut at midnight, and the end of the first day shows 24:00.
 - A Bürotag shows its home-office hours as worked and as Ist, has an empty Differenz and does not move the balance, as in the ledger. Abweichung is booked minus tracked, as in the panel; days without a booking have empty cells.

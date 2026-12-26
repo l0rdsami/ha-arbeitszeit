@@ -16,7 +16,7 @@ from .core.model import BreakStatus
 from .core.tracker import ANSWERS, ActionKind
 from .engine import signal_values
 from .export import PERIODS, SIGNED_FOR, URL
-from .sensor import h, iso, period
+from .sensor import iso, period
 from .texts import refusal
 
 if TYPE_CHECKING:
@@ -166,14 +166,12 @@ async def ws_set_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict
         vol.Optional("no_credit"): cv.boolean,
         vol.Optional("employer_credit_hours"): cv.string,
         vol.Optional("clear_employer_credit"): cv.boolean,
-        vol.Optional("credit_next_day"): cv.boolean,
         vol.Optional("shown"): {
             vol.Optional("start"): str,
             vol.Optional("end"): str,
             vol.Optional("note"): str,
             vol.Optional("no_credit"): bool,
             vol.Optional("employer_minutes"): vol.Any(None, _whole),
-            vol.Optional("credit_next_day"): vol.Any(None, bool),
         },
     }
 )
@@ -260,8 +258,6 @@ async def ws_summary(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
         "running_since": iso(session and session.start),
         "today": _figures(s.today),
         "week": _figures(s.week),
-        "balance_h": h(s.balance),
-        "balance_incl_today_h": h(s.balance_incl_today),
     }
 
 

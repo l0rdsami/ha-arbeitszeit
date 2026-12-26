@@ -187,7 +187,6 @@ export const viewStyles = css`
   }
   arbeitszeit-session-editor,
   arbeitszeit-day-entry,
-  arbeitszeit-balance,
   arbeitszeit-week-menu {
     display: block;
   }
@@ -205,9 +204,6 @@ export const viewStyles = css`
   .menu h3 {
     font-size: 15px;
     margin: 0 0 8px;
-  }
-  .menu form {
-    margin-top: 16px;
   }
   .fields {
     display: flex;
@@ -231,6 +227,23 @@ export const viewStyles = css`
   }
   .booked {
     margin: -4px 12px 8px;
+  }
+  .az .short button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+  }
+  .short {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 12px 8px;
+  }
+  .az button:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
   .hours {
     display: flex;
@@ -304,16 +317,6 @@ export const viewStyles = css`
   .detail .status {
     padding: 6px 0 0;
   }
-  .az button.link {
-    min-height: 44px;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    text-decoration: underline dotted;
-    cursor: pointer;
-  }
 
   @container (max-width: 420px) {
     .axis,
@@ -322,10 +325,6 @@ export const viewStyles = css`
       column-gap: 8px;
       padding-left: 8px;
       padding-right: 8px;
-    }
-    .figures strong,
-    .figures .meta {
-      display: block;
     }
     .detail {
       padding-left: 8px;

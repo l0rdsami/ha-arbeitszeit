@@ -171,4 +171,7 @@ async def test_the_notification_names_the_menu_entry_that_undoes_the_buerotag(
     await run_to(hass, freezer, "09:01")
 
     (message,) = [c.data["message"] for c in phone if "Bürotag" in c.data["message"]]
-    assert message.endswith("Rückgängig über „Abwesenheit oder Bürotag“.")
+    assert message == (
+        "Bürotag erkannt: 07.12. hat kein Soll. "
+        "Rückgängig über „Abwesenheit oder Bürotag“."
+    )

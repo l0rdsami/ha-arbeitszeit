@@ -53,19 +53,6 @@ def test_hours_are_parsed_to_minutes(text, minutes):
 
 
 @pytest.mark.parametrize(
-    ("text", "minutes"),
-    [("-0:30", -30), ("+2:00", 120), ("-1,5", -90), ("2", 120)],
-)
-def test_signed_hours_are_parsed_when_negative_is_allowed(text, minutes):
-    assert parse_hours(text, allow_negative=True) == minutes
-
-
-def test_a_signed_fraction_without_a_leading_digit_is_parsed():
-    assert parse_hours("-,5", allow_negative=True) == -30
-    assert parse_hours("+.5", allow_negative=True) == 30
-
-
-@pytest.mark.parametrize(
     "text",
     [
         "abc",
@@ -85,7 +72,7 @@ def test_a_signed_fraction_without_a_leading_digit_is_parsed():
 )
 def test_unparseable_hours_are_rejected(text):
     with pytest.raises(ValidationError) as err:
-        parse_hours(text, allow_negative=True)
+        parse_hours(text)
     assert err.value.key == "invalid_hours"
 
 

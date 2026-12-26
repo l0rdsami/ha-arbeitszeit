@@ -7,7 +7,6 @@ from custom_components.arbeitszeit.core.ledger import Ledger
 from custom_components.arbeitszeit.core.model import (
     Absence,
     AbsenceKind,
-    Adjustment,
     BalanceBase,
     Booking,
     Break,
@@ -65,7 +64,7 @@ def ledger(sessions=(), **kw):
     kw.setdefault("schedules", [STANDARD])
     kw.setdefault("tz", TZ)
     kw.setdefault("now", NOW)
-    kw.setdefault("base", BalanceBase(start_date=MON, start_minutes=0))
+    kw.setdefault("base", BalanceBase(start_date=MON))
     return Ledger(sessions=list(sessions), **kw)
 
 
@@ -92,17 +91,12 @@ OCT24, OCT25, OCT26 = (date(2026, 10, d) for d in (24, 25, 26))
 FULL_DST = dst(
     datetime(2026, 10, 24, 22, tzinfo=UTC), datetime(2026, 10, 25, 23, tzinfo=UTC)
 )
-SHIFT = {"schedules": [STANDARD, NEW], "base": BalanceBase(date(2026, 2, 1), 0)}
-CROSS_NEXT = [einsatz(MON, 20, 1, end_day=TUE, credit_next_day=True)]
-CROSS_FIRST = [einsatz(MON, 20, 1, end_day=TUE, credit_next_day=False)]
-CROSS_EMPLOYER = [
-    einsatz(MON, 20, 1, end_day=TUE, credit_next_day=True, employer_credit_minutes=30)
-]
-LATE = [work(MON, 8, 14), einsatz(MON, 20, (23, 30), credit_next_day=False)]
-DAY_LONG_FIRST = [einsatz(MON, 23, (22, 30), end_day=TUE, credit_next_day=False)]
-DAY_LONG_NEXT = [einsatz(MON, 23, (22, 30), end_day=TUE, credit_next_day=True)]
-THREE_DAYS = [einsatz(MON, 20, 2, end_day=WED, credit_next_day=False)]
-HOURS_26 = [einsatz(MON, 21, 23, end_day=TUE, credit_next_day=False)]
+SHIFT = {"schedules": [STANDARD, NEW], "base": BalanceBase(date(2026, 2, 1))}
+CROSS = [einsatz(MON, 20, 1, end_day=TUE)]
+CROSS_EMPLOYER = [einsatz(MON, 20, 1, end_day=TUE, employer_credit_minutes=30)]
+LATE = [work(MON, 8, 14), einsatz(MON, 20, (23, 30))]
+DAY_LONG = [einsatz(MON, 23, (22, 30), end_day=TUE)]
+THREE_DAYS = [einsatz(MON, 20, 2, end_day=WED)]
 
 
 @pytest.mark.parametrize(
@@ -112,25 +106,25 @@ HOURS_26 = [einsatz(MON, 21, 23, end_day=TUE, credit_next_day=False)]
             [work(MON, 8, 15)],
             {},
             MON,
-            {"worked": h(7), "target": h(7), "credited": h(7), "delta": h(0)},
+            {"worked": h(7), "target": h(7), "credited": h(7)},
         ),
         (
             [work(MON, 8, (14, 30)), einsatz(MON, 18, 20)],
             {},
             MON,
-            {"einsatz": h(2), "credit": h(0, 30), "credited": h(7), "delta": h(0)},
+            {"einsatz": h(2), "credit": h(0, 30), "credited": h(7)},
         ),
         (
             [work(MON, 8, 16), einsatz(MON, 18, 19)],
             {},
             MON,
-            {"worked": h(8), "einsatz": h(1), "credit": h(0), "delta": h(1)},
+            {"worked": h(8), "einsatz": h(1), "credit": h(0)},
         ),
         (
             [einsatz(date(2026, 12, 25), 10, 13)],
             {"holidays": frozenset({date(2026, 12, 25)})},
             date(2026, 12, 25),
-            {"target": h(0), "einsatz": h(3), "credit": h(0), "delta": h(0)},
+            {"target": h(0), "einsatz": h(3), "credit": h(0)},
         ),
         ([work(MON, 22, 2, end_day=TUE)], {}, MON, {"worked": h(2)}),
         ([work(MON, 22, 2, end_day=TUE)], {}, TUE, {"worked": h(2)}),
@@ -155,10 +149,15 @@ HOURS_26 = [einsatz(MON, 21, 23, end_day=TUE, credit_next_day=False)]
             [work(MON, 8, (14, 30)), einsatz(MON, 18, 20)],
             {"crediting": False},
             MON,
-            {"credit": h(0), "credited": h(6, 30), "delta": -h(0, 30)},
+            {"credit": h(0), "credited": h(6, 30)},
         ),
-        ([einsatz(MON, 20, (23, 30))], {}, MON, {"einsatz": h(2), "credit": h(0)}),
-        ([einsatz(MON, 20, (23, 30))], {}, TUE, {"einsatz": h(1, 30), "credit": h(0)}),
+        ([einsatz(MON, 20, (23, 30))], {}, MON, {"einsatz": h(2), "credit": h(2)}),
+        (
+            [einsatz(MON, 20, (23, 30))],
+            {},
+            TUE,
+            {"einsatz": h(1, 30), "credit": h(1, 30)},
+        ),
         ([einsatz(FRI, (22, 30), 1, end_day=SAT)], {}, FRI, {"einsatz": h(0)}),
         (
             [einsatz(FRI, (22, 30), 1, end_day=SAT)],
@@ -170,13 +169,13 @@ HOURS_26 = [einsatz(MON, 21, 23, end_day=TUE, credit_next_day=False)]
             [work(MON, 8, (14, 30)), einsatz(MON, 18, 20, no_credit=True)],
             {},
             MON,
-            {"credited": h(6, 30), "delta": -h(0, 30)},
+            {"credited": h(6, 30)},
         ),
         (
             [work(MON, 8, (14, 30)), einsatz(MON, 18, 20, employer_credit_minutes=60)],
             {},
             MON,
-            {"credit": h(1), "credited": h(7, 30), "delta": h(0, 30)},
+            {"credit": h(1), "credited": h(7, 30)},
         ),
         (
             [
@@ -192,25 +191,20 @@ HOURS_26 = [einsatz(MON, 21, 23, end_day=TUE, credit_next_day=False)]
             [work(MON, 8, (14, 30)), einsatz(MON, 18, 20, confirmed=False)],
             {},
             MON,
-            {"einsatz": h(2), "credit": h(0), "delta": -h(0, 30)},
+            {"einsatz": h(2), "credit": h(0)},
         ),
-        (CROSS_NEXT, {}, TUE, {"einsatz": h(5), "credit": h(5)}),
-        (CROSS_NEXT, {}, MON, {"einsatz": h(0), "credit": h(0)}),
-        (CROSS_FIRST, {}, MON, {"einsatz": h(5), "credit": h(5)}),
-        (CROSS_FIRST, {}, TUE, {"credit": h(0)}),
+        (CROSS, {}, MON, {"einsatz": h(2), "credit": h(2)}),
+        (CROSS, {}, TUE, {"einsatz": h(3), "credit": h(3)}),
         (CROSS_EMPLOYER, {}, TUE, {"credit": h(0, 30)}),
         (CROSS_EMPLOYER, {}, MON, {"credit": h(0)}),
-        (LATE, {}, MON, {"credit": h(1), "credited": h(7), "einsatz": h(3, 30)}),
-        (LATE, {}, TUE, {"credit": h(0), "einsatz": h(0)}),
-        (DAY_LONG_FIRST, {}, MON, {"credit": h(7)}),
-        (DAY_LONG_FIRST, {}, TUE, {"credit": h(0)}),
-        (DAY_LONG_NEXT, {}, TUE, {"credit": h(7)}),
-        (DAY_LONG_NEXT, {}, MON, {"credit": h(0)}),
-        (THREE_DAYS, {}, MON, {"credit": h(0)}),
-        (THREE_DAYS, {}, TUE, {"credit": h(0)}),
-        (THREE_DAYS, {}, WED, {"credit": h(0)}),
-        (HOURS_26, {}, MON, {"credit": h(0)}),
-        (HOURS_26, {}, TUE, {"credit": h(0)}),
+        (LATE, {}, MON, {"credit": h(1), "credited": h(7), "einsatz": h(2)}),
+        (LATE, {}, TUE, {"credit": h(1, 30), "einsatz": h(1, 30)}),
+        (DAY_LONG, {}, TUE, {"credit": h(7)}),
+        (DAY_LONG, {}, WED, {"credit": h(0, 30)}),
+        (DAY_LONG, {}, MON, {"credit": h(0)}),
+        (THREE_DAYS, {}, MON, {"credit": h(2)}),
+        (THREE_DAYS, {}, TUE, {"credit": h(7)}),
+        (THREE_DAYS, {}, WED, {"credit": h(4)}),
         (with_break(BreakStatus.DEDUCTED), {}, MON, {"worked": h(7, 20)}),
         (with_break(BreakStatus.KEPT), {}, MON, {"worked": h(8)}),
         (with_break(BreakStatus.PENDING), {}, MON, {"worked": h(8)}),
@@ -223,167 +217,15 @@ def test_the_day_values(sessions, kw, day, expected):
 
 
 @pytest.mark.parametrize(
-    ("sessions", "kw", "manual", "needs_day"),
-    [
-        (THREE_DAYS, {}, THREE_DAYS, []),
-        (HOURS_26, {}, HOURS_26, []),
-        (DAY_LONG_NEXT, {}, [], []),
-        (
-            [
-                waiting := einsatz(MON, 20, 1, end_day=TUE),
-                einsatz(WED, 18, 20),
-                einsatz(THU, 20, 1, end_day=FRI, credit_next_day=False),
-                einsatz(WED, 20, 1, end_day=THU, no_credit=True),
-                einsatz(THU, 20, 1, end_day=FRI, confirmed=False),
-            ],
-            {},
-            [],
-            [waiting],
-        ),
-        (
-            [
-                opened := Session(
-                    id="open", kind=SessionKind.EINSATZ, start=local(MON, 20)
-                )
-            ],
-            {"now": datetime(2026, 12, 7, 21, 0, tzinfo=TZ)},
-            [],
-            [],
-        ),
-        ([opened], {"now": datetime(2026, 12, 7, 23, 0, tzinfo=TZ)}, [], [opened]),
-    ],
-)
-def test_which_calls_need_a_credit_day_or_manual_handling(
-    sessions, kw, manual, needs_day
-):
-    led = ledger(sessions, **kw)
-
-    assert led.needs_manual_handling() == manual
-    assert led.needs_credit_day() == needs_day
-
-
-@pytest.mark.parametrize(
-    ("sessions", "kw", "balance", "incl_today"),
-    [
-        (
-            [
-                work(MON, 8, 16),
-                Session(id="open", kind=SessionKind.WORK, start=local(TUE, 8)),
-            ],
-            {
-                "now": datetime(2026, 12, 8, 13, 0, tzinfo=TZ),
-                "base": BalanceBase(MON, 30),
-            },
-            h(1, 30),
-            -h(0, 30),
-        ),
-        (
-            [work(date(2026, 12, 4), 8, 10), work(MON, 8, 15)],
-            {
-                "now": TUE_NOON,
-                "adjustments": [
-                    Adjustment(
-                        id="x1", date=date(2026, 12, 3), minutes=60, reason="old"
-                    ),
-                    Adjustment(id="x2", date=MON, minutes=15, reason="fix"),
-                ],
-            },
-            h(0, 15),
-            None,
-        ),
-        (
-            [work(TUE, 8, 15)],
-            {
-                "now": datetime(2026, 12, 8, 16, 0, tzinfo=TZ),
-                "base": BalanceBase(TUE, 0),
-                "adjustments": [
-                    Adjustment(id="t", date=TUE, minutes=120, reason="fix")
-                ],
-            },
-            h(2),
-            h(2),
-        ),
-        (
-            [],
-            {
-                "now": datetime(2026, 12, 7, 12, 0, tzinfo=TZ),
-                "base": BalanceBase(TUE, 0),
-            },
-            h(0),
-            h(0),
-        ),
-        (
-            [],
-            {
-                "now": datetime(2026, 12, 7, 12, 0, tzinfo=TZ),
-                "base": BalanceBase(TUE, 90),
-            },
-            h(1, 30),
-            h(1, 30),
-        ),
-        (
-            [work(MON, 8, 11)],
-            {"now": datetime(2026, 12, 7, 12, 0, tzinfo=TZ)},
-            h(0),
-            -h(4),
-        ),
-        ([work(MON, 8, (15, 40))], {"now": TUE_NOON}, h(0, 40), None),
-        (
-            [work(MON, 8, (15, 40))],
-            {"now": TUE_NOON, "bookings": [Booking(date=MON, minutes=300)]},
-            h(0, 40),
-            None,
-        ),
-        (
-            [work(d, 8, 15) for d in (TUE, WED, THU, FRI)],
-            {"now": SAT_NOON, "absences": [absence(MON, AbsenceKind.GLEITTAG)]},
-            -h(7),
-            None,
-        ),
-        (
-            [work(MON, 8, 10), *full_week(skip=(MON,))],
-            {"now": SAT_NOON, "absences": [absence(MON, AbsenceKind.BUEROTAG)]},
-            h(0),
-            None,
-        ),
-    ],
-)
-def test_the_balance(sessions, kw, balance, incl_today):
-    led = ledger(sessions, **kw)
-
-    prior, incl = led.balances()
-    assert prior == balance
-    if incl_today is not None:
-        assert incl == incl_today
-
-
-def test_a_buerotag_is_left_out_of_the_week_and_a_gleittag_costs_the_target():
-    led = ledger(
-        [work(MON, 8, 10), *full_week(skip=(MON, TUE))],
-        absences=[
-            absence(MON, AbsenceKind.BUEROTAG),
-            absence(TUE, AbsenceKind.GLEITTAG),
-        ],
-        now=SAT_NOON,
-    )
-
-    assert led.day(MON).excluded
-    assert led.day(MON).worked == h(2)
-    assert (led.day(TUE).target, led.day(TUE).delta) == (h(7), -h(7))
-    week = led.period(led.week_days(MON))
-    assert (week.credited, week.target) == (h(21), h(28))
-
-
-@pytest.mark.parametrize(
     ("sessions", "kw", "diff"),
     [
         (
-            [work(MON, 8, 12)],
+            [work(MON, 8, 12), work(TUE, 8, 9)],
             {
                 "absences": [absence(MON, AbsenceKind.BUEROTAG)],
                 "bookings": [Booking(date=MON, minutes=180)],
             },
-            -h(1),
+            -h(2),
         ),
         (
             [work(MON, 8, 12), einsatz(MON, 18, 19, employer_credit_minutes=60)],
@@ -412,19 +254,6 @@ def test_the_booked_difference_is_the_week_total_minus_the_week(sessions, kw, di
     assert led.booked_diff(MON) == diff
 
 
-def test_booked_diff_total_counts_booked_weeks_from_the_start_date():
-    led = ledger(
-        [work(MON, 8, (15, 30)), work(date(2026, 12, 14), 8, 15)],
-        bookings=[
-            Booking(date=date(2026, 11, 23), minutes=600),
-            Booking(date=MON, minutes=480),
-            Booking(date=date(2026, 12, 14), minutes=450),
-        ],
-        now=datetime(2026, 12, 15, 12, 0, tzinfo=TZ),
-    )
-    assert led.booked_diff_total() == h(1)
-
-
 def test_week_runs_monday_to_sunday_and_sums_credited_time():
     led = ledger(
         [
@@ -438,7 +267,6 @@ def test_week_runs_monday_to_sunday_and_sums_credited_time():
     assert week.worked == h(11)
     assert week.credited == h(11)
     assert week.target == h(35)
-    assert week.delta == -h(24)
 
 
 def test_month_sums_the_calendar_month():

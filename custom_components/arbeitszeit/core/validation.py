@@ -26,10 +26,10 @@ class ValidationError(Exception):
 
 
 MAX_BOOKING_MINUTES = 168 * 60
-MAX_OFFICE_MINUTES = 24 * 60
+MAX_CREDIT_MINUTES = 24 * 60
 
 
-def parse_hours(text: str, *, allow_negative: bool = False) -> int:
+def parse_hours(text: str) -> int:
     value = text.strip()
     if clock := _CLOCK.fullmatch(value):
         sign, hh, mm = clock.groups()
@@ -43,20 +43,18 @@ def parse_hours(text: str, *, allow_negative: bool = False) -> int:
     else:
         raise ValidationError("invalid_hours", value=text)
     if sign == "-" and minutes:
-        if not allow_negative:
-            raise ValidationError("negative_hours", value=text)
-        return -minutes
+        raise ValidationError("negative_hours", value=text)
     return minutes
 
 
-def check_booking_minutes(
-    minutes: int,
-    text: str,
-    key: str = "booking_too_long",
-    limit: int = MAX_BOOKING_MINUTES,
-) -> None:
-    if minutes > limit:
-        raise ValidationError(key, value=text)
+def check_booking_minutes(minutes: int, text: str) -> None:
+    if minutes > MAX_BOOKING_MINUTES:
+        raise ValidationError("booking_too_long", value=text)
+
+
+def check_credit_minutes(minutes: int, text: str) -> None:
+    if minutes > MAX_CREDIT_MINUTES:
+        raise ValidationError("credit_too_long", value=text)
 
 
 def check_times(start: datetime, end: datetime | None) -> None:
@@ -162,13 +160,6 @@ def check_absence(
     busy = [d for d in days if _has_session(sessions, d, tz, now)]
     if busy:
         raise ValidationError("absence_session_conflict", days=_dates(busy))
-
-
-def check_credit_day(crosses_cutoff: bool, *, too_long: bool = False) -> None:
-    if too_long:
-        raise ValidationError("credit_day_too_long")
-    if not crosses_cutoff:
-        raise ValidationError("credit_day_not_applicable")
 
 
 def _has_session(

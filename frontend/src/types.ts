@@ -19,10 +19,9 @@ export interface SessionView {
   confirmed: boolean;
   no_credit: boolean;
   employer_minutes: number | null;
-  crosses_cutoff: boolean;
-  too_long: boolean;
   credit_date: string | null;
-  credit_question: boolean;
+  open?: boolean;
+  estimated?: boolean;
   credited_h: number | null;
   lasted_h: number | null;
   breaks: BreakView[];
@@ -31,6 +30,7 @@ export interface CarriedCall {
   date: string;
   start_time: string;
   hours: number;
+  estimated?: boolean;
 }
 export interface GapView {
   break_id: string;
@@ -47,11 +47,6 @@ export interface BlockView {
   to: number;
   gaps: GapView[];
 }
-export interface Correction {
-  id: string;
-  hours: number;
-  reason: string;
-}
 export interface AbsenceRange {
   first: string;
   last: string;
@@ -62,13 +57,9 @@ export interface DayView {
   target_h: number;
   worked_h: number;
   einsatz_credit_h: number;
-  office_h: number | null;
-  recorded_h: number;
-  before_start: boolean;
   absence: string | null;
   absence_range: AbsenceRange | null;
   holiday: string | null;
-  corrections: Correction[];
   carried: CarriedCall[];
   blocks: BlockView[];
   sessions: SessionView[];
@@ -89,14 +80,12 @@ export interface PendingBreak {
   end_time: string;
 }
 export interface EinsatzQuestion {
-  kind: "credit_day" | "unconfirmed";
+  kind: "open" | "unconfirmed" | "credit_day";
+  estimate_h?: number;
   session_id: string;
   date: string;
   start_time: string;
   end_time: string;
-}
-export interface StoredCorrection extends Correction {
-  date: string;
 }
 export type Status = "inaktiv" | "arbeitet" | "weg" | "nachfrage" | "einsatz";
 export interface Running {
@@ -128,12 +117,13 @@ export interface WeekData extends Current {
   week_end: string;
   today: string;
   crediting: boolean;
-  balance_h: number;
-  balance_start: { date: string; hours: number };
-  corrections: StoredCorrection[];
+  total?: {
+    booked_h: number;
+    worked_h: number;
+    open_weeks: { week_start: string; open_h: number }[];
+  };
   einsatz_questions: EinsatzQuestion[];
   totals: Figures;
-  difference_h: number | null;
   days: DayView[];
   planned?: Planned[];
   booking?: Booking;
@@ -163,15 +153,13 @@ export interface Hass {
 export interface Figures {
   worked_h: number;
   credit_h: number;
+  estimated_h?: number;
   target_h: number;
-  delta_h: number;
 }
 export interface SummaryData extends Current {
   running_since: string | null;
   today: Figures;
   week: Figures;
-  balance_h: number;
-  balance_incl_today_h: number;
 }
 export interface DetectionData {
   verdict: "arbeit" | "pc_aktiv" | "unbekannt" | "keine_arbeit";

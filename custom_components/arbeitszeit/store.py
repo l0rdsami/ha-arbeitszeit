@@ -10,7 +10,7 @@ from homeassistant.util import dt as dt_util
 
 from .core import learner_codec
 from .core.detection import Calibration, LearnerState
-from .core.model import Booking, Session, StoreData
+from .core.model import Booking, Session, StoreData, TrackerSnapshot
 from .core.schedule import week_start
 
 if TYPE_CHECKING:
@@ -69,6 +69,10 @@ def _dec(tp: Any, value: Any) -> Any:
     if isinstance(tp, type) and is_dataclass(tp):
         if tp is Session and "end" not in value:
             raise KeyError("end")
+        if tp is TrackerSnapshot and "timers" in value:
+            timers = dict(value["timers"])
+            timers.pop("office_ask", None)
+            value = {**value, "timers": timers}
         return tp(**_dec_fields(tp, value))
     if isinstance(tp, type):
         if issubclass(tp, datetime):

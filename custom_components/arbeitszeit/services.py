@@ -53,21 +53,8 @@ SERVICES: dict[str, dict] = {
         Opt("content_transfer_encoding", default=""): cv.string,
     },
     "delete_absence": {**DATE, Opt("whole_range", default=False): cv.boolean},
-    "delete_adjustment": {Req("id"): cv.string},
-    "adjust_balance": {
-        Req("hours"): cv.string,
-        Req("reason"): cv.string,
-        Opt("date"): cv.date,
-    },
     "book_week": {**DATE, Req("hours"): cv.string},
     "delete_week_booking": DATE,
-    "set_office_hours": {
-        **DATE,
-        Req("hours"): cv.string,
-        Opt("force", default=False): cv.boolean,
-        Opt("replaces"): _choice(AbsenceKind),
-    },
-    "delete_office_hours": DATE,
     "export": {
         Req("period"): vol.In(PERIODS),
         Opt("from"): cv.date,
@@ -78,7 +65,6 @@ SERVICES: dict[str, dict] = {
         **SESSION_ID,
         Opt("no_credit"): cv.boolean,
         Opt("employer_credit_hours"): cv.string,
-        Opt("credit_next_day"): cv.boolean,
         Opt("clear_employer_credit", default=False): cv.boolean,
     },
 }

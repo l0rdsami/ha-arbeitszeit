@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatDay,
-  formatDelta,
-  formatHours,
-  weekLabel,
-} from "../src/logic/format";
+import { formatDay, formatHours, weekLabel } from "../src/logic/format";
 describe("formatHours", () => {
   it.each([
     [7.25, "7:15"],
@@ -14,15 +9,6 @@ describe("formatHours", () => {
     [12.5, "12:30"],
   ])("%s h is %s", (hours, text) => {
     expect(formatHours(hours)).toBe(text);
-  });
-});
-describe("formatDelta", () => {
-  it("shows the sign, with a real minus", () => {
-    expect(formatDelta(0.2)).toBe("+0:12");
-    expect(formatDelta(-0.6667)).toBe("−0:40");
-  });
-  it("has no sign for zero", () => {
-    expect(formatDelta(0)).toBe("±0:00");
   });
 });
 describe("dates", () => {

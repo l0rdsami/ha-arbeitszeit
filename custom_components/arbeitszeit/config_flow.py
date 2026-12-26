@@ -24,7 +24,6 @@ from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
-    TextSelector,
     TimeSelector,
 )
 
@@ -46,7 +45,6 @@ from .const import (
 from .core.detection import RelearnPart
 from .core.model import BalanceBase, Schedule
 from .core.schedule import drop_version, holiday_default, put_version, week_start
-from .core.validation import ValidationError, parse_hours
 from .texts import translations
 
 if TYPE_CHECKING:
@@ -80,12 +78,11 @@ MAIN_MENU = [
     "notifications",
     "behaviour",
     "holidays",
-    "balance",
+    "start_date",
 ]
 MENUS = {
     "schedule": ["schedule_add", "schedule_edit", "schedule_delete"],
     "detection": ["detection_settings", "relearn", "learn_inputs"],
-    "balance": ["balance_start", "balance_reset"],
 }
 HOLIDAY_LABELS = {
     "Augsburger Friedensfest": "holiday_note_friedensfest",
@@ -144,11 +141,6 @@ def _sensor_fields(current: dict[str, Any]) -> dict:
 
 def _chosen_sensors(user_input: dict[str, Any]) -> dict[str, str]:
     return {key: user_input[key] for key in SENSORS if user_input.get(key)}
-
-
-def _clock(minutes: int) -> str:
-    sign = "-" if minutes < 0 else ""
-    return f"{sign}{abs(minutes) // 60}:{abs(minutes) % 60:02d}"
 
 
 def _holiday_label(name: str, note: str, texts: dict[str, str]) -> str:
@@ -426,40 +418,16 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         }
         return self._form("holidays", fields, description_placeholders={"notes": notes})
 
-    async def async_step_balance_start(self, user_input=None) -> ConfigFlowResult:
+    async def async_step_start_date(self, user_input=None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            try:
-                minutes = parse_hours(user_input["start_balance"], allow_negative=True)
-            except ValidationError as err:
-                errors["start_balance"] = err.key
-            else:
-                new = BalanceBase(date.fromisoformat(user_input["start_date"]), minutes)
-                if await self._saved(errors, self.runtime.set_balance_base(new)):
-                    return self._done()
-        base = self.runtime.data.balance_base or BalanceBase(self.runtime.today)
-        shown = user_input or {
-            "start_date": base.start_date.isoformat(),
-            "start_balance": _clock(base.start_minutes),
-        }
-        fields = {
-            _suggested(key, shown[key], vol.Required): selector
-            for key, selector in (
-                ("start_date", DateSelector()),
-                ("start_balance", TextSelector()),
-            )
-        }
-        return self._form("balance_start", fields, errors)
-
-    async def async_step_balance_reset(self, user_input=None) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            if not user_input["confirm"]:
-                errors["confirm"] = "confirm_required"
-            elif await self._saved(errors, self.runtime.reset_balance()):
+            day = date.fromisoformat(user_input["start_date"])
+            if await self._saved(errors, self.runtime.set_start(day)):
                 return self._done()
-        fields = {vol.Required("confirm", default=False): BooleanSelector()}
-        return self._form("balance_reset", fields, errors)
+        base = self.runtime.data.balance_base or BalanceBase(self.runtime.today)
+        shown = user_input or {"start_date": base.start_date.isoformat()}
+        key = _suggested("start_date", shown["start_date"], vol.Required)
+        return self._form("start_date", {key: DateSelector()}, errors)
 
 
 def _menu(step_id: str, options: list[str]):

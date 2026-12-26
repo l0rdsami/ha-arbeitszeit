@@ -19,7 +19,6 @@ from .core.model import (
     Absence,
     AbsenceKind,
     AbsenceSource,
-    Adjustment,
     BalanceBase,
     Booking,
     Break,
@@ -68,19 +67,23 @@ def hours(value: timedelta | None) -> float | None:
     return None if value is None else round(value.total_seconds() / 3600, 4)
 
 
+def open_weeks(weeks: list[tuple[date, timedelta]]) -> list[dict[str, Any]]:
+    return [{"week_start": m.isoformat(), "open_h": hours(o)} for m, o in weeks]
+
+
 @dataclass(frozen=True)
 class Summary:
     today: DayFigures
     week: PeriodFigures
     month: PeriodFigures
-    balance: timedelta
-    balance_incl_today: timedelta
+    month_absences: dict[str, int]
+    month_open: list[tuple[date, timedelta]]
     booked_diff_week: timedelta | None
     booked_diff_total: timedelta
+    open_weeks: list[tuple[date, timedelta]]
     week_days: list[DayFigures]
     open_session: Session | None
-    needs_credit_day: list[Session]
-    needs_manual: list[Session]
+    open_calls: list[Session]
     status: str
     away_since: datetime | None
 
@@ -220,13 +223,8 @@ class Runtime:
     async def set_reports(self, reports: ReportsSent) -> None:
         await self._commit(reports=reports)
 
-    async def set_balance_base(self, base: BalanceBase) -> None:
-        await self._commit(balance_base=base)
-
-    async def reset_balance(self) -> None:
-        today = self.today
-        counted = sum(a.minutes for a in self.data.adjustments if a.date == today)
-        await self._commit(balance_base=BalanceBase(today, -counted))
+    async def set_start(self, day: date) -> None:
+        await self._commit(balance_base=BalanceBase(day))
 
     def _holiday_names(self) -> dict[date, str]:
         return holiday_names(self.data.holidays, self.entry.options.get("holidays"))
@@ -248,7 +246,6 @@ class Runtime:
             base=self._base(),
             holidays=self._holidays(),
             absences=data.absences,
-            adjustments=data.adjustments,
             bookings=data.bookings,
             crediting=self.crediting,
         )
@@ -284,7 +281,7 @@ class Runtime:
         return {
             "counted_h": hours(fig.worked + fig.credit),
             "target_h": hours(fig.target),
-            "counting": not absent or fig.office is not None,
+            "counting": not absent,
         }
 
     def _planned(self) -> list[dict[str, Any]]:
@@ -374,21 +371,30 @@ class Runtime:
         ledger = self.ledger(dt_util.now())
         today = ledger.today
         week_days = ledger.week_days(today)
-        balance, balance_incl_today = ledger.balances()
         return Summary(
             today=ledger.day(today),
             week=ledger.period(week_days),
-            month=ledger.month(today),
-            balance=balance,
-            balance_incl_today=balance_incl_today,
+            month=ledger.month(today, ledger.start_date),
+            month_absences=self.absences_in(today, ledger.start_date),
+            month_open=ledger.open_weeks(today),
             booked_diff_week=ledger.booked_diff(week_start(today)),
             booked_diff_total=ledger.booked_diff_total(),
+            open_weeks=ledger.totals()[2],
             week_days=week_days,
             open_session=self.open_work(),
-            needs_credit_day=ledger.credit_questions(),
-            needs_manual=ledger.needs_manual_handling(),
+            open_calls=ledger.open_calls(),
             status=self.status(),
             away_since=self.engine and self.engine.snapshot.away_since,
+        )
+
+    def absences_in(self, month: date, since: date) -> dict[str, int]:
+        return dict(
+            Counter(
+                a.kind.value
+                for a in self.data.absences
+                if (a.date.year, a.date.month) == (month.year, month.month)
+                and a.date >= since
+            )
         )
 
     def week_booking(self, ledger: Ledger, monday: date) -> dict[str, Any]:
@@ -400,8 +406,11 @@ class Runtime:
                 "booked_h": hours(booked),
             }
 
-        last = week(monday - timedelta(days=7))
-        open_ = round(last["recorded_h"] * 60) > round((last["booked_h"] or 0) * 60)
+        previous = monday - timedelta(days=7)
+        last = week(previous)
+        open_ = previous >= week_start(ledger.start_date) and round(
+            last["recorded_h"] * 60
+        ) > round((last["booked_h"] or 0) * 60)
         return {**week(monday), "before": last if open_ else None}
 
     def week_view(self, any_day: date) -> dict[str, Any]:
@@ -412,34 +421,22 @@ class Runtime:
         sessions = sorted(self.data.sessions, key=lambda s: s.start)
         names = self._holiday_names()
         figures = ledger.week_days(monday)
-        asked = {s.id for s in ledger.credit_questions()}
-        start = ledger.start_date
+        asked = {s.id for s in ledger.open_calls()}
         days = [
             {
                 "date": fig.day.isoformat(),
                 "target_h": hours(fig.target),
                 "worked_h": hours(fig.worked),
                 "einsatz_credit_h": hours(fig.credit),
-                "office_h": hours(fig.office),
-                "recorded_h": hours(fig.recorded),
-                "before_start": fig.day < start,
                 "absence": absences.get(fig.day),
                 "absence_range": self._absence_range(fig.day),
                 "holiday": names.get(fig.day),
-                "corrections": [
-                    {
-                        "id": a.id,
-                        "hours": hours(timedelta(minutes=a.minutes)),
-                        "reason": a.reason,
-                    }
-                    for a in self.data.adjustments
-                    if a.date == fig.day
-                ],
                 "carried": [
                     {
                         "date": self._day_of(s.start),
                         "start_time": self._clock(s.start),
                         "hours": hours(part),
+                        "estimated": ledger.estimated(s),
                     }
                     for s, part in ledger.carried(fig.day)
                 ],
@@ -456,39 +453,33 @@ class Runtime:
             for fig in figures
         ]
         total = ledger.period(figures)
-        counted = [f for f in figures if f.day >= start]
         return {
             "week_start": monday.isoformat(),
             "week_end": (monday + timedelta(days=6)).isoformat(),
             "today": self.today.isoformat(),
             "crediting": self.crediting,
-            "balance_h": hours(ledger.balances()[0]),
-            "balance_start": {
-                "date": ledger.start_date.isoformat(),
-                "hours": hours(timedelta(minutes=self._base().start_minutes)),
-            },
-            "corrections": [
-                {
-                    "id": a.id,
-                    "date": a.date.isoformat(),
-                    "hours": hours(timedelta(minutes=a.minutes)),
-                    "reason": a.reason,
-                }
-                for a in sorted(self.data.adjustments, key=lambda a: a.date)
-            ],
+            "total": self._total(ledger),
             "einsatz_questions": self._einsatz_questions(ledger),
             "booking": self.week_booking(ledger, monday),
             "totals": {
                 "worked_h": hours(total.worked),
                 "credit_h": hours(total.credit),
+                "estimated_h": hours(total.estimated),
                 "target_h": hours(total.target),
-                "delta_h": hours(total.delta),
             },
-            "difference_h": hours(ledger.period(counted).delta) if counted else None,
             "days": days,
             "planned": self._planned(),
             "pending_breaks": self.pending_breaks(),
             "question": self.open_question(),
+        }
+
+    @staticmethod
+    def _total(ledger: Ledger) -> dict[str, Any]:
+        booked, worked, short = ledger.totals()
+        return {
+            "booked_h": hours(booked),
+            "worked_h": hours(worked),
+            "open_weeks": open_weeks(short),
         }
 
     def _base(self) -> BalanceBase:
@@ -507,7 +498,7 @@ class Runtime:
         }
 
     def _einsatz_questions(self, ledger: Ledger) -> list[dict[str, Any]]:
-        asked = [("credit_day", s) for s in ledger.credit_questions()]
+        asked = [("open", s) for s in ledger.open_calls()]
         asked += [
             ("unconfirmed", s)
             for s in self.data.sessions
@@ -520,6 +511,7 @@ class Runtime:
                 "date": self._day_of(s.start),
                 "start_time": self._clock(s.start),
                 "end_time": self._clock(s.end),
+                "estimate_h": hours(ledger.credited(s)),
             }
             for kind, s in sorted(asked, key=lambda item: item[1].start)
         ]
@@ -569,12 +561,13 @@ class Runtime:
             "alarm_unanswered": self._alarm_unanswered(s),
             "no_credit": s.no_credit,
             "employer_minutes": s.employer_credit_minutes,
-            "crosses_cutoff": call and ledger.crosses_cutoff(s),
-            "too_long": call and ledger.needs_manual(s),
             "credit_date": credit and credit.isoformat(),
-            "credit_question": s.id in asked,
+            "open": s.id in asked,
+            "estimated": call and ledger.estimated(s),
             "credited_h": hours(ledger.credited(s)) if call and s.end else None,
-            "lasted_h": hours(s.end - s.start) if call and s.end else None,
+            "lasted_h": hours(s.end.astimezone(UTC) - s.start.astimezone(UTC))
+            if call and s.end
+            else None,
             "breaks": [
                 {
                     "id": b.id,
@@ -838,7 +831,6 @@ class Runtime:
         current: Session,
         no_credit: bool | None = None,
         employer_credit_hours: str | None = None,
-        credit_next_day: bool | None = None,
         clear_employer_credit: bool = False,
     ) -> Session:
         if current.kind is not SessionKind.EINSATZ:
@@ -852,17 +844,14 @@ class Runtime:
             changes["employer_credit_minutes"] = None
         elif employer_credit_hours is not None:
             text = employer_credit_hours.strip()
-            changes["employer_credit_minutes"] = (
-                check.parse_hours(text) if text else None
-            )
-        if credit_next_day is None and not changes:
+            minutes = check.parse_hours(text) if text else None
+            changes["employer_credit_minutes"] = minutes
+            if minutes is not None:
+                check.check_credit_minutes(minutes, text)
+                changes["confirmed"] = True
+                changes.setdefault("no_credit", False)
+        if not changes:
             raise ValidationError("nothing_to_change")
-        if credit_next_day is not None:
-            ledger = self.ledger(dt_util.now())
-            check.check_credit_day(
-                ledger.crosses_cutoff(current), too_long=ledger.needs_manual(current)
-            )
-            changes["credit_next_day"] = credit_next_day
         return replace(current, **changes)
 
     async def _store_session(self, current: Session, edited: Session) -> None:
@@ -900,16 +889,44 @@ class Runtime:
     async def _store_edit(
         self, current: Session, edited: Session, finish: datetime | None
     ) -> None:
-        if finish is None:
+        confirms = edited.confirmed and not current.confirmed
+        if finish is None and not confirms:
             await self._store_session(current, edited)
             return
         engine = self.engine
+        if engine is None:
+            await self._commit(
+                sessions=self._replaced(edited), **self._confirmed_call(edited.id)
+            )
+            return
         mark = engine.checkpoint()
-        engine.put_session(edited)
-        if not engine.end_einsatz(finish):
-            engine.rollback(mark)
-            raise ValidationError("ends_with_alarm")
+        calls = engine.snapshot.calls
+        call = next(
+            (c for c in calls if c.session_id == edited.id and not c.confirmed), None
+        )
+        if confirms and call is not None:
+            engine.confirm_einsatz(call.alarm_at)
+        if finish is None:
+            engine.edit_call(edited)
+        else:
+            engine.put_session(edited)
+            if not engine.end_einsatz(finish):
+                engine.rollback(mark)
+                raise ValidationError("ends_with_alarm")
         await self._persist(mark)
+
+    def _confirmed_call(self, session_id: str) -> dict[str, Any]:
+        if (snapshot := self.data.snapshot) is None:
+            return {}
+        calls = tuple(
+            replace(c, confirmed=True) if c.session_id == session_id else c
+            for c in snapshot.calls
+        )
+        return (
+            {}
+            if calls == snapshot.calls
+            else {"snapshot": replace(snapshot, calls=calls)}
+        )
 
     @_translated
     async def edit_session(
@@ -940,14 +957,12 @@ class Runtime:
         )
 
     def _stored_values(self, s: Session) -> dict[str, Any]:
-        credit = self.ledger(dt_util.now()).credit_date(s)
         return {
             "start": self._stamp(s.start),
             "end": self._stamp(s.end),
             "note": s.note,
             "no_credit": s.no_credit,
             "employer_minutes": s.employer_credit_minutes,
-            "credit_next_day": credit and credit != self._local(s.start).date(),
         }
 
     def _conflicts(self, s: Session, shown: dict[str, Any]) -> list[dict[str, Any]]:
@@ -977,10 +992,6 @@ class Runtime:
         end, finish = self._split_end(current, start, end, note)
         retime = self._retimes(start, end, note)
         edited = self._retimed(current, start, end, note) if retime else current
-        if self._day_of(edited.start) != self._day_of(current.start):
-            edited = replace(edited, credit_next_day=None)
-        if "credit_next_day" in credit and _instants(edited) != _instants(current):
-            raise ValidationError("credit_day_after_save")
         if credit:
             edited = self._recredited(edited, **credit)
         await self._store_edit(current, edited, finish)
@@ -989,27 +1000,9 @@ class Runtime:
     async def confirm_session(self, session_id: str) -> None:
         if self._session(session_id).kind is not SessionKind.EINSATZ:
             raise ValidationError("not_einsatz")
-        calls = self.engine.snapshot.calls if self.engine else ()
-        call = next(
-            (c for c in calls if c.session_id == session_id and not c.confirmed), None
-        )
-        if call is not None:
-            await self.run_action(
-                lambda e: e.confirm_einsatz(call.alarm_at), lambda r: r == "confirmed"
-            )
         session = self._session(session_id)
-        changes: dict[str, Any] = {}
         if not session.confirmed:
-            changes["sessions"] = self._replaced(replace(session, confirmed=True))
-        if self.engine is None and (snapshot := self.data.snapshot) is not None:
-            stored = tuple(
-                replace(c, confirmed=True) if c.session_id == session_id else c
-                for c in snapshot.calls
-            )
-            if stored != snapshot.calls:
-                changes["snapshot"] = replace(snapshot, calls=stored)
-        if changes:
-            await self._commit(**changes)
+            await self._store_edit(session, replace(session, confirmed=True), None)
 
     @_translated
     async def set_break(self, break_id: str, deduct: bool, shown: str) -> None:
@@ -1073,7 +1066,6 @@ class Runtime:
         if not days:
             raise ValidationError("no_days_to_book")
         self._check_absence(days, kind, self.data.absences, force)
-        office = {a.date: a.office_minutes for a in self.data.absences}
         created = [
             Absence(
                 uuid.uuid4().hex,
@@ -1081,7 +1073,6 @@ class Runtime:
                 kind,
                 AbsenceSource.MANUAL,
                 note,
-                office.get(day) if kind is AbsenceKind.BUEROTAG else None,
             )
             for day in days
         ]
@@ -1187,22 +1178,6 @@ class Runtime:
         title = texts.get("mail_title", "Arbeitszeit")
         spawn_send(self.hass, self.entry, "mail notice", message, data, title)
 
-    @_translated
-    async def adjust_balance(
-        self, hours: str, reason: str, date: date | None = None
-    ) -> dict[str, Any]:
-        minutes = check.parse_hours(hours, allow_negative=True)
-        adjustment = Adjustment(uuid.uuid4().hex, date or self.today, minutes, reason)
-        await self._commit(adjustments=[*self.data.adjustments, adjustment])
-        return {}
-
-    @_translated
-    async def delete_adjustment(self, id: str) -> dict[str, Any]:
-        if all(a.id != id for a in self.data.adjustments):
-            raise ValidationError("adjustment_not_found")
-        await self._commit(adjustments=[a for a in self.data.adjustments if a.id != id])
-        return {}
-
     def _minutes(self, text: str) -> int:
         minutes = check.parse_hours(text)
         check.check_booking_minutes(minutes, text)
@@ -1249,69 +1224,6 @@ class Runtime:
         await self._set_weeks({monday: None})
         return {}
 
-    def office_missing(self, day: date) -> bool:
-        return any(
-            a.date == day
-            and a.kind is AbsenceKind.BUEROTAG
-            and a.office_minutes is None
-            for a in self.data.absences
-        )
-
-    def office_minutes(self, day: date) -> int | None:
-        return next(
-            (
-                a.office_minutes
-                for a in self.data.absences
-                if a.date == day and a.kind is AbsenceKind.BUEROTAG
-            ),
-            None,
-        )
-
-    async def _set_office(self, date: date, minutes: int | None) -> None:
-        await self._commit(
-            absences=[
-                replace(a, office_minutes=minutes) if a.date == date else a
-                for a in self.data.absences
-            ]
-        )
-
-    @_translated
-    async def set_office_hours(
-        self,
-        date: date,
-        hours: str,
-        force: bool = False,
-        replaces: AbsenceKind | None = None,
-        new: bool = True,
-    ) -> dict[str, Any]:
-        minutes = check.parse_hours(hours)
-        check.check_booking_minutes(
-            minutes, hours, "office_too_long", check.MAX_OFFICE_MINUTES
-        )
-        kinds = {a.date: a.kind for a in self.data.absences}
-        if replaces and kinds.get(date) not in (None, replaces):
-            raise ValidationError("absence_exists", days=date.strftime("%d.%m.%Y"))
-        if kinds.get(date) is AbsenceKind.BUEROTAG:
-            await self._set_office(date, minutes)
-            return {}
-        if not new:
-            raise ValidationError("not_buerotag")
-        if date > self.today:
-            raise ValidationError("office_in_future")
-        kind = AbsenceKind.BUEROTAG
-        allowed = force or replaces is not None
-        self._check_absence([date], kind, self.data.absences, allowed)
-        day = Absence(uuid.uuid4().hex, date, kind, office_minutes=minutes)
-        await self._book([a for a in self.data.absences if a.date != date], [day])
-        return {}
-
-    @_translated
-    async def delete_office_hours(self, date: date) -> dict[str, Any]:
-        if all(a.date != date or a.office_minutes is None for a in self.data.absences):
-            raise ValidationError("office_hours_not_found")
-        await self._set_office(date, None)
-        return {}
-
     @_translated
     async def export(self, period: str, **bounds: date) -> dict[str, Any]:
         path = await async_export(self, period, bounds.get("from"), bounds.get("to"))
@@ -1335,7 +1247,6 @@ class Runtime:
         session_id: str,
         no_credit: bool | None = None,
         employer_credit_hours: str | None = None,
-        credit_next_day: bool | None = None,
         clear_employer_credit: bool = False,
     ) -> dict[str, Any]:
         current = self._session(session_id)
@@ -1343,9 +1254,8 @@ class Runtime:
             current,
             no_credit,
             employer_credit_hours,
-            credit_next_day,
             clear_employer_credit,
         )
-        await self._commit(sessions=self._replaced(edited))
+        await self._store_edit(current, edited, None)
         label = self.label_of(current.id)
         return {"session": label}

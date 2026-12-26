@@ -18,7 +18,7 @@ import {
 } from "./fixtures";
 const PANEL_WEEK: WeekData = {
   ...WEEK,
-  totals: { worked_h: 7.5, credit_h: 0, target_h: 35, delta_h: -27.5 },
+  totals: { worked_h: 7.5, credit_h: 0, target_h: 35 },
   days: [
     day(0, { worked_h: 4, sessions: [session("s1")] }),
     ...[1, 2, 3, 4, 5, 6].map((i) => day(i)),
@@ -64,8 +64,8 @@ describe("the panel", () => {
     const shown = text(el);
     expect(shown).toContain("7.–13. Dezember");
     expect(shown).toContain("7:30");
-    expect(shown).toContain("von 35:00 h diese Woche");
-    expect(shown).toContain("Saldo bis gestern +3:30 h");
+    expect(shown).toContain("von 35:00 h");
+    expect(shown).not.toContain("Saldo");
   });
   it("navigates to the previous week", async () => {
     const hass = panelHass();

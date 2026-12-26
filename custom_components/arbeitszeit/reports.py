@@ -1,5 +1,4 @@
 import logging
-from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -20,7 +19,7 @@ from .const import (
 )
 from .core.model import ReportsSent, SessionKind
 from .core.schedule import week_start
-from .runtime import hours
+from .runtime import hours, open_weeks
 
 if TYPE_CHECKING:
     from . import ArbeitszeitConfigEntry
@@ -148,7 +147,7 @@ class Reporter:
                 due = max(due, max(ends) + timedelta(minutes=QUIET_MINUTES))
             if due <= now and due.astimezone(tz).date() == today:
                 figures = ledger.day(day)
-                if (figures.target and not figures.flex) or figures.credited:
+                if figures.target or figures.credited:
                     return day
         return None
 
@@ -163,7 +162,7 @@ class Reporter:
         working = [
             d
             for d in (monday + timedelta(days=i) for i in range(WORKDAYS))
-            if (f := ledger.day(d)).target and not f.flex
+            if ledger.day(d).target
         ]
         if not working:
             return None
@@ -174,37 +173,36 @@ class Reporter:
 
     def _daily(self, day: date, ledger) -> dict[str, Any]:
         figures = ledger.day(day)
+        week = ledger.period(ledger.week_days(day))
         return {
             "type": "daily",
             "date": day.isoformat(),
             "tracked_h": hours(figures.credited),
             "target_h": hours(figures.target),
-            "delta_h": None if figures.excluded else hours(figures.delta),
-            "balance_h": hours(ledger.closing_balance(day)),
+            "week_h": hours(week.credited),
+            "week_target_h": hours(week.target),
         }
 
     def _monthly(self, ledger) -> dict[str, Any]:
         first = _last_month(ledger.today)
-        period = ledger.month(first, ledger.start_date)
-        kinds = Counter(
-            a.kind.value
-            for a in self.runtime.data.absences
-            if _month(a.date) == _month(first) and a.date >= ledger.start_date
-        )
+        figures = ledger.month(first, ledger.start_date)
         return {
             "type": "monthly",
             "month": _month(first),
-            "tracked_h": hours(period.credited),
-            "target_h": hours(period.target),
-            "delta_h": hours(period.delta),
-            "balance_h": hours(
-                ledger.closing_balance(ledger.today.replace(day=1) - timedelta(days=1))
-            ),
-            "absences": dict(kinds),
-            "calls_without_credit_day": sum(
-                _month(s.start.astimezone(self.runtime.tz).date()) == _month(first)
-                for s in ledger.credit_questions()
-            ),
+            "worked_h": hours(figures.worked),
+            "einsatz_h": hours(figures.credit),
+            "einsatz_estimated_h": hours(figures.estimated),
+            "absences": self.runtime.absences_in(first, ledger.start_date),
+            "open_weeks": open_weeks(ledger.open_weeks(first)),
+            "open_calls": [
+                {
+                    "date": ledger.einsatz_date(c).isoformat(),
+                    "start": c.start.astimezone(self.runtime.tz).isoformat(),
+                    "end": c.end.astimezone(self.runtime.tz).isoformat(),
+                }
+                for c in sorted(ledger.open_calls(), key=lambda c: c.start)
+                if _month(ledger.einsatz_date(c)) == _month(first)
+            ],
         }
 
     def _reminder(self, week: str, ledger) -> dict[str, Any]:
@@ -216,16 +214,15 @@ class Reporter:
             "days": [
                 {
                     "datum": f.day.isoformat(),
-                    "erfasst_h": hours(f.recorded),
+                    "erfasst_h": hours(f.worked),
                     "buerotag": f.buerotag,
                     "laeuft": running and f.day == ledger.today,
                 }
                 for f in days
-                if f.day <= ledger.today and f.recorded
+                if f.day <= ledger.today and f.worked
             ],
             "week_h": hours(total.credited),
             "week_target_h": hours(total.target),
-            "balance_h": hours(ledger.balances()[0]),
             **self.runtime.week_booking(ledger, week_start(ledger.today)),
         }
 

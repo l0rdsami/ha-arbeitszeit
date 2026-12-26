@@ -227,28 +227,6 @@ async def test_credited_call_out_time_counts_as_worked_on_a_free_day(
     assert report.data["tracked_h"] == pytest.approx(1.0)
 
 
-async def test_the_report_names_the_hours_the_difference_and_the_balance(
-    hass, hass_storage, freezer
-):
-    seen = reports(hass)
-    phone = phone_of(hass)
-    await setup(hass, freezer, f"{MONDAY} 08:00", options=ON)
-    await call(hass, "adjust_balance", hours="3:28", reason="test")
-    await run_day(hass, freezer, "08:00", "15:12")
-
-    await move_to(hass, freezer, f"{MONDAY} 16:00")
-
-    (report,) = seen
-    assert report.data["tracked_h"] == pytest.approx(7.2)
-    assert report.data["target_h"] == pytest.approx(7.0)
-    assert report.data["delta_h"] == pytest.approx(0.2)
-    assert report.data["balance_h"] == pytest.approx(3 + 40 / 60, abs=1e-3)
-    message = phone[-1].data["message"]
-    assert "7:12" in message
-    assert "+0:12" in message
-    assert "+3:40" in message
-
-
 async def test_events_fire_without_a_script_and_nothing_is_pushed(
     hass, hass_storage, freezer
 ):
@@ -566,7 +544,6 @@ async def test_the_reminder_lists_the_days_and_the_week_summary(
     assert "2026-12-09" not in days
     assert data["week_h"] == pytest.approx(14.0)
     assert data["week_target_h"] == pytest.approx(28.0)
-    assert data["balance_h"] == pytest.approx(-1.0 - 6.0 + 0.0)
     assert data["recorded_h"] == pytest.approx(14.0)
     assert data["booked_h"] == pytest.approx(6.5)
     (pushed,) = phone
@@ -619,8 +596,7 @@ async def test_the_monthly_report_comes_on_the_1st_at_10_00(
 
     (report,) = [e for e in seen if e.data["type"] == "monthly"]
     assert report.data["month"] == "2026-11"
-    assert report.data["tracked_h"] == pytest.approx(7.0)
-    assert report.data["target_h"] == pytest.approx(7.0 * 19)
+    assert report.data["worked_h"] == pytest.approx(7.0)
     assert report.data["absences"] == {"urlaub": 2}
     assert any("November" in c.data["message"] for c in phone)
 
@@ -723,25 +699,6 @@ async def test_a_running_call_out_that_is_not_confirmed_holds_the_report_too(
     assert len(seen) == 1
 
 
-async def test_the_monthly_balance_is_the_one_at_the_end_of_the_month(
-    hass, hass_storage, freezer
-):
-    seen = reports(hass)
-    seed(
-        hass_storage,
-        **base_from("2026-11-30"),
-        adjustments=[
-            {"id": "j1", "date": "2026-12-01", "minutes": 120, "reason": "test"}
-        ],
-    )
-    await setup(hass, freezer, "2026-11-30 20:00")
-
-    await move_to(hass, freezer, "2026-12-01 10:00")
-
-    (report,) = [e for e in seen if e.data["type"] == "monthly"]
-    assert report.data["balance_h"] == pytest.approx(-7.0)
-
-
 async def test_a_session_across_midnight_counts_to_the_month_only_up_to_midnight(
     hass, hass_storage, freezer
 ):
@@ -761,7 +718,7 @@ async def test_a_session_across_midnight_counts_to_the_month_only_up_to_midnight
     await move_to(hass, freezer, "2026-12-01 10:00")
 
     (report,) = [e for e in seen if e.data["type"] == "monthly"]
-    assert report.data["balance_h"] == pytest.approx(2.0 - 7.0)
+    assert report.data["worked_h"] == pytest.approx(2.0)
 
 
 async def test_the_monthly_report_has_its_own_notification_tag(
@@ -774,13 +731,13 @@ async def test_the_monthly_report_has_its_own_notification_tag(
     await work(hass, freezer, "2026-12-01", "08:00", "09:00")
     await move_to(hass, freezer, "2026-12-01 16:00")
 
-    tags = [c.data["data"]["tag"] for c in phone if "Saldo" in c.data["message"]]
+    tags = [c.data["data"]["tag"] for c in phone if " h" in c.data["message"]]
 
     assert len(tags) >= 2
     assert tags[-1] != tags[-2]
 
 
-async def test_a_credited_call_out_on_a_day_with_no_target_has_a_row(
+async def test_a_credited_call_out_is_never_in_the_hours_to_book(
     hass, hass_storage, freezer
 ):
     seen = reminders(hass)
@@ -811,8 +768,8 @@ async def test_a_credited_call_out_on_a_day_with_no_target_has_a_row(
     await move_to(hass, freezer, f"{FRIDAY} 10:00")
 
     (reminder,) = seen
-    day = next(d for d in reminder.data["days"] if d["datum"] == "2026-12-09")
-    assert day["erfasst_h"] == pytest.approx(1.0)
+    assert [d["datum"] for d in reminder.data["days"]] == []
+    assert reminder.data["recorded_h"] == 0.0
 
 
 async def test_work_on_a_day_with_no_target_is_in_the_total_to_book(
@@ -846,7 +803,7 @@ async def test_work_on_a_day_with_no_target_is_in_the_total_to_book(
     await move_to(hass, freezer, f"{FRIDAY} 10:00")
 
     (reminder,) = seen
-    assert reminder.data["recorded_h"] == pytest.approx(3.0)
+    assert reminder.data["recorded_h"] == pytest.approx(2.0)
 
 
 MONDAY_WORK = {
@@ -938,24 +895,6 @@ async def test_a_call_that_ended_unconfirmed_still_starts_the_30_minutes(
     assert report.data["tracked_h"] == pytest.approx(4.0)
 
 
-async def test_the_daily_balance_is_the_one_at_the_end_of_the_reported_day(
-    hass, hass_storage, freezer
-):
-    seen = reports(hass)
-    seed(hass_storage, **base_from(MONDAY))
-    await setup(hass, freezer, f"{MONDAY} 14:00")
-    await call(hass, "start")
-    await move_to(hass, freezer, "2026-12-08 00:10")
-    await call(hass, "stop")
-    await call(hass, "adjust_balance", hours="2", reason="test", date="2026-12-08")
-
-    await move_to(hass, freezer, "2026-12-08 00:40")
-
-    (report,) = seen
-    assert report.data["date"] == MONDAY
-    assert report.data["balance_h"] == pytest.approx(3.0)
-
-
 async def test_a_week_of_flex_days_has_no_reminder(hass, hass_storage, freezer):
     seen = reminders(hass)
     await setup(hass, freezer, "2026-12-07 09:00")
@@ -1020,7 +959,7 @@ async def test_a_flex_day_with_work_is_reported_like_a_worked_day_off(
     assert len(seen) == 1
 
 
-async def test_the_monthly_report_counts_only_from_the_balance_start(
+async def test_the_monthly_report_counts_only_from_the_start_date(
     hass, hass_storage, freezer
 ):
     seen = reports(hass)
@@ -1037,9 +976,7 @@ async def test_the_monthly_report_counts_only_from_the_balance_start(
     await move_to(hass, freezer, "2026-12-01 10:00")
 
     (report,) = [e for e in seen if e.data["type"] == "monthly"]
-    assert report.data["target_h"] == pytest.approx(84.0)
-    assert report.data["delta_h"] == pytest.approx(-84.0)
-    assert report.data["balance_h"] == pytest.approx(-84.0)
+    assert report.data["worked_h"] == pytest.approx(0.0)
     assert report.data["absences"] == {}
 
 
@@ -1124,7 +1061,7 @@ async def test_the_monthly_report_writes_last_months_file_and_names_it_in_the_ev
     assert report.data["csv_path"] == str(media / "arbeitszeit" / name)
     rows = parsed(report.data["csv_path"])
     assert len(rows) == 31
-    assert rows[-1][:10] == [
+    assert rows[-1] == [
         "30.11.2026",
         "Mo",
         "",
@@ -1132,9 +1069,9 @@ async def test_the_monthly_report_writes_last_months_file_and_names_it_in_the_ev
         "15:00",
         "0,00",
         "7,00",
+        "0,00",
         "7,00",
         "",
-        "0,00",
     ]
 
 

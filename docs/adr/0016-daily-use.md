@@ -6,6 +6,8 @@
 All points were decided by the user on 2026-12-26 unless listed under „Decided by the planner or the implementer“.
 
 ## Decision
+(The office hours points are replaced by 0018; the status bar line and „Geplant“ stay.)
+
 - „Heute 5:20 h · noch 1:40 h“ stands in the status bar of the panel and the overview card, with the figures of today's row, also while another week is shown. It replaces the „Heute“ tile; `show_today` now switches the line.
 - „Bürozeit“ is in the day menu of every day up to today: the net hours make the day a Bürotag with these hours, wherever the user worked, as they may work at a location the zone does not know. Another absence on that day is replaced only after a confirmation, only that day, in one step. `set_office_hours` does the same and refuses without `force`.
 - The office hours question comes one hour after getting home, no longer two hours after leaving the office zone. Returning to the zone cancels it and the next homecoming starts it anew. The rest of 0014 stays.

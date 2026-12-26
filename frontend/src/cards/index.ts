@@ -16,18 +16,17 @@ const DEFINITIONS: Definition[] = [
     tag: "arbeitszeit-summary",
     card: ArbeitszeitSummaryCard,
     name: "Arbeitszeit: Übersicht",
-    description: "Heute, Woche und Saldo auf einen Blick.",
+    description: "Heute und Woche auf einen Blick.",
     switches: {
       show_today: "Heute anzeigen",
       show_week: "Woche anzeigen",
-      show_balance: "Saldo anzeigen",
     },
   },
   {
     tag: "arbeitszeit-week",
     card: ArbeitszeitWeekCard,
     name: "Arbeitszeit: Woche",
-    description: "Balken je Tag mit Soll-Linie und Einsatz-Anrechnung.",
+    description: "Balken je Tag mit Einsatz-Anrechnung.",
     switches: {
       show_einsatz: "Einsatz-Anrechnung anzeigen",
     },

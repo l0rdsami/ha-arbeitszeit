@@ -38,8 +38,6 @@ const call = (id: string, over: Record<string, unknown> = {}) =>
     date: "2026-12-08",
     start_time: "21:30",
     end_time: "22:30",
-    crosses_cutoff: true,
-    credit_question: true,
     ...over,
   });
 function weekWith(
@@ -126,7 +124,7 @@ describe("the timeline", () => {
   });
 });
 describe("the day rows", () => {
-  it("shows credited time, difference and absence", async () => {
+  it("shows hours and absence, nothing else", async () => {
     const { el } = await mount(
       weekWith({
         0: { worked_h: 5, einsatz_credit_h: 1 },
@@ -137,11 +135,11 @@ describe("the day rows", () => {
     const monday = t(q(el, '[data-day="2026-12-07"]'));
     expect(monday).toContain("Mo 7.");
     expect(monday).toContain("6:00");
-    expect(monday).toContain("−1:00");
+    expect(monday).not.toContain("−1:00");
     expect(t(q(el, '[data-day="2026-12-08"]'))).toContain("Urlaub");
     const today = t(q(el, '[data-day="2026-12-09"]'));
     expect(today).toContain("2:00");
-    expect(today).toContain("heute");
+    expect(today).not.toContain("noch");
     const later = t(q(el, '[data-day="2026-12-10"]'));
     expect(later).toContain("–");
     expect(later).not.toContain("−7:00");
@@ -268,41 +266,13 @@ describe("breaks", () => {
   });
 });
 describe("an Einsatz", () => {
-  it("offers both credit days when it crosses 22:00 and says when none is chosen", async () => {
-    const { el, hass } = await mount(
-      weekWith({ 1: { sessions: [call("c")] } }),
-    );
+  it("names the day it counts for and asks for none", async () => {
+    const counted = call("c", { credit_date: "2026-12-09" });
+    const { el } = await mount(weekWith({ 1: { sessions: [counted] } }));
     await openSession(el, "2026-12-08", "c");
     const editor = t(q(el, "[data-editor=c]"));
-    expect(editor).toContain("Noch nicht angerechnet");
-    expect(editor).toContain("Dienstag");
-    expect(editor).toContain("Mittwoch");
-    expect(input(el, "next-day-no").checked).toBe(false);
-    expect(input(el, "next-day-yes").checked).toBe(false);
-    check(el, "next-day-yes", true);
-    await press(el, "[data-action=save]");
-    expect(saves(hass)).toEqual([{ session_id: "c", credit_next_day: true }]);
-  });
-  it("names the day as text otherwise", async () => {
-    const { el } = await mount(
-      weekWith({
-        1: {
-          sessions: [
-            call("c", {
-              start_time: "23:00",
-              end_time: "23:30",
-              crosses_cutoff: false,
-              credit_date: "2026-12-09",
-            }),
-          ],
-        },
-      }),
-    );
-    await openSession(el, "2026-12-08", "c");
-    expect(t(q(el, "[data-editor=c]"))).toContain(
-      "Zählt für Mittwoch, höchstens bis zum Soll.",
-    );
-    expect(q(el, "[data-field=next-day-yes]")).toBeNull();
+    expect(editor).toContain("Zählt für Mittwoch.");
+    expect(editor).not.toContain("Anrechnungstag");
   });
   it("saves the credit switch, the employer's hours and the times together", async () => {
     const { el, hass } = await mount(
@@ -351,12 +321,6 @@ describe("an Einsatz", () => {
       type: "arbeitszeit/confirm_session",
       session_id: "c",
     });
-  });
-  it("says on the day that the credit day is missing", async () => {
-    const { el } = await mount(weekWith({ 1: { sessions: [call("c")] } }));
-    expect(t(q(el, '[data-day="2026-12-08"]'))).toContain(
-      "Anrechnungstag fehlt",
-    );
   });
 });
 describe("entering something for a day", () => {
@@ -467,26 +431,6 @@ describe("entering something for a day", () => {
     expect(input(el, "start").value).toBe("08:0");
   });
 });
-describe("the balance correction", () => {
-  it("sends hours, reason and day, and shows a refusal", async () => {
-    const { el, hass } = await mount();
-    await press(el, "[data-action=menu]");
-    await press(el, "[data-action=adjust]");
-    expect(calls(hass)).toEqual([]);
-    type(el, "amount", "−1:30");
-    type(el, "reason", "Ausgleich");
-    hass.callService.mockRejectedValueOnce(REFUSED);
-    await press(el, "[data-action=adjust]");
-    expect(t(q(el, "[data-error]"))).toContain("Abgelehnt");
-    await press(el, "[data-action=adjust]");
-    expect(hass.callService).toHaveBeenLastCalledWith(
-      "arbeitszeit",
-      "adjust_balance",
-      { hours: "-1:30", reason: "Ausgleich", date: "2026-12-09" },
-    );
-    expect(q(el, "[data-field=amount]")).toBeNull();
-  });
-});
 describe("loading out of order", () => {
   it("ignores an answer that arrives after a newer one", async () => {
     const { el, hass } = await mount();
@@ -558,8 +502,9 @@ describe("keyboard use", () => {
     async (action) => {
       const { el } = await mount(weekWith({}));
       await press(el, "[data-action=add]");
-      await press(el, "[data-action=add-office]");
-      type(el, "office", "7:00");
+      await press(el, "[data-action=add-work]");
+      type(el, "start", "08:00");
+      type(el, "end", "09:00");
       await press(el, `[data-action=${action}]`);
       expect(focused(el)?.dataset.action).toBe("add");
     },
@@ -633,7 +578,6 @@ describe("a running detected Einsatz", () => {
       end_time: null,
       running: true,
       ends_with_alarm: true,
-      crosses_cutoff: false,
       credit_date: "2026-12-08",
     });
     const { el, hass } = await mount(weekWith({ 1: { sessions: [running] } }));
@@ -650,10 +594,7 @@ describe("with crediting switched off", () => {
     const week = weekWith(
       {
         1: {
-          sessions: [
-            call("c"),
-            call("d", { crosses_cutoff: false, credit_date: "2026-12-08" }),
-          ],
+          sessions: [call("c"), call("d", { credit_date: "2026-12-08" })],
         },
       },
       { crediting: false },
@@ -712,80 +653,23 @@ describe("focus", () => {
     expect(focused(el)).toBe("delete");
   });
   it("moves between remove and its confirmation", async () => {
-    const { el } = await mount(
-      weekWith({ 2: { absence: "buerotag", office_h: 6 } }),
-    );
+    const { el } = await mount(weekWith({ 2: { absence: "buerotag" } }));
     await press(el, "[data-action=add]");
-    await press(el, "[data-action=add-office]");
+    await press(el, "[data-action=add-absence]");
     await press(el, "[data-action=remove]");
     expect(focused(el)).toBe("cancel-remove");
     await press(el, "[data-action=cancel-remove]");
     expect(focused(el)).toBe("remove");
   });
-  it("returns to the menu button after a correction", async () => {
-    const { el } = await mount();
-    await press(el, "[data-action=menu]");
-    type(el, "amount", "1:00");
-    type(el, "reason", "Ausgleich");
-    await press(el, "[data-action=adjust]");
-    expect(focused(el)).toBe("menu");
-  });
 });
-describe("a balance correction without a date", () => {
-  it("asks for one before sending", async () => {
-    const { el, hass } = await mount();
-    await press(el, "[data-action=menu]");
-    type(el, "amount", "1:00");
-    type(el, "reason", "Ausgleich");
-    type(el, "date", "");
-    await press(el, "[data-action=adjust]");
-    expect(t(q(el, "[data-error]"))).toContain("Datum");
-    expect(calls(hass)).toEqual([]);
-  });
-});
-
 describe("an Einsatz being retimed", () => {
-  const chosen = () =>
-    weekWith({
-      1: { sessions: [call("c", { credit_date: "2026-12-08" })] },
-    });
-  it("asks for the credit day after saving and sends none", async () => {
-    const { el, hass } = await mount(chosen());
-    await openSession(el, "2026-12-08", "c");
-    check(el, "next-day-yes", true);
-    type(el, "end", "22:45");
-    await settle(el);
-    expect(t(q(el, "[data-editor=c]"))).toContain(
-      "Anrechnungstag nach dem Speichern wählen",
-    );
-    expect(q(el, "[data-field=next-day-yes]")).toBeNull();
-    await press(el, "[data-action=save]");
-    expect(saves(hass)).toEqual([
-      { session_id: "c", end: "2026-12-08 22:45:00" },
-    ]);
-  });
   it("names no day for hours that are about to change", async () => {
-    const short = call("c", {
-      crosses_cutoff: false,
-      credit_date: "2026-12-08",
-    });
+    const short = call("c", { credit_date: "2026-12-08" });
     const { el } = await mount(weekWith({ 1: { sessions: [short] } }));
     await openSession(el, "2026-12-08", "c");
     type(el, "end", "21:45");
     await settle(el);
     expect(t(q(el, "[data-editor=c]"))).not.toContain("Zählt für");
-  });
-  it("counts the employer's hours in full", async () => {
-    const short = call("c", {
-      crosses_cutoff: false,
-      credit_date: "2026-12-08",
-    });
-    const { el } = await mount(weekWith({ 1: { sessions: [short] } }));
-    await openSession(el, "2026-12-08", "c");
-    type(el, "hours", "0:45");
-    await settle(el);
-    expect(t(q(el, "[data-editor=c]"))).toContain("Zählt für Dienstag.");
-    expect(t(q(el, "[data-editor=c]"))).not.toContain("höchstens");
   });
 });
 describe("the resulting duration", () => {
@@ -922,7 +806,6 @@ describe("an unanswered alarm", () => {
       running: true,
       ends_with_alarm: true,
       alarm_unanswered: true,
-      crosses_cutoff: false,
       credit_date: "2026-12-08",
     });
   it("offers the normal end field and no word about the phone", async () => {
@@ -1135,29 +1018,23 @@ describe("the selected week", () => {
     await settle(el);
     expect(asked()).toEqual(["2026-12-14", "2026-12-07"]);
   });
-  async function correcting() {
+  async function inMenu() {
     const mounted = await held();
     await tap(mounted.el, "menu");
     return mounted;
   }
-  it("drops a change once a correction is typed", async () => {
-    const { el } = await correcting();
-    await tap(el, "next-week");
-    type(el, "amount", "1:00");
-    await settle(el);
-    await reply(el, "answer", 0);
-    expect(shown(el)).toBe("2026-12-07");
-  });
-  it("keeps a typed correction's week when a late reload crosses over", async () => {
-    const { el, hass } = await correcting();
-    type(el, "reason", "Ausgleich");
+  it("keeps a typed note's week when a late reload crosses over", async () => {
+    const { el, hass } = await held();
+    await openSession(el, "2026-12-07", "s1");
+    type(el, "note", "halb");
     hass.changed();
     await settle(el);
     expect(asked()).toEqual(["2026-12-07"]);
   });
-  it("still follows a tap made after typing a correction", async () => {
-    const { el } = await correcting();
-    type(el, "amount", "1:00");
+  it("still follows a tap made after typing a note", async () => {
+    const { el } = await held();
+    await openSession(el, "2026-12-07", "s1");
+    type(el, "note", "halb");
     await tap(el, "next-week");
     expect(asked()).toEqual(["2026-12-14"]);
     await reply(el, "answer", 0);
@@ -1166,7 +1043,7 @@ describe("the selected week", () => {
   it.each(["export-period", "export-from"])(
     "keeps the change while %s is used",
     async (field) => {
-      const { el } = await correcting();
+      const { el } = await inMenu();
       const set = (name: string, value: string) => {
         const control = input(el, name);
         control.value = value;
@@ -1426,7 +1303,6 @@ describe("the button of a cleared employer value", () => {
       date: "2026-12-08",
       start_time: "19:00",
       end_time: "19:45",
-      crosses_cutoff: false,
       credit_date: "2026-12-08",
       employer_minutes: 45,
     });

@@ -41,11 +41,9 @@ async def test_sensor_values_after_a_scripted_week(hass, hass_storage, freezer):
     assert hours(hass, entry, "einsatz_today") == pytest.approx(0.0)
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
     assert hours(hass, entry, "week") == pytest.approx(24.0)
-    assert hours(hass, entry, "month") == pytest.approx(17.0)
-    assert hours(hass, entry, "balance") == pytest.approx(1.0)
-    assert hours(hass, entry, "balance_incl_today") == pytest.approx(-4.0)
-    assert hours(hass, entry, "booked_diff_week") == pytest.approx(0.25)
-    assert hours(hass, entry, "booked_diff_total") == pytest.approx(0.25)
+    assert hours(hass, entry, "month") == pytest.approx(16.5)
+    assert hours(hass, entry, "booked_diff_week") == pytest.approx(0.75)
+    assert hours(hass, entry, "booked_diff_total") == pytest.approx(0.75)
 
 
 async def test_period_sensors_expose_their_parts(hass, hass_storage, freezer):
@@ -55,19 +53,17 @@ async def test_period_sensors_expose_their_parts(hass, hass_storage, freezer):
     assert week["worked"] == pytest.approx(23.5)
     assert week["credit"] == pytest.approx(0.5)
     assert week["target"] == pytest.approx(28.0)
-    assert week["delta"] == pytest.approx(-4.0)
 
     month = state(hass, entry, "month").attributes
     assert month["worked"] == pytest.approx(16.5)
     assert month["credit"] == pytest.approx(0.5)
-    assert month["target"] == pytest.approx(154.0)
-    assert month["delta"] == pytest.approx(-137.0)
+    assert month["abwesenheiten"] == {"urlaub": 1}
+    assert month["offene_wochen"] == []
 
     today = state(hass, entry, "today").attributes
     assert today["worked"] == pytest.approx(2.0)
     assert today["credit"] == pytest.approx(0.0)
     assert today["target"] == pytest.approx(7.0)
-    assert today["delta"] == pytest.approx(-5.0)
 
 
 async def test_week_overview_lists_the_seven_days(hass, hass_storage, freezer):
@@ -88,21 +84,18 @@ async def test_week_overview_lists_the_seven_days(hass, hass_storage, freezer):
     assert days[0] == {
         "datum": "2026-11-30",
         "gearbeitet_h": 7.0,
-        "buero_h": None,
         "einsatz_angerechnet_h": 0.0,
         "soll_h": 7.0,
     }
     assert days[1] == {
         "datum": "2026-12-01",
         "gearbeitet_h": 6.5,
-        "buero_h": None,
         "einsatz_angerechnet_h": 0.5,
         "soll_h": 7.0,
     }
     assert days[2] == {
         "datum": "2026-12-02",
         "gearbeitet_h": 8.0,
-        "buero_h": None,
         "einsatz_angerechnet_h": 0.0,
         "soll_h": 7.0,
     }

@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-13 (recorded from inline comments)
 
+(Partly replaced by 0018: the estimate rules for calls are replaced by 0018.)
+
 ## Context
 Sensors drop out, and Home Assistant restarts while a session runs. Neither may start, stop or move a session.
 

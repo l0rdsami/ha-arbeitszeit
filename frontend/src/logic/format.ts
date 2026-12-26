@@ -33,11 +33,6 @@ export function formatHours(hours: number): string {
 }
 export const hoursUnit = (hours: number): string =>
   `${formatHours(hours)}\u00a0h`;
-export function formatDelta(hours: number): string {
-  const total = minutes(hours);
-  if (total === 0) return "±0:00";
-  return `${total > 0 ? "+" : ""}${formatHours(hours)}`;
-}
 export function weekdayShort(index: number): string {
   return WEEKDAYS[index] ?? "";
 }
@@ -56,6 +51,11 @@ function isoWeek(iso: string): number {
 }
 export function weekLabel(start: string, end: string): string {
   return `KW ${isoWeek(start)} · ${formatDay(start)}–${formatDay(end)}${end.slice(0, 4)}`;
+}
+export function einsatzPart(credit: number, estimated?: number): string {
+  if (!credit) return "";
+  const mark = estimated ? " (geschätzt)" : "";
+  return `davon Einsatz ${hoursUnit(credit)}${mark}`;
 }
 export function weekdayIndex(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);

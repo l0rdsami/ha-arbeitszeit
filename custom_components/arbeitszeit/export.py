@@ -45,14 +45,10 @@ HEADER = (
     "Beginn",
     "Ende",
     "Pausen",
-    "Soll",
     "Gearbeitet",
-    "Büro",
     "Einsatz angerechnet",
     "Ist",
-    "Differenz",
-    "Korrektur",
-    "Saldo",
+    "Einsatz geschätzt",
 )
 
 
@@ -100,14 +96,10 @@ def _row(entry: ExportDay, tz: ZoneInfo) -> list[str]:
         _clock(entry.begin, f.day, tz),
         _clock(entry.end, f.day, tz),
         _hours(entry.breaks),
-        _hours(f.target),
         _hours(f.worked),
-        _hours(f.office),
         _hours(f.credit),
         _hours(f.credited),
-        "" if f.excluded else _hours(f.delta),
-        _hours(entry.correction),
-        _hours(entry.balance),
+        "ja" if f.estimated else "",
     ]
 
 
