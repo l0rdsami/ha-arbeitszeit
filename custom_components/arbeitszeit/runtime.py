@@ -34,7 +34,7 @@ from .core.model import (
 )
 from .core.schedule import resolve_holidays, scheduled_minutes, week_start
 from .core.timeline import Block, day_blocks
-from .core.tracker import ActionKind
+from .core.tracker import ActionKind, stamp
 from .core.validation import ValidationError
 from .engine import Engine, detection_signature, engine_wanted
 from .export import async_export
@@ -309,6 +309,30 @@ class Runtime:
             "arbeitet" if self.open_work() else "inaktiv",
         )
 
+    def away_clock(self) -> str | None:
+        engine = self.engine
+        since = engine and engine.snapshot.away_since
+        return self._clock(since) if since else None
+
+    def paused(self) -> bool:
+        return self.engine is not None and self.engine.start_paused
+
+    def open_question(self) -> dict[str, Any] | None:
+        engine = self.engine
+        if engine is None or not engine.tracks_real_session:
+            return None
+        snap = engine.snapshot
+        if snap.asked_at is None:
+            return None
+        away = snap.state is TrackerState.ASKING
+        since = snap.away_since if away else snap.open_session_start
+        return {
+            "kind": "away" if away else "check",
+            "session_id": snap.open_session_id,
+            "asked": stamp(snap.asked_at),
+            "since": self._clock(since),
+        }
+
     def running(self) -> dict[str, Any] | None:
         if (session := self._running_session()) is None:
             return None
@@ -402,6 +426,7 @@ class Runtime:
             },
             "days": days,
             "pending_breaks": self.pending_breaks(),
+            "question": self.open_question(),
         }
 
     def _block_view(self, block: Block) -> dict[str, Any]:

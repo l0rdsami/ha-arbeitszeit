@@ -204,6 +204,7 @@ class Engine:
         self._unsubs: list[Callable[[], None]] = []
         self._held: list[tracker.Emit] = []
         self._started = False
+        self._paused = False
 
     @property
     def data(self):
@@ -212,6 +213,17 @@ class Engine:
     def reasons(self) -> list[str]:
         found = self.last.reasons if self.last else ()
         return [*found, *self.extra_reasons]
+
+    @property
+    def start_paused(self) -> bool:
+        snap, ev = self.snapshot, self.last
+        return bool(
+            ev
+            and ev.signals.start_ok
+            and snap.state is TrackerState.IDLE
+            and snap.rearm_required
+            and snap.einsatz.phase is EinsatzPhase.NONE
+        )
 
     @property
     def tracks_real_session(self) -> bool:
@@ -378,6 +390,9 @@ class Engine:
             self.verdict = verdict
             self._log(at, verdict, signal_values(ev.signals))
         self._run(ev.signals, at)
+        if (paused := self.start_paused) != self._paused:
+            self._paused = paused
+            self.runtime.refresh()
         self._plan_next(at, ev)
         async_dispatcher_send(self.hass, SIGNAL_DETECTION)
 

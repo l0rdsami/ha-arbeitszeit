@@ -141,6 +141,7 @@ async def test_the_session_notification_runs_a_stopwatch_and_follows_the_desk(
         "sticky": True,
         "persistent": True,
         "chronometer": True,
+        "alert_once": True,
         "when": started,
         "channel": "Arbeitszeit",
         "importance": "low",

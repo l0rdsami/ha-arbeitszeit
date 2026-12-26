@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, HomeAssistant, callback
@@ -59,6 +59,7 @@ REPORT_EVENTS = ("report", "booking_reminder")
 BOOKING_PREFIX = "BOOKING_"
 UNDO = "UNDO"
 REMINDER_DONE = "REMINDER_DONE"
+TIMER_SLACK = timedelta(seconds=2)
 
 
 def notify_script(entry: ArbeitszeitConfigEntry) -> str | None:
@@ -155,6 +156,7 @@ class Notifier:
         self._question_shows: str | None = None
         self._question_span: tuple[datetime, datetime] | None = None
         self._unsubs: list[Callable[[], None]] = []
+        self._timer_from = dt_util.utcnow()
         self._discard_up = False
         self._discard_expiry: Callable[[], None] | None = None
 
@@ -379,9 +381,7 @@ class Notifier:
         if session is None:
             return
         text = f"Arbeitszeit läuft seit {self._local(session.start)}"
-        minutes = int(self.runtime.today_worked().total_seconds() // 60)
-        if minutes >= 1:
-            text += f" · heute bisher {minutes // 60}:{minutes % 60:02d} h"
+        self._timer_from = self._timer_start()
         if away_since is not None:
             text += f" · Weg seit {self._local(away_since)}"
         self._session_up = self._session_sent = True
@@ -397,8 +397,16 @@ class Notifier:
             sticky=True,
             persistent=True,
             chronometer=True,
-            when=int(session.start.timestamp()),
+            alert_once=True,
+            when=int(self._timer_from.timestamp()),
         )
+
+    def _timer_start(self) -> datetime:
+        return dt_util.utcnow() - self.runtime.today_worked()
+
+    def _timer_moved(self) -> bool:
+        moved = abs(self._timer_start() - self._timer_from)
+        return moved > TIMER_SLACK
 
     def _question(
         self,
@@ -519,7 +527,9 @@ class Notifier:
         if self._session_up and not wanted:
             self._session_up = False
             self._clear_tag(SESSION_TAG)
-        elif not self._session_up and self._session_sent and wanted:
+        elif (wanted and self._session_sent and not self._session_up) or (
+            wanted and self._session_up and self._timer_moved()
+        ):
             self._send_session(self._away_since())
         if self._question_shows is None or self._asking():
             return
