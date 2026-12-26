@@ -3,6 +3,7 @@ from ._detect import at, exactly, run_to, setup_detection
 from ._helpers import move_to, setup
 from ._store_data import KEY, file_of
 from .test_blueprints import holidays, run_form
+from .test_einsatz_runtime import asked_after_restart, pushes
 from .test_live_mode import (
     QUESTION_TAG,
     SESSION_TAG,
@@ -77,6 +78,14 @@ async def test_a_clear_has_no_tap_target(hass, hass_storage, freezer):
 
     assert sorted(cleared_tags(phone)) == [QUESTION_TAG, SESSION_TAG]
     assert_bare(clears(phone))
+
+
+async def test_the_einsatz_question_opens_the_panel(hass, hass_storage, freezer):
+    phone = phone_of(hass)
+    await asked_after_restart(hass, freezer)
+
+    opens_the_panel(exactly(of_tag(phone, "arbeitszeit_einsatz"), 1))
+    assert len(pushes(phone)) == 1
 
 
 async def test_the_calibration_notice_opens_the_panel(hass, hass_storage, freezer):
