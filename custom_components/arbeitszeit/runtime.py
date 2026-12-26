@@ -284,6 +284,36 @@ class Runtime:
         now = dt_util.now()
         return self.ledger(now).day(now.date()).worked
 
+    def today_figures(self) -> dict[str, Any]:
+        now = dt_util.now()
+        fig = self.ledger(now).day(now.date())
+        absent = any(a.date == fig.day for a in self.data.absences)
+        return {
+            "counted_h": hours(fig.worked + fig.credit),
+            "target_h": hours(fig.target),
+            "counting": not absent or fig.office is not None,
+        }
+
+    def _planned(self) -> list[dict[str, Any]]:
+        seen: set[date] = set()
+        found = []
+        for absence in sorted(self.data.absences, key=lambda a: a.date):
+            if absence.date <= self.today or absence.date in seen:
+                continue
+            run = check.absence_run(
+                self.data.absences, absence.date, self._schedules, self._holidays()
+            )
+            seen.update(a.date for a in run)
+            found.append(
+                {
+                    "kind": absence.kind.value,
+                    "first": run[0].date.isoformat(),
+                    "last": run[-1].date.isoformat(),
+                    "days": len(run),
+                }
+            )
+        return found
+
     def open_work(self) -> Session | None:
         return next(
             (s for s in self.data.sessions if s.kind is SessionKind.WORK and not s.end),
@@ -464,6 +494,7 @@ class Runtime:
             },
             "difference_h": hours(ledger.period(counted).delta) if counted else None,
             "days": days,
+            "planned": self._planned(),
             "pending_breaks": self.pending_breaks(),
             "question": self.open_question(),
         }
@@ -1272,11 +1303,6 @@ class Runtime:
         )
 
     async def _set_office(self, date: date, minutes: int | None) -> None:
-        if all(
-            a.date != date or a.kind is not AbsenceKind.BUEROTAG
-            for a in self.data.absences
-        ):
-            raise ValidationError("not_buerotag")
         await self._commit(
             absences=[
                 replace(a, office_minutes=minutes) if a.date == date else a
@@ -1285,10 +1311,23 @@ class Runtime:
         )
 
     @_translated
-    async def set_office_hours(self, date: date, hours: str) -> dict[str, Any]:
+    async def set_office_hours(
+        self, date: date, hours: str, force: bool = False, new: bool = True
+    ) -> dict[str, Any]:
         minutes = check.parse_hours(hours)
         check.check_booking_minutes(minutes, hours, "office_too_long")
-        await self._set_office(date, minutes)
+        kinds = {a.date: a.kind for a in self.data.absences}
+        if kinds.get(date) is AbsenceKind.BUEROTAG:
+            await self._set_office(date, minutes)
+            return {}
+        if not new:
+            raise ValidationError("not_buerotag")
+        if date > self.today:
+            raise ValidationError("office_in_future")
+        kind = AbsenceKind.BUEROTAG
+        self._check_absence([date], kind, self.data.absences, force)
+        day = Absence(uuid.uuid4().hex, date, kind, office_minutes=minutes)
+        await self._book([a for a in self.data.absences if a.date != date], [day])
         return {}
 
     @_translated

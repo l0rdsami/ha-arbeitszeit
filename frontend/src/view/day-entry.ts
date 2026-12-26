@@ -22,9 +22,9 @@ import {
 const KINDS = {
   work: "Arbeit",
   einsatz: "Einsatz",
+  office: "Bürozeit",
   absence: "Abwesenheit oder Bürotag",
   booking: "Gebuchte Stunden",
-  office: "Bürozeit",
 } as const;
 type Kind = keyof typeof KINDS;
 interface Entry {
@@ -40,6 +40,8 @@ export class DayEntry extends FormElement {
   static properties = {
     ...FormElement.properties,
     day: { attribute: false },
+    today: { attribute: false },
+    _replacing: { state: true },
     _open: { state: true },
     _kind: { state: true },
     _entry: { state: true },
@@ -47,6 +49,8 @@ export class DayEntry extends FormElement {
     _ranging: { state: true },
   };
   declare day: DayView;
+  declare today: string;
+  declare private _replacing: boolean;
   declare private _open: boolean;
   declare private _kind?: Kind;
   declare private _entry: Entry;
@@ -58,6 +62,7 @@ export class DayEntry extends FormElement {
     this._entry = {};
     this._removing = false;
     this._ranging = false;
+    this._replacing = false;
   }
   get dirty() {
     return Object.keys(this._entry).length > 0;
@@ -76,12 +81,14 @@ export class DayEntry extends FormElement {
   }
   private _set(change: Entry) {
     this._entry = { ...this._entry, ...change };
+    this._replacing = false;
   }
   private _choose(kind?: Kind) {
     this._kind = kind;
     this._entry = {};
     this._removing = false;
     this._ranging = false;
+    this._replacing = false;
     this._error = undefined;
   }
   private async _submit(
@@ -143,11 +150,20 @@ export class DayEntry extends FormElement {
       "Gespeichert",
     );
   }
-  private _saveOffice() {
+  private _saveOffice(force = false) {
+    const { absence, date } = this.day;
+    if (!force && absence && absence !== "buerotag")
+      return this._askReplace(true);
     return this._submit(
       "set_office_hours",
-      { date: this.day.date, hours: this._officeHours() },
+      { date, hours: this._officeHours(), ...(force && { force }) },
       "Gespeichert",
+    );
+  }
+  private async _askReplace(replacing: boolean) {
+    this._replacing = replacing;
+    await this.focusOn(
+      `[data-action=${replacing ? "cancel-replace" : "save"}]`,
     );
   }
   private _officeHours() {
@@ -187,7 +203,18 @@ export class DayEntry extends FormElement {
       }
       <div class="fields">
         ${hoursField("office", "Stunden im Büro (netto)", this._officeHours(), (hours) => this._set({ hours }), { placeholder: "7:30" })}
-      </div>`;
+      </div>
+      ${this._replacing ? this._renderReplace() : nothing}`;
+  }
+  private _renderReplace() {
+    const absence = this.day.absence!;
+    return html`<div class="line" data-replace>
+      <span>${ABSENCE[absence] ?? absence} ersetzen?</span>
+      <span class="end">
+        ${button("confirm-replace", "Ersetzen", () => this._saveOffice(true), "danger")}
+        ${button("cancel-replace", "Nein", () => this._askReplace(false))}
+      </span>
+    </div>`;
   }
   private _hours() {
     const booked = this.day.booked_h;
@@ -360,7 +387,9 @@ export class DayEntry extends FormElement {
         this._open
           ? html`<div class="actions">
               ${Object.entries(KINDS)
-                .filter(([kind]) => kind !== "office")
+                .filter(
+                  ([kind]) => kind !== "office" || this.day.date <= this.today,
+                )
                 .map(
                   ([kind, label]) =>
                     html`<button

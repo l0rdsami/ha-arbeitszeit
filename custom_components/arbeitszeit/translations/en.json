@@ -131,6 +131,9 @@
     "office_too_long": {
       "message": "\"{value}\": office hours are at most 24 hours."
     },
+    "office_in_future": {
+      "message": "A new office day can only be entered up to today."
+    },
     "not_buerotag": {
       "message": "This day is not an office day."
     },
@@ -497,15 +500,19 @@
     },
     "set_office_hours": {
       "name": "Set office hours",
-      "description": "Enter the net hours in the office for an office day. With hours the day counts towards the balance; without it stays out. 0 counts as entered.",
+      "description": "Enters the net office hours and thereby makes the day an office day. With hours it counts towards the balance; without it stays out. 0 counts as entered.",
       "fields": {
         "date": {
           "name": "Date",
-          "description": "The office day."
+          "description": "The day."
         },
         "hours": {
           "name": "Hours",
           "description": "Net hours in the office, e.g. 7:30, 7,5 or 7.5."
+        },
+        "force": {
+          "name": "Replace absence",
+          "description": "Replaces another absence on that day."
         }
       }
     },

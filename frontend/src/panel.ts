@@ -10,9 +10,11 @@ import type {
   EinsatzQuestion,
   OpenQuestion,
   PendingBreak,
+  Planned,
   WeekData,
 } from "./types";
 import { button, errorBox } from "./view/form";
+import { ABSENCE } from "./view/labels";
 import "./view/status-bar";
 import { barStyles } from "./view/status-bar";
 import { ArbeitszeitView } from "./view/week-view";
@@ -181,6 +183,24 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       )}
     </section>`;
   }
+  private _renderPlanned({ planned, today }: WeekData) {
+    if (!planned.length) return nothing;
+    const line = ({ kind, first, last, days }: Planned) => {
+      const until = last === first ? "" : `–${formatDay(last, today)}`;
+      return html`<button
+        type="button"
+        data-planned=${first}
+        @click=${() => this._openDate(first)}
+      >
+        ${ABSENCE[kind] ?? kind} ${formatDay(first, today)}${until} · ${days}
+        ${days === 1 ? "Tag" : "Tage"}
+      </button>`;
+    };
+    return html`<section class="box planned az" data-section="planned">
+      <h2>Geplant</h2>
+      ${planned.map(line)}
+    </section>`;
+  }
   render() {
     const week = this._data;
     return html`
@@ -204,7 +224,8 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
                   ></arbeitszeit-status-bar>
                 </section>
                 ${this._renderQuestions(week)}
-                <section class="box">${this.view(week)}</section>`
+                <section class="box">${this.view(week)}</section>
+                ${this._renderPlanned(week)}`
             : this._error
               ? nothing
               : html`<p class="meta">Lädt …</p>`
@@ -257,8 +278,17 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
         overflow: hidden;
       }
       .current,
-      .questions {
+      .questions,
+      .planned {
         padding: 12px;
+      }
+      .az.planned button {
+        display: block;
+        width: 100%;
+        text-align: left;
+        border: 0;
+        padding: 0 4px;
+        background: none;
       }
     `,
   ];

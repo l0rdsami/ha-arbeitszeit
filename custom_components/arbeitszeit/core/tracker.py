@@ -36,7 +36,7 @@ class TimerName(StrEnum):
 
 READING_TIMERS = (TimerName.START_DEBOUNCE, TimerName.DESK_RETURN)
 ZONE_SEEN_STEP = timedelta(minutes=5)
-OFFICE_ASK_AFTER = timedelta(hours=2)
+OFFICE_ASK_AFTER = timedelta(hours=1)
 OFFICE_ASK_MAX_AGE = timedelta(hours=24)
 DECISION_GRACE = timedelta(seconds=1)
 MIN_KEPT = timedelta(minutes=1)
@@ -985,6 +985,8 @@ class _Run:
     def pause_zone(self) -> None:
         zone = self.zone
         if zone.since is None:
+            if zone.ask_day is not None:
+                self.zone = replace(zone, unseen=True)
             return
         seen = zone.seen_at or zone.since
         day = self._local_day(seen)
@@ -993,7 +995,14 @@ class _Run:
         if zone.day == day:
             seconds += zone.seconds
         self.zone = replace(
-            zone, day=day, seconds=seconds, since=None, seen_at=None, ask_day=day
+            zone,
+            day=day,
+            seconds=seconds,
+            since=None,
+            seen_at=None,
+            ask_day=day,
+            left_on=day,
+            unseen=True,
         )
         self.cancel_timer(TimerName.BUERO_ZONE)
 
@@ -1010,27 +1019,41 @@ class _Run:
         elif sig.in_office_zone:
             if sig.at - (zone.seen_at or sig.at) >= ZONE_SEEN_STEP:
                 self.zone = replace(zone, seen_at=sig.at)
-        elif (
-            zone.since is None
-            and zone.ask_day is not None
-            and TimerName.OFFICE_ASK not in self.timers
-        ):
+        else:
+            if zone.since is not None:
+                self._leave_zone(sig.at, zone.since)
+            self._await_home(sig.at, sig.person_home)
+
+    def _leave_zone(self, at: datetime, since: datetime) -> None:
+        self.zone = replace(
+            self.zone,
+            seconds=int(self._zone_time_today(at).total_seconds()),
+            since=None,
+            seen_at=None,
+            ask_day=self._local_day(since),
+            left_on=self._local_day(at),
+            unseen=False,
+        )
+        self.cancel_timer(TimerName.BUERO_ZONE)
+        self.cancel_timer(TimerName.OFFICE_ASK)
+
+    def _await_home(self, at: datetime, home: bool | None) -> None:
+        zone = self.zone
+        if zone.ask_day is None or home is None or TimerName.OFFICE_ASK in self.timers:
+            return
+        today = self._local_day(at)
+        left_on = zone.left_on or today
+        if zone.unseen and home:
             ended = self._midnight(zone.ask_day + timedelta(days=1))
-            if sig.at - ended > OFFICE_ASK_MAX_AGE:
-                self.zone = replace(zone, ask_day=None)
-            else:
-                self.set_timer(TimerName.OFFICE_ASK, sig.at + OFFICE_ASK_AFTER)
-        elif zone.since is not None:
-            seconds = int(self._zone_time_today(sig.at).total_seconds())
-            self.zone = replace(
-                zone,
-                seconds=seconds,
-                since=None,
-                seen_at=None,
-                ask_day=self._local_day(zone.since),
-            )
-            self.cancel_timer(TimerName.BUERO_ZONE)
-            self.set_timer(TimerName.OFFICE_ASK, sig.at + OFFICE_ASK_AFTER)
+            missed = at - ended > OFFICE_ASK_MAX_AGE
+        else:
+            missed = today != left_on
+        if missed:
+            self.zone = replace(zone, ask_day=None)
+            return
+        self.zone = replace(zone, left_on=left_on, unseen=False)
+        if home:
+            self.set_timer(TimerName.OFFICE_ASK, at + OFFICE_ASK_AFTER)
 
     def _zone_arm(self, now: datetime) -> None:
         today = self._local_day(now)

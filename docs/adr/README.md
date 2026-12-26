@@ -17,3 +17,4 @@ Decisions a future reader would otherwise undo. Code comments are not used for t
 - [0013. Understanding the numbers](0013-understanding-the-numbers.md)
 - [0014. Office hours and weekly booking](0014-office-hours-and-weekly-booking.md)
 - [0015. Cards wait for Home Assistant's element registry](0015-cards-wait-for-the-registry.md)
+- [0016. Daily use: today line, office hours in one step, question after getting home, planned absences](0016-daily-use.md)

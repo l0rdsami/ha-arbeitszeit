@@ -116,13 +116,10 @@ describe.each(CARDS)("%s (shared behaviour)", (tag) => {
   });
 });
 describe("arbeitszeit-summary", () => {
-  it("shows today, week and balance equal to the data", async () => {
+  it("shows week and balance equal to the data", async () => {
     const hass = fakeHass();
     const el = await mount("arbeitszeit-summary", hass);
     expect(hass.callWS).toHaveBeenCalledWith({ type: "arbeitszeit/summary" });
-    expect(t(q(el, "[data-tile=today]"))).toContain("4:00");
-    expect(t(q(el, "[data-tile=today]"))).toContain("7:00");
-    expect(t(q(el, "[data-tile=today]"))).toContain("−3:00");
     expect(t(q(el, "[data-tile=week]"))).toContain("8:15");
     expect(t(q(el, "[data-tile=week]"))).toContain("35:00");
     expect(t(q(el, "[data-tile=balance]"))).toContain("3:30");
@@ -134,12 +131,12 @@ describe("arbeitszeit-summary", () => {
       fakeHass({
         "arbeitszeit/summary": {
           ...SUMMARY,
-          today: { worked_h: 4, credit_h: 0, target_h: 7, delta_h: -2.5 },
+          week: { worked_h: 4, credit_h: 0, target_h: 7, delta_h: -2.5 },
         },
       }),
     );
-    expect(t(q(el, "[data-tile=today]"))).toContain("−2:30");
-    expect(t(q(el, "[data-tile=today]"))).not.toContain("−3:00");
+    expect(t(q(el, "[data-tile=week]"))).toContain("−2:30");
+    expect(t(q(el, "[data-tile=week]"))).not.toContain("−3:00");
   });
   it("shows that a session is running", async () => {
     const el = await mount("arbeitszeit-summary", fakeHass());
@@ -150,7 +147,7 @@ describe("arbeitszeit-summary", () => {
       show_balance: false,
     });
     expect(q(el, "[data-tile=balance]")).toBeNull();
-    expect(q(el, "[data-tile=today]")).not.toBeNull();
+    expect(q(el, "[data-tile=week]")).not.toBeNull();
   });
 });
 describe("arbeitszeit-week", () => {
@@ -456,7 +453,7 @@ describe("live refresh", () => {
     const hass = fakeHass();
     hass.subscribeMessage.mockRejectedValueOnce(new Error("no"));
     const el = await mount("arbeitszeit-summary", hass);
-    expect(q(el, "[data-tile=today]")).not.toBeNull();
+    expect(q(el, "[data-tile=week]")).not.toBeNull();
     expect(q(el, "[data-unavailable]")).toBeNull();
   });
   it("reloads under an open editor and keeps what is being typed", async () => {

@@ -178,6 +178,17 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._show();
     await this._load();
   }
+  protected async _openDate(date: string) {
+    this._target = { start: date };
+    this._openDay = undefined;
+    this._show();
+    await this._load();
+    await this.updateComplete;
+    if (!this._data!.days.some((d) => d.date === date)) return;
+    this._openDay = date;
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLElement>(`[data-day="${date}"]`)?.focus();
+  }
   private _toggleDay(date: string) {
     this._openDay = this._openDay === date ? null : date;
     this._show();
@@ -447,6 +458,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       <arbeitszeit-day-entry
         .hass=${this.hass}
         .day=${day}
+        .today=${this._data!.today}
         @az-done=${this._changed}
       ></arbeitszeit-day-entry>
     </div>`;

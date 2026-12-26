@@ -178,6 +178,10 @@ set_office_hours:
       required: true
       selector:
         text:
+    force:
+      default: false
+      selector:
+        boolean:
 
 delete_office_hours:
   fields:

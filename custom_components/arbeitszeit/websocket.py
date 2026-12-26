@@ -66,6 +66,7 @@ def _state(runtime: Runtime) -> dict[str, Any]:
         "token": runtime.token(),
         "away_since": runtime.away_clock(),
         "paused": runtime.paused(),
+        "today_figures": runtime.today_figures(),
     }
 
 

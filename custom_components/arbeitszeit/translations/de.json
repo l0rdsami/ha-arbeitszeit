@@ -131,6 +131,9 @@
     "office_too_long": {
       "message": "„{value}“: Bürozeit hat höchstens 24 Stunden."
     },
+    "office_in_future": {
+      "message": "Ein neuer Bürotag entsteht nur an Tagen bis heute."
+    },
     "not_buerotag": {
       "message": "Dieser Tag ist kein Bürotag."
     },
@@ -497,15 +500,19 @@
     },
     "set_office_hours": {
       "name": "Bürozeit eintragen",
-      "description": "Trägt die Nettostunden im Büro für einen Bürotag ein. Mit Bürozeit zählt der Tag zum Saldo; ohne bleibt er draußen. 0 zählt als eingetragen.",
+      "description": "Trägt die Nettostunden im Büro ein; der Tag wird dadurch zum Bürotag. Mit Bürozeit zählt er zum Saldo; ohne bleibt er draußen. 0 zählt als eingetragen.",
       "fields": {
         "date": {
           "name": "Datum",
-          "description": "Der Bürotag."
+          "description": "Der Tag."
         },
         "hours": {
           "name": "Stunden",
           "description": "Nettostunden im Büro, z. B. 7:30, 7,5 oder 7.5."
+        },
+        "force": {
+          "name": "Abwesenheit ersetzen",
+          "description": "Ersetzt eine andere Abwesenheit an diesem Tag."
         }
       }
     },
