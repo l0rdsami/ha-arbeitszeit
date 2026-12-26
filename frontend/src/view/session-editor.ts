@@ -250,7 +250,8 @@ export class SessionEditor extends FormElement {
   }
   private _renderEinsatz() {
     const session = this.session;
-    const credit = this._draft.credit ?? !session.no_credit;
+    const credit =
+      this._draft.credit ?? (!session.no_credit || !!this._draft.hours?.trim());
     return html`${
         session.confirmed
           ? nothing

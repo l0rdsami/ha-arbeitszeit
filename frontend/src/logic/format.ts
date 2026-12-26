@@ -33,11 +33,6 @@ export function formatHours(hours: number): string {
 }
 export const hoursUnit = (hours: number): string =>
   `${formatHours(hours)}\u00a0h`;
-export function formatDelta(hours: number): string {
-  const total = minutes(hours);
-  if (total === 0) return "±0:00";
-  return `${total > 0 ? "+" : ""}${formatHours(hours)}`;
-}
 export function weekdayShort(index: number): string {
   return WEEKDAYS[index] ?? "";
 }

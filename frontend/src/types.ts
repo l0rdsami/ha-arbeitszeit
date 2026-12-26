@@ -30,6 +30,7 @@ export interface CarriedCall {
   date: string;
   start_time: string;
   hours: number;
+  estimated?: boolean;
 }
 export interface GapView {
   break_id: string;

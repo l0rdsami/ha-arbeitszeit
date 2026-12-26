@@ -229,15 +229,21 @@ export const viewStyles = css`
     margin: -4px 12px 8px;
   }
   .az .short button {
-    display: block;
-    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
     text-align: left;
-    border: 0;
-    padding: 0 12px;
-    background: none;
   }
   .short {
-    margin-bottom: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 12px 8px;
+  }
+  .az button:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
   .hours {
     display: flex;

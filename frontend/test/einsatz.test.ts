@@ -4,6 +4,8 @@ import type { Hass } from "../src/types";
 import {
   SUMMARY,
   WEEK,
+  check,
+  saves,
   day,
   fakeHass,
   input,
@@ -66,6 +68,7 @@ describe("an open Einsatz", () => {
   it.each(["0:45", "0"])("stores %s as the employer's hours", async (typed) => {
     const { el, hass } = await panel({ einsatz_questions: [OPEN] });
     type(el, "credit-n1", typed);
+    await settle(el);
     await press(el, "[data-einsatz-question=n1] [data-action=save-credit]");
     expect(hass.callService).toHaveBeenCalledExactlyOnceWith(
       "arbeitszeit",
@@ -76,6 +79,11 @@ describe("an open Einsatz", () => {
 
   it("stores nothing while the field is empty", async () => {
     const { el, hass } = await panel({ einsatz_questions: [OPEN] });
+    const save = "[data-einsatz-question=n1] [data-action=save-credit]";
+    expect((q(el, save) as HTMLButtonElement).disabled).toBe(true);
+    type(el, "credit-n1", " ");
+    await settle(el);
+    expect((q(el, save) as HTMLButtonElement).disabled).toBe(true);
     await press(el, "[data-einsatz-question=n1] [data-action=save-credit]");
     expect(hass.callService).not.toHaveBeenCalled();
   });
@@ -97,6 +105,122 @@ describe("an open Einsatz", () => {
     await settle(el);
     expect(input(el, "credit-n1").value).toBe("0:4");
   });
+
+  it.each([
+    ["is forgotten once it is stored", false, ""],
+    ["stays after a refusal", true, "0:45"],
+  ])("what was typed %s", async (_name, refused, left) => {
+    const { el, hass } = await panel({ einsatz_questions: [OPEN] });
+    if (refused) hass.callService.mockRejectedValueOnce(new Error("Abgelehnt"));
+    type(el, "credit-n1", "0:45");
+    await settle(el);
+    await press(el, "[data-einsatz-question=n1] [data-action=save-credit]");
+    expect(input(el, "credit-n1").value).toBe(left);
+  });
+
+  it("folds more than three, the oldest first, and says how many", async () => {
+    const calls = ["10", "02", "08", "04", "06"].map((d) => ({
+      ...OPEN,
+      session_id: `n${d}`,
+      date: `2026-12-${d}`,
+    }));
+    const { el } = await panel({ einsatz_questions: calls });
+    const shown = () =>
+      qa(el, "[data-einsatz-question]").map((n) => n.dataset.einsatzQuestion);
+    expect(shown()).toEqual(["n02", "n04", "n06"]);
+    expect(t(q(el, "[data-action=all-calls]")).trim()).toBe(
+      "alle 5 Einsätze anzeigen",
+    );
+    await press(el, "[data-action=all-calls]");
+    expect(shown()).toEqual(["n02", "n04", "n06", "n08", "n10"]);
+  });
+
+  it("never folds an unconfirmed one away", async () => {
+    const calls = [1, 2, 3, 4].map((d) => ({ ...OPEN, session_id: `n${d}` }));
+    const late = { ...OPEN, kind: "unconfirmed", session_id: "u9" };
+    const { el } = await panel({ einsatz_questions: [...calls, late] });
+    expect(q(el, "[data-einsatz-question=u9]")).not.toBeNull();
+    expect(q(el, "[data-einsatz-question=n4]")).toBeNull();
+  });
+
+  it.each([
+    [
+      "1.3.0",
+      { estimated: false, credited_h: 3, lasted_h: 3 },
+      "angerechnet 3:00 h",
+    ],
+    [
+      "1.3.0",
+      { estimated: false, credited_h: 0, lasted_h: 1 },
+      "angerechnet 0:00 von 1:00",
+    ],
+    [
+      "1.3.0",
+      { no_credit: true, credited_h: 0, lasted_h: 1 },
+      "nicht angerechnet",
+    ],
+    [
+      "1.1.1",
+      { no_credit: true, credited_h: 0, lasted_h: 1 },
+      "nicht angerechnet",
+    ],
+  ])("says at its entry how it was settled (%s)", async (_v, over, words) => {
+    const call = session("s3", {
+      kind: "einsatz",
+      date: "2026-12-09",
+      ...over,
+    });
+    const days = WEEK.days.map((d, i) =>
+      i === 2 ? day(2, { sessions: [call] }) : d,
+    );
+    const { el } = await panel({ days });
+    expect(t(q(el, "[data-session=s3]"))).toContain(words);
+  });
+
+  it.each([
+    [{}, false, undefined],
+    [{ credit: false }, false, true],
+  ])(
+    "is credited again by typing hours unless unticked: %o",
+    async (_draft, ticked, sent) => {
+      const call = session("s3", {
+        kind: "einsatz",
+        date: "2026-12-09",
+        no_credit: true,
+      });
+      const days = WEEK.days.map((d, i) =>
+        i === 2 ? day(2, { sessions: [call] }) : d,
+      );
+      const { el, hass } = await panel({ days });
+      await press(el, "[data-session=s3]");
+      type(el, "hours", "0:45");
+      await settle(el);
+      expect(input(el, "credit").checked).toBe(true);
+      if (sent) {
+        check(el, "credit", ticked);
+        await settle(el);
+      }
+      await press(el, "[data-action=save]");
+      const [saved] = saves(hass);
+      expect(saved.employer_credit_hours).toBe("0:45");
+      expect(saved.no_credit).toBe(sent ? undefined : false);
+    },
+  );
+
+  it.each([
+    [true, "1:30 h (geschätzt) vom Einsatz"],
+    [undefined, "1:30 h vom Einsatz"],
+  ])(
+    "marks hours carried from the day before: %s",
+    async (estimated, words) => {
+      const carried = [
+        { date: "2026-12-08", start_time: "21:30", hours: 1.5, estimated },
+      ];
+      const days = WEEK.days.map((d, i) => (i === 2 ? day(2, { carried }) : d));
+      const { el } = await panel({ days });
+      expect(t(q(el, "[data-carried]"))).toContain(words);
+    },
+  );
 
   it("is not offered with the credit day question of an older backend", async () => {
     const old = { ...OPEN, kind: "credit_day" };
@@ -210,6 +334,26 @@ describe("the total", () => {
       week_start: "2026-11-30",
     });
     expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
+  });
+
+  it("shows that its weeks can be tapped", async () => {
+    const { el } = await panel({ total: total(weeks.slice(3)) });
+    expect(t(q(el, "[data-open-week] [aria-hidden]")).trim()).toBe("›");
+  });
+
+  it("opens a week even while something typed is unsaved", async () => {
+    const { el, hass } = await panel({ total: total(weeks.slice(3)) });
+    await press(el, "[data-day='2026-12-09']");
+    await press(el, "[data-day='2026-12-09']");
+    await press(el, "[data-action=add]");
+    await press(el, "[data-action=add-work]");
+    type(el, "start", "8:00");
+    hass.callWS.mockClear();
+    await press(el, "[data-open-week='2026-11-30']");
+    expect(hass.callWS).toHaveBeenCalledWith({
+      type: "arbeitszeit/week",
+      week_start: "2026-11-30",
+    });
   });
 
   it("opens the booking form of the week already shown", async () => {

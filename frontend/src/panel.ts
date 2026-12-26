@@ -24,15 +24,18 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     narrow: { type: Boolean, reflect: true },
     _deleting: { state: true },
     _credit: { state: true },
+    _allCalls: { state: true },
   };
   declare narrow: boolean;
   declare private _deleting?: string;
   declare private _credit: Record<string, string>;
+  declare private _allCalls: boolean;
   protected readonly defaultTitle = "Arbeitszeit";
   constructor() {
     super();
     this.narrow = false;
     this._credit = {};
+    this._allCalls = false;
     this._config = { type: "panel" };
   }
   protected body(): never {
@@ -96,12 +99,13 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     next?.focus();
   }
   private _creditCall(q: EinsatzQuestion, data: Record<string, unknown>) {
-    return this._decide(q, () =>
-      this.hass!.callService("arbeitszeit", "edit_einsatz", {
+    return this._decide(q, async () => {
+      await this.hass!.callService("arbeitszeit", "edit_einsatz", {
         session_id: q.session_id,
         ...data,
-      }),
-    );
+      });
+      delete this._credit[q.session_id];
+    });
   }
   private _confirmCall(q: EinsatzQuestion) {
     return this._decide(q, () =>
@@ -150,7 +154,13 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
           (value) => (this._credit = { ...this._credit, [id]: value }),
           { placeholder: "0:45", aria: `Gutschrift für ${span}` },
         )}
-        <button type="submit" data-action="save-credit">Speichern</button>
+        <button
+          type="submit"
+          data-action="save-credit"
+          ?disabled=${!this._credit[id]?.trim()}
+        >
+          Speichern
+        </button>
         ${button("credit-none", "Nicht angerechnet", () => this._creditCall(q, { no_credit: true }))}
       </form>
     </div>`;
@@ -182,10 +192,24 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     const calls = week.einsatz_questions.filter((q) => q.kind !== "credit_day");
     if (!week.pending_breaks.length && !week.question && !calls.length)
       return nothing;
+    const started = (q: EinsatzQuestion) => `${q.date} ${q.start_time}`;
+    const open = calls
+      .filter((q) => q.kind === "open")
+      .sort((a, b) => started(a).localeCompare(started(b)));
+    const shown = this._allCalls ? open : open.slice(0, 3);
     return html`<section class="box questions az">
       <h2>Offene Fragen</h2>
       ${week.question ? this._renderQuestion(week.question) : nothing}
-      ${calls.map((q) => this._renderEinsatzQuestion(q, week))}
+      ${[...calls.filter((q) => q.kind !== "open"), ...shown].map((q) =>
+        this._renderEinsatzQuestion(q, week),
+      )}
+      ${
+        shown.length < open.length
+          ? html`<div class="line">
+              ${button("all-calls", `alle ${open.length} Einsätze anzeigen`, () => (this._allCalls = true))}
+            </div>`
+          : nothing
+      }
       ${week.pending_breaks.map(
         (b) =>
           html`<div class="line" data-break=${b.id}>

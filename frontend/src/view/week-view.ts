@@ -203,7 +203,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   }
   private async _openWeek(monday: string) {
     if (monday !== this._data!.week_start) {
-      if (this._typing()) return;
       this._target = { start: monday };
       this._openDay = undefined;
       this._show();
@@ -356,8 +355,11 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
               data-open-week=${monday}
               @click=${() => this._openWeek(monday)}
             >
-              ${rangeLabel(monday, addDays(monday, 6), today)} · noch
-              ${hoursUnit(open_h)}
+              <span
+                >${rangeLabel(monday, addDays(monday, 6), today)} · noch
+                ${hoursUnit(open_h)}</span
+              >
+              <span aria-hidden="true">›</span>
             </button>`,
         )}
         ${
@@ -406,14 +408,17 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   }
   private _creditNote(s: SessionView) {
     const { credited_h: credited, lasted_h: lasted } = s;
-    const counted = s.kind === "einsatz" && s.confirmed && !s.no_credit;
-    if (!this._data!.crediting || !counted || credited === null) return "";
+    if (!this._data!.crediting || s.kind !== "einsatz" || !s.confirmed)
+      return "";
+    if (s.no_credit) return "nicht angerechnet";
+    if (credited === null) return "";
     if (s.estimated) return `geschätzt ${formatHours(credited)} h`;
+    if (s.credit_date === null) return "";
     const short =
       lasted !== null && Math.round(credited * 60) < Math.round(lasted * 60);
-    return s.credit_date !== null && short
+    return short
       ? `angerechnet ${formatHours(credited)} von ${formatHours(lasted)}`
-      : "";
+      : `angerechnet ${formatHours(credited)} h`;
   }
   private _renderSession(s: SessionView) {
     const open = this._openSession === s.id;
@@ -467,8 +472,8 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       ${day.carried.map(
         (c) =>
           html`<p class="meta" data-carried>
-            ${formatHours(c.hours)} h vom Einsatz am ${weekdayName(c.date)},
-            ${c.start_time} Uhr
+            ${formatHours(c.hours)} h${c.estimated ? " (geschätzt)" : ""} vom
+            Einsatz am ${weekdayName(c.date)}, ${c.start_time} Uhr
           </p>`,
       )}
       ${

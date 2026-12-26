@@ -124,7 +124,9 @@ async def test_a_call_over_22_is_estimated_on_both_days_until_answered(
     assert call_view["no_credit"] is False
     assert call_view["employer_minutes"] is None
     assert [d["einsatz_credit_h"] for d in days[:2]] == [0.5, 0.5]
-    assert days[1]["carried"] == [{"date": MONDAY, "start_time": "21:30", "hours": 0.5}]
+    assert days[1]["carried"] == [
+        {"date": MONDAY, "start_time": "21:30", "hours": 0.5, "estimated": True}
+    ]
 
     await call(
         hass, "edit_einsatz", session_id=session_id, employer_credit_hours="0:45"
@@ -136,7 +138,7 @@ async def test_a_call_over_22_is_estimated_on_both_days_until_answered(
     assert call_view["estimated"] is False
     assert [d["einsatz_credit_h"] for d in days[:2]] == [0.0, 0.75]
     assert days[1]["carried"] == [
-        {"date": MONDAY, "start_time": "21:30", "hours": 0.75}
+        {"date": MONDAY, "start_time": "21:30", "hours": 0.75, "estimated": False}
     ]
 
 

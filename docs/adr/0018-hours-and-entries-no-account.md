@@ -28,6 +28,8 @@ Reason (user): they submit a form for every Einsatz, and the credited hours appe
 Decided by the planner session:
 - On a Gleittag an open call is estimated up to the normal target, on other days without a target as 0. Employer hours of settled calls reduce the room for open ones.
 - The employer's figure counts whole on the Einsatz day in which the call ends.
+- Storing employer hours confirms an unconfirmed call, so it is not removed after 24 h with the hours, and lifts „Nicht angerechnet“ unless that is set in the same step. More than 24:00 per call is refused; stored values still count.
+- More than three open calls fold, oldest first, with their number shown.
 - The CSV has „Einsatz geschätzt“. The list of open weeks folds beyond three.
 - The month lists the finished weeks from the start date on that touch it and have less booked than worked, each with its open hours.
 - The month sensor counts from the start date, like the monthly report, so both agree in the start month.

@@ -436,6 +436,7 @@ class Runtime:
                         "date": self._day_of(s.start),
                         "start_time": self._clock(s.start),
                         "hours": hours(part),
+                        "estimated": ledger.estimated(s),
                     }
                     for s, part in ledger.carried(fig.day)
                 ],

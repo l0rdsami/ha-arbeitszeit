@@ -95,8 +95,6 @@ describe("Einsätze that need a decision", () => {
     );
   });
   it.each([
-    ["credited in full", { credited_h: 1, lasted_h: 1 }],
-    ["declined", { credited_h: 0, lasted_h: 1, no_credit: true }],
     ["still undecided", { credited_h: 0, lasted_h: 1, credit_date: null }],
     ["unconfirmed", { credited_h: 0, lasted_h: 1, confirmed: false }],
     ["not an Einsatz", { kind: "work", credited_h: null, lasted_h: null }],
