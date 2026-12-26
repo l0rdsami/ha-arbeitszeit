@@ -19,7 +19,7 @@ Tracking the actual working hours is the employer's job. The user only wants the
 Reason (user): they submit a form for every Einsatz, and the credited hours appear in the company system on their own, a week or so later. So the tool shows what is still outstanding and must not ask to book these hours. Replaces the crediting parts of 0010 (consequences only), 0013 and the estimate rules of 0003, 0008, 0014 and 0017.
 
 - Every ended, confirmed Einsatz from the start date on, on any day, stays open until employer hours are stored (0 too) or `no_credit` is set. Removing the hours opens it again.
-- While open it counts as an estimate that is always marked (user): on a home day up to the day's target at most, on a Bürotag the full duration. The 22:00 rule (user: from 22:00 counts for the next day) decides the estimate, so a call across 22:00 is split there. Settled it counts exactly the employer's hours.
+- While open it counts as an estimate that is always marked (user): on a home day up to the day's target at most, on a Bürotag the full duration. Everything from 22:00 on counts for the next day, whatever the start time; the user states this is German law, not a rule of the employer. So the estimate of a call across 22:00 is split there. Settled it counts exactly the employer's hours.
 - The credit day question, `credit_next_day`, „Anrechnungstag fehlt“ and the limit for very long calls are removed.
 - Worked (to book) is work sessions without Einsatz. The week against its target is worked plus Einsatz. The total is booked against worked, with the weeks still short listed.
 - ADR 0010 stays as it is, including which days it looks at.
