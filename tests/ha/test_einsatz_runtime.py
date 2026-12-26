@@ -24,13 +24,13 @@ from ._store_data import stored
 from .test_detection_restart import restart
 from .test_live_mode import cleared_tags, of_tag
 from .test_notifications import ON, notify_calls, phone_of, v
+from .test_panel import admin_client
 
 EINSATZ = {
     "einsatz_alarm": ENTITY["einsatz_alarm"],
     "einsatz_end": ENTITY["einsatz_end"],
 }
 LIVE = {**ON, **EINSATZ}
-TAG = "arbeitszeit_einsatz"
 EVENTS = ("einsatz_started", "einsatz_ended", "einsatz_check")
 
 
@@ -48,10 +48,6 @@ async def working(hass, freezer, options=LIVE):
 async def leave_for_call(hass, freezer, alarm: str, leaves: str) -> None:
     await at(hass, freezer, alarm, einsatz_alarm="on")
     await at(hass, freezer, leaves, person="not_home", presence="off")
-
-
-def sent(calls, tag: str = TAG) -> list:
-    return of_tag(calls, tag)
 
 
 async def test_a_call_that_starts_when_leaving_home_closes_the_work_session(
@@ -90,23 +86,6 @@ async def test_deleting_a_call_that_lost_its_alarm_frees_the_desk_for_new_work(
     assert calls_of(stored(hass_storage), "work")[-1]["start"] == utc("11:00")
 
 
-async def test_deleting_a_running_call_clears_its_notification_without_an_end_message(
-    hass, hass_storage, freezer
-):
-    phone = phone_of(hass)
-    await working(hass, freezer)
-    await leave_for_call(hass, freezer, "10:00", "10:04")
-    await run_to(hass, freezer, "10:30")
-    assert [v(c)["message"] for c in sent(phone)] == ["Einsatz erkannt seit 10:00"]
-    running = exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]
-
-    await call(hass, "delete_session", session_id=running["id"])
-    await run_to(hass, freezer, "10:31")
-
-    assert TAG in cleared_tags(phone)
-    assert len(sent(phone)) == 1
-
-
 @pytest.mark.parametrize(
     ("alarm", "off", "worked", "einsatz", "credited"),
     [
@@ -128,27 +107,56 @@ async def test_the_credit_of_a_call_follows_the_ledger(
     assert hours(hass, entry, "today") == pytest.approx(worked + credited)
 
 
-async def test_the_tap_beendet_jetzt_closes_the_call_at_the_tap(
-    hass, hass_storage, freezer
-):
-    phone = phone_of(hass)
-    entry = await working(hass, freezer)
-    await leave_for_call(hass, freezer, "10:00", "10:04")
-    await restart(hass, entry, freezer, "10:30", einsatz_alarm="off")
+TAG = "arbeitszeit_einsatz"
+CHECK = "Einsatz läuft noch?"
 
-    await run_to(hass, freezer, "10:40")
+
+def pushes(phone) -> list[str]:
+    return [v(c)["message"] for c in of_tag(phone, TAG)]
+
+
+async def asked_after_restart(hass, freezer, day: str = DAY, **after):
+    entry = await setup_detection(hass, freezer, now=f"{day} 07:50", options=LIVE)
+    await at(hass, freezer, f"{day} 08:00", presence="on", power="160.0")
+    await run_to(hass, freezer, f"{day} 08:05")
+    await leave_for_call(hass, freezer, f"{day} 10:00", f"{day} 10:04")
+    await restart(hass, entry, freezer, f"{day} 10:30", einsatz_alarm="off", **after)
+    await run_to(hass, freezer, f"{day} 10:40")
+    return entry
+
+
+async def send(client, command: str, **extra) -> dict:
+    await client.send_json_auto_id({"type": f"arbeitszeit/{command}", **extra})
+    return await client.receive_json()
+
+
+def tap_ended(hass):
     hass.bus.async_fire(
         "mobile_app_notification_action", {"action": "ARBEITSZEIT_EINSATZ_ENDED"}
     )
+
+
+async def test_the_question_is_sent_once_and_the_button_ends_the_call_at_the_tap(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await asked_after_restart(hass, freezer)
+
+    (check,) = of_tag(phone, TAG)
+    assert v(check)["message"] == CHECK
+    assert v(check)["data"]["sticky"] is True
+    assert [a["title"] for a in v(check)["data"]["actions"]] == ["Beendet (jetzt)"]
+
+    tap_ended(hass)
     await hass.async_block_till_done()
 
     einsatz = exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]
     assert span(einsatz) == (utc("10:00"), utc("10:40"))
-    ended = [c for c in sent(phone) if "beendet" in v(c)["message"].lower()]
-    assert ended, "no message that the call has ended"
+    assert pushes(phone) == [CHECK]
+    assert cleared_tags(phone).count(TAG) == 1
 
 
-async def test_the_tap_beendet_jetzt_on_an_unconfirmed_call_sends_the_end_message(
+async def test_the_button_on_an_unconfirmed_call_ends_it_and_clears_the_question(
     hass, hass_storage, freezer
 ):
     phone = phone_of(hass)
@@ -157,34 +165,104 @@ async def test_the_tap_beendet_jetzt_on_an_unconfirmed_call_sends_the_end_messag
     await run_to(hass, freezer, "10:15")
     await restart(hass, entry, freezer, "10:30", einsatz_alarm="off")
     await run_to(hass, freezer, "10:35")
-    (check,) = [c for c in sent(phone) if "läuft noch" in v(c)["message"]]
-    assert v(check)["data"]["sticky"] is True
+    assert pushes(phone) == [CHECK]
 
-    hass.bus.async_fire(
-        "mobile_app_notification_action", {"action": "ARBEITSZEIT_EINSATZ_ENDED"}
-    )
+    tap_ended(hass)
     await hass.async_block_till_done()
 
-    ended = [c for c in sent(phone) if "beendet" in v(c)["message"].lower()]
-    assert ended, "no message that the call has ended"
+    assert exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]["end"]
+    assert TAG in cleared_tags(phone)
 
 
-async def test_started_and_ended_are_sent_through_the_notify_script_only(
+async def test_the_question_is_asked_on_a_free_day_too(hass, hass_storage, freezer):
+    phone = phone_of(hass)
+    await asked_after_restart(hass, freezer, "2026-12-12")
+
+    assert pushes(phone) == [CHECK]
+    assert len(calls_of(stored(hass_storage), "einsatz")) == 1
+
+
+async def test_the_end_sensor_clears_the_question(hass, hass_storage, freezer):
+    phone = phone_of(hass)
+    await asked_after_restart(hass, freezer)
+    assert TAG not in cleared_tags(phone)
+
+    await at(hass, freezer, "10:50", einsatz_end="on")
+    await run_to(hass, freezer, "10:55")
+
+    assert cleared_tags(phone).count(TAG) == 1
+    assert pushes(phone) == [CHECK]
+
+
+async def test_deleting_the_call_clears_the_question(hass, hass_storage, freezer):
+    phone = phone_of(hass)
+    await asked_after_restart(hass, freezer)
+    running = exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]
+
+    await call(hass, "delete_session", session_id=running["id"])
+    await run_to(hass, freezer, "10:45")
+
+    assert cleared_tags(phone).count(TAG) == 1
+
+
+async def test_a_new_alarm_clears_the_question(hass, hass_storage, freezer):
+    phone = phone_of(hass)
+    await asked_after_restart(hass, freezer)
+
+    await at(hass, freezer, "11:00", einsatz_alarm="on")
+    await run_to(hass, freezer, "11:05")
+
+    assert cleared_tags(phone).count(TAG) == 1
+    assert pushes(phone) == [CHECK]
+
+
+async def test_ending_in_the_panel_clears_the_question(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await asked_after_restart(hass, freezer)
+    running = exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]
+    client = await admin_client(hass, hass_ws_client)
+
+    msg = await send(
+        client, "save_session", session_id=running["id"], end=f"{DAY} 10:20:00"
+    )
+
+    assert msg["success"], msg
+    assert cleared_tags(phone).count(TAG) == 1
+
+
+async def test_a_restart_that_finds_the_question_settled_clears_it(
     hass, hass_storage, freezer
 ):
+    phone = phone_of(hass)
+    entry = await asked_after_restart(hass, freezer)
+    assert pushes(phone) == [CHECK]
+    before = cleared_tags(phone).count(TAG)
+
+    await restart(hass, entry, freezer, "10:50", einsatz_alarm="on")
+    await run_to(hass, freezer, "10:55")
+
+    assert cleared_tags(phone).count(TAG) > before
+    assert pushes(phone) == [CHECK]
+
+
+async def test_no_einsatz_push_is_sent_without_a_restart(hass, hass_storage, freezer):
     phone = phone_of(hass)
     direct = notify_calls(hass)
     await working(hass, freezer)
     await leave_for_call(hass, freezer, "10:00", "10:04")
     await at(hass, freezer, "11:30", einsatz_alarm="off")
     await run_to(hass, freezer, "11:40")
+    await at(hass, freezer, "13:00", einsatz_alarm="on")
+    await run_to(hass, freezer, "13:15")
+    await at(hass, freezer, "13:20", einsatz_alarm="off")
+    await run_to(hass, freezer, "13:30")
 
-    messages = [v(c)["message"] for c in sent(phone)]
-    assert len(messages) == 2
-    assert "Einsatz" in messages[0] and "10:00" in messages[0]
-    assert "Einsatz" in messages[1] and "11:30" in messages[1]
-    assert all(v(c)["persons"] == [ENTITY["person"]] for c in sent(phone))
+    assert pushes(phone) == []
+    assert [v(c)["message"] for c in phone if "insatz" in v(c)["message"]] == []
     assert direct == []
+    assert len(calls_of(stored(hass_storage), "einsatz")) == 2
 
 
 async def test_an_unconfirmed_call_sends_no_notification(hass, hass_storage, freezer):
@@ -195,7 +273,7 @@ async def test_an_unconfirmed_call_sends_no_notification(hass, hass_storage, fre
     await at(hass, freezer, "11:00", einsatz_alarm="off")
     await run_to(hass, freezer, "11:10")
 
-    assert sent(phone) == []
+    assert pushes(phone) == []
 
 
 async def test_the_einsatz_sensors_alone_are_enough(hass, hass_storage, freezer):
@@ -334,3 +412,35 @@ async def test_the_calendar_shows_an_unconfirmed_call_as_such(
     await call(hass, "confirm_einsatz", alarm_time="2026-12-07 10:00:00")
 
     assert await titles(hass, entry, "en") == ["Call-out"]
+
+
+@pytest.mark.parametrize("receipt", [True, False])
+async def test_edit_session_that_ends_a_free_day_call_reports_it_without_an_error(
+    hass, hass_storage, freezer, receipt
+):
+    phone = phone_of(hass)
+    await asked_after_restart(hass, freezer, "2026-12-12")
+    (running,) = calls_of(stored(hass_storage), "einsatz")
+    before = len(phone)
+
+    result = await call(
+        hass,
+        "edit_session",
+        session_id=running["id"],
+        end="2026-12-12 10:20:00",
+        receipt=receipt,
+    )
+    await hass.async_block_till_done()
+
+    assert result == {"session": "Sa 12.12. 10:00\u201310:20 (Einsatz)"}
+    assert calls_of(stored(hass_storage), "einsatz") == []
+    receipts = of_tag(phone[before:], "arbeitszeit_beleg")
+    receipts = [v(c)["message"] for c in receipts]
+    assert receipts == (
+        [
+            "Einsatz beendet und nicht behalten, die Tage sind frei:"
+            " Sa 12.12. 10:00\u201310:20 (Einsatz)"
+        ]
+        if receipt
+        else []
+    )

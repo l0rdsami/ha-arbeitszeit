@@ -455,6 +455,15 @@ class Engine:
             return "confirmed"
         return "no_match" if self._logged(effects, "einsatz_no_match") else "noop"
 
+    def put_session(self, edited: Session) -> None:
+        self.data.sessions = [
+            edited if s.id == edited.id else s for s in self.data.sessions
+        ]
+
+    def end_einsatz(self, end: datetime) -> bool:
+        effects = self._action(tracker.ActionKind.EINSATZ_ENDED, moment=end)
+        return any(isinstance(e, tracker.CloseSession) for e in effects)
+
     def user_action(
         self,
         kind: tracker.ActionKind,
@@ -599,9 +608,7 @@ class Engine:
                     end = effect.end
                     changed |= self._update(
                         effect.session_id,
-                        lambda s, end=end: (
-                            replace(s, end=end) if end > s.start else None
-                        ),
+                        lambda s, end=end: self._closed(s, end, at),
                     )
                 case tracker.DiscardSession():
                     changed |= self._update(effect.session_id, lambda s: None)
@@ -717,6 +724,20 @@ class Engine:
         self, session_id: str, change: Callable[[Session], Session | None]
     ) -> bool:
         return self._edit(lambda s: s.id == session_id, change)
+
+    def _closed(self, s: Session, end: datetime, now: datetime) -> Session | None:
+        if end <= s.start:
+            return None
+        closed = replace(s, end=end)
+        if (
+            s.kind is SessionKind.EINSATZ
+            and s.source is SessionSource.DETECTED
+            and not s.note
+            and s.employer_credit_minutes is None
+            and self.runtime.ledger(now).on_free_days(closed)
+        ):
+            return None
+        return closed
 
     def _set_break_status(self, effect: tracker.SetBreakStatus) -> bool:
         return self._edit(

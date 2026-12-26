@@ -691,7 +691,7 @@ class _Run:
         elif kind in (ActionKind.BREAK_DEDUCT, ActionKind.BREAK_KEEP):
             self._answer_break(act)
         elif kind is ActionKind.EINSATZ_ENDED and self.einsatz.check_pending:
-            self._end_call(act.at)
+            self._end_call(act.moment or act.at, act.at)
         elif kind is ActionKind.CONFIRM_EINSATZ:
             self._confirm_late(act)
         else:
@@ -811,7 +811,7 @@ class _Run:
             EventName.EINSATZ_STARTED, session_id=call.session_id, alarm_at=alarm_at
         )
 
-    def _end_call(self, at: datetime) -> None:
+    def _end_call(self, at: datetime, now: datetime | None = None) -> None:
         call = self._open_call()
         self.einsatz = EinsatzSnapshot()
         self.cancel_timer(TimerName.EINSATZ_CONFIRM)
@@ -820,7 +820,8 @@ class _Run:
         self.effects.append(CloseSession(call.session_id, at, CloseReason.EINSATZ))
         self._set_call(call, ended_at=at)
         self.set_timer(
-            EINSATZ_EXPIRE_PREFIX + call.session_id, at + self.cfg.einsatz_expire
+            EINSATZ_EXPIRE_PREFIX + call.session_id,
+            max(at, now or at) + self.cfg.einsatz_expire,
         )
         self.emit(EventName.EINSATZ_ENDED, session_id=call.session_id, end=at)
 

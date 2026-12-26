@@ -86,9 +86,6 @@
     "ends_with_alarm": {
       "message": "The alarm is still running: it sets the end."
     },
-    "alarm_unanswered": {
-      "message": "End still open: please answer “Einsatz läuft noch?” on the phone."
-    },
     "credit_day_after_save": {
       "message": "Choose the credit day after the times are saved."
     },

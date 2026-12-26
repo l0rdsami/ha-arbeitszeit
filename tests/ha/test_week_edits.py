@@ -489,7 +489,7 @@ async def test_a_credit_day_is_stored_with_unchanged_times(
     assert stored(hass_storage)[0]["credit_next_day"] is True
 
 
-async def test_an_alarm_that_ended_during_a_restart_waits_for_the_answer(
+async def test_an_alarm_that_ended_during_a_restart_is_ended_in_the_panel(
     hass, hass_ws_client, hass_storage, freezer
 ):
     entry = await working(hass, freezer)
@@ -506,8 +506,9 @@ async def test_an_alarm_that_ended_during_a_restart_waits_for_the_answer(
     )
 
     assert (view["ends_with_alarm"], view["alarm_unanswered"]) == (True, True)
-    assert msg["error"]["translation_key"] == "alarm_unanswered"
-    assert calls_of(stored(hass_storage), "einsatz") == [made]
+    assert msg["success"], msg
+    (closed,) = calls_of(stored(hass_storage), "einsatz")
+    assert closed["end"] == "2026-12-07T09:20:00+00:00"
 
 
 async def test_the_second_half_past_two_counts_as_another_time(

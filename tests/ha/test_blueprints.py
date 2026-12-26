@@ -9,7 +9,7 @@ from ._helpers import call, entity_id, setup
 from ._store_data import KEY, file_of, stored
 from .test_notifications import ON, phone_of
 
-LIVE_TAGS = ("arbeitszeit_frage", "arbeitszeit_session", "arbeitszeit_einsatz")
+LIVE_TAGS = ("arbeitszeit_frage", "arbeitszeit_session")
 BLUEPRINTS = Path(__file__).parents[2] / "blueprints" / "script"
 
 
