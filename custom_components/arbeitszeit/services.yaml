@@ -168,6 +168,24 @@ delete_booking:
       selector:
         date:
 
+set_office_hours:
+  fields:
+    date:
+      required: true
+      selector:
+        date:
+    hours:
+      required: true
+      selector:
+        text:
+
+delete_office_hours:
+  fields:
+    date:
+      required: true
+      selector:
+        date:
+
 export:
   fields:
     period:

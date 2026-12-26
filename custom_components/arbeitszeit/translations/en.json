@@ -128,6 +128,15 @@
     "booking_not_found": {
       "message": "There is no booking on this day."
     },
+    "office_too_long": {
+      "message": "\"{value}\": office hours are at most 24 hours."
+    },
+    "not_buerotag": {
+      "message": "This day is not an office day."
+    },
+    "office_hours_not_found": {
+      "message": "No office hours are entered for this day."
+    },
     "not_einsatz": {
       "message": "This session is not a call-out."
     },
@@ -483,6 +492,30 @@
         "date": {
           "name": "Date",
           "description": "Day of the booking."
+        }
+      }
+    },
+    "set_office_hours": {
+      "name": "Set office hours",
+      "description": "Enter the net hours in the office for an office day. With hours the day counts towards the balance; without it stays out. 0 counts as entered.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "The office day."
+        },
+        "hours": {
+          "name": "Hours",
+          "description": "Net hours in the office, e.g. 7:30, 7,5 or 7.5."
+        }
+      }
+    },
+    "delete_office_hours": {
+      "name": "Delete office hours",
+      "description": "Remove the office hours of an office day; it then stays out of the balance again.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "The office day."
         }
       }
     },

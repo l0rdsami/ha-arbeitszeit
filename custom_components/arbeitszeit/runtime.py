@@ -351,12 +351,7 @@ class Runtime:
         ledger = self.ledger(dt_util.now())
         today = ledger.today
         week_days = ledger.week_days(today)
-        missing = sum(
-            f.day <= today
-            and bool((f.target and not f.flex) or f.worked)
-            and f.booked is None
-            for f in week_days
-        )
+        missing = sum(f.day <= today and f.needs_booking for f in week_days)
         balance, balance_incl_today = ledger.balances()
         return Summary(
             today=ledger.day(today),
@@ -390,6 +385,7 @@ class Runtime:
                 "target_h": hours(fig.target),
                 "worked_h": hours(fig.worked),
                 "einsatz_credit_h": hours(fig.credit),
+                "office_h": hours(fig.office),
                 "booked_h": hours(fig.booked),
                 "diff_h": hours(fig.diff),
                 "absence": absences.get(fig.day),
@@ -1179,6 +1175,33 @@ class Runtime:
         if all(b.date != date for b in self.data.bookings):
             raise ValidationError("booking_not_found")
         await self._commit(bookings=[b for b in self.data.bookings if b.date != date])
+        return {}
+
+    async def _set_office(self, date: date, minutes: int | None) -> None:
+        if all(
+            a.date != date or a.kind is not AbsenceKind.BUEROTAG
+            for a in self.data.absences
+        ):
+            raise ValidationError("not_buerotag")
+        await self._commit(
+            absences=[
+                replace(a, office_minutes=minutes) if a.date == date else a
+                for a in self.data.absences
+            ]
+        )
+
+    @_translated
+    async def set_office_hours(self, date: date, hours: str) -> dict[str, Any]:
+        minutes = check.parse_hours(hours)
+        check.check_booking_minutes(minutes, hours, "office_too_long")
+        await self._set_office(date, minutes)
+        return {}
+
+    @_translated
+    async def delete_office_hours(self, date: date) -> dict[str, Any]:
+        if all(a.date != date or a.office_minutes is None for a in self.data.absences):
+            raise ValidationError("office_hours_not_found")
+        await self._set_office(date, None)
         return {}
 
     @_translated

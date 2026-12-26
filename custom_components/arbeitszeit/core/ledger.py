@@ -61,12 +61,14 @@ class DayFigures(PeriodFigures):
         return self.booked - (self.home if self.buerotag else self.credited)
 
     @property
-    def needs_booking(self) -> bool:
-        if self.booked is not None:
-            return False
+    def bookable(self) -> bool:
         if self.buerotag:
             return self.home > ZERO
         return bool((self.target and not self.flex) or self.worked)
+
+    @property
+    def needs_booking(self) -> bool:
+        return self.booked is None and self.bookable
 
 
 @dataclass(frozen=True)

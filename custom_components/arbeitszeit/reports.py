@@ -211,14 +211,13 @@ class Reporter:
             "days": [
                 {
                     "datum": f.day.isoformat(),
-                    "erfasst_h": hours(f.worked if f.excluded else f.credited),
+                    "erfasst_h": hours(f.home if f.buerotag else f.credited),
                     "gebucht_h": hours(f.booked),
-                    "buerotag": f.excluded,
+                    "buerotag": f.buerotag,
                     "laeuft": running and f.day == today,
                 }
                 for f in summary.week_days
-                if f.day <= today
-                and ((f.target and not f.flex) or f.worked or f.credit)
+                if f.day <= today and (f.bookable or f.credit)
             ],
             "week_h": hours(summary.week.credited),
             "week_target_h": hours(summary.week.target),

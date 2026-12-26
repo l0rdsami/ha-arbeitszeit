@@ -1282,7 +1282,7 @@ async def test_the_monthly_report_writes_last_months_file_and_names_it_in_the_ev
     assert report.data["csv_path"] == str(media / "arbeitszeit" / name)
     rows = parsed(report.data["csv_path"])
     assert len(rows) == 31
-    assert rows[-1][:9] == [
+    assert rows[-1][:10] == [
         "30.11.2026",
         "Mo",
         "",
@@ -1291,6 +1291,7 @@ async def test_the_monthly_report_writes_last_months_file_and_names_it_in_the_ev
         "0,00",
         "7,00",
         "7,00",
+        "",
         "0,00",
     ]
 

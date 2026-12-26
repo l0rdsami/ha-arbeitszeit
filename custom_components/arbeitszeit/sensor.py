@@ -46,6 +46,7 @@ def _week_days(s: Summary) -> list[dict[str, Any]]:
         {
             "datum": d.day.isoformat(),
             "gearbeitet_h": h(d.worked),
+            "buero_h": h(d.office),
             "einsatz_angerechnet_h": h(d.credit),
             "soll_h": h(d.target),
             "gebucht_h": h(d.booked),

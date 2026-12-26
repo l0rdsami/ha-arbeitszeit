@@ -89,6 +89,7 @@ async def test_week_overview_lists_the_seven_days(hass, hass_storage, freezer):
     assert days[0] == {
         "datum": "2026-11-30",
         "gearbeitet_h": 7.0,
+        "buero_h": None,
         "einsatz_angerechnet_h": 0.0,
         "soll_h": 7.0,
         "gebucht_h": 7.25,
@@ -97,6 +98,7 @@ async def test_week_overview_lists_the_seven_days(hass, hass_storage, freezer):
     assert days[1] == {
         "datum": "2026-12-01",
         "gearbeitet_h": 6.5,
+        "buero_h": None,
         "einsatz_angerechnet_h": 0.5,
         "soll_h": 7.0,
         "gebucht_h": 7.0,
@@ -105,6 +107,7 @@ async def test_week_overview_lists_the_seven_days(hass, hass_storage, freezer):
     assert days[2] == {
         "datum": "2026-12-02",
         "gearbeitet_h": 8.0,
+        "buero_h": None,
         "einsatz_angerechnet_h": 0.0,
         "soll_h": 7.0,
         "gebucht_h": None,
