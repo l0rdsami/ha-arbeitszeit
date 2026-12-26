@@ -428,6 +428,7 @@ class Runtime:
                 "target_h": hours(fig.target),
                 "worked_h": hours(fig.worked),
                 "einsatz_credit_h": hours(fig.credit),
+                "einsatz_estimated_h": hours(fig.estimated),
                 "absence": absences.get(fig.day),
                 "absence_range": self._absence_range(fig.day),
                 "holiday": names.get(fig.day),
@@ -476,7 +477,13 @@ class Runtime:
     @staticmethod
     def _total(ledger: Ledger) -> dict[str, Any]:
         booked, worked, short = ledger.totals()
+        weeks = ledger.counted_weeks()
         return {
+            "until": (max(weeks) + timedelta(days=6)).isoformat() if weeks else None,
+            "over_weeks": [
+                {"week_start": monday.isoformat(), "over_h": hours(over)}
+                for monday, over in ledger.over(weeks)
+            ],
             "booked_h": hours(booked),
             "worked_h": hours(worked),
             "open_weeks": open_weeks(short),

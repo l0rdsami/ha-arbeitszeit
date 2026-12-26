@@ -230,6 +230,8 @@ async def test_the_week_view_carries_what_is_left_to_enter_and_no_balance(
         "booked_h": 0.0,
         "worked_h": 12.0,
         "open_weeks": [{"week_start": "2026-12-07", "open_h": 12.0}],
+        "over_weeks": [],
+        "until": "2026-12-13",
     }
     assert week["totals"] == {
         "worked_h": 12.0,

@@ -338,11 +338,18 @@ class Ledger:
             yield monday
             monday += timedelta(days=7)
 
-    def totals(self) -> tuple[timedelta, timedelta, list[tuple[date, timedelta]]]:
+    def counted_weeks(self) -> list[date]:
         weeks = list(self._finished_weeks(self.start_date, self.today))
         current = week_start(self.today)
         if current >= week_start(self.start_date) and current in self._bookings:
             weeks.append(current)
+        return weeks
+
+    def over(self, weeks: Iterable[date]) -> list[tuple[date, timedelta]]:
+        return [(m, -left) for m in weeks if (left := self._open(m)) < ZERO]
+
+    def totals(self) -> tuple[timedelta, timedelta, list[tuple[date, timedelta]]]:
+        weeks = self.counted_weeks()
         booked = sum((self._bookings.get(monday, ZERO) for monday in weeks), ZERO)
         worked = sum((self.week_booking(monday)[0] for monday in weeks), ZERO)
         return booked, worked, self._under(weeks)
