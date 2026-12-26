@@ -830,6 +830,30 @@ class Runtime:
             )
         return {"session": label}
 
+    def _stamp(self, moment: datetime | None) -> str:
+        return (
+            "" if moment is None else self._local(moment).strftime("%Y-%m-%d %H:%M:00")
+        )
+
+    def _stored_values(self, s: Session) -> dict[str, Any]:
+        credit = self.ledger(dt_util.now()).credit_date(s)
+        return {
+            "start": self._stamp(s.start),
+            "end": self._stamp(s.end),
+            "note": s.note,
+            "no_credit": s.no_credit,
+            "employer_minutes": s.employer_credit_minutes,
+            "credit_next_day": credit and credit != self._local(s.start).date(),
+        }
+
+    def _conflicts(self, s: Session, shown: dict[str, Any]) -> list[dict[str, Any]]:
+        stored = self._stored_values(s)
+        return [
+            {"field": k, "stored": stored[k]}
+            for k, v in shown.items()
+            if stored[k] != v
+        ]
+
     @_translated
     async def save_session(
         self,
@@ -837,9 +861,12 @@ class Runtime:
         start: datetime | None = None,
         end: datetime | None = None,
         note: str | None = None,
+        shown: dict[str, Any] | None = None,
         **credit: Any,
-    ) -> None:
+    ) -> list[dict[str, Any]] | None:
         current = self._session(session_id)
+        if shown and (conflicts := self._conflicts(current, shown)):
+            return conflicts
         retime = start is not None or end is not None or note is not None
         if not retime and not credit:
             raise ValidationError("nothing_to_change")

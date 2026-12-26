@@ -166,12 +166,20 @@ async def ws_set_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict
         vol.Optional("employer_credit_hours"): cv.string,
         vol.Optional("clear_employer_credit"): cv.boolean,
         vol.Optional("credit_next_day"): cv.boolean,
+        vol.Optional("shown"): {
+            vol.Optional("start"): str,
+            vol.Optional("end"): str,
+            vol.Optional("note"): str,
+            vol.Optional("no_credit"): bool,
+            vol.Optional("employer_minutes"): vol.Any(None, _whole),
+            vol.Optional("credit_next_day"): vol.Any(None, bool),
+        },
     }
 )
 async def ws_save_session(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     fields = {k: v for k, v in msg.items() if k not in ("id", "type")}
-    await runtime.save_session(**fields)
-    return {}
+    conflicts = await runtime.save_session(**fields)
+    return {"conflicts": conflicts} if conflicts else {}
 
 
 @_command(
