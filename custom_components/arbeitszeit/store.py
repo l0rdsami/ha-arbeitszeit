@@ -10,7 +10,8 @@ from homeassistant.util import dt as dt_util
 
 from .core import learner_codec
 from .core.detection import Calibration, LearnerState
-from .core.model import Session, StoreData
+from .core.model import Booking, Session, StoreData
+from .core.schedule import week_start
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -94,8 +95,19 @@ def data_to_dict(data: StoreData) -> dict[str, Any]:
     return _enc(replace(data, detection_log=log))
 
 
+def _weekly(bookings: list[Booking]) -> list[Booking]:
+    weeks: dict[date, Booking] = {}
+    for b in sorted(bookings, key=lambda b: b.date):
+        monday = week_start(b.date)
+        old = weeks.get(monday, Booking(monday, 0))
+        note = "; ".join(filter(None, (old.note, b.note)))
+        weeks[monday] = Booking(monday, old.minutes + b.minutes, note)
+    return list(weeks.values())
+
+
 def data_from_dict(d: dict[str, Any]) -> StoreData:
-    return StoreData(**_dec_fields(StoreData, d))
+    data = StoreData(**_dec_fields(StoreData, d))
+    return replace(data, bookings=_weekly(data.bookings))
 
 
 class _Store(Store[dict[str, Any]]):

@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.translation import async_get_translations
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import async_mock_service
 
@@ -13,6 +12,11 @@ from ._store_data import stored as sessions
 from .test_options_flow import open_step, submit
 
 NOW = "2026-12-07 16:00"
+SPAN = {
+    "dtstart": "2026-12-07T13:00:00+01:00",
+    "dtend": "2026-12-07T14:00:00+01:00",
+    "summary": "Arbeit",
+}
 
 
 def calendar_id(hass: HomeAssistant, entry) -> str:
@@ -75,18 +79,6 @@ async def ws(client, message: dict) -> dict:
     connection = await client()
     await connection.send_json_auto_id(message)
     return await connection.receive_json()
-
-
-async def edit(hass, client, entry, uid: str, **event) -> dict:
-    return await ws(
-        client,
-        {
-            "type": "calendar/event/update",
-            "entity_id": calendar_id(hass, entry),
-            "uid": uid,
-            "event": event,
-        },
-    )
 
 
 def only_session_id(hass_storage: dict, index: int = 0) -> str:
@@ -158,158 +150,6 @@ async def two_sessions(hass, kind="work"):
 
 async def open_session(hass):
     await call(hass, "start", start_time="2026-12-07 15:00:00")
-
-
-@pytest.mark.parametrize(
-    ("make", "index", "dtstart", "dtend", "summary", "start", "end"),
-    [
-        (work, 0, "08:30", "11:00", "Work", "07:30", "10:00"),
-        (
-            lambda h: two_sessions(h, "einsatz"),
-            1,
-            "11:00",
-            "14:00",
-            "Call-out",
-            "10:00",
-            "13:00",
-        ),
-        (open_session, 0, "14:30", "16:16", "Work", "13:30", None),
-    ],
-)
-async def test_an_event_moved_in_the_calendar_moves_the_session(
-    hass,
-    hass_storage,
-    client,
-    freezer,
-    make,
-    index,
-    dtstart,
-    dtend,
-    summary,
-    start,
-    end,
-):
-    entry = await setup(hass, freezer, NOW)
-    await make(hass)
-
-    result = await edit(
-        hass,
-        client,
-        entry,
-        only_session_id(hass_storage, index),
-        dtstart=f"2026-12-07T{dtstart}:00+01:00",
-        dtend=f"2026-12-07T{dtend}:00+01:00",
-        summary=summary,
-        description="Nachgetragen",
-    )
-
-    assert result["success"], result
-    stored = sessions(hass_storage)[index]
-    assert stored["start"] == f"2026-12-07T{start}:00+00:00"
-    assert stored["end"] == (end and f"2026-12-07T{end}:00+00:00")
-    assert stored["note"] == "Nachgetragen"
-
-
-@pytest.mark.parametrize(
-    ("make", "index", "dtstart", "dtend", "summary", "key"),
-    [
-        (two_sessions, 1, "11:30", "13:00", "Arbeit", "session_overlap"),
-        (two_sessions, 1, "07:00", "12:45", "Arbeit", "session_overlap"),
-        (work, 0, "08:00", "11:00", "Besprechung", "calendar_title_fixed"),
-        (open_session, 0, "15:00", "15:30", "Arbeit", "calendar_open_end"),
-    ],
-)
-async def test_a_refused_calendar_edit_answers_in_the_users_language(
-    hass, hass_storage, client, freezer, make, index, dtstart, dtend, summary, key
-):
-    entry = await setup(hass, freezer, NOW, language="de")
-    await make(hass)
-    before = [dict(s) for s in sessions(hass_storage)]
-
-    result = await edit(
-        hass,
-        client,
-        entry,
-        only_session_id(hass_storage, index),
-        dtstart=f"2026-12-07T{dtstart}:00+01:00",
-        dtend=f"2026-12-07T{dtend}:00+01:00",
-        summary=summary,
-    )
-
-    assert result["error"]["code"] == "failed", result
-    texts = await async_get_translations(hass, "de", "exceptions", [DOMAIN])
-    assert (
-        result["error"]["message"]
-        == texts[f"component.{DOMAIN}.exceptions.{key}.message"]
-    )
-    assert sessions(hass_storage) == before
-
-
-@pytest.mark.parametrize(
-    ("dtstart", "dtend", "start", "end"),
-    [
-        (
-            "2026-12-07T09:00",
-            "2026-12-07T10:30",
-            "2026-12-07T08:00",
-            "2026-12-07T09:30",
-        ),
-        (
-            "2026-12-06T22:00",
-            "2026-12-07T01:00",
-            "2026-12-06T21:00",
-            "2026-12-07T00:00",
-        ),
-    ],
-)
-async def test_creating_an_event_adds_a_work_session(
-    hass, hass_storage, client, freezer, dtstart, dtend, start, end
-):
-    entry = await setup(hass, freezer, NOW)
-
-    result = await ws(
-        client,
-        {
-            "type": "calendar/event/create",
-            "entity_id": calendar_id(hass, entry),
-            "event": {
-                "dtstart": f"{dtstart}:00+01:00",
-                "dtend": f"{dtend}:00+01:00",
-                "summary": "Anything",
-                "description": "Aus dem Kalender",
-            },
-        },
-    )
-
-    assert result["success"], result
-    [stored] = sessions(hass_storage)
-    assert (stored["kind"], stored["start"], stored["end"], stored["note"]) == (
-        "work",
-        f"{start}:00+00:00",
-        f"{end}:00+00:00",
-        "Aus dem Kalender",
-    )
-
-
-async def test_deleting_an_event_deletes_the_session(
-    hass, hass_storage, client, freezer
-):
-    entry = await setup(hass, freezer, NOW)
-    await work(hass, "08:00:00", "12:00:00")
-    await work(hass, "13:00:00", "14:00:00")
-    keep = only_session_id(hass_storage, 1)
-
-    result = await ws(
-        client,
-        {
-            "type": "calendar/event/delete",
-            "entity_id": calendar_id(hass, entry),
-            "uid": only_session_id(hass_storage, 0),
-        },
-    )
-
-    assert result["success"], result
-    assert [s["id"] for s in sessions(hass_storage)] == [keep]
 
 
 async def set_calendar_view(hass, entry, on: bool) -> None:
@@ -463,25 +303,29 @@ async def test_the_query_window_is_half_open(
     assert (len(found) == 1) is listed
 
 
-async def test_an_all_day_edit_is_refused(hass, hass_storage, client, freezer):
-    entry = await setup(hass, freezer, NOW, language="de")
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"type": "calendar/event/create", "event": SPAN},
+        {"type": "calendar/event/update", "uid": "x", "event": SPAN},
+        {"type": "calendar/event/delete", "uid": "x"},
+    ],
+)
+async def test_the_calendar_is_read_only(hass, hass_storage, client, freezer, message):
+    entry = await setup(hass, freezer, NOW)
     await work(hass)
     before = [dict(s) for s in sessions(hass_storage)]
+    if "uid" in message:
+        message = {**message, "uid": only_session_id(hass_storage)}
 
-    result = await edit(
-        hass,
-        client,
-        entry,
-        only_session_id(hass_storage),
-        dtstart="2026-12-07",
-        dtend="2026-12-08",
-        summary="Arbeit",
-    )
+    result = await ws(client, {**message, "entity_id": calendar_id(hass, entry)})
 
-    assert result["error"]["code"] == "failed", result
-    texts = await async_get_translations(hass, "de", "exceptions", [DOMAIN])
-    assert (
-        result["error"]["message"]
-        == texts[f"component.{DOMAIN}.exceptions.calendar_event_unsupported.message"]
-    )
+    assert not result["success"]
+    assert result["error"]["code"] == "not_supported"
     assert sessions(hass_storage) == before
+    assert (
+        state(hass, entry, "calendar", "calendar").attributes.get(
+            "supported_features", 0
+        )
+        == 0
+    )

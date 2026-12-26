@@ -61,7 +61,28 @@ REPORT_EVENTS = ("report", "booking_reminder")
 BOOKING_PREFIX = "BOOKING_"
 UNDO = "UNDO"
 REMINDER_DONE = "REMINDER_DONE"
+WEEK_PREFIX = "WEEK_"
 TIMER_SLACK = timedelta(seconds=2)
+
+
+def _open_week_button() -> dict[str, str]:
+    return _button("URI", "Öffnen", uri=f"/{PANEL_PATH}?book=1")
+
+
+def _week_part(week: dict[str, Any]) -> str:
+    booked = week["booked_h"]
+    shown = "" if booked is None else round(booked * 60)
+    return f"{week['week_start']}/{round(week['recorded_h'] * 60)}/{shown}"
+
+
+def _week_item(part: str) -> dict[str, Any]:
+    day, minutes, shown = part.split("/")
+    total = int(minutes)
+    return {
+        "date": date.fromisoformat(day),
+        "hours": f"{total // 60}:{total % 60:02d}",
+        "shown": int(shown) if shown else None,
+    }
 
 
 def notify_script(entry: ArbeitszeitConfigEntry) -> str | None:
@@ -362,47 +383,40 @@ class Notifier:
             "report daily",
             report_texts.daily(data, today),
             REPORT_TAG,
-            [self._reply_button(data["date"])],
-        )
-
-    @staticmethod
-    def _reply_button(day: str) -> dict[str, str]:
-        return _button(
-            f"{LIVE_PREFIX}{BOOKING_PREFIX}{day}",
-            "Gebuchte Stunden eintragen",
-            behavior="textInput",
         )
 
     def _remind(self, data: Any) -> None:
+        weeks = ",".join(_week_part(w) for w in (data, data["before"]) if w is not None)
         self._push(
             "reminder",
             report_texts.reminder(data),
             REMINDER_TAG,
             [
-                _button(f"{LIVE_PREFIX}{REMINDER_DONE}", "Erledigt"),
-                _button("URI", "Öffnen", uri=f"/{PANEL_PATH}?book=1"),
+                _button(f"{LIVE_PREFIX}{WEEK_PREFIX}{weeks}", "Woche gebucht"),
+                _open_week_button(),
             ],
             sticky=True,
         )
 
-    async def _book(self, day: str, text: str) -> None:
+    async def _book_weeks(self, weeks: str) -> None:
         try:
-            moment = date.fromisoformat(day)
-        except ValueError:
+            items = [_week_item(part) for part in weeks.split(",")]
+            clashes = await self.runtime.save_weeks(items)
+        except ValueError, ServiceValidationError:
+            self._refuse()
             return
-        try:
-            await self.runtime.set_booking(moment, text)
-        except ServiceValidationError:
-            self._push(
-                "booking refused",
-                f"Nicht übernommen für {report_texts.day_label(moment)}:"
-                f" \u201e{text}\u201c ist keine"
-                " Stundenangabe (z. B. 7:30 oder 7,5, höchstens 24:00).",
-                REPORT_TAG,
-                [self._reply_button(day)],
-            )
         except HomeAssistantError:
-            _LOGGER.warning("Could not save the booked hours")
+            _LOGGER.warning("Could not save the booked week")
+            return
+        if not clashes:
+            self._clear_tag(REMINDER_TAG)
+            return
+        self._push(
+            "week refused",
+            "Nicht übernommen: " + " ".join(map(report_texts.clash, clashes)),
+            REMINDER_TAG,
+            [_open_week_button()],
+        )
 
     def _ask_office(self, day: date, refused: str | None = None) -> None:
         self._office_up = day
@@ -645,9 +659,17 @@ class Notifier:
             )
             return
         if action.startswith(BOOKING_PREFIX):
-            day = action.removeprefix(BOOKING_PREFIX)
+            self._push(
+                "booking refused",
+                "Nicht übernommen: Gebucht wird jetzt pro Woche,"
+                " im Panel unter \u201eWoche buchen\u201c.",
+                REPORT_TAG,
+            )
+            return
+        if action.startswith(WEEK_PREFIX):
+            weeks = action.removeprefix(WEEK_PREFIX)
             self.entry.async_create_task(
-                self.hass, self._book(day, reply), "arbeitszeit booking reply"
+                self.hass, self._book_weeks(weeks), "arbeitszeit week booked"
             )
             return
         name, _, bound = action.partition(":")

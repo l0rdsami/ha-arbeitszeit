@@ -406,9 +406,8 @@ async def test_the_calendar_shows_an_unconfirmed_call_as_such(
     assert await titles(hass, entry, "en") == ["Call-out"]
 
 
-@pytest.mark.parametrize("receipt", [True, False])
 async def test_edit_session_that_ends_a_free_day_call_reports_it_without_an_error(
-    hass, hass_storage, freezer, receipt
+    hass, hass_storage, freezer
 ):
     phone = phone_of(hass)
     await asked_after_restart(hass, freezer, "2026-12-12")
@@ -420,19 +419,9 @@ async def test_edit_session_that_ends_a_free_day_call_reports_it_without_an_erro
         "edit_session",
         session_id=running["id"],
         end="2026-12-12 10:20:00",
-        receipt=receipt,
     )
     await hass.async_block_till_done()
 
     assert result == {"session": "Sa 12.12. 10:00\u201310:20 (Einsatz)"}
     assert calls_of(stored(hass_storage), "einsatz") == []
-    receipts = of_tag(phone[before:], "arbeitszeit_beleg")
-    receipts = [v(c)["message"] for c in receipts]
-    assert receipts == (
-        [
-            "Einsatz beendet und nicht behalten, die Tage sind frei:"
-            " Sa 12.12. 10:00\u201310:20 (Einsatz)"
-        ]
-        if receipt
-        else []
-    )
+    assert of_tag(phone[before:], "arbeitszeit_beleg") == []

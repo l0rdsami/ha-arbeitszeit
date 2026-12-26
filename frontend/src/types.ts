@@ -64,10 +64,7 @@ export interface DayView {
   einsatz_credit_h: number;
   office_h: number | null;
   recorded_h: number;
-  booked_h: number | null;
-  diff_h: number | null;
   before_start: boolean;
-  booked_note: string | null;
   absence: string | null;
   absence_range: AbsenceRange | null;
   holiday: string | null;
@@ -76,10 +73,13 @@ export interface DayView {
   blocks: BlockView[];
   sessions: SessionView[];
 }
-export interface UnbookedDay {
-  date: string;
+export interface WeekTotal {
+  week_start: string;
   recorded_h: number;
-  buerotag: boolean;
+  booked_h: number | null;
+}
+export interface Booking extends WeekTotal {
+  before: WeekTotal | null;
 }
 export interface PendingBreak {
   id: string;
@@ -136,7 +136,7 @@ export interface WeekData extends Current {
   difference_h: number | null;
   days: DayView[];
   planned?: Planned[];
-  unbooked_before: UnbookedDay[];
+  booking?: Booking;
   pending_breaks: PendingBreak[];
   question: OpenQuestion | null;
 }

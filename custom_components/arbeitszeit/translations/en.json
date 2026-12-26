@@ -123,10 +123,10 @@
       "message": "\"{value}\": negative hours are not allowed here."
     },
     "booking_too_long": {
-      "message": "\"{value}\": a booking has at most 24 hours."
+      "message": "\"{value}\": a week has at most 168 hours."
     },
     "booking_not_found": {
-      "message": "There is no booking on this day."
+      "message": "There is no booking for this week."
     },
     "office_too_long": {
       "message": "\"{value}\": office hours are at most 24 hours."
@@ -157,15 +157,6 @@
     },
     "employer_credit_conflict": {
       "message": "Either clear the employer credit or set new hours, not both."
-    },
-    "calendar_event_unsupported": {
-      "message": "Only sessions with a start and an end time can be edited here, not all-day or recurring events."
-    },
-    "calendar_title_fixed": {
-      "message": "Calendar events cannot be renamed: the title shows the kind of session."
-    },
-    "calendar_open_end": {
-      "message": "A running session has no end yet. End it with Stop instead."
     },
     "einsatz_no_match": {
       "message": "No call-out with an alarm at this time (±2 minutes)."
@@ -377,10 +368,6 @@
         "note": {
           "name": "Note",
           "description": "Leave empty to keep it."
-        },
-        "receipt": {
-          "name": "Send a receipt",
-          "description": "Confirm the change through the notify script. The form blueprints set this."
         }
       }
     },
@@ -391,10 +378,6 @@
         "session_id": {
           "name": "Session",
           "description": "Session id."
-        },
-        "receipt": {
-          "name": "Send a receipt",
-          "description": "Confirm the change through the notify script. The form blueprints set this."
         }
       }
     },
@@ -421,10 +404,6 @@
         "force": {
           "name": "Book anyway",
           "description": "Book even if there are sessions on the days or an absence exists; an existing absence is replaced."
-        },
-        "receipt": {
-          "name": "Send a receipt",
-          "description": "Confirm the change through the notify script. The form blueprints set this."
         }
       }
     },
@@ -470,31 +449,27 @@
         }
       }
     },
-    "set_booking": {
-      "name": "Set booked hours",
-      "description": "Record the hours booked in the company time system for a day. They are only compared, never part of the balance.",
+    "book_week": {
+      "name": "Book a week",
+      "description": "Record the hours booked in the company time system for a week. They are only compared, never part of the balance.",
       "fields": {
         "date": {
           "name": "Date",
-          "description": "Day of the booking."
+          "description": "A day of the week."
         },
         "hours": {
           "name": "Hours",
-          "description": "Booked hours, e.g. 7:15, 7,25 or 7.25."
-        },
-        "note": {
-          "name": "Note",
-          "description": "Optional note."
+          "description": "Booked hours of the week, e.g. 28:15, 28,25 or 28.25."
         }
       }
     },
-    "delete_booking": {
-      "name": "Delete booked hours",
-      "description": "Remove the booking of one day.",
+    "delete_week_booking": {
+      "name": "Delete week booking",
+      "description": "Remove the booking of one week.",
       "fields": {
         "date": {
           "name": "Date",
-          "description": "Day of the booking."
+          "description": "A day of the week."
         }
       }
     },
@@ -553,10 +528,6 @@
         "clear_employer_credit": {
           "name": "Remove employer credit",
           "description": "Removes the employer credit again, so the usual rule applies."
-        },
-        "receipt": {
-          "name": "Send a receipt",
-          "description": "Confirm the change through the notify script. The form blueprints set this."
         }
       }
     },

@@ -24,7 +24,6 @@ const KINDS = {
   einsatz: "Einsatz",
   office: "Bürozeit",
   absence: "Abwesenheit oder Bürotag",
-  booking: "Gebuchte Stunden",
 } as const;
 type Kind = keyof typeof KINDS;
 interface Entry {
@@ -139,17 +138,6 @@ export class DayEntry extends FormElement {
       "Gespeichert",
     );
   }
-  private _saveBooking() {
-    return this._submit(
-      "set_booking",
-      {
-        date: this.day.date,
-        hours: this._hours(),
-        note: this._entry.note ?? this.day.booked_note ?? "",
-      },
-      "Gespeichert",
-    );
-  }
   private _foreign() {
     const absence = this.day.absence;
     return absence === "buerotag" ? null : absence;
@@ -228,10 +216,6 @@ export class DayEntry extends FormElement {
         ${button("cancel-replace", "Nein", () => this._askReplace(false))}
       </span>
     </div>`;
-  }
-  private _hours() {
-    const booked = this.day.booked_h;
-    return this._entry.hours ?? (booked === null ? "" : formatHours(booked));
   }
   private _renderSessionFields() {
     const start = parseTime(this._entry.start ?? "");
@@ -334,25 +318,9 @@ export class DayEntry extends FormElement {
       </div>
       ${checkField("force", "Trotzdem eintragen", this._entry.force ?? false, (force) => this._set({ force }))}`;
   }
-  private _renderBookingFields() {
-    const booked = this.day.booked_h;
-    return html`${
-        booked === null
-          ? nothing
-          : this._renderRemove(
-              `Gebucht: ${formatHours(booked)}`,
-              "delete_booking",
-            )
-      }
-      <div class="fields">
-        ${hoursField("hours", "Stunden", this._hours(), (hours) => this._set({ hours }), { placeholder: "7:00", max: 24 })}
-        ${textField("note", "Notiz", this._entry.note ?? this.day.booked_note ?? "", (note) => this._set({ note }), { cls: "grow" })}
-      </div>`;
-  }
   private _renderForm(kind: Kind) {
     const save = () => {
       if (kind === "absence") return this._saveAbsence();
-      if (kind === "booking") return this._saveBooking();
       if (kind === "office") return this._saveOffice();
       return this._saveSession(kind);
     };
@@ -367,11 +335,9 @@ export class DayEntry extends FormElement {
       ${
         kind === "absence"
           ? this._renderAbsenceFields()
-          : kind === "booking"
-            ? this._renderBookingFields()
-            : kind === "office"
-              ? this._renderOfficeFields()
-              : this._renderSessionFields()
+          : kind === "office"
+            ? this._renderOfficeFields()
+            : this._renderSessionFields()
       }
       ${errorBox(this._error)}
       <div class="actions">

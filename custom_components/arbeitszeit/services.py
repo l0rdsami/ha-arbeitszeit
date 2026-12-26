@@ -15,7 +15,6 @@ if TYPE_CHECKING:
 Opt, Req = vol.Optional, vol.Required
 NOTE = {Opt("note", default=""): cv.string}
 SESSION_ID = {Req("session_id"): cv.string}
-RECEIPT = {Opt("receipt", default=False): cv.boolean}
 DATE = {Req("date"): cv.date}
 
 
@@ -40,16 +39,14 @@ SERVICES: dict[str, dict] = {
         Opt("start"): cv.datetime,
         Opt("end"): cv.datetime,
         Opt("note"): cv.string,
-        **RECEIPT,
     },
-    "delete_session": {**SESSION_ID, **RECEIPT},
+    "delete_session": SESSION_ID,
     "add_absence": {
         Req("start_date"): cv.date,
         Req("end_date"): cv.date,
         Req("kind"): _choice(AbsenceKind),
         Opt("force", default=False): cv.boolean,
         **NOTE,
-        **RECEIPT,
     },
     "import_absence_mail": {
         Req("calendar"): cv.string,
@@ -62,8 +59,8 @@ SERVICES: dict[str, dict] = {
         Req("reason"): cv.string,
         Opt("date"): cv.date,
     },
-    "set_booking": {**DATE, Req("hours"): cv.string, **NOTE},
-    "delete_booking": DATE,
+    "book_week": {**DATE, Req("hours"): cv.string},
+    "delete_week_booking": DATE,
     "set_office_hours": {
         **DATE,
         Req("hours"): cv.string,
@@ -83,7 +80,6 @@ SERVICES: dict[str, dict] = {
         Opt("employer_credit_hours"): cv.string,
         Opt("credit_next_day"): cv.boolean,
         Opt("clear_employer_credit", default=False): cv.boolean,
-        **RECEIPT,
     },
 }
 

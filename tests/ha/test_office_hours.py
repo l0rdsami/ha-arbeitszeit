@@ -225,7 +225,7 @@ async def test_the_weekly_reminder_row_of_a_buerotag_with_hours_is_the_home_part
     assert days[WED]["buerotag"] is True
     assert days[WED]["erfasst_h"] == pytest.approx(1.0)
     assert "2026-12-08" not in days
-    assert reminder.data["days_without_booking"] == 1
+    assert reminder.data["recorded_h"] == pytest.approx(1.0)
     assert reminder.data["week_h"] == pytest.approx(14.0)
 
 

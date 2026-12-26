@@ -44,10 +44,6 @@ function notes(day: DayView, week: WeekData, breaks: boolean): string[] {
     );
   if (day.date === week.today && Math.round(left(day) * 60) > 0)
     found.push(`noch ${hoursUnit(left(day))}`);
-  if (day.booked_h !== null) {
-    const diff = day.diff_h === null ? "" : ` (${formatDelta(day.diff_h)})`;
-    found.push(`Gebucht ${formatHours(day.booked_h)}${diff}`);
-  }
   for (const b of day.blocks.filter((b) => b.date !== day.date))
     found.push(
       `${KIND[b.kind]} von ${weekdayName(b.date)}, ${b.start_time} Uhr`,

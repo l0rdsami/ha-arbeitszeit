@@ -21,8 +21,7 @@ async def _scripted_week(hass, freezer):
         end_date="2026-12-03",
         kind="urlaub",
     )
-    await call(hass, "set_booking", date="2026-11-30", hours="7:15")
-    await call(hass, "set_booking", date="2026-12-01", hours="7,0")
+    await call(hass, "book_week", date="2026-11-30", hours="24:15")
     await move_to(hass, freezer, "2026-12-04 10:00")
     await hass.services.async_call(
         "switch",
@@ -92,8 +91,6 @@ async def test_week_overview_lists_the_seven_days(hass, hass_storage, freezer):
         "buero_h": None,
         "einsatz_angerechnet_h": 0.0,
         "soll_h": 7.0,
-        "gebucht_h": 7.25,
-        "abweichung_h": 0.25,
     }
     assert days[1] == {
         "datum": "2026-12-01",
@@ -101,8 +98,6 @@ async def test_week_overview_lists_the_seven_days(hass, hass_storage, freezer):
         "buero_h": None,
         "einsatz_angerechnet_h": 0.5,
         "soll_h": 7.0,
-        "gebucht_h": 7.0,
-        "abweichung_h": 0.0,
     }
     assert days[2] == {
         "datum": "2026-12-02",
@@ -110,18 +105,10 @@ async def test_week_overview_lists_the_seven_days(hass, hass_storage, freezer):
         "buero_h": None,
         "einsatz_angerechnet_h": 0.0,
         "soll_h": 7.0,
-        "gebucht_h": None,
-        "abweichung_h": None,
     }
     assert days[3]["soll_h"] == 0.0
     assert days[4]["gearbeitet_h"] == pytest.approx(2.0)
     assert days[5]["soll_h"] == 0.0
-
-
-async def test_days_without_a_booking_are_counted(hass, hass_storage, freezer):
-    entry = await _scripted_week(hass, freezer)
-
-    assert state(hass, entry, "booked_diff_week").attributes["tage_ohne_buchung"] == 2
 
 
 async def test_status_and_its_attributes(hass, hass_storage, freezer):

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import "../src/main";
-import type { Hass, WeekData } from "../src/types";
+import type { Booking, Hass, WeekData } from "../src/types";
 import {
   WEEK,
   day,
@@ -14,23 +14,34 @@ import {
   type FakeHass,
 } from "./fixtures";
 type Panel = HTMLElement & { hass: Hass; updateComplete: Promise<boolean> };
-const TYPE = "arbeitszeit/save_bookings";
+const TYPE = "arbeitszeit/save_weeks";
+const THIS = "2026-12-07";
+const LAST = "2026-11-30";
+const total = (over: Partial<Booking> = {}): Booking => ({
+  week_start: THIS,
+  recorded_h: 31 + 40 / 60,
+  booked_h: null,
+  before: null,
+  ...over,
+});
+const open_last = (booked: number | null = null) => ({
+  week_start: LAST,
+  recorded_h: 30,
+  booked_h: booked,
+});
 function weekWith(
-  days: Record<number, Record<string, unknown>>,
+  booking: Booking | undefined,
+  days: Record<number, Record<string, unknown>> = {},
   over: Partial<WeekData> = {},
 ): WeekData {
   return {
     ...WEEK,
     days: [0, 1, 2, 3, 4, 5, 6].map((i) => day(i, days[i])),
     pending_breaks: [],
+    booking,
     ...over,
   };
 }
-const WORKED = {
-  0: { worked_h: 7.25 },
-  1: { worked_h: 6.5, booked_h: 6.5 },
-  2: { worked_h: 2 },
-};
 async function mount(
   week: WeekData,
   answers: Record<string, unknown> = {},
@@ -45,10 +56,10 @@ async function mount(
   return { el, hass };
 }
 async function open(
-  week: WeekData = weekWith(WORKED),
+  booking: Booking = total(),
   answers: Record<string, unknown> = {},
 ) {
-  const made = await mount(week, answers);
+  const made = await mount(weekWith(booking), answers);
   await press(made.el, "[data-action=book-week]");
   return made;
 }
@@ -56,178 +67,137 @@ const sent = (hass: FakeHass) =>
   hass.callWS.mock.calls
     .map((c) => c[0] as Record<string, unknown>)
     .filter((m) => m.type === TYPE);
-const field = (el: HTMLElement, date: string) =>
-  q(el, `[data-booking="${date}"] input`) as HTMLInputElement;
+const field = (el: HTMLElement, week: string) =>
+  q(el, `[data-booking="${week}"] input`) as HTMLInputElement;
 const rows = (el: HTMLElement) =>
   qa(el, "[data-booking]").map((r) => r.getAttribute("data-booking"));
-const typeInto = (el: HTMLElement, date: string, value: string) => {
-  const node = field(el, date);
+const typeInto = async (el: Panel, week: string, value: string) => {
+  const node = field(el, week);
   node.value = value;
   node.dispatchEvent(new Event("input", { bubbles: true }));
+  await settle(el);
 };
+const line = (el: HTMLElement) => q(el, "[data-booked]");
 beforeEach(() => {
   document.body.innerHTML = "";
   history.replaceState(null, "", "/arbeitszeit");
 });
+describe("the booked line of the week", () => {
+  it.each([
+    [28.25, "Gebucht 28:15 von 31:40 · noch 3:25 h"],
+    [33, "Gebucht 33:00 von 31:40 · 1:20 h zu viel"],
+    [31 + 40 / 60, "Gebucht 31:40 von 31:40"],
+  ])("says how %s h compare with the week", async (booked_h, words) => {
+    const { el } = await mount(weekWith(total({ booked_h })));
+    expect(t(line(el)).trim()).toBe(words);
+  });
+  it("says nothing for a running week without a total", async () => {
+    const { el } = await mount(weekWith(total()));
+    expect(line(el)).toBeNull();
+  });
+  it("says Noch nicht gebucht for a finished week with hours", async () => {
+    const { el } = await mount(weekWith(total(), {}, { today: "2026-12-14" }));
+    expect(t(line(el)).trim()).toBe("Noch nicht gebucht");
+  });
+  it("says nothing for a finished week without hours", async () => {
+    const { el } = await mount(
+      weekWith(total({ recorded_h: 0 }), {}, { today: "2026-12-14" }),
+    );
+    expect(line(el)).toBeNull();
+  });
+});
 describe("the week booking form", () => {
   it("is closed until the button is pressed", async () => {
-    const { el } = await mount(weekWith(WORKED));
+    const { el } = await mount(weekWith(total()));
     expect(q(el, "arbeitszeit-week-booking")).toBeNull();
     await press(el, "[data-action=book-week]");
     expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
   });
   it("opens at once when the reminder links to it", async () => {
-    const { el } = await mount(weekWith(WORKED), {}, "?book=1");
+    const { el } = await mount(weekWith(total()), {}, "?book=1");
     expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
   });
-  it("lists the days with recorded hours or a booking and leaves out the rest", async () => {
+  it("is one number, prefilled with the recorded total", async () => {
     const { el } = await open();
-    expect(rows(el)).toEqual(["2026-12-07", "2026-12-08", "2026-12-09"]);
+    expect(rows(el)).toEqual([THIS]);
+    expect(field(el, THIS).value).toBe("31:40");
   });
-  it("fills the fields with what is already booked", async () => {
-    const { el } = await open();
-    expect(field(el, "2026-12-07").value).toBe("");
-    expect(field(el, "2026-12-08").value).toBe("6:30");
+  it("has a second field while hours are open in last week", async () => {
+    const { el } = await open(total({ before: open_last(25) }));
+    expect(rows(el)).toEqual([THIS, LAST]);
+    expect(field(el, LAST).value).toBe("30:00");
+    const last = t(q(el, `[data-booking="${LAST}"]`));
+    expect(last).toContain("Vorwoche");
+    expect(last).toContain("gebucht 25:00");
   });
-  it("shows the recorded hours of each day", async () => {
-    const { el } = await open();
-    expect(t(q(el, '[data-booking="2026-12-07"]'))).toContain("7:15");
-    expect(t(q(el, '[data-booking="2026-12-09"]'))).toContain("2:00");
-  });
-  it("keeps a booked day in the list although nothing was recorded", async () => {
-    const week = weekWith({ 3: { booked_h: 4 } });
-    const { el } = await open(week);
-    expect(rows(el)).toEqual(["2026-12-10"]);
-  });
-  it("names the home part on a Bürotag", async () => {
-    const week = weekWith({
-      0: {
-        absence: "buerotag",
-        office_h: 6,
-        worked_h: 8,
-        target_h: 7,
-        recorded_h: 2,
-      },
-    });
-    const { el } = await open(week);
-    expect(t(q(el, '[data-booking="2026-12-07"]'))).toContain("Bürotag");
-    expect(t(q(el, '[data-booking="2026-12-07"]'))).toContain("2:00");
-  });
-  it("puts the unbooked days of last week at the top", async () => {
-    const week = weekWith(WORKED, {
-      unbooked_before: [
-        { date: "2026-12-04", recorded_h: 3.5, buerotag: false },
-      ],
-    });
-    const { el } = await open(week);
-    expect(rows(el)[0]).toBe("2026-12-04");
-    expect(t(q(el, '[data-booking="2026-12-04"]'))).toContain("3:30");
-    expect(t(q(el, '[data-booking="2026-12-04"]'))).toContain("Vorwoche");
-  });
-});
-describe("taking over the recorded hours", () => {
-  it("fills all empty fields of finished days", async () => {
-    const { el } = await open();
-    await press(el, "[data-action=take-recorded]");
-    expect(field(el, "2026-12-07").value).toBe("7:15");
-  });
-  it("leaves today empty while the day may still change", async () => {
-    const { el } = await open();
-    await press(el, "[data-action=take-recorded]");
-    expect(field(el, "2026-12-09").value).toBe("");
-  });
-  it("does not overwrite booked or typed values", async () => {
-    const { el } = await open();
-    typeInto(el, "2026-12-07", "5:00");
-    await settle(el);
-    await press(el, "[data-action=take-recorded]");
-    expect(field(el, "2026-12-07").value).toBe("5:00");
-    expect(field(el, "2026-12-08").value).toBe("6:30");
-  });
-  it("also fills the days of last week", async () => {
-    const week = weekWith(WORKED, {
-      unbooked_before: [
-        { date: "2026-12-04", recorded_h: 3.5, buerotag: false },
-      ],
-    });
-    const { el } = await open(week);
-    await press(el, "[data-action=take-recorded]");
-    expect(field(el, "2026-12-04").value).toBe("3:30");
-  });
-  it("saves nothing by itself", async () => {
-    const { el, hass } = await open();
-    await press(el, "[data-action=take-recorded]");
-    expect(sent(hass)).toEqual([]);
+  it("names each field with its week", async () => {
+    const { el } = await open(total({ before: open_last() }));
+    expect(field(el, LAST).getAttribute("aria-label")).toContain("30.11.");
+    expect(field(el, THIS).getAttribute("aria-label")).toContain("07.12.");
   });
 });
 describe("saving the week", () => {
-  it("sends the changed days in one message with the value that was shown", async () => {
-    const { el, hass } = await open();
-    typeInto(el, "2026-12-07", "7:15");
-    typeInto(el, "2026-12-08", "7");
-    await settle(el);
+  it("sends both weeks in one message with what was stored", async () => {
+    const { el, hass } = await open(total({ before: open_last(25) }));
     await press(el, "[data-action=save]");
     expect(sent(hass)).toEqual([
       {
         type: TYPE,
-        bookings: [
-          { date: "2026-12-07", hours: "7:15", shown: null },
-          { date: "2026-12-08", hours: "7", shown: 390 },
+        weeks: [
+          { date: THIS, hours: "31:40", shown: null },
+          { date: LAST, hours: "30:00", shown: 1500 },
         ],
       },
     ]);
   });
-  it("sends days taken over from the recorded hours", async () => {
-    const { el, hass } = await open();
-    await press(el, "[data-action=take-recorded]");
+  it("sends a changed number", async () => {
+    const { el, hass } = await open(total({ booked_h: 28.25 }));
+    await typeInto(el, THIS, "32,5");
     await press(el, "[data-action=save]");
-    expect(sent(hass)[0].bookings).toEqual([
-      { date: "2026-12-07", hours: "7:15", shown: null },
+    expect(sent(hass)[0].weeks).toEqual([
+      { date: THIS, hours: "32,5", shown: 1695 },
     ]);
   });
-  it("sends an emptied field so that the booking is removed", async () => {
-    const { el, hass } = await open();
-    typeInto(el, "2026-12-08", "");
-    await settle(el);
+  it("sends an emptied field so that the total is removed", async () => {
+    const { el, hass } = await open(total({ booked_h: 28.25 }));
+    await typeInto(el, THIS, "");
     await press(el, "[data-action=save]");
-    expect(sent(hass)[0].bookings).toEqual([
-      { date: "2026-12-08", hours: "", shown: 390 },
+    expect(sent(hass)[0].weeks).toEqual([
+      { date: THIS, hours: "", shown: 1695 },
     ]);
   });
   it("closes with a confirmation after saving", async () => {
     const { el } = await open();
-    typeInto(el, "2026-12-07", "7:15");
-    await settle(el);
     await press(el, "[data-action=save]");
     await settle(el);
     expect(q(el, "arbeitszeit-week-booking")).toBeNull();
     expect(text(el)).toContain("Gespeichert");
   });
   it("says that nothing changed and sends nothing", async () => {
-    const { el, hass } = await open();
+    const { el, hass } = await open(total({ booked_h: 31 + 40 / 60 }));
     await press(el, "[data-action=save]");
     expect(sent(hass)).toEqual([]);
     expect(t(q(el, "[data-error]"))).toBe("Nichts geändert.");
   });
-  it("refuses a text that is no hours before sending", async () => {
+  it.each(["viel", "168:01", "-1"])(
+    "refuses %s before sending",
+    async (bad) => {
+      const { el, hass } = await open();
+      await typeInto(el, THIS, bad);
+      await press(el, "[data-action=save]");
+      expect(sent(hass)).toEqual([]);
+      expect(q(el, "[data-error]")).not.toBeNull();
+    },
+  );
+  it("accepts 168 hours", async () => {
     const { el, hass } = await open();
-    typeInto(el, "2026-12-07", "viel");
-    await settle(el);
+    await typeInto(el, THIS, "168:00");
     await press(el, "[data-action=save]");
-    expect(sent(hass)).toEqual([]);
-    expect(t(q(el, "[data-error]"))).toContain("Montag");
-  });
-  it("refuses more than 24 hours before sending", async () => {
-    const { el, hass } = await open();
-    typeInto(el, "2026-12-07", "24:01");
-    await settle(el);
-    await press(el, "[data-action=save]");
-    expect(sent(hass)).toEqual([]);
-    expect(q(el, "[data-error]")).not.toBeNull();
+    expect(sent(hass)).toHaveLength(1);
   });
   it("shows the refusal of the backend and keeps what was typed", async () => {
     const hass = fakeHass(
-      { "arbeitszeit/week": weekWith(WORKED) },
+      { "arbeitszeit/week": weekWith(total()) },
       {
         [TYPE]: {
           code: "service_validation_error",
@@ -240,84 +210,104 @@ describe("saving the week", () => {
     document.body.appendChild(el);
     await settle(el);
     await press(el, "[data-action=book-week]");
-    typeInto(el, "2026-12-07", "7:15");
-    await settle(el);
+    await typeInto(el, THIS, "7:15");
     await press(el, "[data-action=save]");
     expect(t(q(el, "[data-error]"))).toBe("Abgelehnt");
-    expect(field(el, "2026-12-07").value).toBe("7:15");
+    expect(field(el, THIS).value).toBe("7:15");
   });
   it("closes without saving on cancel", async () => {
     const { el, hass } = await open();
-    typeInto(el, "2026-12-07", "7:15");
-    await settle(el);
     await press(el, "[data-action=cancel]");
     expect(q(el, "arbeitszeit-week-booking")).toBeNull();
     expect(sent(hass)).toEqual([]);
   });
+  it("keeps the number and what was stored when the week changed", async () => {
+    const { el, hass } = await open();
+    hass.callWS.mockImplementation(async (m: Record<string, unknown>) =>
+      m.type === "arbeitszeit/week"
+        ? structuredClone(weekWith(total({ recorded_h: 33, booked_h: 20 })))
+        : {},
+    );
+    hass.changed();
+    await settle(el);
+    expect(field(el, THIS).value).toBe("31:40");
+    await press(el, "[data-action=save]");
+    expect(sent(hass)[0].weeks).toEqual([
+      { date: THIS, hours: "31:40", shown: null },
+    ]);
+  });
 });
-describe("a value changed elsewhere meanwhile", () => {
-  const conflicting = {
-    [TYPE]: { conflicts: [{ date: "2026-12-08", stored: 450 }] },
-  };
-  async function clash() {
-    const made = await open(weekWith(WORKED), conflicting);
-    typeInto(made.el, "2026-12-08", "7:00");
-    typeInto(made.el, "2026-12-07", "7:15");
-    await settle(made.el);
+describe("a total changed elsewhere meanwhile", () => {
+  const conflicting = { [TYPE]: { conflicts: [{ date: THIS, stored: 450 }] } };
+  async function clash(value = "31:00") {
+    const made = await open(total({ before: open_last() }), conflicting);
+    await typeInto(made.el, THIS, value);
     await press(made.el, "[data-action=save]");
     return made;
   }
   it("is named with both values and nothing closes", async () => {
-    const { el } = await clash();
+    const { el } = await clash("31,0");
     const box = t(q(el, "[data-conflict]"));
-    expect(box).toContain("Dienstag");
+    expect(box).toContain("07.12.");
     expect(box).toContain("7:30");
-    expect(box).toContain("7:00");
+    expect(box).toContain("(31:00)");
     expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
+  });
+  it("says no booking when the field was emptied", async () => {
+    const { el } = await clash("");
+    expect(t(q(el, "[data-action=keep-mine]"))).toContain("keine Buchung");
   });
   it("keeps my value by sending again with the stored one as shown", async () => {
     const { el, hass } = await clash();
     hass.callWS.mockClear();
     await press(el, "[data-action=keep-mine]");
-    expect(sent(hass)).toEqual([
-      {
-        type: TYPE,
-        bookings: [
-          { date: "2026-12-07", hours: "7:15", shown: null },
-          { date: "2026-12-08", hours: "7:00", shown: 450 },
-        ],
-      },
+    expect(sent(hass)[0].weeks).toEqual([
+      { date: THIS, hours: "31:00", shown: 450 },
+      { date: LAST, hours: "30:00", shown: null },
     ]);
   });
-  it("takes the stored value and keeps the other days to save", async () => {
+  it("takes the stored value and keeps last week to save", async () => {
     const { el, hass } = await clash();
     await press(el, "[data-action=take-stored]");
     expect(q(el, "[data-conflict]")).toBeNull();
+    expect(field(el, THIS).value).toBe("7:30");
     hass.callWS.mockClear();
     await press(el, "[data-action=save]");
-    expect(sent(hass)[0].bookings).toEqual([
-      { date: "2026-12-07", hours: "7:15", shown: null },
+    expect(sent(hass)[0].weeks).toEqual([
+      { date: LAST, hours: "30:00", shown: null },
     ]);
   });
 });
-describe("the layout", () => {
-  it("shows the reading of what is typed", async () => {
-    const { el } = await open();
-    typeInto(el, "2026-12-07", "7,25");
-    await settle(el);
-    expect(t(q(el, '[data-booking="2026-12-07"] [data-preview]'))).toBe(
-      "= 7:15 h",
-    );
+describe("an older backend before the restart", () => {
+  const old = () => {
+    const week = weekWith(undefined, {
+      0: { worked_h: 4, booked_h: 4, diff_h: 0, booked_note: "x" },
+    });
+    delete week.booking;
+    return { ...week, unbooked_before: [] } as WeekData;
+  };
+  it("shows the week without the weekly booking", async () => {
+    const { el } = await mount(old(), {}, "?book=1");
+    expect(q(el, '[data-day="2026-12-07"]')).not.toBeNull();
+    expect(q(el, "[data-action=book-week]")).toBeNull();
+    expect(q(el, "arbeitszeit-week-booking")).toBeNull();
+    expect(line(el)).toBeNull();
+    expect(text(el)).not.toContain("Gebucht");
+  });
+  it("offers no day booking", async () => {
+    const { el } = await mount(old());
+    await press(el, "[data-action=add]");
+    expect(q(el, "[data-action=add-booking]")).toBeNull();
   });
 });
 describe("links with a query", () => {
   it("are handled once and removed from the address", async () => {
-    const { el } = await mount(weekWith(WORKED), {}, "?book=1&csv=2026-11");
+    const { el } = await mount(weekWith(total()), {}, "?book=1&csv=2026-11");
     expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
     expect(location.search).toBe("");
   });
   it("open the form again when the panel is already open", async () => {
-    const { el } = await mount(weekWith(WORKED));
+    const { el } = await mount(weekWith(total()));
     history.replaceState(null, "", "/arbeitszeit?book=1");
     window.dispatchEvent(
       new CustomEvent("location-changed", { detail: { replace: false } }),
@@ -330,7 +320,7 @@ describe("links with a query", () => {
     expect(q(el, "arbeitszeit-week-booking")).toBeNull();
   });
   it("do not reopen the menu after it was closed", async () => {
-    const { el } = await mount(weekWith(WORKED), {}, "?csv=2026-11");
+    const { el } = await mount(weekWith(total()), {}, "?csv=2026-11");
     expect(q(el, "arbeitszeit-week-menu")).not.toBeNull();
     await press(el, "[data-action=menu]");
     window.dispatchEvent(new CustomEvent("location-changed"));
@@ -341,6 +331,7 @@ describe("links with a query", () => {
 describe("answering a break question", () => {
   it("moves the focus to the next open question", async () => {
     const week = weekWith(
+      total(),
       { 0: { worked_h: 4 } },
       {
         pending_breaks: [
@@ -376,168 +367,13 @@ describe("answering a break question", () => {
   });
 });
 
-describe("a row that vanishes from the data while it is being edited", () => {
-  const THU = "2026-12-04";
-  const earlier = (
-    rows: { date: string; recorded_h: number; buerotag: boolean }[],
-  ) => weekWith(WORKED, { unbooked_before: rows });
-  it("stays, is sent, and conflicts instead of losing what was typed", async () => {
-    const week = earlier([{ date: THU, recorded_h: 6.2, buerotag: false }]);
-    const { el, hass } = await open(week, {
-      [TYPE]: { conflicts: [{ date: THU, stored: 330 }] },
-    });
-    typeInto(el, THU, "6:00");
-    await settle(el);
-    hass.callWS.mockImplementation(async (m: Record<string, unknown>) =>
-      m.type === "arbeitszeit/week"
-        ? structuredClone(earlier([]))
-        : { conflicts: [{ date: THU, stored: 330 }] },
-    );
-    hass.changed();
-    await settle(el);
-    expect(rows(el)).toContain(THU);
-    expect(field(el, THU).value).toBe("6:00");
-    await press(el, "[data-action=save]");
-    expect(sent(hass).at(-1)?.bookings).toEqual([
-      { date: THU, hours: "6:00", shown: null },
-    ]);
-    expect(t(q(el, "[data-conflict]"))).toContain("5:30");
-    expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
-  });
-});
-describe("the rows of the form", () => {
-  it("name a Bürotag of last week besides Vorwoche", async () => {
-    const week = weekWith(WORKED, {
-      unbooked_before: [
-        { date: "2026-12-03", recorded_h: 1.5, buerotag: true },
-        { date: "2026-12-04", recorded_h: 3.5, buerotag: false },
-      ],
-    });
-    const { el } = await open(week);
-    const thu = t(q(el, '[data-booking="2026-12-03"]'));
-    expect(thu).toContain("Vorwoche");
-    expect(thu).toContain("Bürotag, Homeoffice");
-    expect(t(q(el, '[data-booking="2026-12-04"]'))).not.toContain("Bürotag");
-  });
-  it("give every field an accessible name with its day", async () => {
-    const { el } = await open();
-    for (const [date, name] of [
-      ["2026-12-07", "Montag"],
-      ["2026-12-08", "Dienstag"],
-    ]) {
-      const label = field(el, date).getAttribute("aria-label") ?? "";
-      expect(label).toContain(name);
-      expect(label).toContain(date.slice(8) + "." + date.slice(5, 7) + ".");
-    }
-  });
-});
-describe("the conflict button", () => {
-  it("names the value it will save as it will be booked", async () => {
-    const made = await open(weekWith(WORKED), {
-      [TYPE]: { conflicts: [{ date: "2026-12-08", stored: 450 }] },
-    });
-    typeInto(made.el, "2026-12-08", "7,0");
-    await settle(made.el);
-    await press(made.el, "[data-action=save]");
-    expect(t(q(made.el, "[data-action=keep-mine]"))).toContain("(7:00)");
-  });
-  it("says no booking when the field was emptied", async () => {
-    const made = await open(weekWith(WORKED), {
-      [TYPE]: { conflicts: [{ date: "2026-12-08", stored: 450 }] },
-    });
-    typeInto(made.el, "2026-12-08", "");
-    await settle(made.el);
-    await press(made.el, "[data-action=save]");
-    expect(t(q(made.el, "[data-action=keep-mine]"))).toContain("keine Buchung");
-  });
-});
 describe("focus", () => {
   const focused = (el: HTMLElement) =>
     (el.shadowRoot as ShadowRoot).activeElement?.getAttribute("data-action");
   it("returns to the button that opened the form after saving", async () => {
     const { el } = await open();
-    typeInto(el, "2026-12-07", "7:15");
-    await settle(el);
     await press(el, "[data-action=save]");
-    expect(q(el, "arbeitszeit-week-booking")).toBeNull();
+    await settle(el);
     expect(focused(el)).toBe("book-week");
-  });
-  it("returns to the button that opened the form after cancelling", async () => {
-    const { el } = await open();
-    await press(el, "[data-action=cancel]");
-    expect(focused(el)).toBe("book-week");
-  });
-});
-describe("refreshing and changing the week with the form open", () => {
-  it("counts the form as typing and keeps the shown week", async () => {
-    const { el, hass } = await open();
-    typeInto(el, "2026-12-07", "7:15");
-    await settle(el);
-    hass.callWS.mockClear();
-    hass.callWS.mockImplementationOnce(async () =>
-      structuredClone({ ...weekWith(WORKED), week_start: "2026-12-14" }),
-    );
-    hass.changed();
-    await settle(el);
-    expect(field(el, "2026-12-07").value).toBe("7:15");
-    expect(hass.callWS.mock.calls.at(-1)?.[0]).toEqual({
-      type: "arbeitszeit/week",
-      week_start: "2026-12-07",
-    });
-  });
-  const nextWeek = (hass: FakeHass) =>
-    hass.callWS.mockImplementation(async (m: Record<string, unknown>) =>
-      m.type === "arbeitszeit/week"
-        ? structuredClone({
-            ...weekWith({}),
-            week_start: "2026-12-14",
-            week_end: "2026-12-20",
-          })
-        : {},
-    );
-  it("closes on a week change when nothing was typed", async () => {
-    const { el, hass } = await open();
-    nextWeek(hass);
-    await press(el, "[data-action=next-week]");
-    expect(q(el, "arbeitszeit-week-booking")).toBeNull();
-  });
-  it("stays open on a week change when something was typed", async () => {
-    const { el, hass } = await open();
-    typeInto(el, "2026-12-07", "7:15");
-    await settle(el);
-    nextWeek(hass);
-    await press(el, "[data-action=next-week]");
-    expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
-    expect(field(el, "2026-12-07").value).toBe("7:15");
-  });
-});
-describe("the navigation", () => {
-  it("keeps the menu button with the booking button", async () => {
-    const { el } = await mount(weekWith(WORKED));
-    const book = q(el, "[data-action=book-week]")!;
-    expect(q(el, "[data-action=menu]")!.parentElement).toBe(book.parentElement);
-    expect(book.parentElement).not.toBe(q(el, ".weeknav"));
-  });
-});
-describe("links with a query on a dashboard", () => {
-  it("are left to the panel when a sessions card hears the change", async () => {
-    history.replaceState(null, "", "/arbeitszeit?book=1&csv=2026-11");
-    const card = document.createElement(
-      "arbeitszeit-sessions",
-    ) as HTMLElement & {
-      hass?: Hass;
-      setConfig(config: Record<string, unknown>): void;
-      updateComplete: Promise<boolean>;
-    };
-    card.setConfig({ type: "custom:arbeitszeit-sessions" });
-    card.hass = fakeHass();
-    document.body.appendChild(card);
-    await settle(card);
-    window.dispatchEvent(new CustomEvent("location-changed"));
-    await settle(card);
-    expect(location.search).toBe("?book=1&csv=2026-11");
-    const { el } = await mount(weekWith(WORKED), {}, "?book=1&csv=2026-11");
-    expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
-    expect(location.search).toBe("");
   });
 });

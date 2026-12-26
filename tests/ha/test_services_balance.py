@@ -39,7 +39,7 @@ async def test_bad_booking_is_refused(hass, hass_storage, freezer, text, key):
     await setup(hass, freezer)
 
     with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "set_booking", date="2026-12-07", hours=text)
+        await call(hass, "book_week", date="2026-12-07", hours=text)
 
     assert err.value.translation_key == key
     nothing_stored(hass_storage)
@@ -51,18 +51,18 @@ async def test_a_booking_is_compared_replaced_and_deleted_but_never_counts(
     entry = await setup(hass, freezer, "2026-12-07 16:00")
     await call(hass, "add_session", date="2026-12-07", start="08:00:00", end="15:00:00")
 
-    await call(hass, "set_booking", date="2026-12-07", hours="7:15")
+    await call(hass, "book_week", date="2026-12-07", hours="7:15")
     assert hours(hass, entry, "booked_diff_week") == pytest.approx(0.25)
     assert hours(hass, entry, "booked_diff_total") == pytest.approx(0.25)
     assert hours(hass, entry, "balance_incl_today") == pytest.approx(0.0)
-    await call(hass, "set_booking", date="2026-12-07", hours="6:30")
+    await call(hass, "book_week", date="2026-12-07", hours="6:30")
     assert len(stored(hass_storage, "bookings")) == 1
     assert hours(hass, entry, "booked_diff_week") == pytest.approx(-0.5)
-    await call(hass, "delete_booking", date="2026-12-07")
+    await call(hass, "delete_week_booking", date="2026-12-07")
     assert stored(hass_storage, "bookings") == []
-    assert hours(hass, entry, "booked_diff_week") == pytest.approx(0.0)
+    assert state(hass, entry, "booked_diff_week").state == "unknown"
     with pytest.raises(ServiceValidationError) as err:
-        await call(hass, "delete_booking", date="2026-12-07")
+        await call(hass, "delete_week_booking", date="2026-12-07")
     assert err.value.translation_key == "booking_not_found"
 
 

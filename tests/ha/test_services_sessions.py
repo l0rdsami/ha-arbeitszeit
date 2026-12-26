@@ -444,7 +444,7 @@ async def two_sessions(hass, freezer, options=None):
 
 
 @pytest.mark.parametrize(
-    ("which", "edit", "left", "message"),
+    ("which", "edit", "left"),
     [
         (
             0,
@@ -454,36 +454,31 @@ async def two_sessions(hass, freezer, options=None):
                 "note": "neu",
             },
             [("07:30", "09:45", "neu"), ("10:00", "11:00", "alt")],
-            "Geändert: Mi 09.12. 08:30–10:45 (Arbeit)",
         ),
         (
             0,
             {"end": "2026-12-09 11:00:00"},
             [("07:00", "10:00", "alt"), ("10:00", "11:00", "alt")],
-            "Geändert: Mi 09.12. 08:00–11:00 (Arbeit)",
         ),
         (
             1,
             None,
             [("07:00", "09:00", "alt")],
-            "Gelöscht: Mi 09.12. 11:00–12:00 (Arbeit)",
         ),
     ],
 )
-async def test_edit_and_delete_act_on_the_named_session_and_send_the_receipt(
-    hass, hass_storage, freezer, which, edit, left, message
+async def test_edit_and_delete_act_on_the_named_session(
+    hass, hass_storage, freezer, which, edit, left
 ):
     ids = await two_sessions(hass, freezer, ON)
-    phone = phone_of(hass)
 
     if edit is None:
-        await call(hass, "delete_session", session_id=ids[which], receipt=True)
+        await call(hass, "delete_session", session_id=ids[which])
     else:
-        await call(hass, "edit_session", session_id=ids[which], receipt=True, **edit)
+        await call(hass, "edit_session", session_id=ids[which], **edit)
 
     rows = sorted(stored(hass_storage), key=lambda s: s["start"])
     assert [(s["start"][11:16], s["end"][11:16], s["note"]) for s in rows] == left
-    assert [c.data["message"] for c in phone] == [message]
 
 
 async def test_a_plain_edit_or_delete_sends_no_receipt(hass, hass_storage, freezer):
@@ -570,23 +565,18 @@ async def test_edit_einsatz_changes_only_what_it_is_given(
         kind="einsatz",
         note="",
     )
-    phone = phone_of(hass)
 
     for fields in steps:
         await call(
             hass,
             "edit_einsatz",
             session_id=created["session_id"],
-            receipt=True,
             **fields,
         )
 
     [s] = stored(hass_storage)
     got = (s.get("credit_next_day"), s["no_credit"], s.get("employer_credit_minutes"))
     assert got == expected
-    assert {c.data["message"] for c in phone} == {
-        "Einsatz geändert: Mo 07.12. 21:30–23:00 (Einsatz)"
-    }
 
 
 async def test_edit_einsatz_refuses_a_work_session(hass, hass_storage, freezer):

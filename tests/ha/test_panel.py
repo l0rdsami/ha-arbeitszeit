@@ -66,7 +66,7 @@ async def scripted_week(hass: HomeAssistant, freezer):
         kind="urlaub",
     )
     await call(hass, "add_session", date="2026-12-10", start="07:00", end="15:00")
-    await call(hass, "set_booking", date="2026-12-07", hours="7:15")
+    await call(hass, "book_week", date="2026-12-07", hours="7:15")
     return entry
 
 
@@ -128,8 +128,6 @@ async def test_the_week_equals_the_sensors(hass, hass_ws_client, freezer):
         assert day["worked_h"] == expected["gearbeitet_h"]
         assert day["einsatz_credit_h"] == expected["einsatz_angerechnet_h"]
         assert day["target_h"] == expected["soll_h"]
-        assert day["booked_h"] == expected["gebucht_h"]
-        assert day["diff_h"] == expected["abweichung_h"]
     week_sensor = state(hass, entry, "week")
     assert result["totals"] == {
         "worked_h": week_sensor.attributes["worked"],

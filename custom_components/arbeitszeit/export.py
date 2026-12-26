@@ -53,8 +53,6 @@ HEADER = (
     "Differenz",
     "Korrektur",
     "Saldo",
-    "Gebucht",
-    "Abweichung",
 )
 
 
@@ -110,8 +108,6 @@ def _row(entry: ExportDay, tz: ZoneInfo) -> list[str]:
         "" if f.excluded else _hours(f.delta),
         _hours(entry.correction),
         _hours(entry.balance),
-        _hours(f.booked),
-        _hours(f.diff),
     ]
 
 

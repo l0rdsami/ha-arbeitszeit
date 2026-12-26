@@ -1,21 +1,17 @@
-import functools
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from homeassistant.components.calendar import (
     CalendarEntity,
-    CalendarEntityFeature,
     CalendarEvent,
 )
 from homeassistant.core import callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
 from .core.model import Session, SessionKind
 from .entity import ArbeitszeitEntity, remove_stale
 from .runtime import calendar_enabled
-from .texts import refusal, translations
+from .texts import translations
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -52,22 +48,6 @@ async def async_setup_entry(
     async_add_entities([SessionCalendar(entry.runtime_data)])
 
 
-def _refused(key: str = "calendar_event_unsupported") -> ServiceValidationError:
-    return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
-
-
-def _german(method):
-
-    @functools.wraps(method)
-    async def wrapper(self, *args: Any, **kwargs: Any):
-        try:
-            return await method(self, *args, **kwargs)
-        except ServiceValidationError as err:
-            raise await self._localised(err) from err
-
-    return wrapper
-
-
 def _now_or_next(events: list[CalendarEvent], now: datetime) -> CalendarEvent | None:
     current = [e for e in events if e.start <= now < e.end]
     upcoming = [e for e in events if e.start > now]
@@ -78,19 +58,8 @@ def _within(events, start: datetime, end: datetime) -> list[CalendarEvent]:
     return [e for e in events if e.start < end and e.end > start]
 
 
-def _moment(value: Any) -> datetime:
-    if isinstance(value, datetime):
-        return value
-    raise _refused()
-
-
 class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
     _attr_name = None
-    _attr_supported_features = (
-        CalendarEntityFeature.CREATE_EVENT
-        | CalendarEntityFeature.DELETE_EVENT
-        | CalendarEntityFeature.UPDATE_EVENT
-    )
 
     def __init__(self, runtime: Runtime) -> None:
         super().__init__(runtime, KEY)
@@ -101,9 +70,6 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
         await super().async_added_to_hass()
         self._language = self.hass.config.language
         self._titles = await self._load_titles()
-
-    async def _localised(self, err: ServiceValidationError) -> HomeAssistantError:
-        return HomeAssistantError(await refusal(self.hass, err) or str(err))
 
     async def _load_titles(self) -> dict[str, str]:
         texts = await translations(self.hass, "common")
@@ -162,46 +128,3 @@ class SessionCalendar(ArbeitszeitEntity, CalendarEntity):
     ) -> list[CalendarEvent]:
         events = self._events(await self._load_titles(), (start_date, end_date))
         return _within(events, start_date, end_date)
-
-    @_german
-    async def async_create_event(self, **kwargs: Any) -> None:
-        if kwargs.get("rrule"):
-            raise _refused()
-        await self.runtime.add_span(
-            _moment(kwargs["dtstart"]),
-            _moment(kwargs["dtend"]),
-            SessionKind.WORK,
-            kwargs.get("description") or "",
-        )
-
-    @_german
-    async def async_update_event(
-        self,
-        uid: str,
-        event: dict[str, Any],
-        recurrence_id: str | None = None,
-        recurrence_range: str | None = None,
-    ) -> None:
-        if event.get("rrule"):
-            raise _refused()
-        current = next((s for s in self.runtime.data.sessions if s.id == uid), None)
-        start = _moment(event["dtstart"]) if "dtstart" in event else None
-        end = _moment(event["dtend"]) if "dtend" in event else None
-        if current is not None:
-            shown = title_of(current, await self._load_titles())
-            if event.get("summary", shown) != shown:
-                raise _refused("calendar_title_fixed")
-            if current.end is None and end is not None:
-                if end <= dt_util.now():
-                    raise _refused("calendar_open_end")
-                end = None
-        await self.runtime.edit_session(uid, start, end, event.get("description"))
-
-    @_german
-    async def async_delete_event(
-        self,
-        uid: str,
-        recurrence_id: str | None = None,
-        recurrence_range: str | None = None,
-    ) -> None:
-        await self.runtime.delete_session(uid)

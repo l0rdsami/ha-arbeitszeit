@@ -250,7 +250,11 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
             : button("this-week", "Heute", () => this._go("today"))
         }
         <span class="end tools">
-          ${button("book-week", "Woche buchen", () => this._toggleBooking())}
+          ${
+            week.booking
+              ? button("book-week", "Woche buchen", () => this._toggleBooking())
+              : nothing
+          }
           <button
             type="button"
             data-action="menu"
@@ -294,10 +298,10 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       ?.focus();
   }
   private _renderBooking(week: WeekData) {
-    if (!this._booking) return nothing;
+    if (!this._booking || !week.booking) return nothing;
     return html`<arbeitszeit-week-booking
       .hass=${this.hass}
-      .week=${week}
+      .booking=${week.booking}
       @input=${this._typed}
       @change=${this._typed}
       @az-changed=${this._changed}
@@ -324,6 +328,22 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       ${label} ${formatDelta(week.balance_h)}&nbsp;h
     </button>`;
   }
+  private _renderBooked({ booking, week_end, today }: WeekData) {
+    if (!booking) return nothing;
+    const { booked_h: booked, recorded_h: recorded } = booking;
+    let words = "Noch nicht gebucht";
+    if (booked !== null) {
+      const open = Math.round(recorded * 60) - Math.round(booked * 60);
+      const rest =
+        open > 0
+          ? ` · noch ${formatHours(open / 60)} h`
+          : open < 0
+            ? ` · ${formatHours(-open / 60)} h zu viel`
+            : "";
+      words = `Gebucht ${formatHours(booked)} von ${formatHours(recorded)}${rest}`;
+    } else if (week_end >= today || !recorded) return nothing;
+    return html`<div class="meta booked" data-booked>${words}</div>`;
+  }
   private _renderTotals(week: WeekData) {
     const current = isCurrentWeek(week.week_start, week.today);
     const past = week.week_end < week.today;
@@ -339,6 +359,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
           }${past && week.difference_h !== null ? ` · Differenz ${formatDelta(week.difference_h)}\u00a0h` : ""}</span
         >
       </div>
+      ${this._renderBooked(week)}
       ${
         current && this._balance
           ? html`<arbeitszeit-balance
