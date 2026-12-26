@@ -203,9 +203,28 @@ describe("an open Einsatz", () => {
       await press(el, "[data-action=save]");
       const [saved] = saves(hass);
       expect(saved.employer_credit_hours).toBe("0:45");
-      expect(saved.no_credit).toBe(sent ? undefined : false);
+      expect(saved.no_credit).toBe(!!sent);
     },
   );
+
+  it("is credited again by retyping the hours already stored", async () => {
+    const call = session("s3", {
+      kind: "einsatz",
+      date: "2026-12-09",
+      no_credit: true,
+      employer_minutes: 45,
+    });
+    const days = WEEK.days.map((d, i) =>
+      i === 2 ? day(2, { sessions: [call] }) : d,
+    );
+    const { el, hass } = await panel({ days });
+    await press(el, "[data-session=s3]");
+    type(el, "hours", "0:45");
+    await settle(el);
+    expect(input(el, "credit").checked).toBe(true);
+    await press(el, "[data-action=save]");
+    expect(saves(hass)).toEqual([{ session_id: "s3", no_credit: false }]);
+  });
 
   it.each([
     [true, "1:30 h (geschätzt) vom Einsatz"],

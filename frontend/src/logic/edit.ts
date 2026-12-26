@@ -123,9 +123,10 @@ export function buildEinsatz(
   if (hours !== undefined && hours !== employerText(session.employer_minutes)) {
     if (hours === "") data.clear_employer_credit = true;
     else data.employer_credit_hours = hours;
-    if (hours && draft.credit === undefined && session.no_credit)
-      data.no_credit = false;
+    if (hours && draft.credit !== undefined) data.no_credit = !draft.credit;
   }
+  if (hours && draft.credit === undefined && session.no_credit)
+    data.no_credit = false;
   return Object.keys(data).length > 1 ? data : null;
 }
 const DOMAIN = "arbeitszeit";
