@@ -1,3 +1,4 @@
+import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import { endDate, parseTime, duration } from "../logic/edit";
 import {
@@ -377,5 +378,4 @@ export class DayEntry extends FormElement {
       ${this._kind ? this._renderForm(this._kind) : nothing}`;
   }
 }
-if (!customElements.get("arbeitszeit-day-entry"))
-  customElements.define("arbeitszeit-day-entry", DayEntry);
+defineElement("arbeitszeit-day-entry", DayEntry);

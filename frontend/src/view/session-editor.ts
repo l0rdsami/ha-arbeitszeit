@@ -1,3 +1,4 @@
+import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import {
   buildEditSession,
@@ -373,5 +374,4 @@ export class SessionEditor extends FormElement {
     </form>`;
   }
 }
-if (!customElements.get("arbeitszeit-session-editor"))
-  customElements.define("arbeitszeit-session-editor", SessionEditor);
+defineElement("arbeitszeit-session-editor", SessionEditor);

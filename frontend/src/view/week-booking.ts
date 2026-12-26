@@ -1,3 +1,4 @@
+import { defineElement } from "../boot";
 import { html } from "lit";
 import { hourMinutes } from "../logic/edit";
 import {
@@ -182,5 +183,4 @@ export class WeekBooking extends FormElement {
     </form>`;
   }
 }
-if (!customElements.get("arbeitszeit-week-booking"))
-  customElements.define("arbeitszeit-week-booking", WeekBooking);
+defineElement("arbeitszeit-week-booking", WeekBooking);
