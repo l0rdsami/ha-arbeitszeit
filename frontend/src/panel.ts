@@ -42,8 +42,8 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       }),
     );
   }
-  private _reply(question: OpenQuestion, answer: string) {
-    return this._act(() =>
+  private async _reply(question: OpenQuestion, answer: string) {
+    await this._act(() =>
       this.hass!.callWS({
         type: "arbeitszeit/answer_question",
         answer,
@@ -51,6 +51,8 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
         asked: question.asked,
       }),
     );
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLElement>("[data-status]")?.focus();
   }
   private _renderQuestion(q: OpenQuestion) {
     const away = q.kind === "away";

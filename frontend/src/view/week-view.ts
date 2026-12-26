@@ -116,8 +116,17 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     if (changed.has("_data") && week && this._openSession) {
       const day = week.days.find((d) => d.date === this._openDay);
       if (!day?.sessions.some((s) => s.id === this._openSession)) {
+        const typing = this.renderRoot
+          .querySelector("arbeitszeit-session-editor")
+          ?.contains((this.renderRoot as ShadowRoot).activeElement);
         this._openSession = undefined;
         this._gone = true;
+        if (typing)
+          void this.updateComplete.then(() =>
+            this.renderRoot
+              .querySelector<HTMLElement>(`[data-day="${this._openDay}"]`)
+              ?.focus(),
+          );
       }
     }
   }

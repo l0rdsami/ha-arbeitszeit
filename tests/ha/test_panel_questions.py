@@ -2,6 +2,7 @@ from ._detect import at, run_to, setup_detection
 from ._helpers import local
 from ._store_data import stored
 from .test_cards import ok
+from .test_einsatz_runtime import working as einsatz_working
 from .test_live_mode import QUESTION_TAG, asked, cleared_tags, press, working
 from .test_notifications import ON, phone_of
 from .test_panel import non_admin_client, ok_week
@@ -170,6 +171,21 @@ async def test_a_running_or_never_blocked_detection_is_not_paused(
 ):
     phone_of(hass)
     await working(hass, freezer)
+    client = await non_admin_client(hass, hass_ws_client)
+
+    assert (await ok_week(client))["paused"] is False
+    assert (await ok(client, "arbeitszeit/detection"))["paused"] is False
+
+
+async def test_an_alarm_after_the_stop_is_not_paused(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    phone_of(hass)
+    await einsatz_working(hass, freezer)
+    await press(hass, "STOP")
+    await at(hass, freezer, "08:35", einsatz_alarm="on")
+    await run_to(hass, freezer, "08:36")
+
     client = await non_admin_client(hass, hass_ws_client)
 
     assert (await ok_week(client))["paused"] is False

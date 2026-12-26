@@ -384,7 +384,7 @@ tap_action:
   action: more-info
 ```
 
-Sitzungen ändern, löschen und Einsätze bearbeiten gehen im Panel: Tag antippen, Sitzung antippen, ändern und „Speichern“, oder „Löschen“. Hat jemand denselben Wert inzwischen anders gespeichert, speichert das Panel nichts und fragt mit beiden Werten, welcher gelten soll (etwa „Das Ende wurde inzwischen auf 15:00 geändert.“ mit „Meinen Wert speichern (14:50)“ und „15:00 übernehmen“). Das Ende eines seit Tagen offenen Einsatzes lässt sich auf jeden Tag bis heute setzen. Automatisierungen rufen die Dienste `edit_session`, `delete_session` und `edit_einsatz` auf; sie prüfen nicht auf inzwischen geänderte Werte.
+Sitzungen ändern, löschen und Einsätze bearbeiten gehen im Panel: Tag antippen, Sitzung antippen, ändern und „Speichern“, oder „Löschen“. Hat jemand denselben Wert inzwischen anders gespeichert, speichert das Panel nichts und fragt mit beiden Werten, welcher gelten soll (etwa „Das Ende wurde inzwischen auf 15:00 geändert.“ mit „Meinen Wert speichern (14:50)“ und „15:00 übernehmen“). Das Ende eines seit Tagen offenen Einsatzes lässt sich auf jeden Tag bis heute setzen. Beim Update: eigene Dashboard-Karten mit „Sitzung auswählen“ und Skripte aus den entfernten Blueprints „Sitzung korrigieren“ und „Einsatz bearbeiten“ entfernen. Automatisierungen rufen die Dienste `edit_session`, `delete_session` und `edit_einsatz` auf; sie prüfen nicht auf inzwischen geänderte Werte.
 
 ## Urlaub per Mail
 

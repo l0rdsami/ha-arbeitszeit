@@ -191,6 +191,7 @@ class ReportsSent:
 class Discarded:
     session: Session
     at: datetime
+    snapshot: TrackerSnapshot | None = None
 
 
 @dataclass

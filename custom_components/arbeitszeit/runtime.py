@@ -715,7 +715,8 @@ class Runtime:
             raise ValidationError("undo_gone")
         engine, kept = self.engine, record.session
         alone = not any(
-            s.start >= record.at and (s.kind is SessionKind.WORK or s.confirmed)
+            (s.end is None or s.end > record.at)
+            and (s.kind is SessionKind.WORK or s.confirmed)
             for s in self.data.sessions
         )
         live = (
@@ -724,16 +725,31 @@ class Runtime:
             and now - record.at <= UNDO_RUNNING
             and engine.snapshot.state is TrackerState.IDLE
         )
-        restored = replace(kept, end=None if live else record.at)
+        calls = record.snapshot.calls if record.snapshot else ()
+        waiting = {c.session_id for c in calls if not (c.confirmed or c.ended_at)}
+        alarm = min(
+            (
+                s.start
+                for s in self.data.sessions
+                if s.id in waiting and s.confirmed and s.start < record.at
+            ),
+            default=record.at,
+        )
+        if alarm <= kept.start:
+            raise ValidationError("session_overlap")
+        breaks = [
+            replace(b, end=min(b.end, alarm)) for b in kept.breaks if b.start < alarm
+        ]
+        restored = replace(kept, end=None if live else alarm, breaks=breaks)
         check.check_no_overlap(
             self.data.sessions, SessionKind.WORK, restored.start, restored.end
         )
-        if not live:
+        if engine is None:
             sessions = [*self.data.sessions, restored]
             await self._commit(sessions=sessions, last_discard=None)
             return
         mark = engine.checkpoint()
-        engine.revive(restored)
+        engine.revive(restored, live)
         await self._persist(mark)
 
     async def drop_discard(self) -> None:
