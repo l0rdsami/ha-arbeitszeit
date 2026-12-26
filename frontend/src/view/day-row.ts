@@ -86,7 +86,7 @@ export function dayRow(
       ${day.date === week.today ? html`<span class="meta">heute</span>` : nothing}
       ${
         day.einsatz_credit_h
-          ? html`<span class="meta"
+          ? html`<span class="meta extra"
               >+ ${hoursUnit(day.einsatz_credit_h)}
               Einsatz${day.einsatz_estimated_h ? " geschätzt" : ""}</span
             >`

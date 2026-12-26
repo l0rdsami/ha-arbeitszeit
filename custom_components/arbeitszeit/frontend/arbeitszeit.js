@@ -261,7 +261,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
     >
       ${e===`absence`?this._renderAbsenceFields():this._renderSessionFields()}
       ${q(this._error)} ${this.renderQuestion()}
-      <div class="actions">
+      <div class="actions" ?hidden=${!!this._question}>
         <button type="submit" class="primary" data-action="save">
           Speichern
         </button>
@@ -316,7 +316,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
     <span class="figures"
       ><strong>${s}</strong>
       ${e.date===t.today?C`<span class="meta">heute</span>`:T}
-      ${e.einsatz_credit_h?C`<span class="meta"
+      ${e.einsatz_credit_h?C`<span class="meta extra"
               >+ ${M(e.einsatz_credit_h)}
               Einsatz${e.einsatz_estimated_h?` geschätzt`:``}</span
             >`:T}</span
@@ -381,7 +381,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       ${e.kind===`einsatz`?this._renderEinsatz():T}
       ${this.showBreaks?e.breaks.map(e=>this._renderBreak(e)):T}
       ${q(this._error)} ${this.renderQuestion()} ${this._renderClashes()}
-      <div class="actions">
+      <div class="actions" ?hidden=${!!this._question}>
         <button type="submit" class="primary" data-action="save">
           Speichern
         </button>
@@ -440,6 +440,9 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
     align-items: center;
     gap: 8px;
   }
+  .az .actions[hidden] {
+    display: none;
+  }
   .weeknav {
     padding: 4px 12px 12px;
   }
@@ -464,7 +467,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
   .axis,
   .az .day {
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) 92px;
+    grid-template-columns: 64px minmax(0, 1fr) 100px;
     column-gap: 12px;
     align-items: center;
     padding-left: 12px;
@@ -543,6 +546,11 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
   }
   .figures strong {
     font-weight: 500;
+  }
+  .figures .extra {
+    display: block;
+    font-size: 12px;
+    line-height: 1.3;
   }
   .notes {
     grid-column: 2 / -1;

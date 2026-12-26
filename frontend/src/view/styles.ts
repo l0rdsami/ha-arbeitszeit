@@ -48,6 +48,9 @@ export const viewStyles = css`
     align-items: center;
     gap: 8px;
   }
+  .az .actions[hidden] {
+    display: none;
+  }
   .weeknav {
     padding: 4px 12px 12px;
   }
@@ -72,7 +75,7 @@ export const viewStyles = css`
   .axis,
   .az .day {
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) 92px;
+    grid-template-columns: 64px minmax(0, 1fr) 100px;
     column-gap: 12px;
     align-items: center;
     padding-left: 12px;
@@ -151,6 +154,11 @@ export const viewStyles = css`
   }
   .figures strong {
     font-weight: 500;
+  }
+  .figures .extra {
+    display: block;
+    font-size: 12px;
+    line-height: 1.3;
   }
   .notes {
     grid-column: 2 / -1;

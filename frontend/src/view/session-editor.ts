@@ -331,7 +331,7 @@ export class SessionEditor extends FormElement {
       ${session.kind === "einsatz" ? this._renderEinsatz() : nothing}
       ${this.showBreaks ? session.breaks.map((b) => this._renderBreak(b)) : nothing}
       ${errorBox(this._error)} ${this.renderQuestion()} ${this._renderClashes()}
-      <div class="actions">
+      <div class="actions" ?hidden=${!!this._question}>
         <button type="submit" class="primary" data-action="save">
           Speichern
         </button>

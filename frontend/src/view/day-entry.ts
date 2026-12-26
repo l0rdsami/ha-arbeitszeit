@@ -268,7 +268,7 @@ export class DayEntry extends FormElement {
           : this._renderSessionFields()
       }
       ${errorBox(this._error)} ${this.renderQuestion()}
-      <div class="actions">
+      <div class="actions" ?hidden=${!!this._question}>
         <button type="submit" class="primary" data-action="save">
           Speichern
         </button>
