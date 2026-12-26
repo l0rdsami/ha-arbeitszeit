@@ -5,7 +5,7 @@ from ._helpers import call, hours
 from ._store_data import stored
 from .test_detection_restart import restart
 from .test_einsatz_runtime import LIVE, calls_of, working
-from .test_live_mode import QUESTION_TAG, cleared_tags, of_tag, tap
+from .test_live_mode import QUESTION_TAG, cleared_tags, of_tag, press, tap
 from .test_notifications import phone_of
 
 D = "2026-12-07"
@@ -217,12 +217,13 @@ async def test_a_break_reaching_past_the_alarm_is_clipped(
 async def test_the_kept_minute_of_a_short_manual_session_ends_at_the_alarm(
     hass, hass_storage, freezer
 ):
+    phone_of(hass)
     await setup_detection(hass, freezer, options=LIVE)
     await at(hass, freezer, "09:00", presence="off")
     await call(hass, "start", start_time=f"{D}T09:00:00")
     await at(hass, freezer, f"{D} 09:00:20", einsatz_alarm="on")
     await run_to(hass, freezer, f"{D} 09:05:05")
-    await tap(hass, "ARBEITSZEIT_STOP_LEFT")
+    await press(hass, "STOP_LEFT")
     assert works(hass_storage) == [(utc("09:00"), utc("09:01"))]
     await at(hass, freezer, f"{D} 09:05:15", person="not_home")
     await run_to(hass, freezer, "09:20")

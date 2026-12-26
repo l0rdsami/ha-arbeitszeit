@@ -19,7 +19,7 @@ from .const import (
     SIGNAL_UPDATED,
 )
 from .core.model import TrackerState
-from .core.tracker import ActionKind
+from .core.tracker import ActionKind, stamp
 from .panel import PANEL_PATH
 
 if TYPE_CHECKING:
@@ -41,6 +41,7 @@ LIVE_ACTIONS = {
     "DISCARD": ActionKind.DISCARD,
     "EINSATZ_ENDED": ActionKind.EINSATZ_ENDED,
 }
+ANSWER_ACTIONS = ("STOP_LEFT", "STOP_NOW", "CONTINUE")
 BREAK_ACTIONS = {
     "BREAK_DEDUCT_": ActionKind.BREAK_DEDUCT,
     "BREAK_KEEP_": ActionKind.BREAK_KEEP,
@@ -136,6 +137,10 @@ def _button(action: str, title: str, **extra: str) -> dict[str, str]:
     return {"action": action, "title": title, **extra}
 
 
+def _bound(name: str, *parts: object) -> str:
+    return ":".join((f"{LIVE_PREFIX}{name}", *map(str, parts)))
+
+
 class Notifier:
     def __init__(
         self, hass: HomeAssistant, entry: ArbeitszeitConfigEntry, runtime: Runtime
@@ -143,6 +148,7 @@ class Notifier:
         self.hass, self.entry, self.runtime = hass, entry, runtime
         self._session_up = self._session_sent = self._check_up = False
         self._question_shows: str | None = None
+        self._question_span: tuple[datetime, datetime] | None = None
         self._unsubs: list[Callable[[], None]] = []
 
     @property
@@ -225,8 +231,10 @@ class Notifier:
             case "left_desk":
                 since = self._moment(data.get("since"))
                 self._send_session(since)
-                if since is not None:
-                    self._ask_to_stop(since)
+                asked = self._moment(data.get("asked_at"))
+                sid = data.get("session_id")
+                if since is not None and asked is not None and sid:
+                    self._ask_to_stop(since, str(sid), asked)
             case "break_question":
                 start, end = (
                     self._moment(data.get("start")),
@@ -240,7 +248,12 @@ class Notifier:
                     "arbeitszeit einsatz check",
                     "Einsatz läuft noch?",
                     EINSATZ_TAG,
-                    [_button(f"{LIVE_PREFIX}EINSATZ_ENDED", "Beendet (jetzt)")],
+                    [
+                        _button(
+                            _bound("EINSATZ_ENDED", data.get("session_id")),
+                            "Beendet (jetzt)",
+                        )
+                    ],
                     sticky=True,
                 )
             case "report":
@@ -320,8 +333,8 @@ class Notifier:
             text,
             SESSION_TAG,
             [
-                _button(f"{LIVE_PREFIX}STOP", "Stoppen"),
-                _button(f"{LIVE_PREFIX}DISCARD", "Stimmt nicht"),
+                _button(_bound("STOP", session.id), "Stoppen"),
+                _button(_bound("DISCARD", session.id), "Stimmt nicht"),
             ],
             importance="low",
             sticky=True,
@@ -330,22 +343,31 @@ class Notifier:
             when=int(session.start.timestamp()),
         )
 
-    def _question(self, name: str, shows: str, message: str, actions: list) -> None:
+    def _question(
+        self,
+        name: str,
+        shows: str,
+        message: str,
+        actions: list,
+        span: tuple[datetime, datetime] | None = None,
+    ) -> None:
         self._question_shows = shows
+        self._question_span = span
         self._push(
             f"arbeitszeit ask {name}", message, QUESTION_TAG, actions, sticky=True
         )
 
-    def _ask_to_stop(self, since: datetime) -> None:
+    def _ask_to_stop(self, since: datetime, session_id: str, asked: datetime) -> None:
         when = self._local(since)
+        token = (session_id, stamp(asked))
         self._question(
             "stop",
             "stop",
             f"Weg seit {when}. Arbeitszeit beenden?",
             [
-                _button(f"{LIVE_PREFIX}STOP_LEFT", f"Als ich gegangen bin ({when})"),
-                _button(f"{LIVE_PREFIX}STOP_NOW", "Jetzt"),
-                _button(f"{LIVE_PREFIX}CONTINUE", "Weiterarbeiten"),
+                _button(_bound("STOP_LEFT", *token), f"Als ich gegangen bin ({when})"),
+                _button(_bound("STOP_NOW", *token), "Jetzt"),
+                _button(_bound("CONTINUE", *token), "Weiterarbeiten"),
             ],
         )
 
@@ -360,6 +382,7 @@ class Notifier:
                 _button(f"{LIVE_PREFIX}BREAK_DEDUCT_{break_id}", "Ja, abziehen"),
                 _button(f"{LIVE_PREFIX}BREAK_KEEP_{break_id}", "Nein, war Arbeit"),
             ],
+            (start, end),
         )
 
     def _remember_live(self) -> None:
@@ -373,6 +396,15 @@ class Notifier:
         self._question_shows = (
             "stop" if asking else next(iter(snap.pending_breaks), None)
         )
+        self._question_span = next(
+            (
+                (b.start, b.end)
+                for s in self.runtime.data.sessions
+                for b in s.breaks
+                if b.id == self._question_shows
+            ),
+            None,
+        )
 
     def resume_live(self) -> None:
         self._clear_settled()
@@ -381,8 +413,15 @@ class Notifier:
         if self._wanted_session() and not self._session_sent:
             self._send_session(self._away_since())
         since = self._away_since()
-        if self._asking() and self._question_shows is None and since is not None:
-            self._ask_to_stop(since)
+        snap = self._engine.snapshot if self._engine is not None else None
+        if (
+            self._asking()
+            and self._question_shows is None
+            and since is not None
+            and snap.open_session_id
+            and snap.asked_at is not None
+        ):
+            self._ask_to_stop(since, snap.open_session_id, snap.asked_at)
 
     def _away_since(self) -> datetime | None:
         engine = self._engine
@@ -418,7 +457,9 @@ class Notifier:
             (b for _, b in self.runtime.waiting_breaks()), key=lambda b: b.start
         )
         shows = self._question_shows
-        if any(b.id == shows for b in pending):
+        if shown := next((b for b in pending if b.id == shows), None):
+            if (shown.start, shown.end) != self._question_span:
+                self._ask_break(shown.id, shown.start, shown.end)
             return
         if pending:
             self._ask_break(pending[0].id, pending[0].start, pending[0].end)
@@ -436,22 +477,43 @@ class Notifier:
                 self.hass, self._book(day, reply), "arbeitszeit booking reply"
             )
             return
-        kind, break_id = LIVE_ACTIONS.get(action), None
+        name, _, bound = action.partition(":")
+        kind, break_id = LIVE_ACTIONS.get(name), None
         for prefix, break_kind in BREAK_ACTIONS.items():
-            if kind is None and action.startswith(prefix):
-                kind, break_id = break_kind, action.removeprefix(prefix)
-        if kind is not None and self._engine is not None:
-            self.entry.async_create_task(
-                self.hass, self._live_answer(kind, break_id), "arbeitszeit live answer"
-            )
+            if kind is None and name.startswith(prefix):
+                kind, break_id = break_kind, name.removeprefix(prefix)
+        if kind is None or self._engine is None:
+            return
+        session_id, _, asked = bound.partition(":")
+        if break_id is None and not (
+            session_id and asked.isdigit() == (name in ANSWER_ACTIONS)
+        ):
+            self._refuse()
+            return
+        self.entry.async_create_task(
+            self.hass,
+            self._live_answer(
+                kind, break_id, session_id or None, int(asked) if asked else None
+            ),
+            "arbeitszeit live answer",
+        )
 
-    async def _live_answer(self, kind: ActionKind, break_id: str | None) -> None:
+    def _refuse(self) -> None:
+        self._push("refusal", "Nicht übernommen: Die Frage ist nicht mehr offen.")
+
+    async def _live_answer(
+        self,
+        kind: ActionKind,
+        break_id: str | None,
+        session_id: str | None = None,
+        asked: int | None = None,
+    ) -> None:
         try:
             accepted = await self.runtime.run_action(
-                lambda e: e.user_action(kind, break_id)
+                lambda e: e.user_action(kind, break_id, session_id, asked)
             )
         except HomeAssistantError:
             _LOGGER.warning("Could not save the answer to the question")
             return
         if not accepted:
-            self._push("refusal", "Nicht übernommen: Die Frage ist nicht mehr offen.")
+            self._refuse()

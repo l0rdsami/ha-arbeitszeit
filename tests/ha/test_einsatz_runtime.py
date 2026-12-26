@@ -22,7 +22,7 @@ from ._detect import (
 from ._helpers import DOMAIN, call, entity_id, hours, local, state
 from ._store_data import stored
 from .test_detection_restart import restart
-from .test_live_mode import cleared_tags, of_tag
+from .test_live_mode import cleared_tags, of_tag, press
 from .test_notifications import ON, notify_calls, phone_of, v
 from .test_panel import admin_client
 
@@ -130,12 +130,6 @@ async def send(client, command: str, **extra) -> dict:
     return await client.receive_json()
 
 
-def tap_ended(hass):
-    hass.bus.async_fire(
-        "mobile_app_notification_action", {"action": "ARBEITSZEIT_EINSATZ_ENDED"}
-    )
-
-
 async def test_the_question_is_sent_once_and_the_button_ends_the_call_at_the_tap(
     hass, hass_storage, freezer
 ):
@@ -147,8 +141,7 @@ async def test_the_question_is_sent_once_and_the_button_ends_the_call_at_the_tap
     assert v(check)["data"]["sticky"] is True
     assert [a["title"] for a in v(check)["data"]["actions"]] == ["Beendet (jetzt)"]
 
-    tap_ended(hass)
-    await hass.async_block_till_done()
+    await press(hass, "EINSATZ_ENDED")
 
     einsatz = exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]
     assert span(einsatz) == (utc("10:00"), utc("10:40"))
@@ -167,8 +160,7 @@ async def test_the_button_on_an_unconfirmed_call_ends_it_and_clears_the_question
     await run_to(hass, freezer, "10:35")
     assert pushes(phone) == [CHECK]
 
-    tap_ended(hass)
-    await hass.async_block_till_done()
+    await press(hass, "EINSATZ_ENDED")
 
     assert exactly(calls_of(stored(hass_storage), "einsatz"), 1)[0]["end"]
     assert TAG in cleared_tags(phone)

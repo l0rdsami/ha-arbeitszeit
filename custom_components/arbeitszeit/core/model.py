@@ -125,6 +125,9 @@ class EinsatzSnapshot:
     was_home: bool | None = False
     check_pending: bool = False
     deleted: bool = False
+    unseen: bool = False
+    cut_at: datetime | None = None
+    left_at: datetime | None = None
 
 
 @dataclass(frozen=True)

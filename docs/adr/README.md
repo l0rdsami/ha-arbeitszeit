@@ -12,3 +12,4 @@ Decisions a future reader would otherwise undo. Code comments are not used for t
 - [0008. Reports and the booking reminder](0008-reports-and-reminder.md)
 - [0009. CSV export](0009-csv-export.md)
 - [0010. Einsatz on free days, one Einsatz push](0010-einsatz-on-free-days.md)
+- [0011. Bound notification taps, an unknown alarm after a start](0011-bound-taps-and-unknown-alarm.md)

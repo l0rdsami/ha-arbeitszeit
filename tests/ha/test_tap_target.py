@@ -11,6 +11,7 @@ from .test_live_mode import (
     break_asked,
     cleared_tags,
     of_tag,
+    press,
     refusals,
     tap,
 )
@@ -45,7 +46,7 @@ async def test_session_and_stop_question_open_the_panel(hass, hass_storage, free
     opens_the_panel(of_tag(phone, SESSION_TAG))
     (question,) = exactly(of_tag(phone, QUESTION_TAG), 1)
     opens_the_panel([question])
-    assert [a["action"] for a in v(question)["data"]["actions"]] == [
+    assert [a["action"].split(":")[0] for a in v(question)["data"]["actions"]] == [
         "ARBEITSZEIT_STOP_LEFT",
         "ARBEITSZEIT_STOP_NOW",
         "ARBEITSZEIT_CONTINUE",
@@ -74,7 +75,7 @@ async def test_a_clear_has_no_tap_target(hass, hass_storage, freezer):
     phone = phone_of(hass)
     await asked(hass, freezer)
 
-    await tap(hass, "ARBEITSZEIT_STOP_NOW")
+    await press(hass, "STOP_NOW")
 
     assert sorted(cleared_tags(phone)) == [QUESTION_TAG, SESSION_TAG]
     assert_bare(clears(phone))

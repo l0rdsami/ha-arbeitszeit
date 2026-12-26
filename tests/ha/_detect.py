@@ -79,12 +79,15 @@ async def setup_detection(
     freezer,
     now: str = f"{DAY} 07:50",
     options: dict[str, Any] | None = None,
+    without: tuple[str, ...] = (),
     **states: Any,
 ) -> MockConfigEntry:
     await hass.config.async_set_time_zone("Europe/Berlin")
     hass.config.language = "en"
     freezer.move_to(local(now))
     put(hass, **{**IDLE_WORLD, **states})
+    for key in without:
+        hass.states.async_remove(ENTITY[key])
     entry = MockConfigEntry(
         domain=DOMAIN, title="Arbeitszeit", options={**OPTIONS, **(options or {})}
     )

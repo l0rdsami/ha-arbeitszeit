@@ -18,8 +18,8 @@ from ._helpers import call, local
 from ._store_data import KEY, file_of, populated, stored
 from .test_detection_restart import restart
 from .test_einsatz_runtime import EINSATZ
-from .test_live_mode import tap
-from .test_notifications import ON
+from .test_live_mode import press
+from .test_notifications import ON, phone_of
 
 
 async def working_then_away(hass, freezer):
@@ -242,6 +242,7 @@ async def test_a_visit_of_70_seconds_starts_no_session(hass, hass_storage, freez
 async def test_an_unanswered_manual_start_at_an_empty_desk_is_kept_for_a_minute(
     hass, hass_storage, freezer, how, answer
 ):
+    phone_of(hass)
     stops = async_capture_events(hass, "arbeitszeit_stopped")
     entry = await setup_detection(hass, freezer, options=ON)
     await advance(hass, freezer, f"{DAY} 09:10:07")
@@ -251,7 +252,7 @@ async def test_an_unanswered_manual_start_at_an_empty_desk_is_kept_for_a_minute(
         entry.runtime_data.engine.manual_start(dt_util.utcnow())
     await run_to(hass, freezer, f"{DAY} 09:16")
     if answer == "left":
-        await tap(hass, "ARBEITSZEIT_STOP_LEFT")
+        await press(hass, "STOP_LEFT")
     elif answer == "restart":
         await restart(hass, entry, freezer, f"{DAY} 09:17")
     await run_to(hass, freezer, "11:30")
@@ -325,6 +326,7 @@ async def question_open_after_leaving(hass, freezer):
 async def test_an_edited_start_of_a_detected_session_takes_over_its_source(
     hass, hass_storage, freezer
 ):
+    phone_of(hass)
     entry = await question_open_after_leaving(hass, freezer)
     (session,) = stored(hass_storage)
     await call(
@@ -335,7 +337,7 @@ async def test_an_edited_start_of_a_detected_session_takes_over_its_source(
         note="corrected",
     )
     assert entry.runtime_data.engine.snapshot.open_session_source.value == "edited"
-    await tap(hass, "ARBEITSZEIT_STOP_LEFT")
+    await press(hass, "STOP_LEFT")
     await run_to(hass, freezer, "10:30")
 
     (done,) = exactly(stored(hass_storage), 1)
