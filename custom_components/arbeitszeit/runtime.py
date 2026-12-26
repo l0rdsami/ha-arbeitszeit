@@ -32,7 +32,7 @@ from .core.model import (
     SessionSource,
     TrackerState,
 )
-from .core.schedule import resolve_holidays, scheduled_minutes, week_start
+from .core.schedule import holiday_names, scheduled_minutes, week_start
 from .core.timeline import Block, day_blocks
 from .core.tracker import ActionKind, stamp
 from .core.validation import ValidationError
@@ -235,9 +235,11 @@ class Runtime:
         counted = sum(a.minutes for a in self.data.adjustments if a.date == today)
         await self._commit(balance_base=BalanceBase(today, -counted))
 
+    def _holiday_names(self) -> dict[date, str]:
+        return holiday_names(self.data.holidays, self.entry.options.get("holidays"))
+
     def _holidays(self) -> frozenset[date]:
-        switches = self.entry.options.get("holidays")
-        return resolve_holidays(self.data.holidays, switches)
+        return frozenset(self._holiday_names())
 
     @property
     def crediting(self) -> bool:
@@ -250,7 +252,7 @@ class Runtime:
             schedules=self._schedules,
             tz=self.tz,
             now=now,
-            base=data.balance_base or BalanceBase(self._created()),
+            base=self._base(),
             holidays=self._holidays(),
             absences=data.absences,
             adjustments=data.adjustments,
@@ -380,6 +382,7 @@ class Runtime:
         absences = {a.date: a.kind.value for a in self.data.absences}
         sessions = sorted(self.data.sessions, key=lambda s: s.start)
         notes = {b.date: b.note for b in self.data.bookings}
+        names = self._holiday_names()
         figures = ledger.week_days(monday)
         days = [
             {
@@ -390,6 +393,17 @@ class Runtime:
                 "booked_h": hours(fig.booked),
                 "diff_h": hours(fig.diff),
                 "absence": absences.get(fig.day),
+                "absence_range": self._absence_range(fig.day),
+                "holiday": names.get(fig.day),
+                "corrections": [
+                    {
+                        "id": a.id,
+                        "hours": hours(timedelta(minutes=a.minutes)),
+                        "reason": a.reason,
+                    }
+                    for a in self.data.adjustments
+                    if a.date == fig.day
+                ],
                 "booked_note": notes.get(fig.day),
                 "carried": [
                     {
@@ -418,6 +432,20 @@ class Runtime:
             "today": self.today.isoformat(),
             "crediting": self.crediting,
             "balance_h": hours(ledger.balances()[0]),
+            "balance_start": {
+                "date": ledger.start_date.isoformat(),
+                "hours": hours(timedelta(minutes=self._base().start_minutes)),
+            },
+            "corrections": [
+                {
+                    "id": a.id,
+                    "date": a.date.isoformat(),
+                    "hours": hours(timedelta(minutes=a.minutes)),
+                    "reason": a.reason,
+                }
+                for a in sorted(self.data.adjustments, key=lambda a: a.date)
+            ],
+            "einsatz_questions": self._einsatz_questions(ledger),
             "totals": {
                 "worked_h": hours(total.worked),
                 "credit_h": hours(total.credit),
@@ -428,6 +456,39 @@ class Runtime:
             "pending_breaks": self.pending_breaks(),
             "question": self.open_question(),
         }
+
+    def _base(self) -> BalanceBase:
+        return self.data.balance_base or BalanceBase(self._created())
+
+    def _absence_range(self, day: date) -> dict[str, Any] | None:
+        run = check.absence_run(
+            self.data.absences, day, self._schedules, self._holidays()
+        )
+        if len(run) < 2:
+            return None
+        return {
+            "first": run[0].date.isoformat(),
+            "last": run[-1].date.isoformat(),
+            "days": len(run),
+        }
+
+    def _einsatz_questions(self, ledger: Ledger) -> list[dict[str, Any]]:
+        asked = [("credit_day", s) for s in ledger.credit_questions()]
+        asked += [
+            ("unconfirmed", s)
+            for s in self.data.sessions
+            if s.kind is SessionKind.EINSATZ and not s.confirmed and s.end is not None
+        ]
+        return [
+            {
+                "kind": kind,
+                "session_id": s.id,
+                "date": self._day_of(s.start),
+                "start_time": self._clock(s.start),
+                "end_time": self._clock(s.end),
+            }
+            for kind, s in sorted(asked, key=lambda item: item[1].start)
+        ]
 
     def _block_view(self, block: Block) -> dict[str, Any]:
         s = block.session
@@ -475,6 +536,8 @@ class Runtime:
             "crosses_cutoff": call and ledger.crosses_cutoff(s),
             "too_long": call and ledger.needs_manual(s),
             "credit_date": credit and credit.isoformat(),
+            "credited_h": hours(ledger.credited(s)) if call and s.end else None,
+            "lasted_h": hours(s.end - s.start) if call and s.end else None,
             "breaks": [
                 {
                     "id": b.id,
@@ -996,10 +1059,20 @@ class Runtime:
         }
 
     @_translated
-    async def delete_absence(self, date: date) -> dict[str, Any]:
+    async def delete_absence(
+        self, date: date, whole_range: bool = False
+    ) -> dict[str, Any]:
         if all(a.date != date for a in self.data.absences):
             raise ValidationError("absence_not_found")
-        await self._commit(absences=[a for a in self.data.absences if a.date != date])
+        gone = {date}
+        if whole_range:
+            run = check.absence_run(
+                self.data.absences, date, self._schedules, self._holidays()
+            )
+            gone = {a.date for a in run}
+        await self._commit(
+            absences=[a for a in self.data.absences if a.date not in gone]
+        )
         return {}
 
     async def import_absence_mail(
@@ -1081,6 +1154,13 @@ class Runtime:
         minutes = check.parse_hours(hours, allow_negative=True)
         adjustment = Adjustment(uuid.uuid4().hex, date or self.today, minutes, reason)
         await self._commit(adjustments=[*self.data.adjustments, adjustment])
+        return {}
+
+    @_translated
+    async def delete_adjustment(self, id: str) -> dict[str, Any]:
+        if all(a.id != id for a in self.data.adjustments):
+            raise ValidationError("adjustment_not_found")
+        await self._commit(adjustments=[a for a in self.data.adjustments if a.id != id])
         return {}
 
     @_translated

@@ -330,7 +330,13 @@ class Notifier:
                 "report monthly",
                 report_texts.monthly(data),
                 MONTHLY_TAG,
-                [_button("URI", "CSV im Panel", uri=f"/{PANEL_PATH}")],
+                [
+                    _button(
+                        "URI",
+                        "CSV im Panel",
+                        uri=f"/{PANEL_PATH}?csv={data['month']}",
+                    )
+                ],
             )
             return
         today = dt_util.now().date()

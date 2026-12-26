@@ -64,6 +64,7 @@ class ExportDay:
     end: datetime | None
     breaks: timedelta | None
     balance: timedelta
+    correction: timedelta | None = None
 
 
 def _overlap(
@@ -258,6 +259,34 @@ class Ledger:
             if self._creditable_call(s) and self.needs_manual(s)
         ]
 
+    def _could_credit(self, s: Session, day: date) -> bool:
+        if s.employer_credit_minutes is not None:
+            return s.employer_credit_minutes > 0
+        target, worked = timedelta(minutes=self._target(day)), self._worked(day)
+        others = [call for call in self._einsatz_sessions(day) if call[0] is not s]
+        taken = sum((part for _, part in self._shares(others, target, worked)), ZERO)
+        return target - worked - taken > ZERO
+
+    def credit_questions(self) -> list[Session]:
+        if not self._crediting:
+            return []
+        return [
+            s
+            for s in self.needs_credit_day()
+            if any(
+                self._could_credit(s, self._local_date(s.start) + timedelta(days=i))
+                for i in (0, 1)
+            )
+        ]
+
+    def credited(self, s: Session) -> timedelta:
+        total = ZERO
+        for day in self._touched(s):
+            target, worked = timedelta(minutes=self._target(day)), self._worked(day)
+            shares = self._shares(self._einsatz_sessions(day), target, worked)
+            total += sum((part for other, part in shares if other is s), ZERO)
+        return total
+
     def _einsatz_sessions(self, day: date) -> list[tuple[Session, timedelta, bool]]:
         lo, hi = self._einsatz_window(day)
         found = []
@@ -379,14 +408,9 @@ class Ledger:
             day = figures.day
             if not figures.excluded:
                 balance += figures.delta
-            balance += sum(
-                (
-                    timedelta(minutes=a.minutes)
-                    for a in self._adjustments
-                    if a.date == day
-                ),
-                ZERO,
-            )
+            corrections = [a.minutes for a in self._adjustments if a.date == day]
+            correction = timedelta(minutes=sum(corrections)) if corrections else None
+            balance += correction or ZERO
             _, begin, end, breaks = self._work(day)
             rows.append(
                 ExportDay(
@@ -397,6 +421,7 @@ class Ledger:
                     end=end,
                     breaks=None if begin is None else breaks,
                     balance=balance,
+                    correction=correction,
                 )
             )
         return rows

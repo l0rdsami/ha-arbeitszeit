@@ -122,6 +122,16 @@ delete_absence:
       required: true
       selector:
         date:
+    whole_range:
+      selector:
+        boolean:
+
+delete_adjustment:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
 
 adjust_balance:
   fields:

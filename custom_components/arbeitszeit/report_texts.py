@@ -55,7 +55,10 @@ def monthly(data: dict) -> str:
         f"{ABSENCE_LABELS.get(kind, kind)} {n} {'Tag' if n == 1 else 'Tage'}"
         for kind, n in data["absences"].items()
     ]
-    return text + (f"\nAbwesenheiten: {', '.join(absences)}" if absences else "")
+    text += f"\nAbwesenheiten: {', '.join(absences)}" if absences else ""
+    if n := data.get("calls_without_credit_day"):
+        text += f"\n{n} {'Einsatz' if n == 1 else 'Einsätze'} ohne Anrechnungstag"
+    return text
 
 
 def _day(entry: dict) -> str:

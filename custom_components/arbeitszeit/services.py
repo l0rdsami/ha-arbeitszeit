@@ -55,7 +55,8 @@ SERVICES: dict[str, dict] = {
         Req("calendar"): cv.string,
         Opt("content_transfer_encoding", default=""): cv.string,
     },
-    "delete_absence": DATE,
+    "delete_absence": {**DATE, Opt("whole_range", default=False): cv.boolean},
+    "delete_adjustment": {Req("id"): cv.string},
     "adjust_balance": {
         Req("hours"): cv.string,
         Req("reason"): cv.string,
