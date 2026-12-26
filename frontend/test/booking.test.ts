@@ -279,6 +279,33 @@ describe("saving the week", () => {
     ]);
   });
 });
+describe("filling a field while another week is loading", () => {
+  it("cancels the week change, as typing does", async () => {
+    const { el, hass } = await open();
+    const answers: (() => void)[] = [];
+    hass.callWS.mockImplementation((m: Record<string, unknown>) => {
+      const week =
+        m.week_start === "2026-12-14"
+          ? weekWith(
+              total({ week_start: "2026-12-14" }),
+              {},
+              { week_start: "2026-12-14", week_end: "2026-12-20" },
+            )
+          : weekWith(total());
+      return new Promise((done) =>
+        answers.push(() => done(structuredClone(week))),
+      );
+    });
+    await press(el, "[data-action=next-week]");
+    await press(el, take(THIS));
+    for (const answer of answers) {
+      answer();
+      await settle(el);
+    }
+    expect(text(el)).toContain("7.–13. Dezember");
+    expect(field(el, THIS).value).toBe("31:40");
+  });
+});
 describe("a total changed elsewhere meanwhile", () => {
   const conflicting = { [TYPE]: { conflicts: [{ date: THIS, stored: 450 }] } };
   async function clash(value = "31:00") {
@@ -401,6 +428,43 @@ describe("links with a query", () => {
     await followLink(el);
     expect(rows(el)).toEqual([EARLIER]);
     expect(field(el, EARLIER).value).toBe("5");
+  });
+  async function staleSinceLastWeek() {
+    const { el, hass } = await mount(
+      weekWith(
+        total({ week_start: EARLIER }),
+        {},
+        { week_start: EARLIER, week_end: "2026-11-29", today: "2026-11-27" },
+      ),
+    );
+    await followLink(el);
+    const refresh = async () => {
+      hass.callWS.mockImplementation(async () =>
+        structuredClone(weekWith(total({ booked_h: 20 }))),
+      );
+      hass.changed();
+      await settle(el);
+      await settle(el);
+    };
+    return { el, refresh };
+  }
+  it("show the current week's form after a stale panel refreshes", async () => {
+    const { el, refresh } = await staleSinceLastWeek();
+    await refresh();
+    expect(rows(el)).toEqual([THIS]);
+    expect(field(el, THIS).value).toBe("20:00");
+  });
+  it("do not reopen a form closed before the refresh", async () => {
+    const { el, refresh } = await staleSinceLastWeek();
+    await press(el, "[data-action=cancel]");
+    await refresh();
+    expect(q(el, "arbeitszeit-week-booking")).toBeNull();
+  });
+  it("do not reopen a form closed with the header button", async () => {
+    const { el, refresh } = await staleSinceLastWeek();
+    await press(el, "[data-action=book-week]");
+    await refresh();
+    expect(q(el, "arbeitszeit-week-booking")).toBeNull();
   });
   it("do not reopen the menu after it was closed", async () => {
     const { el } = await mount(weekWith(total()), {}, "?csv=2026-11");

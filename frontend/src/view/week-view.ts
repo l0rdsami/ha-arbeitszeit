@@ -90,7 +90,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     const away = week && !isCurrentWeek(week.week_start, week.today);
     if (away && this._typing()) return;
     this._booking = !away;
-    this._wantsBooking = !!away;
+    this._wantsBooking = true;
     if (away || this._target) void this._go("today");
   }
 
@@ -301,6 +301,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   }
   private async _toggleBooking(open = !this._booking) {
     this._booking = open;
+    this._wantsBooking = false;
     await this.updateComplete;
     this.renderRoot
       .querySelector<HTMLElement>(

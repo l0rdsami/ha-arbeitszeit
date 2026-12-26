@@ -48,7 +48,8 @@ export class WeekBooking extends FormElement {
     return this._typed;
   }
   willUpdate() {
-    if (this._fields.length) return;
+    const first = this._fields[0]?.week;
+    if (first && (this._typed || first === this.booking.week_start)) return;
     const { before } = this.booking;
     this._fields = [
       field("Woche", this.booking),
@@ -109,6 +110,7 @@ export class WeekBooking extends FormElement {
   }
   private _fill(f: Field) {
     this._typed = true;
+    this.dispatchEvent(new Event("input"));
     this._update(f.week, { value: formatHours(f.recorded) });
   }
   private _renderField(f: Field) {
