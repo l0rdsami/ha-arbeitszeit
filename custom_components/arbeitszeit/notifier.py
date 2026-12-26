@@ -478,7 +478,8 @@ class Notifier:
         self._question_span = next(
             (
                 (b.start, b.end)
-                for _, b in self.runtime.waiting_breaks()
+                for s in self.runtime.data.sessions
+                for b in s.breaks
                 if b.id == self._question_shows
             ),
             None,

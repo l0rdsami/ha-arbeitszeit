@@ -267,3 +267,87 @@ def test_a_call_settled_with_the_alarm_unknown_does_not_start_on_the_same_alarm(
     sim.sig(t(20, 20), einsatz_alarm=False)
     sim.sig(t(20, 30), einsatz_alarm=True)
     assert len(sim.all_of(OpenSession)) == 2
+
+
+def clipped(sim: Sim) -> list:
+    return [e for e in sim.effects if type(e).__name__ == "ClipWork"]
+
+
+def leaving_while_unknown(left_at, alarm_then):
+    sim = pending_call()
+    sim.restore(t(19, 3), einsatz_alarm=None)
+    sim.sig(left_at, einsatz_alarm=None, person_home=False)
+    return sim
+
+
+def test_leaving_home_confirms_nothing_while_the_alarm_is_unknown():
+    sim = leaving_while_unknown(t(19, 4), None)
+    sim.sig(t(19, 5), einsatz_alarm=None, person_home=False)
+    assert calls(sim)[0].confirmed is False
+    assert clipped(sim) == []
+
+
+def test_a_first_reading_off_asks_and_does_not_confirm_the_call_that_was_left():
+    sim = leaving_while_unknown(t(19, 4), None)
+    sim.sig(t(19, 5), einsatz_alarm=False, person_home=False)
+    assert asked(sim) == 1
+    assert calls(sim)[0].confirmed is False
+    assert clipped(sim) == []
+    assert [c.end for c in calls(sim)] == [None]
+
+
+def test_a_first_reading_on_confirms_a_call_left_within_ten_minutes():
+    sim = leaving_while_unknown(t(19, 4), None)
+    sim.sig(t(19, 6), einsatz_alarm=True, person_home=False)
+    assert calls(sim)[0].confirmed is True
+    assert [c.limit for c in clipped(sim)] == [t(19, 0)]
+    assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
+    assert asked(sim) == 0
+
+
+def test_ten_minutes_that_run_out_while_unknown_still_confirm_a_call_left_in_time():
+    sim = leaving_while_unknown(t(19, 4), None)
+    sim.advance(t(19, 12))
+    assert calls(sim)[0].confirmed is False
+    sim.sig(t(19, 13), einsatz_alarm=True, person_home=False)
+    assert calls(sim)[0].confirmed is True
+    assert [c.limit for c in clipped(sim)] == [t(19, 0)]
+
+
+def test_leaving_after_the_ten_minutes_does_not_confirm_when_the_alarm_is_known():
+    sim = pending_call()
+    sim.restore(t(19, 3), einsatz_alarm=None)
+    sim.sig(t(19, 12), einsatz_alarm=None, person_home=False)
+    sim.sig(t(19, 13), einsatz_alarm=True, person_home=False)
+    assert calls(sim)[0].confirmed is False
+    assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
+    assert clipped(sim) == []
+
+
+def test_a_restart_that_already_reads_off_still_confirms_by_leaving_in_time():
+    sim = pending_call()
+    sim.restore(t(19, 3), einsatz_alarm=False)
+    sim.sig(t(19, 5), einsatz_alarm=False, person_home=False)
+    assert calls(sim)[0].confirmed is True
+
+
+def test_off_after_an_unknown_start_still_confirms_by_leaving_in_time():
+    sim = pending_call()
+    sim.restore(t(19, 3), einsatz_alarm=None)
+    sim.sig(t(19, 3, 1), einsatz_alarm=False)
+    assert asked(sim) == 1
+    sim.sig(t(19, 5), einsatz_alarm=False, person_home=False)
+    assert calls(sim)[0].confirmed is True
+    assert [c.limit for c in clipped(sim)] == [t(19, 0)]
+
+
+@pytest.mark.parametrize("second", [t(19, 6), t(19, 30)])
+def test_off_in_a_second_start_after_leaving_while_unknown_only_asks(second):
+    sim = pending_call()
+    sim.restore(t(19, 3), einsatz_alarm=None)
+    sim.sig(t(19, 4), einsatz_alarm=None, person_home=False)
+    sim.restore(second, einsatz_alarm=False)
+    sim.sig(second + h(minutes=1), einsatz_alarm=False, person_home=False)
+    assert asked(sim) == 1
+    assert calls(sim)[0].confirmed is False
+    assert clipped(sim) == []

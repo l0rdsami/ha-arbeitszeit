@@ -382,3 +382,22 @@ async def test_the_new_buttons_name_the_session_and_the_question(
     )
     assert SESSION_TAG in {v(c)["data"].get("tag") for c in phone}
     assert QUESTION_TAG in {v(c)["data"].get("tag") for c in phone}
+
+
+async def test_an_open_break_question_is_not_sent_again_by_restarts_or_a_reload(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    entry = await break_asked(hass, freezer)
+    await run_to(hass, freezer, "12:00")
+    await call(hass, "stop")
+    sent = len(of_tag(phone, QUESTION_TAG))
+
+    await restart(hass, entry, freezer, "20:00")
+    await restart(hass, entry, freezer, "2026-12-08 07:00")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert len(of_tag(phone, QUESTION_TAG)) == sent
+    (brk,) = stored(hass_storage)[0]["breaks"]
+    assert brk["status"] == "pending"
