@@ -1,5 +1,3 @@
-import pytest
-
 from ._export import session
 from ._helpers import setup, state
 from ._store_data import KEY, file_of
@@ -94,32 +92,6 @@ async def test_the_day_row_flags_exactly_the_einsatz_that_is_asked(
         "anrechnungstag_fehlt"
     ]
     assert [m["id"] for m in missing] == ["n1"]
-
-
-async def test_a_past_week_counts_only_the_days_from_the_start_of_the_balance(
-    hass, hass_ws_client, hass_storage, freezer
-):
-    hass_storage[KEY] = file_of(from_day("2026-12-09"))
-    await setup(hass, freezer, "2026-12-16 16:00")
-    client = await non_admin_client(hass, hass_ws_client)
-
-    week = await ok_week(client, week_start=WEEK)
-
-    assert week["difference_h"] == pytest.approx(-21)
-    assert [d["before_start"] for d in week["days"]] == [True, True] + [False] * 5
-
-
-async def test_a_week_entirely_before_the_start_of_the_balance_has_no_difference(
-    hass, hass_ws_client, hass_storage, freezer
-):
-    hass_storage[KEY] = file_of(from_day("2026-12-14"))
-    await setup(hass, freezer, "2026-12-16 16:00")
-    client = await non_admin_client(hass, hass_ws_client)
-
-    week = await ok_week(client, week_start=WEEK)
-
-    assert week["difference_h"] is None
-    assert all(d["before_start"] for d in week["days"])
 
 
 LATE_ON_THE_30TH = session(

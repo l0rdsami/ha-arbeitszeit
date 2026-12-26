@@ -114,27 +114,6 @@ delete_absence:
       selector:
         boolean:
 
-delete_adjustment:
-  fields:
-    id:
-      required: true
-      selector:
-        text:
-
-adjust_balance:
-  fields:
-    hours:
-      required: true
-      selector:
-        text:
-    reason:
-      required: true
-      selector:
-        text:
-    date:
-      selector:
-        date:
-
 book_week:
   fields:
     date:
@@ -147,37 +126,6 @@ book_week:
         text:
 
 delete_week_booking:
-  fields:
-    date:
-      required: true
-      selector:
-        date:
-
-set_office_hours:
-  fields:
-    date:
-      required: true
-      selector:
-        date:
-    hours:
-      required: true
-      selector:
-        text:
-    force:
-      default: false
-      selector:
-        boolean:
-    replaces:
-      selector:
-        select:
-          translation_key: absence_kind
-          options:
-            - urlaub
-            - krank
-            - gleittag
-            - sonstiges
-
-delete_office_hours:
   fields:
     date:
       required: true

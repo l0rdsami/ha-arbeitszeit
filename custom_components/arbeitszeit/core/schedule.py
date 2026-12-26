@@ -1,12 +1,10 @@
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
-from .model import AbsenceKind
-
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from .model import Schedule
+    from .model import AbsenceKind, Schedule
 
 _DEFAULT_OFF = frozenset({"Augsburger Friedensfest", "Buß- und Bettag"})
 
@@ -43,7 +41,7 @@ def target_minutes(
     holidays: frozenset[date] = frozenset(),
     absence: AbsenceKind | None = None,
 ) -> int:
-    if day in holidays or absence not in (None, AbsenceKind.GLEITTAG):
+    if day in holidays or absence is not None:
         return 0
     return scheduled_minutes(day, schedules)
 

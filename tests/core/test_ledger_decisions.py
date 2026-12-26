@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from custom_components.arbeitszeit.core.model import Adjustment, BalanceBase
+from custom_components.arbeitszeit.core.model import BalanceBase
 
 from .test_ledger import FRI, MON, SAT, TUE, WED, einsatz, h, ledger, work
 
@@ -108,21 +108,6 @@ def test_an_undecided_or_unconfirmed_call_is_credited_nothing():
     assert ledger([unconfirmed]).credited(unconfirmed) == h()
 
 
-def test_the_export_shows_the_correction_of_each_day_and_the_balance_adds_up():
-    corrections = [
-        Adjustment("a", MON, -75, "synthetic"),
-        Adjustment("b", MON, 15, "synthetic"),
-    ]
-    led = ledger([work(MON, 8, 16), work(TUE, 8, 15)], adjustments=corrections)
-
-    monday, tuesday = led.export_days(MON, TUE)
-
-    assert monday.correction == h(minutes=-60)
-    assert tuesday.correction is None
-    assert monday.balance == h()
-    assert tuesday.balance == monday.balance
-
-
 def test_a_call_that_still_runs_asks_nothing_until_it_has_ended():
     running = replace(crossing(), end=None)
 
@@ -131,7 +116,7 @@ def test_a_call_that_still_runs_asks_nothing_until_it_has_ended():
 
 def test_a_call_before_the_start_of_the_balance_asks_nothing():
     call = crossing()
-    base = BalanceBase(start_date=TUE, start_minutes=0)
+    base = BalanceBase(start_date=TUE)
 
     assert ledger([call], base=base).credit_questions() == []
-    assert ledger([call], base=BalanceBase(MON, 0)).credit_questions() == [call]
+    assert ledger([call], base=BalanceBase(MON)).credit_questions() == [call]

@@ -49,13 +49,13 @@ async def test_the_file_is_in_the_media_folder_and_named_after_the_range(
 async def test_the_same_period_overwrites_its_file(hass, hass_storage, freezer, media):
     await month(hass, hass_storage, freezer)
     first = await export(hass, "this_month")
-    await call(hass, "adjust_balance", hours="2,75", reason="synthetic")
+    await call(hass, "add_session", date="2026-12-11", start="12:00", end="12:45")
 
     second = await export(hass, "this_month")
 
     assert second == first
     last = parsed(second["path"])[-1]
-    assert "2,75" in last
+    assert last[6] == "4,75"
     assert len(list((media / "arbeitszeit").iterdir())) == 1
 
 
@@ -274,4 +274,4 @@ async def test_today_with_a_running_session_has_no_end(
 
     assert last[0] == "11.12.2026"
     assert last[3:5] == ["12:00", ""]
-    assert last[7] == "1,00"
+    assert last[6] == "1,00"

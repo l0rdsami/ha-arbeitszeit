@@ -65,7 +65,7 @@ def test_a_buerotag_on_the_next_day_keeps_the_call():
     assert not free(einsatz(SAT, 10, (10, 30)), absence(SUN, AbsenceKind.BUEROTAG))
 
 
-def test_a_gleittag_keeps_the_call_because_its_target_stays():
+def test_a_gleittag_keeps_the_call_although_it_adds_no_target():
     assert not free(
         einsatz(WED, 19, (19, 30)),
         absence(WED, AbsenceKind.GLEITTAG),

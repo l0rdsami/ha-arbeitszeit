@@ -2,7 +2,6 @@ from datetime import date
 
 from .texts import ABSENCE_LABELS, WEEKDAYS
 
-MINUS = "\N{MINUS SIGN}"
 DOT = " \N{MIDDLE DOT} "
 MONTHS = (
     "Januar",
@@ -25,11 +24,6 @@ def clock(value: float) -> str:
     return f"{minutes // 60}:{minutes % 60:02d}"
 
 
-def signed(value: float) -> str:
-    sign = MINUS if round(value * 60) < 0 else "+"
-    return f"{sign}{clock(value)}"
-
-
 def day_label(day: date) -> str:
     return f"{WEEKDAYS[day.weekday()]} {day:%d.%m.}"
 
@@ -37,25 +31,25 @@ def day_label(day: date) -> str:
 def daily(data: dict, today: date) -> str:
     day = date.fromisoformat(data["date"])
     label = "Heute" if day == today else day_label(day)
-    delta = "" if data["delta_h"] is None else f" ({signed(data['delta_h'])})"
     return (
-        f"{label} {clock(data['tracked_h'])} h{delta},"
-        f" Saldo {signed(data['balance_h'])} h"
+        f"{label} {clock(data['tracked_h'])} h \N{MIDDLE DOT} Woche"
+        f" {clock(data['week_h'])} von {clock(data['week_target_h'])} h"
     )
 
 
 def monthly(data: dict) -> str:
     year, month = data["month"].split("-")
-    text = (
-        f"{MONTHS[int(month) - 1]} {year}: {clock(data['tracked_h'])} h erfasst,"
-        f" Soll {clock(data['target_h'])} h ({signed(data['delta_h'])}),"
-        f" Saldo {signed(data['balance_h'])} h"
-    )
+    text = f"{MONTHS[int(month) - 1]} {year}: {clock(data['tracked_h'])} h erfasst"
     absences = [
         f"{ABSENCE_LABELS.get(kind, kind)} {n} {'Tag' if n == 1 else 'Tage'}"
         for kind, n in data["absences"].items()
     ]
     text += f"\nAbwesenheiten: {', '.join(absences)}" if absences else ""
+    if weeks := data["open_weeks"]:
+        text += "\nNoch einzutragen: " + ", ".join(
+            f"ab {date.fromisoformat(w['week_start']):%d.%m.} {clock(w['open_h'])} h"
+            for w in weeks
+        )
     if n := data.get("calls_without_credit_day"):
         text += f"\n{n} {'Einsatz' if n == 1 else 'Einsätze'} ohne Anrechnungstag"
     return text
@@ -75,7 +69,6 @@ def reminder(data: dict) -> str:
     if last := data["before"]:
         open_h = last["recorded_h"] - (last["booked_h"] or 0)
         lines.append(f"Vorwoche: noch {clock(open_h)} h")
-    lines.append(f"Saldo {signed(data['balance_h'])} h")
     return "\n".join(lines)
 
 

@@ -101,5 +101,5 @@ def targets(hass: HomeAssistant, entry: MockConfigEntry) -> list[float]:
 
 def nothing_stored(hass_storage: dict) -> None:
     data = hass_storage[KEY]["data"]
-    for name in ("sessions", "absences", "adjustments", "bookings"):
+    for name in ("sessions", "absences", "bookings"):
         assert data[name] == [], name

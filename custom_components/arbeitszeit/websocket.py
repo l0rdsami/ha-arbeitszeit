@@ -16,7 +16,7 @@ from .core.model import BreakStatus
 from .core.tracker import ANSWERS, ActionKind
 from .engine import signal_values
 from .export import PERIODS, SIGNED_FOR, URL
-from .sensor import h, iso, period
+from .sensor import iso, period
 from .texts import refusal
 
 if TYPE_CHECKING:
@@ -260,8 +260,6 @@ async def ws_summary(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
         "running_since": iso(session and session.start),
         "today": _figures(s.today),
         "week": _figures(s.week),
-        "balance_h": h(s.balance),
-        "balance_incl_today_h": h(s.balance_incl_today),
     }
 
 

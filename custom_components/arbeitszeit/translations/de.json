@@ -113,9 +113,6 @@
     "absence_not_found": {
       "message": "An diesem Tag gibt es keine Abwesenheit."
     },
-    "adjustment_not_found": {
-      "message": "Diese Korrektur gibt es nicht mehr."
-    },
     "invalid_hours": {
       "message": "„{value}“ ist keine gültige Stundenangabe. Erlaubt sind z. B. 7:15, 7,25 oder 7.25."
     },
@@ -127,18 +124,6 @@
     },
     "booking_not_found": {
       "message": "In dieser Woche gibt es keine Buchung."
-    },
-    "office_too_long": {
-      "message": "„{value}“: Bürozeit hat höchstens 24 Stunden."
-    },
-    "office_in_future": {
-      "message": "Ein neuer Bürotag entsteht nur an Tagen bis heute."
-    },
-    "not_buerotag": {
-      "message": "Dieser Tag ist kein Bürotag."
-    },
-    "office_hours_not_found": {
-      "message": "Für diesen Tag sind keine Bürozeiten eingetragen."
     },
     "not_einsatz": {
       "message": "Diese Sitzung ist kein Einsatz."
@@ -168,7 +153,7 @@
       "message": "Das Enddatum darf nicht vor dem Startdatum liegen."
     },
     "export_no_days": {
-      "message": "In diesem Zeitraum gibt es keine Tage zum Exportieren: Er liegt vor dem Saldo-Start oder in der Zukunft."
+      "message": "In diesem Zeitraum gibt es keine Tage zum Exportieren: Er liegt vor dem Startdatum oder in der Zukunft."
     },
     "export_no_media_folder": {
       "message": "Home Assistant hat keinen lokalen Medienordner. Ohne ihn lässt sich nichts exportieren."
@@ -209,12 +194,6 @@
       },
       "einsatz_credited_today": {
         "name": "Einsatz angerechnet heute"
-      },
-      "balance": {
-        "name": "Saldo"
-      },
-      "balance_incl_today": {
-        "name": "Saldo inkl. heute"
       },
       "week_overview": {
         "name": "Wochenübersicht"
@@ -421,37 +400,9 @@
         }
       }
     },
-    "delete_adjustment": {
-      "name": "Saldo-Korrektur löschen",
-      "description": "Entfernt eine Saldo-Korrektur. Der Saldo rechnet ohne sie neu.",
-      "fields": {
-        "id": {
-          "name": "Kennung",
-          "description": "Kennung der Korrektur, wie die Seitenleiste sie anzeigt."
-        }
-      }
-    },
-    "adjust_balance": {
-      "name": "Saldo korrigieren",
-      "description": "Fügt dem Saldo eine positive oder negative Korrektur hinzu, gerechnet ab ihrem Datum.",
-      "fields": {
-        "hours": {
-          "name": "Stunden",
-          "description": "Stunden zum Addieren, z. B. 2:00, -0:30 oder 1,5."
-        },
-        "reason": {
-          "name": "Grund",
-          "description": "Warum der Saldo korrigiert wird."
-        },
-        "date": {
-          "name": "Datum",
-          "description": "Standard ist heute."
-        }
-      }
-    },
     "book_week": {
       "name": "Woche buchen",
-      "description": "Trägt die im Zeiterfassungssystem der Firma gebuchten Stunden einer Woche ein. Sie werden nur verglichen und zählen nie zum Saldo.",
+      "description": "Trägt die im Zeiterfassungssystem der Firma gebuchten Stunden einer Woche ein. Sie werden nur mit den erfassten verglichen.",
       "fields": {
         "date": {
           "name": "Datum",
@@ -470,38 +421,6 @@
         "date": {
           "name": "Datum",
           "description": "Ein Tag der Woche."
-        }
-      }
-    },
-    "set_office_hours": {
-      "name": "Bürozeit eintragen",
-      "description": "Trägt die Nettostunden im Büro ein; der Tag wird dadurch zum Bürotag. Mit Bürozeit zählt er zum Saldo; ohne bleibt er draußen. 0 zählt als eingetragen.",
-      "fields": {
-        "date": {
-          "name": "Datum",
-          "description": "Der Tag."
-        },
-        "hours": {
-          "name": "Stunden",
-          "description": "Nettostunden im Büro, z. B. 7:30, 7,5 oder 7.5."
-        },
-        "force": {
-          "name": "Abwesenheit ersetzen",
-          "description": "Ersetzt eine andere Abwesenheit an diesem Tag."
-        },
-        "replaces": {
-          "name": "Nur diese Abwesenheit ersetzen",
-          "description": "Ersetzt an diesem Tag nur eine Abwesenheit dieser Art; steht inzwischen eine andere da, ändert sich nichts."
-        }
-      }
-    },
-    "delete_office_hours": {
-      "name": "Bürozeit löschen",
-      "description": "Entfernt die Bürozeit eines Bürotags; der Tag zählt dann wieder nicht zum Saldo.",
-      "fields": {
-        "date": {
-          "name": "Datum",
-          "description": "Der Bürotag."
         }
       }
     },
@@ -557,7 +476,7 @@
     },
     "export": {
       "name": "CSV exportieren",
-      "description": "Schreibt eine CSV-Datei mit einer Zeile pro Tag in den Ordner „arbeitszeit“ des lokalen Medienordners und gibt den Pfad zurück. Der Zeitraum beginnt frühestens am Saldo-Start und endet spätestens heute.",
+      "description": "Schreibt eine CSV-Datei mit einer Zeile pro Tag in den Ordner „arbeitszeit“ des lokalen Medienordners und gibt den Pfad zurück. Der Zeitraum beginnt frühestens am Startdatum und endet spätestens heute.",
       "fields": {
         "period": {
           "name": "Zeitraum",
@@ -585,7 +504,7 @@
           "notifications": "Benachrichtigungen",
           "behaviour": "Verhalten",
           "holidays": "Feiertage",
-          "balance": "Saldo"
+          "start_date": "Startdatum"
         }
       },
       "schedule": {
@@ -711,28 +630,6 @@
         "title": "Feiertage",
         "description": "Regional geltende Feiertage ein- oder ausschalten.\n{notes}"
       },
-      "balance": {
-        "title": "Saldo",
-        "menu_options": {
-          "balance_start": "Start und Anfangssaldo",
-          "balance_reset": "Saldo zurücksetzen"
-        }
-      },
-      "balance_start": {
-        "title": "Start und Anfangssaldo",
-        "description": "Der Saldo zählt ab dem Startdatum. Stunden als 7:15, -2,5 oder 7.25.",
-        "data": {
-          "start_date": "Startdatum",
-          "start_balance": "Anfangssaldo (Stunden)"
-        }
-      },
-      "balance_reset": {
-        "title": "Saldo zurücksetzen",
-        "description": "Setzt den Saldo auf 0 und das Startdatum auf heute. Sitzungen bleiben erhalten.",
-        "data": {
-          "confirm": "Ja, Saldo zurücksetzen"
-        }
-      },
       "notifications": {
         "title": "Benachrichtigungen",
         "description": "Alle Benachrichtigungen laufen über dein Benachrichtigungs-Skript (vorgeschlagen wird script.notify_people); so änderst du Geräte an einer Stelle. Gesendet wird erst, wenn diese Seite mit ausgefülltem Skript abgesendet wurde. Es bekommt die Variablen persons, title, message und data. Ohne Skript oder mit ausgeschalteten Benachrichtigungen wird nichts gesendet.",
@@ -741,13 +638,19 @@
           "notify_persons": "Personen",
           "notifications": "Benachrichtigungen"
         }
+      },
+      "start_date": {
+        "title": "Startdatum",
+        "description": "Wochen, offene Fragen, Berichte und CSV beginnen an diesem Tag.",
+        "data": {
+          "start_date": "Startdatum"
+        }
       }
     },
     "error": {
       "valid_from_too_early": "„Gültig ab“ darf nicht vor dem Montag dieser Woche liegen.",
       "day_too_long": "Ein Tag hat höchstens 24 Stunden.",
       "invalid_hours": "Keine gültige Stundenangabe (z. B. 7:15, -2,5).",
-      "confirm_required": "Bitte das Kästchen zur Bestätigung ankreuzen.",
       "save_failed": "Speichern fehlgeschlagen, es wurde nichts geändert.",
       "nothing_changed": "Kein Monitor hat seinen Eingang geändert. Stelle zuerst einen Monitor auf den Laptop.",
       "no_monitors": "Die Monitore liefern gerade keinen Messwert."

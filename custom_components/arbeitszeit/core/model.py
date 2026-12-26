@@ -64,7 +64,6 @@ class Absence:
     kind: AbsenceKind
     source: AbsenceSource = AbsenceSource.MANUAL
     note: str = ""
-    office_minutes: int | None = None
 
 
 @dataclass(frozen=True)
@@ -81,14 +80,6 @@ class Schedule:
 
 
 @dataclass(frozen=True)
-class Adjustment:
-    id: str
-    date: date
-    minutes: int
-    reason: str = ""
-
-
-@dataclass(frozen=True)
 class Booking:
     date: date
     minutes: int
@@ -98,7 +89,6 @@ class Booking:
 @dataclass(frozen=True)
 class BalanceBase:
     start_date: date
-    start_minutes: int = 0
 
 
 class TrackerState(StrEnum):
@@ -146,9 +136,6 @@ class OfficeZoneSnapshot:
     since: datetime | None = None
     marked_day: date | None = None
     seen_at: datetime | None = None
-    ask_day: date | None = None
-    left_on: date | None = None
-    unseen: bool = False
 
 
 @dataclass(frozen=True)
@@ -203,7 +190,6 @@ class StoreData:
     sessions: list[Session] = field(default_factory=list)
     absences: list[Absence] = field(default_factory=list)
     schedules: list[Schedule] = field(default_factory=list)
-    adjustments: list[Adjustment] = field(default_factory=list)
     bookings: list[Booking] = field(default_factory=list)
     balance_base: BalanceBase | None = None
     snapshot: TrackerSnapshot | None = None

@@ -7,7 +7,6 @@ def data(**more):
         "recorded_h": 28.25,
         "booked_h": None,
         "before": None,
-        "balance_h": -1.5,
         "days": [],
         **more,
     }
@@ -23,8 +22,8 @@ def day(datum, hours, **more):
     }
 
 
-def test_a_week_without_days_is_the_total_and_the_balance():
-    assert reminder(data()) == ("Diese Woche zu buchen: 28:15 h\nSaldo \u22121:30 h")
+def test_a_week_without_days_is_the_total_alone():
+    assert reminder(data()) == "Diese Woche zu buchen: 28:15 h"
 
 
 def test_the_days_are_a_guide_below_the_total():

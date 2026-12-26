@@ -36,7 +36,6 @@ async def test_setup_with_no_sensors_works_with_the_default_schedule(
     ]
     assert stored(hass_storage, "balance_base") == {
         "start_date": "2026-12-07",
-        "start_minutes": 0,
     }
 
 

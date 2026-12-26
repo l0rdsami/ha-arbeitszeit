@@ -55,8 +55,6 @@ EINSATZ_TAG = "arbeitszeit_einsatz"
 REPORT_TAG = "arbeitszeit_bericht"
 MONTHLY_TAG = "arbeitszeit_monatsbericht"
 REMINDER_TAG = "arbeitszeit_erinnerung"
-OFFICE_TAG = "arbeitszeit_buerozeit"
-OFFICE_PREFIX = "OFFICE_"
 REPORT_EVENTS = ("report", "booking_reminder")
 BOOKING_PREFIX = "BOOKING_"
 UNDO = "UNDO"
@@ -181,13 +179,7 @@ class Notifier:
         self._unsubs: list[Callable[[], None]] = []
         self._timer_from = dt_util.utcnow()
         self._discard_up = self._away_shown = False
-        self._office_up: date | None = self._last_office_gap()
         self._discard_expiry: Callable[[], None] | None = None
-
-    def _last_office_gap(self) -> date | None:
-        today, runtime = dt_util.now().date(), self.runtime
-        days = (a.date for a in runtime.data.absences if a.date <= today)
-        return max(filter(runtime.office_missing, days), default=None)
 
     @property
     def active(self) -> bool:
@@ -208,7 +200,6 @@ class Notifier:
                 for name in (
                     *LIVE_EVENTS,
                     "einsatz_check",
-                    "office_hours_question",
                     *REPORT_EVENTS,
                 )
             ),
@@ -354,10 +345,6 @@ class Notifier:
                     ],
                     sticky=True,
                 )
-            case "office_hours_question":
-                day = dt_util.parse_date(str(data.get("day")))
-                if day is not None and self.runtime.office_missing(day):
-                    self._ask_office(day)
             case "report":
                 self._report(data)
             case "booking_reminder":
@@ -417,53 +404,6 @@ class Notifier:
             REMINDER_TAG,
             [_open_week_button()],
         )
-
-    def _ask_office(self, day: date, refused: str | None = None) -> None:
-        self._office_up = day
-        text = refused or "Wie viele Stunden netto im Büro?"
-        self._push(
-            "office hours",
-            f"Bürotag {report_texts.day_label(day)}: {text}",
-            OFFICE_TAG,
-            [
-                _button(
-                    f"{LIVE_PREFIX}{OFFICE_PREFIX}{day}",
-                    "Bürozeit eintragen",
-                    behavior="textInput",
-                )
-            ],
-            sticky=True,
-        )
-
-    def _refuse_office(self, day: date, reason: str) -> None:
-        self._push(
-            "office refused",
-            f"Bürotag {report_texts.day_label(day)}: Nicht übernommen: {reason}",
-            f"{OFFICE_TAG}_{day}",
-        )
-
-    async def _office(self, day: str, text: str) -> None:
-        try:
-            moment = date.fromisoformat(day)
-        except ValueError:
-            return
-        if (stored := self.runtime.office_minutes(moment)) is not None:
-            self._refuse_office(
-                moment,
-                f"Es sind schon {report_texts.clock(stored / 60)} h eingetragen.",
-            )
-            return
-        try:
-            await self.runtime.set_office_hours(moment, text, new=False)
-        except ServiceValidationError as err:
-            reason = await refusal(self.hass, err) or "Es hat sich etwas geändert."
-            missing = self.runtime.office_missing(moment)
-            if missing and self._office_up in (None, moment):
-                self._ask_office(moment, f"Nicht übernommen: {reason}")
-            else:
-                self._refuse_office(moment, reason)
-        except HomeAssistantError:
-            _LOGGER.warning("Could not save the office hours")
 
     def _send_session(self, away_since: datetime | None = None) -> None:
         session = self.runtime.open_work()
@@ -614,11 +554,6 @@ class Notifier:
         if self._discard_up and self.runtime.data.last_discard is None:
             self._watch_discard()
             self._clear_tag(DISCARD_TAG)
-        if self._office_up is not None and not self.runtime.office_missing(
-            self._office_up
-        ):
-            self._office_up = None
-            self._clear_tag(OFFICE_TAG)
         if self._check_up and snap is not None and not snap.einsatz.check_pending:
             self._check_up = False
             self._clear_tag(EINSATZ_TAG)
@@ -651,12 +586,6 @@ class Notifier:
     def _on_live_tap(self, action: str, reply: str) -> None:
         if action == REMINDER_DONE:
             self._clear_tag(REMINDER_TAG)
-            return
-        if action.startswith(OFFICE_PREFIX):
-            day = action.removeprefix(OFFICE_PREFIX)
-            self.entry.async_create_task(
-                self.hass, self._office(day, reply), "arbeitszeit office reply"
-            )
             return
         if action.startswith(BOOKING_PREFIX):
             self._push(

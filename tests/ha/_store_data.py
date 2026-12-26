@@ -63,11 +63,8 @@ POPULATED: dict = {
         {"valid_from": "2026-01-01", "minutes": [420, 420, 420, 420, 420, 0, 0]},
         {"valid_from": "2026-03-01", "minutes": [525, 525, 525, 525, 0, 0, 0]},
     ],
-    "adjustments": [
-        {"id": "j1", "date": "2026-12-02", "minutes": -90, "reason": "carry-over"}
-    ],
     "bookings": [{"date": "2026-12-01", "minutes": 435, "note": "booked"}],
-    "balance_base": {"start_date": "2026-11-01", "start_minutes": 150},
+    "balance_base": {"start_date": "2026-11-01"},
     "snapshot": {
         "state": "away",
         "open_session_id": "s1",

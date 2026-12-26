@@ -79,8 +79,8 @@ def test_buerotag_sets_target_to_zero():
     assert target_minutes(MON, [STANDARD], absence=AbsenceKind.BUEROTAG) == 0
 
 
-def test_gleittag_keeps_the_target():
-    assert target_minutes(MON, [STANDARD], absence=AbsenceKind.GLEITTAG) == 420
+def test_a_gleittag_adds_no_target():
+    assert target_minutes(MON, [STANDARD], absence=AbsenceKind.GLEITTAG) == 0
 
 
 def test_plain_workday_and_weekend_targets():

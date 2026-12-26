@@ -9,7 +9,6 @@ async def _add_week(hass) -> None:
         ("2026-12-08", "08:00:00", "16:00:00"),
     ):
         await call(hass, "add_session", date=day, start=start, end=end, kind="work")
-    await call(hass, "adjust_balance", hours="0:30", reason="synthetic")
     await call(hass, "book_week", date="2026-12-07", hours="7:15")
 
 
@@ -18,7 +17,7 @@ async def test_entered_data_survives_unload_and_reload(hass, hass_storage, freez
     await _add_week(hass)
     before = {
         key: state(hass, entry, key).state
-        for key in ("today", "week", "balance", "booked_diff_total")
+        for key in ("today", "week", "booked_diff_total")
     }
     assert before["week"] == "15.0"
 

@@ -102,18 +102,12 @@ async def test_the_summary_equals_the_sensors(hass, hass_ws_client, freezer):
         "worked_h": today.attributes["worked"],
         "credit_h": today.attributes["credit"],
         "target_h": today.attributes["target"],
-        "delta_h": today.attributes["delta"],
     }
     assert result["week"] == {
         "worked_h": week.attributes["worked"],
         "credit_h": week.attributes["credit"],
         "target_h": week.attributes["target"],
-        "delta_h": week.attributes["delta"],
     }
-    assert result["balance_h"] == float(state(hass, entry, "balance").state)
-    assert result["balance_incl_today_h"] == float(
-        state(hass, entry, "balance_incl_today").state
-    )
     assert result["status"] == state(hass, entry, "status").state == "arbeitet"
     assert result["week"]["worked_h"] == pytest.approx(7.5 + 3.5 + 8 + 1.5)
 

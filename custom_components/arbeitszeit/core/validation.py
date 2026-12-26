@@ -26,10 +26,9 @@ class ValidationError(Exception):
 
 
 MAX_BOOKING_MINUTES = 168 * 60
-MAX_OFFICE_MINUTES = 24 * 60
 
 
-def parse_hours(text: str, *, allow_negative: bool = False) -> int:
+def parse_hours(text: str) -> int:
     value = text.strip()
     if clock := _CLOCK.fullmatch(value):
         sign, hh, mm = clock.groups()
@@ -43,20 +42,13 @@ def parse_hours(text: str, *, allow_negative: bool = False) -> int:
     else:
         raise ValidationError("invalid_hours", value=text)
     if sign == "-" and minutes:
-        if not allow_negative:
-            raise ValidationError("negative_hours", value=text)
-        return -minutes
+        raise ValidationError("negative_hours", value=text)
     return minutes
 
 
-def check_booking_minutes(
-    minutes: int,
-    text: str,
-    key: str = "booking_too_long",
-    limit: int = MAX_BOOKING_MINUTES,
-) -> None:
-    if minutes > limit:
-        raise ValidationError(key, value=text)
+def check_booking_minutes(minutes: int, text: str) -> None:
+    if minutes > MAX_BOOKING_MINUTES:
+        raise ValidationError("booking_too_long", value=text)
 
 
 def check_times(start: datetime, end: datetime | None) -> None:

@@ -13,7 +13,6 @@ if TYPE_CHECKING:
 
     from .model import (
         Absence,
-        Adjustment,
         BalanceBase,
         Booking,
         Schedule,
@@ -35,27 +34,12 @@ class PeriodFigures:
     def credited(self) -> timedelta:
         return self.worked + self.credit
 
-    @property
-    def delta(self) -> timedelta:
-        return self.credited - self.target
-
 
 @dataclass(frozen=True)
 class DayFigures(PeriodFigures):
     day: date
     einsatz: timedelta
-    excluded: bool
-    flex: bool = False
     buerotag: bool = False
-    office: timedelta | None = None
-
-    @property
-    def home(self) -> timedelta:
-        return self.worked - (self.office or ZERO)
-
-    @property
-    def recorded(self) -> timedelta:
-        return self.home if self.buerotag else self.credited
 
 
 @dataclass(frozen=True)
@@ -66,8 +50,6 @@ class ExportDay:
     begin: datetime | None
     end: datetime | None
     breaks: timedelta | None
-    balance: timedelta
-    correction: timedelta | None = None
 
 
 def _overlap(
@@ -89,7 +71,6 @@ class Ledger:
         base: BalanceBase,
         holidays: frozenset[date] = frozenset(),
         absences: Iterable[Absence] = (),
-        adjustments: Iterable[Adjustment] = (),
         bookings: Iterable[Booking] = (),
         crediting: bool = True,
     ) -> None:
@@ -99,14 +80,7 @@ class Ledger:
         self._now = now
         self._base = base
         self._holidays = holidays
-        absences = list(absences)
         self._absences = {a.date: a.kind for a in absences}
-        self._office = {
-            a.date: timedelta(minutes=a.office_minutes)
-            for a in absences
-            if a.kind is AbsenceKind.BUEROTAG and a.office_minutes is not None
-        }
-        self._adjustments = list(adjustments)
         self._bookings = {b.date: timedelta(minutes=b.minutes) for b in bookings}
         self._crediting = crediting
         self._work_days: defaultdict[date, list[Session]] = defaultdict(list)
@@ -146,8 +120,17 @@ class Ledger:
         return session.end if session.end is not None else self._now
 
     def _target(self, day: date) -> int:
-        absence = None if day in self._office else self._absences.get(day)
-        return target_minutes(day, self._schedules, self._holidays, absence)
+        return target_minutes(
+            day, self._schedules, self._holidays, self._absences.get(day)
+        )
+
+    def _room(self, day: date) -> timedelta:
+        absence = self._absences.get(day)
+        if absence is AbsenceKind.GLEITTAG:
+            absence = None
+        return timedelta(
+            minutes=target_minutes(day, self._schedules, self._holidays, absence)
+        )
 
     def _work(
         self, day: date
@@ -180,9 +163,6 @@ class Ledger:
             ZERO,
         )
         return _overlap(s.start, end, s.start, end) - breaks
-
-    def _worked(self, day: date) -> timedelta:
-        return self._work(day)[0] + self._office.get(day, ZERO)
 
     def _einsatz_window(self, day: date) -> tuple[datetime, datetime]:
         return (
@@ -230,11 +210,10 @@ class Ledger:
         return self._credit_day(s)
 
     def carried(self, day: date) -> list[tuple[Session, timedelta]]:
-        target = timedelta(minutes=self._target(day))
         calls = self._einsatz_sessions(day)
         return [
             (s, part)
-            for s, part in self._shares(calls, target, self._worked(day))
+            for s, part in self._shares(calls, self._room(day), self._work(day)[0])
             if part > ZERO and self._local_date(s.start) != day
         ]
 
@@ -267,7 +246,7 @@ class Ledger:
     def _could_credit(self, s: Session, day: date) -> bool:
         if s.employer_credit_minutes is not None:
             return s.employer_credit_minutes > 0
-        target, worked = timedelta(minutes=self._target(day)), self._worked(day)
+        target, worked = self._room(day), self._work(day)[0]
         others = [call for call in self._einsatz_sessions(day) if call[0] is not s]
         taken = sum((part for _, part in self._shares(others, target, worked)), ZERO)
         return target - worked - taken > ZERO
@@ -289,7 +268,7 @@ class Ledger:
     def credited(self, s: Session) -> timedelta:
         total = ZERO
         for day in self._touched(s):
-            target, worked = timedelta(minutes=self._target(day)), self._worked(day)
+            target, worked = self._room(day), self._work(day)[0]
             shares = self._shares(self._einsatz_sessions(day), target, worked)
             total += sum((part for other, part in shares if other is s), ZERO)
         return total
@@ -338,20 +317,16 @@ class Ledger:
         return shares
 
     def day(self, day: date) -> DayFigures:
-        target = timedelta(minutes=self._target(day))
-        worked = self._worked(day)
+        worked = self._work(day)[0]
         calls = self._einsatz_sessions(day)
+        shares = self._shares(calls, self._room(day), worked)
         return DayFigures(
             day=day,
-            target=target,
+            target=timedelta(minutes=self._target(day)),
             worked=worked,
             einsatz=sum((d for _, d, _ in calls), ZERO),
-            credit=sum((c for _, c in self._shares(calls, target, worked)), ZERO),
-            excluded=self._absences.get(day) is AbsenceKind.BUEROTAG
-            and day not in self._office,
-            flex=self._absences.get(day) is AbsenceKind.GLEITTAG,
+            credit=sum((c for _, c in shares), ZERO),
             buerotag=self._absences.get(day) is AbsenceKind.BUEROTAG,
-            office=self._office.get(day),
         )
 
     def days(self, first: date, count: int) -> list[DayFigures]:
@@ -362,7 +337,7 @@ class Ledger:
 
     @staticmethod
     def period(days: Iterable[DayFigures]) -> PeriodFigures:
-        figures = [f for f in days if not f.excluded]
+        figures = list(days)
         return PeriodFigures(
             worked=sum((f.worked for f in figures), ZERO),
             credit=sum((f.credit for f in figures), ZERO),
@@ -379,47 +354,10 @@ class Ledger:
         length = monthrange(day.year, day.month)[1] - (begin - first).days
         return self.period(self.days(begin, max(length, 0)))
 
-    def _total(self, before: date, adjusted: date) -> timedelta:
-        start = self._base.start_date
-        total = timedelta(minutes=self._base.start_minutes)
-        total += sum(
-            (
-                f.delta
-                for f in self.days(start, (before - start).days)
-                if not f.excluded
-            ),
-            ZERO,
-        )
-        return total + sum(
-            (
-                timedelta(minutes=a.minutes)
-                for a in self._adjustments
-                if start <= a.date <= adjusted
-            ),
-            ZERO,
-        )
-
-    def balances(self) -> tuple[timedelta, timedelta]:
-        today = self.today
-        total = self._total(today, today)
-        if today < self._base.start_date:
-            return total, total
-        now = self.day(today)
-        return total, total + (ZERO if now.excluded else now.delta)
-
-    def closing_balance(self, last: date) -> timedelta:
-        return self._total(last + timedelta(days=1), last)
-
     def export_days(self, first: date, last: date) -> list[ExportDay]:
-        balance = self.closing_balance(first - timedelta(days=1))
         rows = []
         for figures in self.days(first, (last - first).days + 1):
             day = figures.day
-            if not figures.excluded:
-                balance += figures.delta
-            corrections = [a.minutes for a in self._adjustments if a.date == day]
-            correction = timedelta(minutes=sum(corrections)) if corrections else None
-            balance += correction or ZERO
             _, begin, end, breaks = self._work(day)
             rows.append(
                 ExportDay(
@@ -429,14 +367,12 @@ class Ledger:
                     begin=begin,
                     end=end,
                     breaks=None if begin is None else breaks,
-                    balance=balance,
-                    correction=correction,
                 )
             )
         return rows
 
     def week_booking(self, monday: date) -> tuple[timedelta, timedelta | None]:
-        recorded = sum((f.recorded for f in self.week_days(monday)), ZERO)
+        recorded = self.period(self.week_days(monday)).credited
         minutes = int(recorded / timedelta(minutes=1) + 0.5)
         return timedelta(minutes=minutes), self._bookings.get(monday)
 
@@ -444,8 +380,33 @@ class Ledger:
         recorded, booked = self.week_booking(monday)
         return None if booked is None else booked - recorded
 
-    def booked_diff_total(self) -> timedelta:
-        start, today = week_start(self._base.start_date), self.today
-        return sum(
-            (self.booked_diff(m) for m in self._bookings if start <= m <= today), ZERO
+    def _open(self, monday: date) -> timedelta:
+        recorded, booked = self.week_booking(monday)
+        return recorded - (booked or ZERO)
+
+    def _finished_weeks(self, first: date, last: date) -> Iterator[date]:
+        monday = week_start(max(first, self._base.start_date))
+        while monday <= last and monday < week_start(self.today):
+            yield monday
+            monday += timedelta(days=7)
+
+    def to_enter(self) -> timedelta:
+        total = sum(
+            map(self._open, self._finished_weeks(self.start_date, self.today)), ZERO
         )
+        current = week_start(self.today)
+        if current >= week_start(self.start_date) and current in self._bookings:
+            total += self._open(current)
+        return total
+
+    def booked_diff_total(self) -> timedelta:
+        return -self.to_enter()
+
+    def open_weeks(self, month: date) -> list[tuple[date, timedelta]]:
+        first = month.replace(day=1)
+        last = first.replace(day=monthrange(first.year, first.month)[1])
+        return [
+            (monday, open_)
+            for monday in self._finished_weeks(first, last)
+            if (open_ := self._open(monday)) > ZERO
+        ]

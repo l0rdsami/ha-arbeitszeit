@@ -116,9 +116,7 @@ async def test_existing_file_is_loaded_into_the_model(
         (420, 420, 420, 420, 420, 0, 0),
         (525, 525, 525, 525, 0, 0, 0),
     ]
-    assert data.adjustments[0].minutes == -90
     assert data.bookings[0].minutes == 435
-    assert data.balance_base.start_minutes == 150
     assert data.balance_base.start_date.isoformat() == "2026-11-01"
 
     snap = data.snapshot
@@ -180,7 +178,7 @@ async def test_first_start_has_no_entries_and_stores_only_schedule_and_start(
     assert data.sessions == []
     assert data.absences == []
     assert [s.minutes for s in data.schedules] == [(420, 420, 420, 420, 420, 0, 0)]
-    assert data.balance_base.start_minutes == 0
+    assert data.balance_base is not None
     assert data.snapshot is None
     nothing_stored(hass_storage)
 

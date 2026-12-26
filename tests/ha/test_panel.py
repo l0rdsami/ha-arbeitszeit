@@ -133,7 +133,6 @@ async def test_the_week_equals_the_sensors(hass, hass_ws_client, freezer):
         "worked_h": week_sensor.attributes["worked"],
         "credit_h": week_sensor.attributes["credit"],
         "target_h": week_sensor.attributes["target"],
-        "delta_h": week_sensor.attributes["delta"],
     }
     assert result["totals"]["worked_h"] == pytest.approx(7.5 + 3.5 + 8)
 

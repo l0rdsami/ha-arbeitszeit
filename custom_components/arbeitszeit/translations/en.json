@@ -113,9 +113,6 @@
     "absence_not_found": {
       "message": "There is no absence on this day."
     },
-    "adjustment_not_found": {
-      "message": "This correction no longer exists."
-    },
     "invalid_hours": {
       "message": "\"{value}\" is not a valid number of hours. Use 7:15, 7,25 or 7.25."
     },
@@ -127,18 +124,6 @@
     },
     "booking_not_found": {
       "message": "There is no booking for this week."
-    },
-    "office_too_long": {
-      "message": "\"{value}\": office hours are at most 24 hours."
-    },
-    "office_in_future": {
-      "message": "A new office day can only be entered up to today."
-    },
-    "not_buerotag": {
-      "message": "This day is not an office day."
-    },
-    "office_hours_not_found": {
-      "message": "No office hours are entered for this day."
     },
     "not_einsatz": {
       "message": "This session is not a call-out."
@@ -168,7 +153,7 @@
       "message": "The end date must not be before the start date."
     },
     "export_no_days": {
-      "message": "There are no days to export in this range: it is before the balance start or in the future."
+      "message": "There are no days to export in this range: it is before the start date or in the future."
     },
     "export_no_media_folder": {
       "message": "Home Assistant has no local media folder. Nothing can be exported without it."
@@ -209,12 +194,6 @@
       },
       "einsatz_credited_today": {
         "name": "Call-out credited today"
-      },
-      "balance": {
-        "name": "Balance"
-      },
-      "balance_incl_today": {
-        "name": "Balance incl. today"
       },
       "week_overview": {
         "name": "Week overview"
@@ -421,37 +400,9 @@
         }
       }
     },
-    "delete_adjustment": {
-      "name": "Delete balance correction",
-      "description": "Remove a balance correction. The balance is recalculated without it.",
-      "fields": {
-        "id": {
-          "name": "ID",
-          "description": "ID of the correction, as the panel sends it."
-        }
-      }
-    },
-    "adjust_balance": {
-      "name": "Adjust balance",
-      "description": "Add a positive or negative correction to the balance, counted from its date on.",
-      "fields": {
-        "hours": {
-          "name": "Hours",
-          "description": "Hours to add, e.g. 2:00, -0:30 or 1,5."
-        },
-        "reason": {
-          "name": "Reason",
-          "description": "Why the balance is corrected."
-        },
-        "date": {
-          "name": "Date",
-          "description": "Defaults to today."
-        }
-      }
-    },
     "book_week": {
       "name": "Book a week",
-      "description": "Record the hours booked in the company time system for a week. They are only compared, never part of the balance.",
+      "description": "Record the hours booked in the company time system for a week. They are only compared with the recorded ones.",
       "fields": {
         "date": {
           "name": "Date",
@@ -470,38 +421,6 @@
         "date": {
           "name": "Date",
           "description": "A day of the week."
-        }
-      }
-    },
-    "set_office_hours": {
-      "name": "Set office hours",
-      "description": "Enters the net office hours and thereby makes the day an office day. With hours it counts towards the balance; without it stays out. 0 counts as entered.",
-      "fields": {
-        "date": {
-          "name": "Date",
-          "description": "The day."
-        },
-        "hours": {
-          "name": "Hours",
-          "description": "Net hours in the office, e.g. 7:30, 7,5 or 7.5."
-        },
-        "force": {
-          "name": "Replace absence",
-          "description": "Replaces another absence on that day."
-        },
-        "replaces": {
-          "name": "Replace only this absence",
-          "description": "Replaces only an absence of this kind on that day; if another one is there by now, nothing changes."
-        }
-      }
-    },
-    "delete_office_hours": {
-      "name": "Delete office hours",
-      "description": "Remove the office hours of an office day; it then stays out of the balance again.",
-      "fields": {
-        "date": {
-          "name": "Date",
-          "description": "The office day."
         }
       }
     },
@@ -557,7 +476,7 @@
     },
     "export": {
       "name": "Export CSV",
-      "description": "Writes a CSV file with one row per day into the folder “arbeitszeit” of the local media directory and returns the path. The range starts at the balance start at the earliest and ends today at the latest.",
+      "description": "Writes a CSV file with one row per day into the folder “arbeitszeit” of the local media directory and returns the path. The range starts at the start date at the earliest and ends today at the latest.",
       "fields": {
         "period": {
           "name": "Period",
@@ -585,7 +504,7 @@
           "notifications": "Notifications",
           "behaviour": "Behaviour",
           "holidays": "Holidays",
-          "balance": "Balance"
+          "start_date": "Start date"
         }
       },
       "schedule": {
@@ -711,28 +630,6 @@
         "title": "Holidays",
         "description": "Switch regional holidays on or off.\n{notes}"
       },
-      "balance": {
-        "title": "Balance",
-        "menu_options": {
-          "balance_start": "Start and starting balance",
-          "balance_reset": "Reset balance"
-        }
-      },
-      "balance_start": {
-        "title": "Start and starting balance",
-        "description": "The balance counts from the start date on. Hours as 7:15, -2,5 or 7.25.",
-        "data": {
-          "start_date": "Start date",
-          "start_balance": "Starting balance (hours)"
-        }
-      },
-      "balance_reset": {
-        "title": "Reset balance",
-        "description": "Sets the balance to 0 and the start date to today. Sessions are kept.",
-        "data": {
-          "confirm": "Yes, reset the balance"
-        }
-      },
       "notifications": {
         "title": "Notifications",
         "description": "All notifications go through your notify script (script.notify_people is only suggested), so you change devices in one place. Nothing is sent until this page has been submitted with a script. It receives the variables persons, title, message and data. Without a script, or with notifications switched off, nothing is sent.",
@@ -741,13 +638,19 @@
           "notify_persons": "Persons",
           "notifications": "Notifications"
         }
+      },
+      "start_date": {
+        "title": "Start date",
+        "description": "Weeks, open questions, reports and CSV begin on this day.",
+        "data": {
+          "start_date": "Start date"
+        }
       }
     },
     "error": {
       "valid_from_too_early": "\"Valid from\" may not be before Monday of this week.",
       "day_too_long": "A day has at most 24 hours.",
       "invalid_hours": "Not a valid number of hours (e.g. 7:15, -2,5).",
-      "confirm_required": "Tick the box to confirm.",
       "save_failed": "Saving failed, nothing was changed.",
       "nothing_changed": "No monitor has changed its input. Switch a monitor to the laptop first.",
       "no_monitors": "The monitors give no reading right now."

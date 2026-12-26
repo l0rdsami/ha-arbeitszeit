@@ -3,7 +3,7 @@ from unittest.mock import patch
 import pytest
 from homeassistant.helpers.storage import Store
 
-from ._helpers import call, setup, state
+from ._helpers import call, setup
 from ._store_data import stored
 from .test_live_mode import QUESTION_TAG, break_asked, cleared_tags, phone_of
 from .test_panel import (
@@ -191,16 +191,13 @@ async def test_a_call_that_is_not_credited_is_not_carried(
     assert days[1]["carried"] == []
 
 
-async def test_the_week_carries_the_balance_and_the_week_booking(
-    hass, hass_ws_client, freezer
-):
-    entry = await setup(hass, freezer, NOW)
+async def test_the_week_carries_the_week_booking(hass, hass_ws_client, freezer):
+    await setup(hass, freezer, NOW)
     await call(hass, "book_week", date=MONDAY, hours="7:15")
     client = await admin_client(hass, hass_ws_client)
 
     result = await ok_week(client)
 
-    assert result["balance_h"] == float(state(hass, entry, "balance").state)
     assert result["crediting"] is True
     assert result["booking"]["booked_h"] == 7.25
     assert "forms" not in result
