@@ -63,6 +63,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     window.removeEventListener("location-changed", this._readLinks);
   }
   private _readLinks = () => {
+    if (this.localName !== "arbeitszeit-panel") return;
     const params = new URLSearchParams(location.search);
     const csv = params.get("csv") ?? "";
     const book = params.get("book") === "1";

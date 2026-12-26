@@ -1,3 +1,4 @@
+import { defineElement } from "../boot";
 import { css, html, nothing } from "lit";
 import { formatHours, weekdayName } from "../logic/format";
 import type { Current, Running, Status } from "../types";
@@ -169,5 +170,4 @@ export const barStyles = css`
   }
 `;
 
-if (!customElements.get("arbeitszeit-status-bar"))
-  customElements.define("arbeitszeit-status-bar", StatusBar);
+defineElement("arbeitszeit-status-bar", StatusBar);

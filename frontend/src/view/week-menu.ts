@@ -1,3 +1,4 @@
+import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import { FormElement, button, errorBox, hoursField, textField } from "./form";
 const EXPORT_PERIODS: Record<string, string> = {
@@ -131,5 +132,4 @@ export class WeekMenu extends FormElement {
     </div>`;
   }
 }
-if (!customElements.get("arbeitszeit-week-menu"))
-  customElements.define("arbeitszeit-week-menu", WeekMenu);
+defineElement("arbeitszeit-week-menu", WeekMenu);

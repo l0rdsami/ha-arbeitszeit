@@ -58,31 +58,33 @@ interface CustomCardEntry {
   description: string;
   preview: boolean;
 }
-const registry = ((
-  window as unknown as {
-    customCards?: CustomCardEntry[];
+export function defineCards() {
+  const registry = ((
+    window as unknown as {
+      customCards?: CustomCardEntry[];
+    }
+  ).customCards ??= []);
+  for (const def of DEFINITIONS) {
+    const editorTag = `${def.tag}-editor`;
+    if (!customElements.get(editorTag))
+      customElements.define(editorTag, editorFor(def.switches));
+    if (customElements.get(def.tag)) continue;
+    customElements.define(
+      def.tag,
+      class extends (def.card as typeof ArbeitszeitSummaryCard) {
+        static getConfigElement() {
+          return document.createElement(editorTag);
+        }
+        static getStubConfig() {
+          return { type: `custom:${def.tag}` };
+        }
+      },
+    );
+    registry.push({
+      type: def.tag,
+      name: def.name,
+      description: def.description,
+      preview: false,
+    });
   }
-).customCards ??= []);
-for (const def of DEFINITIONS) {
-  const editorTag = `${def.tag}-editor`;
-  if (!customElements.get(editorTag))
-    customElements.define(editorTag, editorFor(def.switches));
-  if (customElements.get(def.tag)) continue;
-  customElements.define(
-    def.tag,
-    class extends (def.card as typeof ArbeitszeitSummaryCard) {
-      static getConfigElement() {
-        return document.createElement(editorTag);
-      }
-      static getStubConfig() {
-        return { type: `custom:${def.tag}` };
-      }
-    },
-  );
-  registry.push({
-    type: def.tag,
-    name: def.name,
-    description: def.description,
-    preview: false,
-  });
 }

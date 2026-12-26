@@ -519,3 +519,25 @@ describe("the navigation", () => {
     expect(book.parentElement).not.toBe(q(el, ".weeknav"));
   });
 });
+describe("links with a query on a dashboard", () => {
+  it("are left to the panel when a sessions card hears the change", async () => {
+    history.replaceState(null, "", "/arbeitszeit?book=1&csv=2026-11");
+    const card = document.createElement(
+      "arbeitszeit-sessions",
+    ) as HTMLElement & {
+      hass?: Hass;
+      setConfig(config: Record<string, unknown>): void;
+      updateComplete: Promise<boolean>;
+    };
+    card.setConfig({ type: "custom:arbeitszeit-sessions" });
+    card.hass = fakeHass();
+    document.body.appendChild(card);
+    await settle(card);
+    window.dispatchEvent(new CustomEvent("location-changed"));
+    await settle(card);
+    expect(location.search).toBe("?book=1&csv=2026-11");
+    const { el } = await mount(weekWith(WORKED), {}, "?book=1&csv=2026-11");
+    expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
+    expect(location.search).toBe("");
+  });
+});

@@ -1,3 +1,4 @@
+import { defineElement } from "../boot";
 import { html } from "lit";
 import { formatDay, formatDelta } from "../logic/format";
 import type { StoredCorrection } from "../types";
@@ -72,5 +73,4 @@ export class BalanceList extends FormElement {
     </div>`;
   }
 }
-if (!customElements.get("arbeitszeit-balance"))
-  customElements.define("arbeitszeit-balance", BalanceList);
+defineElement("arbeitszeit-balance", BalanceList);
