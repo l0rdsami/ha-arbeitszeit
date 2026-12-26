@@ -4,6 +4,8 @@
 - Date: 2026-12-16
 
 ## Decision
+(Partly replaced by 0018: balance adjustments and the balance are gone, a Gleittag has no target, the daily and monthly reports carry no difference or balance.)
+
 - One check runs on every update signal (the one-minute tick, and every change of data or options). Nothing is scheduled, so a restart, a changed option and a changed absence need no special case: what is due is derived from the data and the clock.
 - Sent state is stored in `reports` (`daily`: last day, `monthly`: last month `YYYY-MM`, `reminder`: ISO week), saved before the event is fired. A failed save sends nothing and is retried; a crash loses a report instead of sending it twice. The tracker snapshot field `reminder_sent_week` is not used, because the reminder must work without detection, when there is no snapshot.
 - A report is sent only when its due moment falls on the current local day, so downtime across the day skips it, and an update never sends reports for past days. Reminder and monthly report follow the same rule; the Friday fallback of the plan is kept.
