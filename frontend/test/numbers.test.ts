@@ -157,6 +157,15 @@ describe("the week", () => {
     expect(today).toContain("6:10");
     expect(today).not.toContain("noch");
   });
+  it("labels today's row and marks it as the current date", async () => {
+    const { el } = await mount(week());
+    const today = q(el, '[data-day="2026-12-09"]')!;
+    expect(t(today)).toContain("heute");
+    expect(today.getAttribute("aria-current")).toBe("date");
+    const before = q(el, '[data-day="2026-12-08"]')!;
+    expect(t(before)).not.toContain("heute");
+    expect(before.hasAttribute("aria-current")).toBe(false);
+  });
   it("keeps a number and its unit together", async () => {
     const { el } = await mount(week());
     const totals = raw(q(el, ".totals"));

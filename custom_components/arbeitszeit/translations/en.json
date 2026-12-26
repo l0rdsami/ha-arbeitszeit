@@ -650,7 +650,6 @@
     "error": {
       "valid_from_too_early": "\"Valid from\" may not be before Monday of this week.",
       "day_too_long": "A day has at most 24 hours.",
-      "invalid_hours": "Not a valid number of hours (e.g. 7:15, -2,5).",
       "save_failed": "Saving failed, nothing was changed.",
       "nothing_changed": "No monitor has changed its input. Switch a monitor to the laptop first.",
       "no_monitors": "The monitors give no reading right now."

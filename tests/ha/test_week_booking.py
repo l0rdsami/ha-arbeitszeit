@@ -118,6 +118,7 @@ async def test_the_week_to_book_counts_calls_a_buerotag_and_the_weekend(
 async def test_last_week_is_offered_while_hours_are_open_there(
     hass, hass_ws_client, hass_storage, freezer, booked, open_
 ):
+    seed(hass_storage)
     await setup(hass, freezer, NOW)
     await work(hass, LAST_THU, "08:00", "15:00")
     if booked:
@@ -130,6 +131,21 @@ async def test_last_week_is_offered_while_hours_are_open_there(
         assert before["week_start"] == LAST_MON
         assert before["recorded_h"] == pytest.approx(7.0)
         assert before["booked_h"] == (5.0 if booked else None)
+
+
+@pytest.mark.parametrize(
+    ("start", "offered"), [(LAST_FRI, True), (MON, False), (THU, False)]
+)
+async def test_a_week_wholly_before_the_start_date_is_not_offered(
+    hass, hass_ws_client, hass_storage, freezer, start, offered
+):
+    seed(hass_storage, start=start)
+    await setup(hass, freezer, NOW)
+    await work(hass, LAST_THU, "08:00", "15:00")
+
+    before = (await booking_of(hass, hass_ws_client))["before"]
+
+    assert (before is not None) is offered
 
 
 async def test_only_the_week_before_the_shown_one_is_offered(

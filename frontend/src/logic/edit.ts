@@ -41,13 +41,9 @@ export function hourMinutes(text: string): number | null {
   const minutes = Number(BigInt(whole) * 60n + part);
   return sign === "-" ? -minutes : minutes;
 }
-export function hoursPreview(
-  text: string,
-  negative: boolean,
-  max = Infinity,
-): string | null {
+export function hoursPreview(text: string, max = Infinity): string | null {
   const minutes = hourMinutes(text);
-  if (minutes === null || (minutes < 0 && !negative)) return null;
+  if (minutes === null || minutes < 0) return null;
   if (minutes > max * 60) return null;
   const shown = formatHours(minutes / 60);
   return shown === text.trim() ? null : shown;

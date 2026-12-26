@@ -132,7 +132,7 @@ describe("arbeitszeit-summary", () => {
       show_today: false,
       show_balance: false,
     });
-    expect(q(el, "[data-tile=today]")).toBeNull();
+    expect(q(el, "[data-today]")).toBeNull();
     expect(q(el, "[data-tile=week]")).not.toBeNull();
   });
 });

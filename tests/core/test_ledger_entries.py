@@ -1,4 +1,7 @@
-from datetime import date, datetime
+from dataclasses import replace
+from datetime import date, datetime, timedelta
+
+import pytest
 
 from custom_components.arbeitszeit.core.model import AbsenceKind, BalanceBase, Booking
 
@@ -94,6 +97,18 @@ def test_weeks_before_the_start_do_not_count_and_the_start_week_counts_whole():
 
 def test_nothing_is_open_before_the_start():
     assert two_weeks(start=date(2027, 1, 1)).to_enter() == h(0)
+
+
+@pytest.mark.parametrize(("seconds", "minutes"), [(29, 1684), (30, 1685), (31, 1685)])
+def test_the_hours_to_book_are_whole_minutes_with_half_a_minute_up(seconds, minutes):
+    session = work(WED, 0, 1)
+    session = replace(
+        session, end=session.start + timedelta(minutes=1684, seconds=seconds)
+    )
+    led = ledger([session], bookings=[Booking(MON, minutes)], now=SAT_NOON)
+
+    assert led.week_booking(MON)[0] == timedelta(minutes=minutes)
+    assert led.booked_diff(MON) == timedelta(0)
 
 
 def test_open_weeks_are_the_finished_weeks_touching_the_month_with_hours_open():

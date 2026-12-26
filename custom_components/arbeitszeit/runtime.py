@@ -374,7 +374,7 @@ class Runtime:
         return Summary(
             today=ledger.day(today),
             week=ledger.period(week_days),
-            month=ledger.month(today),
+            month=ledger.month(today, ledger.start_date),
             month_absences=self.absences_in(today, ledger.start_date),
             month_open=ledger.open_weeks(today),
             booked_diff_week=ledger.booked_diff(week_start(today)),
@@ -406,8 +406,11 @@ class Runtime:
                 "booked_h": hours(booked),
             }
 
-        last = week(monday - timedelta(days=7))
-        open_ = round(last["recorded_h"] * 60) > round((last["booked_h"] or 0) * 60)
+        previous = monday - timedelta(days=7)
+        last = week(previous)
+        open_ = previous >= week_start(ledger.start_date) and round(
+            last["recorded_h"] * 60
+        ) > round((last["booked_h"] or 0) * 60)
         return {**week(monday), "before": last if open_ else None}
 
     def week_view(self, any_day: date) -> dict[str, Any]:

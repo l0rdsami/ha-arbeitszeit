@@ -19,6 +19,7 @@ Tracking the actual working hours is the employer's job. The user only wants the
 Decided by the planner session:
 - One number for hours worked everywhere: recorded work plus credited Einsatz, home work on a Bürotag included.
 - The month lists the finished weeks from the start date on that touch it and have less entered than recorded, each with its open hours.
+- The month sensor counts from the start date, like the monthly report, so both agree in the start month.
 - The total in the panel is recorded minus booked, net over all finished weeks from the start date on; a week without a total counts in full, the current week only once it has one. „Abweichung gesamt“ is the same figure as booked minus recorded.
 - The week card keeps bars and „x von y“ without a target line per day. The week keeps its target, the day keeps it for „noch“ in the status bar.
 

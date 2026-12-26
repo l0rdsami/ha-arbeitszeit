@@ -71,6 +71,7 @@ export function dayRow(
     class="day ${open ? "open" : ""} ${day.date === week.today ? "today" : ""} ${compact ? "compact" : ""}"
     data-day=${day.date}
     aria-expanded=${open}
+    aria-current=${day.date === week.today ? "date" : nothing}
     @click=${toggle}
   >
     <span class="name"
@@ -82,7 +83,10 @@ export function dayRow(
         (b) => `${KIND[b.kind]} ${clock(b.from)} bis ${clock(b.to)}, `,
       )}
     </span>
-    <span class="figures"><strong>${sum}</strong></span>
+    <span class="figures"
+      ><strong>${sum}</strong>
+      ${day.date === week.today ? html`<span class="meta">heute</span>` : nothing}</span
+    >
     ${meta.length ? html`<span class="notes">${meta.join(" · ")}</span>` : nothing}
   </button>`;
 }

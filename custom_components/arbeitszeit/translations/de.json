@@ -650,7 +650,6 @@
     "error": {
       "valid_from_too_early": "„Gültig ab“ darf nicht vor dem Montag dieser Woche liegen.",
       "day_too_long": "Ein Tag hat höchstens 24 Stunden.",
-      "invalid_hours": "Keine gültige Stundenangabe (z. B. 7:15, -2,5).",
       "save_failed": "Speichern fehlgeschlagen, es wurde nichts geändert.",
       "nothing_changed": "Kein Monitor hat seinen Eingang geändert. Stelle zuerst einen Monitor auf den Laptop.",
       "no_monitors": "Die Monitore liefern gerade keinen Messwert."

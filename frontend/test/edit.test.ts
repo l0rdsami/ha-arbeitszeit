@@ -215,31 +215,22 @@ describe("hoursPreview", () => {
     ["0,0084", "0:01"],
     ["0,0083", "0:00"],
   ])("reads %s as %s", (typed, shown) => {
-    expect(hoursPreview(typed, false)).toBe(shown);
+    expect(hoursPreview(typed)).toBe(shown);
   });
   it.each(["", "abc", "7:75", "7,4,5", "-1", "−1,5"])(
-    "shows nothing for %s where no negative hours are allowed",
+    "shows nothing for %s as a preview",
     (typed) => {
-      expect(hoursPreview(typed, false)).toBeNull();
+      expect(hoursPreview(typed)).toBeNull();
     },
   );
-  it.each([
-    ["-1,25", "−1:15"],
-    ["−1,25", "−1:15"],
-    ["+0,25", "0:15"],
-    ["-0:30", "−0:30"],
-  ])("reads %s as %s where negative hours are allowed", (typed, shown) => {
-    expect(hoursPreview(typed, true)).toBe(shown);
-  });
   it("shows nothing for hours the backend refuses above the limit", () => {
-    expect(hoursPreview("24", false, 24)).toBe("24:00");
-    expect(hoursPreview("24,01", false, 24)).toBeNull();
-    expect(hoursPreview("25", false, 24)).toBeNull();
-    expect(hoursPreview("24:01", false, 24)).toBeNull();
-    expect(hoursPreview("25", false)).toBe("25:00");
+    expect(hoursPreview("24", 24)).toBe("24:00");
+    expect(hoursPreview("24,01", 24)).toBeNull();
+    expect(hoursPreview("25", 24)).toBeNull();
+    expect(hoursPreview("24:01", 24)).toBeNull();
+    expect(hoursPreview("25")).toBe("25:00");
   });
   it("shows nothing for a clock time that needs no explanation", () => {
-    expect(hoursPreview("7:27", false)).toBeNull();
-    expect(hoursPreview("−1:15", true)).toBeNull();
+    expect(hoursPreview("7:27")).toBeNull();
   });
 });

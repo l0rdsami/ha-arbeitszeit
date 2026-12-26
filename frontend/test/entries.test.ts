@@ -93,7 +93,7 @@ describe("a day row", () => {
     "shows only the hours of %s",
     async (date) => {
       const el = await panel(WORKED);
-      const figures = t(q(el, `[data-day="${date}"] .figures`)).trim();
+      const figures = t(q(el, `[data-day="${date}"] .figures strong`)).trim();
       expect(figures).toBe(date === "2026-12-07" ? "8:00" : "3:00");
       expect(t(q(el, `[data-day="${date}"]`))).not.toContain("noch");
     },
@@ -204,7 +204,9 @@ describe.each(["1.1.1", "1.2.0"] as const)(
       expect(t(q(el, ".totals"))).toContain("8:15 von 35:00 h");
       expect(q(el, "[data-to-enter]")).toBeNull();
       expect(text(el)).not.toMatch(/Saldo|Differenz|undefined|NaN/);
-      expect(t(q(el, '[data-day="2026-12-09"] .figures')).trim()).toBe("6:00");
+      expect(t(q(el, '[data-day="2026-12-09"] .figures strong')).trim()).toBe(
+        "6:00",
+      );
       await press(el, "[data-action=start]");
       expect(hass.callWS).toHaveBeenCalledWith({
         type: "arbeitszeit/start_stop",

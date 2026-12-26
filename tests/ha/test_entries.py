@@ -195,6 +195,23 @@ async def test_the_sensors_show_hours_and_what_is_left_to_enter(
     assert state(hass, entry, "booked_diff_total").state == "-11.0"
 
 
+async def test_the_month_sensor_counts_from_the_start_date(hass, hass_storage, freezer):
+    hass_storage[KEY] = file_of(
+        {
+            "balance_base": {"start_date": "2026-12-14"},
+            "sessions": [
+                session("s1", "2026-12-07T07:00", "2026-12-07T15:00"),
+                session("s2", "2026-12-14T07:00", "2026-12-14T09:00"),
+            ],
+        }
+    )
+    entry = await setup(hass, freezer, "2026-12-16 18:00")
+
+    month = state(hass, entry, "month")
+    assert month.state == "2.0"
+    assert month.attributes["worked"] == 2.0
+
+
 async def test_the_week_view_carries_what_is_left_to_enter_and_no_balance(
     hass, hass_ws_client, hass_storage, freezer
 ):
