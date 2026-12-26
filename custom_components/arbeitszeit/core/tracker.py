@@ -313,6 +313,7 @@ class _Run:
             snap.einsatz,
             alarm_at=_utc(snap.einsatz.alarm_at),
             cut_at=_utc(snap.einsatz.cut_at),
+            left_at=_utc(snap.einsatz.left_at),
         )
         self.timers = {n: d.astimezone(UTC) for n, d in snap.timers.items()}
         self.timer_origins = {
@@ -416,7 +417,7 @@ class _Run:
             if self.has_session:
                 self._close_work(origin or deadline - cfg.pc_debounce, CloseReason.PC)
         elif name == TimerName.EINSATZ_CONFIRM:
-            if self.einsatz.phase is EinsatzPhase.PENDING:
+            if self.einsatz.phase is EinsatzPhase.PENDING and not self.einsatz.unseen:
                 self.einsatz = replace(self.einsatz, phase=EinsatzPhase.ACTIVE)
         elif name == TimerName.EINSATZ_UNKNOWN:
             if self.einsatz.phase is not EinsatzPhase.NONE and self.einsatz.unseen:
@@ -802,6 +803,8 @@ class _Run:
         if sig.person_home is not None:
             self.last_person_home = sig.person_home
         ein = self.einsatz
+        if ein.unseen and ein.left_at is None and sig.person_home is False:
+            ein = self.einsatz = replace(ein, left_at=sig.at)
         if ein.phase is EinsatzPhase.NONE:
             if ein.deleted:
                 if sig.einsatz_alarm is False:
@@ -812,6 +815,9 @@ class _Run:
             self._call_starts(sig, prior_home)
         elif ein.unseen and sig.einsatz_alarm is not None:
             self._alarm_seen(alarm=sig.einsatz_alarm)
+            if sig.einsatz_alarm is False and ein.phase is EinsatzPhase.PENDING:
+                self.einsatz = replace(self.einsatz, phase=EinsatzPhase.ACTIVE)
+                self.cancel_timer(TimerName.EINSATZ_CONFIRM)
         elif sig.einsatz_alarm is True and ein.check_pending:
             self._end_call(sig.at)
             self._call_starts(sig, prior_home)
@@ -821,14 +827,22 @@ class _Run:
         ein = self.einsatz
         if ein.was_home is None and sig.person_home is not None:
             ein = self.einsatz = replace(ein, was_home=sig.person_home)
+        pending = ein.phase is EinsatzPhase.PENDING and ein.alarm_at is not None
+        window = (
+            None if ein.alarm_at is None else ein.alarm_at + self.cfg.einsatz_confirm
+        )
         if (
-            ein.phase is EinsatzPhase.PENDING
+            pending
+            and not ein.unseen
             and ein.was_home
             and sig.person_home is False
+            and (ein.left_at or sig.at) <= window
         ):
             self._call_confirmed_by_leaving()
         elif (ein.check_pending or ein.unseen) and sig.einsatz_end is True:
             self._end_call(sig.at)
+        elif pending and sig.at >= window and not ein.unseen:
+            self.einsatz = replace(ein, phase=EinsatzPhase.ACTIVE)
 
     def _call_starts(self, sig: Signals, prior_home: bool | None) -> None:
         sid = self.new_id()

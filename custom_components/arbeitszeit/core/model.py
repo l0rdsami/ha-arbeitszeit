@@ -127,6 +127,7 @@ class EinsatzSnapshot:
     deleted: bool = False
     unseen: bool = False
     cut_at: datetime | None = None
+    left_at: datetime | None = None
 
 
 @dataclass(frozen=True)

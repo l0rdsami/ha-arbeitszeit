@@ -196,3 +196,65 @@ async def test_a_known_off_alarm_that_turns_on_again_is_a_new_call(
     first, second = calls_now(hass_storage)
     assert span(first) == (utc(when(WORK, "10:00")), utc(when(WORK, "10:50")))
     assert span(second) == (utc(when(WORK, "10:50")), None)
+
+
+async def left_during_downtime(hass, freezer):
+    entry = await setup_detection(hass, freezer, now=when(WORK, "07:50"), options=LIVE)
+    await at(hass, freezer, when(WORK, "08:00"), presence="on", power="160.0")
+    await run_to(hass, freezer, when(WORK, "08:05"))
+    await at(hass, freezer, when(WORK, "10:00"), einsatz_alarm="on")
+    await run_to(hass, freezer, when(WORK, "10:02"))
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    await run_to(hass, freezer, when(WORK, "10:04"))
+    put(hass, person="not_home", presence="off")
+    hass.states.async_remove(ENTITY["einsatz_alarm"])
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_a_known_off_after_leaving_during_downtime_asks_and_cuts_nothing(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await left_during_downtime(hass, freezer)
+    await run_to(hass, freezer, when(WORK, "10:05"))
+    put(hass, einsatz_alarm="off")
+    await run_to(hass, freezer, when(WORK, "10:08"))
+
+    assert pushes(phone) == [CHECK]
+    (einsatz,) = calls_now(hass_storage)
+    assert einsatz["confirmed"] is False
+    (work,) = [s for s in stored(hass_storage) if s["kind"] == "work"]
+    assert work["end"] is None
+
+
+async def test_a_known_on_after_leaving_during_downtime_confirms_and_cuts_at_the_alarm(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await left_during_downtime(hass, freezer)
+    await run_to(hass, freezer, when(WORK, "10:05"))
+    put(hass, einsatz_alarm="on")
+    await run_to(hass, freezer, when(WORK, "10:08"))
+
+    (einsatz,) = calls_now(hass_storage)
+    assert einsatz["confirmed"] is True
+    (work,) = [s for s in stored(hass_storage) if s["kind"] == "work"]
+    assert work["end"] == utc(when(WORK, "10:00"))
+    assert pushes(phone) == []
+
+
+async def test_ten_minutes_running_out_while_unknown_still_confirm_a_call_left_in_time(
+    hass, hass_storage, freezer
+):
+    await left_during_downtime(hass, freezer)
+    await run_to(hass, freezer, when(WORK, "10:12"))
+    put(hass, einsatz_alarm="on")
+    await run_to(hass, freezer, when(WORK, "10:15"))
+
+    (einsatz,) = calls_now(hass_storage)
+    assert einsatz["confirmed"] is True
+    (work,) = [s for s in stored(hass_storage) if s["kind"] == "work"]
+    assert work["end"] == utc(when(WORK, "10:00"))
