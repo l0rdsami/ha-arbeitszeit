@@ -33,14 +33,21 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
   protected body(): never {
     throw new Error("the panel renders itself");
   }
-  private _answer(brk: PendingBreak, deduct: boolean) {
-    return this._act(() =>
+  private async _answer(brk: PendingBreak, deduct: boolean) {
+    await this._act(() =>
       this.hass!.callWS({
         type: "arbeitszeit/answer_break",
         break_id: brk.id,
         deduct,
       }),
     );
+    await this.updateComplete;
+    const root = this.renderRoot;
+    if (root.querySelector(`[data-break="${brk.id}"]`)) return;
+    (
+      root.querySelector<HTMLElement>(".questions button") ??
+      root.querySelector<HTMLElement>("[data-status]")
+    )?.focus();
   }
   private async _reply(question: OpenQuestion, answer: string) {
     await this._act(() =>

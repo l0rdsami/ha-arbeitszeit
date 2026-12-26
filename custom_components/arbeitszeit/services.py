@@ -64,6 +64,8 @@ SERVICES: dict[str, dict] = {
     },
     "set_booking": {**DATE, Req("hours"): cv.string, **NOTE},
     "delete_booking": DATE,
+    "set_office_hours": {**DATE, Req("hours"): cv.string},
+    "delete_office_hours": DATE,
     "export": {
         Req("period"): vol.In(PERIODS),
         Opt("from"): cv.date,

@@ -351,12 +351,7 @@ class Runtime:
         ledger = self.ledger(dt_util.now())
         today = ledger.today
         week_days = ledger.week_days(today)
-        missing = sum(
-            f.day <= today
-            and bool((f.target and not f.flex) or f.worked)
-            and f.booked is None
-            for f in week_days
-        )
+        missing = sum(f.day <= today and f.needs_booking for f in week_days)
         balance, balance_incl_today = ledger.balances()
         return Summary(
             today=ledger.day(today),
@@ -392,6 +387,8 @@ class Runtime:
                 "target_h": hours(fig.target),
                 "worked_h": hours(fig.worked),
                 "einsatz_credit_h": hours(fig.credit),
+                "office_h": hours(fig.office),
+                "recorded_h": hours(fig.recorded),
                 "booked_h": hours(fig.booked),
                 "diff_h": hours(fig.diff),
                 "before_start": fig.day < start,
@@ -450,6 +447,15 @@ class Runtime:
                 for a in sorted(self.data.adjustments, key=lambda a: a.date)
             ],
             "einsatz_questions": self._einsatz_questions(ledger),
+            "unbooked_before": [
+                {
+                    "date": f.day.isoformat(),
+                    "recorded_h": hours(f.recorded),
+                    "buerotag": f.buerotag,
+                }
+                for f in ledger.week_days(monday - timedelta(days=7))
+                if f.recorded > timedelta(0) and f.booked is None
+            ],
             "totals": {
                 "worked_h": hours(total.worked),
                 "credit_h": hours(total.credit),
@@ -1057,8 +1063,16 @@ class Runtime:
         if not days:
             raise ValidationError("no_days_to_book")
         self._check_absence(days, kind, self.data.absences, force)
+        office = {a.date: a.office_minutes for a in self.data.absences}
         created = [
-            Absence(uuid.uuid4().hex, day, kind, AbsenceSource.MANUAL, note)
+            Absence(
+                uuid.uuid4().hex,
+                day,
+                kind,
+                AbsenceSource.MANUAL,
+                note,
+                office.get(day) if kind is AbsenceKind.BUEROTAG else None,
+            )
             for day in days
         ]
         await self._book([a for a in self.data.absences if a.date not in days], created)
@@ -1199,10 +1213,89 @@ class Runtime:
         return {}
 
     @_translated
+    async def save_bookings(
+        self, bookings: list[dict[str, Any]]
+    ) -> list[dict[str, Any]] | None:
+        stored = {b.date: b for b in self.data.bookings}
+        clashes = [
+            {"date": item["date"].isoformat(), "stored": found}
+            for item in bookings
+            if (
+                found := stored[item["date"]].minutes
+                if item["date"] in stored
+                else None
+            )
+            != item["shown"]
+        ]
+        if clashes:
+            return clashes
+        changed: dict[date, Booking | None] = {}
+        for item in bookings:
+            text = item["hours"].strip()
+            minutes = check.parse_hours(text) if text else None
+            if minutes is not None:
+                check.check_booking_minutes(minutes, text)
+            old = stored.get(item["date"])
+            changed[item["date"]] = (
+                None
+                if minutes is None
+                else Booking(item["date"], minutes, old.note if old else "")
+            )
+        kept = [b for b in self.data.bookings if b.date not in changed]
+        added = [b for b in changed.values() if b is not None]
+        await self._commit(bookings=sorted([*kept, *added], key=lambda b: b.date))
+        return None
+
+    @_translated
     async def delete_booking(self, date: date) -> dict[str, Any]:
         if all(b.date != date for b in self.data.bookings):
             raise ValidationError("booking_not_found")
         await self._commit(bookings=[b for b in self.data.bookings if b.date != date])
+        return {}
+
+    def office_missing(self, day: date) -> bool:
+        return any(
+            a.date == day
+            and a.kind is AbsenceKind.BUEROTAG
+            and a.office_minutes is None
+            for a in self.data.absences
+        )
+
+    def office_minutes(self, day: date) -> int | None:
+        return next(
+            (
+                a.office_minutes
+                for a in self.data.absences
+                if a.date == day and a.kind is AbsenceKind.BUEROTAG
+            ),
+            None,
+        )
+
+    async def _set_office(self, date: date, minutes: int | None) -> None:
+        if all(
+            a.date != date or a.kind is not AbsenceKind.BUEROTAG
+            for a in self.data.absences
+        ):
+            raise ValidationError("not_buerotag")
+        await self._commit(
+            absences=[
+                replace(a, office_minutes=minutes) if a.date == date else a
+                for a in self.data.absences
+            ]
+        )
+
+    @_translated
+    async def set_office_hours(self, date: date, hours: str) -> dict[str, Any]:
+        minutes = check.parse_hours(hours)
+        check.check_booking_minutes(minutes, hours, "office_too_long")
+        await self._set_office(date, minutes)
+        return {}
+
+    @_translated
+    async def delete_office_hours(self, date: date) -> dict[str, Any]:
+        if all(a.date != date or a.office_minutes is None for a in self.data.absences):
+            raise ValidationError("office_hours_not_found")
+        await self._set_office(date, None)
         return {}
 
     @_translated

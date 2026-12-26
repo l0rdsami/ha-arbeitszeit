@@ -1,4 +1,4 @@
-# 0014. Cards wait for Home Assistant's element registry
+# 0015. Cards wait for Home Assistant's element registry
 
 - Status: Accepted
 - Date: 2026-12-27

@@ -64,6 +64,7 @@ class Absence:
     kind: AbsenceKind
     source: AbsenceSource = AbsenceSource.MANUAL
     note: str = ""
+    office_minutes: int | None = None
 
 
 @dataclass(frozen=True)
@@ -145,6 +146,7 @@ class OfficeZoneSnapshot:
     since: datetime | None = None
     marked_day: date | None = None
     seen_at: datetime | None = None
+    ask_day: date | None = None
 
 
 @dataclass(frozen=True)

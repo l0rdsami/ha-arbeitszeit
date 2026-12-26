@@ -769,3 +769,14 @@ describe("reviewed details", () => {
     expect(t(q(el, "[data-preview]"))).toContain("= 7:27 h");
   });
 });
+
+describe("today's Bürotag", () => {
+  it("shows what is left of the target with the office hours counted", async () => {
+    const { el } = await mount(
+      week({
+        2: { absence: "buerotag", office_h: 5, worked_h: 5, target_h: 7 },
+      }),
+    );
+    expect(t(q(el, '[data-day="2026-12-09"]'))).toContain("noch 2:00 h");
+  });
+});

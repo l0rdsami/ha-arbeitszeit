@@ -48,9 +48,11 @@ def parse_hours(text: str, *, allow_negative: bool = False) -> int:
     return minutes
 
 
-def check_booking_minutes(minutes: int, text: str) -> None:
+def check_booking_minutes(
+    minutes: int, text: str, key: str = "booking_too_long"
+) -> None:
     if minutes > MAX_BOOKING_MINUTES:
-        raise ValidationError("booking_too_long", value=text)
+        raise ValidationError(key, value=text)
 
 
 def check_times(start: datetime, end: datetime | None) -> None:

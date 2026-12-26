@@ -76,9 +76,10 @@ def _day(entry: dict) -> str:
 def reminder(data: dict) -> str:
     missing = data["days_without_booking"]
     words = "Tag" if missing == 1 else "Tage"
+    days = DOT.join(_day(d) for d in data["days"])
     return (
-        f"Homeoffice-Stunden eintragen: {DOT.join(_day(d) for d in data['days'])}\n"
-        f"Woche {clock(data['week_h'])} von {clock(data['week_target_h'])} h,"
+        (f"Homeoffice-Stunden eintragen: {days}\n" if days else "")
+        + f"Woche {clock(data['week_h'])} von {clock(data['week_target_h'])} h,"
         f" Saldo {signed(data['balance_h'])} h\n"
         f"Gebucht {MINUS} erfasst: {signed(data['booked_diff_h'])} h"
         f" ({missing} {words} ohne Buchung)"
