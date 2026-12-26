@@ -15,3 +15,4 @@ Decisions a future reader would otherwise undo. Code comments are not used for t
 - [0011. Bound notification taps, an unknown alarm after a start](0011-bound-taps-and-unknown-alarm.md)
 - [0012. Discard with undo, conflicts, sofa check, paused start](0012-questions-and-sessions.md)
 - [0013. Understanding the numbers](0013-understanding-the-numbers.md)
+- [0014. Cards wait for Home Assistant's element registry](0014-cards-wait-for-the-registry.md)
