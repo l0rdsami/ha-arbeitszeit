@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-26
 
+(Partly replaced by 0018: the credit day question and the credit note are replaced by 0018.)
+
 ## Decision
 (Partly replaced by 0018: the points on balance corrections, the week difference and the balance column are gone; „start of the balance“ is the start date.)
 

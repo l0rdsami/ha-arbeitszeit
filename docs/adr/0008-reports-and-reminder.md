@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-16
 
+(Partly replaced by 0018: consequences for credited calls are replaced by 0018.)
+
 ## Decision
 (Partly replaced by 0018: balance adjustments and the balance are gone, a Gleittag has no target, the daily and monthly reports carry no difference or balance.)
 

@@ -3,6 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-26
 
+(Partly replaced by 0018: in the consequences only, how a call is credited; the decision on free days stands.)
+
 ## Decision
 - „Einsatz erkannt“ and „Einsatz beendet“ are not sent; an automation of the user already announces the alarm. The bus events `arbeitszeit_einsatz_started`, `_ended` and `_check` stay.
 - „Einsatz läuft noch?“ stays, with its button „Beendet (jetzt)“, sent after a restart when the alarm is no longer on, also on free days (the target is only checked when the Einsatz ends). Home Assistant restores helpers only from a periodic save, so after a crash the user's own automation can forget a running Einsatz; Arbeitszeit saves at once and is then the only one that notices. With no „beendet“ message left to replace the sticky question, the notifier clears its tag whenever the question is settled (button, `einsatz_end` sensor, end saved in the panel, deletion, new alarm), also when that happens around a restart.

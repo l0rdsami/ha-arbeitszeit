@@ -5,6 +5,8 @@
 
 All points were decided by the user on 2026-12-26 unless listed under „Not decided by the user“.
 
+(Partly replaced by 0018: crediting is replaced by 0018.)
+
 ## Decision
 (Replaced by 0018, except that a Bürotag is never free for Einsätze.)
 
