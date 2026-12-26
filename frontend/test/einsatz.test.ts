@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../src/main";
 import type { Hass } from "../src/types";
 import {
@@ -18,6 +18,7 @@ import {
   text,
   type,
   type FakeHass,
+  nextSave,
 } from "./fixtures";
 
 type El = HTMLElement & {
@@ -76,13 +77,9 @@ describe("an open Einsatz", () => {
     type(el, "credit-n1", typed);
     await settle(el);
     await press(el, "[data-einsatz-question=n1] [data-action=save-credit]");
-    expect(hass.callService).toHaveBeenCalledExactlyOnceWith(
-      "arbeitszeit",
-      "edit_einsatz",
+    expect(saves(hass)).toEqual([
       { session_id: "n1", employer_credit_hours: typed },
-      undefined,
-      false,
-    );
+    ]);
   });
 
   it("stores nothing while the field is empty", async () => {
@@ -99,13 +96,7 @@ describe("an open Einsatz", () => {
   it("can be answered with not credited", async () => {
     const { el, hass } = await opened();
     await press(el, "[data-einsatz-question=n1] [data-action=credit-none]");
-    expect(hass.callService).toHaveBeenCalledExactlyOnceWith(
-      "arbeitszeit",
-      "edit_einsatz",
-      { session_id: "n1", no_credit: true },
-      undefined,
-      false,
-    );
+    expect(saves(hass)).toEqual([{ session_id: "n1", no_credit: true }]);
   });
 
   it("keeps what was typed across a reload", async () => {
@@ -121,11 +112,15 @@ describe("an open Einsatz", () => {
     ["stays after a refusal", true, "0:45"],
   ])("what was typed %s", async (_name, refused, left) => {
     const { el, hass } = await opened();
-    if (refused) hass.callService.mockRejectedValueOnce(new Error("Abgelehnt"));
+    if (refused) nextSave(hass, () => Promise.reject(new Error("Abgelehnt")));
     type(el, "credit-n1", "0:45");
     await settle(el);
     await press(el, "[data-einsatz-question=n1] [data-action=save-credit]");
-    if (!refused) await press(el, "[data-call=n1] .head");
+    if (!refused) {
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000);
+      await press(el, "[data-call=n1] .head");
+      vi.restoreAllMocks();
+    }
     expect(input(el, "credit-n1").value).toBe(left);
   });
 

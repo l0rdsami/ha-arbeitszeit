@@ -62,6 +62,10 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
               data-day=${d.date}
             >
               ${this._bar(d, scale)}
+              <small
+                >${weekdayShort(weekdayIndex(d.date))}
+                ${formatDay(d.date)}</small
+              >
               <strong>${formatHours(d.worked_h)}</strong>
               ${
                 einsatz && d.einsatz_credit_h > 0
@@ -71,10 +75,6 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
                     >`
                   : nothing
               }
-              <small
-                >${weekdayShort(weekdayIndex(d.date))}
-                ${formatDay(d.date)}</small
-              >
             </div>`,
         )}
       </div>

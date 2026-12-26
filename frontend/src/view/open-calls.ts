@@ -17,9 +17,9 @@ interface Done {
   words: string;
   back: Record<string, unknown>;
   shown: Record<string, unknown>;
-  height: number;
 }
-const CHANGED = "Inzwischen geändert, nicht zurückgenommen.";
+const QUIET_MS = 600;
+const UNSEEN = { no_credit: false, employer_minutes: null };
 const order = (q: EinsatzQuestion) =>
   `${q.form_handed_in ? 1 : 0} ${q.date} ${q.start_time}`;
 const counted = (n: number, one: string, many: string) =>
@@ -43,6 +43,8 @@ export class OpenCalls extends FormElement {
   declare private _row?: string;
   declare private _done: Record<string, Done>;
   declare private _hours: Record<string, string>;
+  private _order: string[] = [];
+  private _answered = 0;
   constructor() {
     super();
     this._unfolded = false;
@@ -57,46 +59,50 @@ export class OpenCalls extends FormElement {
     this._unfolded = unfolded;
     this._row = undefined;
     this._done = {};
+    this._order = [];
+    this._error = undefined;
   }
-  private _element(id: string) {
-    return this.querySelector<HTMLElement>(`[data-einsatz-question="${id}"]`);
+  private _tap(act: () => unknown) {
+    if (Date.now() - this._answered >= QUIET_MS) act();
+  }
+  private async _write(id: string, data: object, shown: object) {
+    let answer: { conflicts?: unknown[] } | undefined;
+    const sent = await this.send(async () => {
+      answer = await this.hass!.callWS({
+        type: "arbeitszeit/save_session",
+        session_id: id,
+        ...data,
+        shown,
+      });
+    });
+    await this.reload();
+    this._answered = Date.now();
+    return sent ? !answer?.conflicts?.length : undefined;
   }
   private async _change(
     call: EinsatzQuestion,
     words: string,
     data: Record<string, unknown>,
     back: Record<string, unknown>,
-    shown: Record<string, unknown>,
+    after: Record<string, unknown>,
   ) {
     const id = call.session_id;
-    const height = this._element(id)?.offsetHeight ?? 0;
-    const sent = await this.send(() =>
-      this.service("edit_einsatz", { session_id: id, ...data }),
-    );
-    if (!sent) return this.reload();
-    this._done = {
-      ...this._done,
-      [id]: { call, words, back, shown, height },
-    };
+    const before = call.shown ?? UNSEEN;
+    const saved = await this._write(id, data, before);
+    if (saved === false)
+      this._error = "Inzwischen geändert, nicht gespeichert.";
+    if (!saved) return;
+    const shown = { ...before, ...after };
+    this._done = { ...this._done, [id]: { call, words, back, shown } };
     this._row = undefined;
     delete this._hours[id];
-    await this.reload();
     await this.focusOn(`[data-einsatz-question="${id}"] [data-action=undo]`);
   }
   private async _undo(id: string) {
     const { back, shown } = this._done[id];
-    let answer: { conflicts?: unknown[] } | undefined;
-    const sent = await this.send(async () => {
-      answer = await this.hass!.callWS({
-        type: "arbeitszeit/save_session",
-        session_id: id,
-        ...back,
-        shown,
-      });
-    });
-    await this.reload();
-    if (!sent) return;
-    if (answer?.conflicts?.length) this._error = CHANGED;
+    const saved = await this._write(id, back, shown);
+    if (saved === undefined) return;
+    if (!saved) this._error = "Inzwischen geändert, nicht zurückgenommen.";
     const rest = { ...this._done };
     delete rest[id];
     this._done = rest;
@@ -111,7 +117,7 @@ export class OpenCalls extends FormElement {
       `${minutes === null ? typed : formatHours(minutes / 60)} h gespeichert`,
       { employer_credit_hours: typed },
       { clear_employer_credit: true, no_credit: false },
-      { no_credit: false, employer_minutes: minutes },
+      { employer_minutes: minutes },
     );
   }
   private _none(call: EinsatzQuestion) {
@@ -120,7 +126,7 @@ export class OpenCalls extends FormElement {
       "Nicht angerechnet",
       { no_credit: true },
       { no_credit: false },
-      { no_credit: true, employer_minutes: null },
+      { no_credit: true },
     );
   }
   private _handIn(call: EinsatzQuestion, day: string | null) {
@@ -149,7 +155,7 @@ export class OpenCalls extends FormElement {
       class="actions"
       @submit=${(e: Event) => {
         e.preventDefault();
-        this._credit(call);
+        this._tap(() => this._credit(call));
       }}
     >
       ${hoursField(
@@ -172,15 +178,15 @@ export class OpenCalls extends FormElement {
       ${
         call.form_handed_in === null
           ? button("handed-in", "Abgegeben", () =>
-              this._handIn(call, this.today),
+              this._tap(() => this._handIn(call, this.today)),
             )
           : call.form_handed_in
             ? button("not-handed-in", "Doch nicht abgegeben", () =>
-                this._handIn(call, null),
+                this._tap(() => this._handIn(call, null)),
               )
             : nothing
       }
-      ${button("credit-none", "Nicht angerechnet", () => this._none(call))}
+      ${button("credit-none", "Nicht angerechnet", () => this._tap(() => this._none(call)))}
       <span class="meta">geschätzt ${hoursUnit(call.estimate_h!)}</span>
     </form>`;
   }
@@ -189,33 +195,30 @@ export class OpenCalls extends FormElement {
     const done = this._done[id];
     const call = current ?? done.call;
     const open = this._row === id;
-    return html`<div
-      class="call"
-      data-call=${id}
-      data-einsatz-question=${id}
-      style=${done ? `min-height:${done.height}px` : ""}
-    >
-      ${
-        current
-          ? html`<button
-              type="button"
-              class="head"
-              aria-expanded=${open}
-              @click=${() => (this._row = open ? undefined : id)}
-            >
-              ${this._span(call)}${done ? "" : ` · ${this._status(call)}`}
-            </button>`
-          : html`<div class="head">${this._span(call)}</div>`
-      }
+    const toggle = () => this._tap(() => (this._row = open ? undefined : id));
+    const words = done
+      ? html`<span role="status">${done.words}</span>`
+      : this._status(call);
+    const head = current
+      ? html`<button
+          type="button"
+          class="head"
+          aria-expanded=${open}
+          @click=${toggle}
+        >
+          <span>${this._span(call)} · ${words}</span>
+        </button>`
+      : html`<div class="head">
+          <span>${this._span(call)} · ${words}</span>
+        </div>`;
+    return html`<div class="call" data-call=${id} data-einsatz-question=${id}>
       ${
         done
-          ? html`<div class="line">
-              <span role="status">${done.words}</span>
-              <span class="end"
-                >${button("undo", "Rückgängig", () => this._undo(id))}</span
-              >
+          ? html`<div class="line done">
+              ${head}
+              ${button("undo", "Rückgängig", () => this._tap(() => this._undo(id)))}
             </div>`
-          : nothing
+          : head
       }
       ${current && open ? this._renderForm(current) : nothing}
     </div>`;
@@ -235,16 +238,19 @@ export class OpenCalls extends FormElement {
     const rows = new Map(
       [...this.calls, ...done.map((d) => d.call)].map((c) => [c.session_id, c]),
     );
-    const ids = [...rows.values()]
+    const sorted = [...rows.values()]
       .sort((a, b) => order(a).localeCompare(order(b)))
       .map((c) => c.session_id);
+    const kept = this._order.filter((id) => rows.has(id));
+    const ids = [...kept, ...sorted.filter((id) => !kept.includes(id))];
+    if (this._unfolded) this._order = ids;
     return html`<section class="box calls az">
       <button
         type="button"
         class="fold"
         data-action="calls"
         aria-expanded=${this._unfolded}
-        @click=${() => this._fold(!this._unfolded)}
+        @click=${() => this._tap(() => this._fold(!this._unfolded))}
       >
         <strong>${words.join(" · ") || "Nichts mehr offen"}</strong>
         <span aria-hidden="true">${this._unfolded ? "▴" : "▾"}</span>

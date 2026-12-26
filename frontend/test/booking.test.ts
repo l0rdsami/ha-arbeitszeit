@@ -85,11 +85,11 @@ beforeEach(() => {
   history.replaceState(null, "", "/arbeitszeit");
 });
 describe("the booked line of the week", () => {
-  const worked = "31:40 h gearbeitet · gebucht";
+  const worked = "31:40 h gearbeitet";
   it.each([
-    [28.25, `${worked} 28:15 · noch 3:25 h`],
-    [33, `${worked} 33:00 · 1:20 h zu viel`],
-    [31 + 40 / 60, `${worked} 31:40 · alles gebucht`],
+    [28.25, `${worked} · gebucht 28:15 · noch 3:25 h zu buchen`],
+    [33, `${worked} · gebucht 33:00 · 1:20 h zu viel`],
+    [31 + 40 / 60, `${worked} · alles gebucht`],
   ])("says how %s h compare with the week", async (booked_h, words) => {
     const { el } = await mount(weekWith(total({ booked_h })));
     expect(t(line(el)).trim()).toBe(words);
@@ -98,14 +98,14 @@ describe("the booked line of the week", () => {
     "is there for a week without a booking, seen on %s",
     async (today) => {
       const { el } = await mount(weekWith(total(), {}, { today }));
-      expect(t(line(el)).trim()).toBe(`${worked} 0:00 · noch 31:40 h`);
+      expect(t(line(el)).trim()).toBe(
+        `${worked} · gebucht 0:00 · noch 31:40 h zu buchen`,
+      );
     },
   );
   it("is there for a week without hours", async () => {
     const { el } = await mount(weekWith(total({ recorded_h: 0 })));
-    expect(t(line(el)).trim()).toBe(
-      "0:00 h gearbeitet · gebucht 0:00 · alles gebucht",
-    );
+    expect(t(line(el)).trim()).toBe("0:00 h gearbeitet · alles gebucht");
   });
 });
 describe("the week booking form", () => {

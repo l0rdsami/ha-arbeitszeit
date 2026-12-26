@@ -84,6 +84,7 @@ export interface EinsatzQuestion {
   kind: "open" | "unconfirmed" | "credit_day";
   estimate_h?: number;
   form_handed_in?: string | null;
+  shown?: Record<string, unknown>;
   session_id: string;
   date: string;
   start_time: string;
@@ -135,11 +136,16 @@ export interface WeekData extends Current {
   question: OpenQuestion | null;
 }
 export interface Overlap {
-  id: string;
   kind: "work" | "einsatz";
   date: string;
   start_time: string;
   end_time: string | null;
+  gone: boolean;
+}
+export interface Overlaps {
+  sessions?: Overlap[];
+  cuttable?: boolean;
+  token?: string;
 }
 export interface Hass {
   panels?: Record<string, unknown>;

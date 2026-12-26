@@ -144,7 +144,7 @@ export class WeekBooking extends FormElement {
         },
         {
           aria: `Gebucht in der Woche ab ${formatDay(f.week)}`,
-          placeholder: "z. B. 1:30",
+          placeholder: "z. B. 28:15",
         },
       )}
     </div>`;

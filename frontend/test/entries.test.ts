@@ -59,7 +59,7 @@ describe("the week in the panel", () => {
     const el = await panel(WORKED);
     expect(t(q(el, ".totals"))).toContain("von 35:00 h Soll");
     expect(t(q(el, "[data-booked]"))).toContain(
-      "31:40 h gearbeitet · gebucht 28:15 · noch 3:25 h",
+      "31:40 h gearbeitet · gebucht 28:15 · noch 3:25 h zu buchen",
     );
   });
 

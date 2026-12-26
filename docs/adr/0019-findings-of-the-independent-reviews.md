@@ -11,12 +11,15 @@ Three reviewers without project history looked at 1.3.0. The user was told the p
 - Open Einsätze take one line that unfolds. After an answer the row stays with „Rückgängig“ until the list is folded or the panel left.
 - A wrong Einsatz start must not lose work: finished work that ended before the alarm is never cut or deleted automatically, and a running session that began after the edited start is cut at the alarm.
 - An Einsatz entered or changed by hand over recorded work, or the reverse, asks first whether to cut the work. Services cut only with `cut_work`.
+- Only what the question showed is cut; a change in between asks again. An open break split by the cut stays one question. Confirming over recorded work asks the same. Nothing under a minute counts as overlap or remains as a piece.
+- The open list saves only if the Einsatz is still as shown, so „Rückgängig“ restores real values.
 - A detected start moves behind work already entered, so nothing counts twice.
 - Work longer than 12 hours entered by hand asks once. The end day returns to the start day when the end is after the start again, unless it was picked.
 
 ## Not decided by the user
 - Only confirmed Einsätze take part in the overlap question, because an unconfirmed one can still be removed after 24 hours.
 - Work that would be cut away completely is refused instead of saved as nothing.
+- Running work cut while they are already away ends when they left.
 - A hand-in day in the future is refused. Setting it confirms nothing.
 
 ## Deliberately not

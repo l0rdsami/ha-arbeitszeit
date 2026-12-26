@@ -345,11 +345,11 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       const open = Math.round(recorded * 60) - Math.round(booked * 60);
       const left =
         open > 0
-          ? `noch ${hoursUnit(open / 60)}`
-          : open < 0
-            ? `${hoursUnit(-open / 60)} zu viel`
-            : "alles gebucht";
-      rest = ` · gebucht ${formatHours(booked)} · ${left}`;
+          ? `noch ${hoursUnit(open / 60)} zu buchen`
+          : `${hoursUnit(-open / 60)} zu viel`;
+      rest = open
+        ? ` · gebucht ${formatHours(booked)} · ${left}`
+        : " · alles gebucht";
     }
     return html`<div ?data-booked=${booking !== undefined}>
       <strong>${formatHours(recorded)}</strong>&nbsp;h gearbeitet${rest}

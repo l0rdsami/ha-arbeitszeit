@@ -31,6 +31,7 @@ import {
   timeField,
   longTime,
 } from "./form";
+import "./confirm-call";
 import { DELETED } from "./labels";
 const alarmEnds = (s: SessionView) => s.ends_with_alarm && !s.alarm_unanswered;
 export class SessionEditor extends FormElement {
@@ -89,15 +90,22 @@ export class SessionEditor extends FormElement {
     if (!("session_id" in data)) return (this._error = "Nichts geändert.");
     const times = "start" in data || "end" in data;
     const days = chosenDays(session, draft);
+    const now = new Date().toTimeString().slice(0, 5);
     const long =
-      times && session.kind === "work" && end !== ""
-        ? longTime(duration(days.end - days.start, start, end))
+      times && session.kind === "work"
+        ? longTime(
+            end === ""
+              ? duration(
+                  daysBetween(session.date, this.today) - days.start,
+                  start,
+                  now,
+                )
+              : duration(days.end - days.start, start, end),
+          )
         : null;
     const { session_id, start: from, end: to } = data as Record<string, string>;
     const query = times ? { session_id, start: from, end: to } : null;
-    return this.guard(long, query, (cut) =>
-      this._store(cut ? { ...data, cut_work: cut } : data),
-    );
+    return this.guard(long, query, (cut) => this._store({ ...data, ...cut }));
   }
   private async _store(data: Record<string, unknown>) {
     const shown = buildShown(this._opened ?? this.session, data, this._rebased);
@@ -166,15 +174,6 @@ export class SessionEditor extends FormElement {
     if (await this.send(() => this.service("delete_session", data)))
       this.emit("az-done", DELETED);
     else await this.focusOn("[data-action=delete]");
-  }
-  private async _confirmCall() {
-    const message = {
-      type: "arbeitszeit/confirm_session",
-      session_id: this.session.id,
-    };
-    if (!(await this.send(() => this.hass!.callWS(message)))) return;
-    this.emit("az-changed", "Bestätigt");
-    await this.focusOn("[data-action=save]");
   }
   private async _setBreak(brk: BreakView, deduct: boolean) {
     const message = {
@@ -271,7 +270,15 @@ export class SessionEditor extends FormElement {
           ? nothing
           : html`<div class="line">
               <span class="warn">Unbestätigt: zählt noch nicht.</span>
-              ${button("confirm-einsatz", "Einsatz bestätigen", () => this._confirmCall())}
+              <arbeitszeit-confirm-call
+                .hass=${this.hass}
+                .session=${session.id}
+                label="Einsatz bestätigen"
+                @az-changed=${async (event: CustomEvent<string>) => {
+                  this.emit("az-changed", event.detail);
+                  await this.focusOn("[data-action=save]");
+                }}
+              ></arbeitszeit-confirm-call>
             </div>`
       }
       ${checkField("credit", "Als Arbeitszeit anrechnen", credit, (value) => this._set({ credit: value }))}

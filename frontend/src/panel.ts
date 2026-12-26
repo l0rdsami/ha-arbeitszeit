@@ -1,3 +1,4 @@
+import "./view/confirm-call";
 import { css, html, nothing } from "lit";
 import { formatDay, weekdayShort, weekdayIndex } from "./logic/format";
 import { daysBetween } from "./logic/week";
@@ -88,14 +89,6 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       root.querySelector<HTMLElement>("[data-action=menu]");
     next?.focus();
   }
-  private _confirmCall(q: EinsatzQuestion) {
-    return this._decide(q, () =>
-      this.hass!.callWS({
-        type: "arbeitszeit/confirm_session",
-        session_id: q.session_id,
-      }),
-    );
-  }
   private async _askDelete(id: string, asking: boolean) {
     this._deleting = asking ? id : undefined;
     await this.updateComplete;
@@ -125,7 +118,13 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     return html`<div class="line" data-einsatz-question=${q.session_id}>
       <span>Einsatz ${span} ist unbestätigt und zählt noch nicht.</span>
       <span class="actions end">
-        ${button("confirm-einsatz", "Bestätigen", () => this._confirmCall(q), "primary")}
+        <arbeitszeit-confirm-call
+          .hass=${this.hass}
+          .session=${q.session_id}
+          label="Bestätigen"
+          cls="primary"
+          @az-changed=${() => this._decide(q, async () => {})}
+        ></arbeitszeit-confirm-call>
         ${
           this._deleting === q.session_id
             ? html`${button("confirm-delete", "Wirklich löschen", () => this._deleteCall(q), "danger")}
@@ -286,6 +285,19 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       }
       .calls form {
         padding: 4px;
+      }
+      arbeitszeit-confirm-call {
+        display: contents;
+      }
+      .questions .conflict {
+        flex-basis: 100%;
+      }
+      .calls .done {
+        flex-wrap: nowrap;
+      }
+      .calls .done .head {
+        flex: 1;
+        min-width: 0;
       }
       .current,
       .calls,
