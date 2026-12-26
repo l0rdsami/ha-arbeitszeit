@@ -425,3 +425,23 @@ async def test_edit_session_that_ends_a_free_day_call_reports_it_without_an_erro
     assert result == {"session": "Sa 12.12. 10:00\u201310:20 (Einsatz)"}
     assert calls_of(stored(hass_storage), "einsatz") == []
     assert of_tag(phone[before:], "arbeitszeit_beleg") == []
+
+
+async def test_a_late_confirmed_call_is_open_like_any_other(
+    hass, hass_storage, freezer
+):
+    entry = await working(hass, freezer)
+    await at(hass, freezer, "10:00", einsatz_alarm="on")
+    await run_to(hass, freezer, "10:15")
+    await at(hass, freezer, "11:00", einsatz_alarm="off")
+    await run_to(hass, freezer, "11:10")
+
+    def open_calls():
+        attributes = state(hass, entry, "einsatz_credited_today").attributes
+        return len(attributes["gutschrift_offen"])
+
+    assert open_calls() == 0
+
+    await call(hass, "confirm_einsatz", alarm_time="2026-12-07 10:00:00")
+
+    assert open_calls() == 1

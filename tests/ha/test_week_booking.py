@@ -96,7 +96,7 @@ async def test_an_added_up_week_is_compared_with_the_recorded_week(
     assert booking["booked_h"] == pytest.approx(13.75)
 
 
-async def test_the_week_to_book_counts_calls_a_buerotag_and_the_weekend(
+async def test_the_week_to_book_counts_a_buerotag_and_the_weekend_but_no_call(
     hass, hass_ws_client, hass_storage, freezer
 ):
     await setup(hass, freezer, "2026-12-13 20:00")
@@ -108,7 +108,7 @@ async def test_the_week_to_book_counts_calls_a_buerotag_and_the_weekend(
 
     booking = await booking_of(hass, hass_ws_client)
 
-    assert booking["recorded_h"] == pytest.approx(10.5)
+    assert booking["recorded_h"] == pytest.approx(8.5)
     assert booking["booked_h"] is None
 
 

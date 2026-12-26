@@ -185,16 +185,24 @@ class Reporter:
 
     def _monthly(self, ledger) -> dict[str, Any]:
         first = _last_month(ledger.today)
+        figures = ledger.month(first, ledger.start_date)
         return {
             "type": "monthly",
             "month": _month(first),
-            "tracked_h": hours(ledger.month(first, ledger.start_date).credited),
+            "worked_h": hours(figures.worked),
+            "einsatz_h": hours(figures.credit),
+            "einsatz_estimated_h": hours(figures.estimated),
             "absences": self.runtime.absences_in(first, ledger.start_date),
             "open_weeks": open_weeks(ledger.open_weeks(first)),
-            "calls_without_credit_day": sum(
-                _month(s.start.astimezone(self.runtime.tz).date()) == _month(first)
-                for s in ledger.credit_questions()
-            ),
+            "open_calls": [
+                {
+                    "date": ledger.einsatz_date(c).isoformat(),
+                    "start": c.start.astimezone(self.runtime.tz).isoformat(),
+                    "end": c.end.astimezone(self.runtime.tz).isoformat(),
+                }
+                for c in sorted(ledger.open_calls(), key=lambda c: c.start)
+                if _month(ledger.einsatz_date(c)) == _month(first)
+            ],
         }
 
     def _reminder(self, week: str, ledger) -> dict[str, Any]:
@@ -206,12 +214,12 @@ class Reporter:
             "days": [
                 {
                     "datum": f.day.isoformat(),
-                    "erfasst_h": hours(f.credited),
+                    "erfasst_h": hours(f.worked),
                     "buerotag": f.buerotag,
                     "laeuft": running and f.day == ledger.today,
                 }
                 for f in days
-                if f.day <= ledger.today and f.credited
+                if f.day <= ledger.today and f.worked
             ],
             "week_h": hours(total.credited),
             "week_target_h": hours(total.target),

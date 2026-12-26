@@ -89,7 +89,9 @@ async def test_old_data_keeps_every_recorded_fact_through_a_save(
     await call(hass, "book_week", date="2026-12-14", hours="2:00")
 
     old = old_data()
-    assert stored(hass_storage, "sessions") == old["sessions"]
+    assert stored(hass_storage, "sessions") == [
+        {k: v for k, v in s.items() if k != "credit_next_day"} for s in old["sessions"]
+    ]
     assert stored(hass_storage, "absences") == [
         absence("2026-12-08", "buerotag"),
         absence("2026-12-15", "urlaub"),
@@ -222,8 +224,17 @@ async def test_the_week_view_carries_what_is_left_to_enter_and_no_balance(
 
     week = await ok_week(client, week_start="2026-12-07")
 
-    assert week["to_enter_h"] == 12.0
-    assert week["totals"] == {"worked_h": 12.0, "credit_h": 0.0, "target_h": 28.0}
+    assert week["total"] == {
+        "booked_h": 0.0,
+        "worked_h": 12.0,
+        "open_weeks": [{"week_start": "2026-12-07", "open_h": 12.0}],
+    }
+    assert week["totals"] == {
+        "worked_h": 12.0,
+        "credit_h": 0.0,
+        "estimated_h": 0.0,
+        "target_h": 28.0,
+    }
     assert week["booking"]["recorded_h"] == 12.0
     for gone in ("balance_h", "balance_start", "corrections", "difference_h"):
         assert gone not in week
@@ -283,7 +294,7 @@ async def test_the_monthly_report_names_hours_absences_and_open_weeks(
     await move_to(hass, freezer, "2027-01-01 10:00")
 
     monthly = [e.data for e in events if e.data["type"] == "monthly"]
-    assert monthly[0]["tracked_h"] == 14.0
+    assert monthly[0]["worked_h"] == 14.0
     assert monthly[0]["open_weeks"] == [
         {"week_start": "2026-12-07", "open_h": 12.0},
         {"week_start": "2026-12-14", "open_h": 2.0},
@@ -291,7 +302,7 @@ async def test_the_monthly_report_names_hours_absences_and_open_weeks(
     assert not {"target_h", "delta_h", "balance_h"} & set(monthly[0])
     text = [v(c)["message"] for c in phone if "Dezember" in v(c)["message"]]
     assert text == [
-        "Dezember 2026: 14:00 h erfasst\n"
+        "Dezember 2026: 14:00 h gearbeitet\n"
         "Abwesenheiten: Bürotag 1 Tag, Gleittag 1 Tag\n"
-        "Noch einzutragen: ab 07.12. 12:00 h, ab 14.12. 2:00 h"
+        "Noch zu buchen: ab 07.12. 12:00 h, ab 14.12. 2:00 h"
     ]

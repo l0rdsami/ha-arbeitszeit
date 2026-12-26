@@ -86,9 +86,6 @@
     "ends_with_alarm": {
       "message": "Das Ende kommt vom Alarm: Er läuft noch."
     },
-    "credit_day_after_save": {
-      "message": "Den Anrechnungstag bitte erst wählen, wenn die Zeiten gespeichert sind."
-    },
     "state_changed": {
       "message": "Der Stand hat sich inzwischen geändert."
     },
@@ -128,17 +125,11 @@
     "not_einsatz": {
       "message": "Diese Sitzung ist kein Einsatz."
     },
-    "credit_day_not_applicable": {
-      "message": "Der Anrechnungstag gilt nur für Einsätze, die über 22:00 Uhr hinausgehen."
-    },
     "in_future": {
       "message": "Der Zeitpunkt liegt in der Zukunft."
     },
     "save_failed": {
       "message": "Speichern fehlgeschlagen, es wurde nichts geändert. Bitte erneut versuchen."
-    },
-    "credit_day_too_long": {
-      "message": "Die Einsatzsitzung ist zu lang, um sie einem Tag zuzuordnen (mehr als zwei Kalendertage oder zweimal über 22:00); der Anrechnungstag kann hier nicht gewählt werden."
     },
     "employer_credit_conflict": {
       "message": "Entweder die Anrechnung des Arbeitgebers entfernen oder neue Stunden angeben, nicht beides."
@@ -439,10 +430,6 @@
         "employer_credit_hours": {
           "name": "Angerechnet laut Arbeitgeber (Stunden)",
           "description": "Genau diese Stunden werden angerechnet. Leer lassen zum Behalten; zum Entfernen „Anrechnung des Arbeitgebers entfernen“ ankreuzen."
-        },
-        "credit_next_day": {
-          "name": "Am Folgetag anrechnen",
-          "description": "Nur für Einsätze über 22:00 Uhr: an = Folgetag, aus = Tag des Beginns. Der ganze Einsatz erscheint dann an diesem Tag."
         },
         "clear_employer_credit": {
           "name": "Anrechnung des Arbeitgebers entfernen",

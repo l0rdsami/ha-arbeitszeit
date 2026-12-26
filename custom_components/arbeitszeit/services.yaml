@@ -174,9 +174,6 @@ edit_einsatz:
     employer_credit_hours:
       selector:
         text:
-    credit_next_day:
-      selector:
-        boolean:
     clear_employer_credit:
       selector:
         boolean:

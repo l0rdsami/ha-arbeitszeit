@@ -41,9 +41,9 @@ async def test_sensor_values_after_a_scripted_week(hass, hass_storage, freezer):
     assert hours(hass, entry, "einsatz_today") == pytest.approx(0.0)
     assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
     assert hours(hass, entry, "week") == pytest.approx(24.0)
-    assert hours(hass, entry, "month") == pytest.approx(17.0)
-    assert hours(hass, entry, "booked_diff_week") == pytest.approx(0.25)
-    assert hours(hass, entry, "booked_diff_total") == pytest.approx(0.25)
+    assert hours(hass, entry, "month") == pytest.approx(16.5)
+    assert hours(hass, entry, "booked_diff_week") == pytest.approx(0.75)
+    assert hours(hass, entry, "booked_diff_total") == pytest.approx(0.75)
 
 
 async def test_period_sensors_expose_their_parts(hass, hass_storage, freezer):

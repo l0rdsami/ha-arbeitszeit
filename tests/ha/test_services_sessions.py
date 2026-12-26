@@ -308,42 +308,6 @@ async def test_a_stop_after_now_is_refused_and_the_session_keeps_running(
         assert hours(hass, entry, "today") == pytest.approx(4.0)
 
 
-@pytest.mark.parametrize(
-    ("end", "key"),
-    [
-        ("2026-12-08T01:00:00", None),
-        ("2026-12-09T01:00:00", "credit_day_too_long"),
-        ("2026-12-07T21:00:00", "credit_day_not_applicable"),
-    ],
-)
-async def test_a_credit_day_needs_a_call_over_one_or_two_calendar_days(
-    hass, hass_storage, freezer, end, key
-):
-    await setup(hass, freezer, "2026-12-09 10:00")
-    created = await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="18:00:00",
-        end="19:00:00",
-        kind="einsatz",
-    )
-    sid = created["session_id"]
-    await call(
-        hass, "edit_session", session_id=sid, start="2026-12-07T20:00:00", end=end
-    )
-    before = stored(hass_storage)
-
-    if key is None:
-        await call(hass, "edit_einsatz", session_id=sid, credit_next_day=True)
-        assert stored(hass_storage)[0]["credit_next_day"] is True
-    else:
-        with pytest.raises(ServiceValidationError) as err:
-            await call(hass, "edit_einsatz", session_id=sid, credit_next_day=True)
-        assert err.value.translation_key == key
-        assert stored(hass_storage) == before
-
-
 async def _call_with_credit(hass, freezer) -> tuple[object, str]:
     entry = await setup(hass, freezer, "2026-12-07 21:00")
     await call(hass, "add_session", date="2026-12-07", start="08:00:00", end="14:30:00")
@@ -532,23 +496,23 @@ async def test_equal_labels_in_the_fall_back_hour_get_the_zone_name(
     ("steps", "expected"),
     [
         (
-            [{"credit_next_day": True, "employer_credit_hours": "0:45"}],
-            (True, False, 45),
+            [{"employer_credit_hours": "0:45"}],
+            (False, 45),
         ),
-        ([{"no_credit": True}], (None, True, None)),
+        ([{"no_credit": True}], (True, None)),
         (
             [
-                {"credit_next_day": True, "no_credit": True},
+                {"no_credit": True},
                 {"employer_credit_hours": "1:00"},
             ],
-            (True, True, 60),
+            (True, 60),
         ),
         (
             [
                 {"no_credit": True, "employer_credit_hours": "0:45"},
                 {"no_credit": False, "clear_employer_credit": True},
             ],
-            (None, False, None),
+            (False, None),
         ),
     ],
 )
@@ -575,7 +539,7 @@ async def test_edit_einsatz_changes_only_what_it_is_given(
         )
 
     [s] = stored(hass_storage)
-    got = (s.get("credit_next_day"), s["no_credit"], s.get("employer_credit_minutes"))
+    got = (s["no_credit"], s.get("employer_credit_minutes"))
     assert got == expected
 
 

@@ -92,16 +92,11 @@ FULL_DST = dst(
     datetime(2026, 10, 24, 22, tzinfo=UTC), datetime(2026, 10, 25, 23, tzinfo=UTC)
 )
 SHIFT = {"schedules": [STANDARD, NEW], "base": BalanceBase(date(2026, 2, 1))}
-CROSS_NEXT = [einsatz(MON, 20, 1, end_day=TUE, credit_next_day=True)]
-CROSS_FIRST = [einsatz(MON, 20, 1, end_day=TUE, credit_next_day=False)]
-CROSS_EMPLOYER = [
-    einsatz(MON, 20, 1, end_day=TUE, credit_next_day=True, employer_credit_minutes=30)
-]
-LATE = [work(MON, 8, 14), einsatz(MON, 20, (23, 30), credit_next_day=False)]
-DAY_LONG_FIRST = [einsatz(MON, 23, (22, 30), end_day=TUE, credit_next_day=False)]
-DAY_LONG_NEXT = [einsatz(MON, 23, (22, 30), end_day=TUE, credit_next_day=True)]
-THREE_DAYS = [einsatz(MON, 20, 2, end_day=WED, credit_next_day=False)]
-HOURS_26 = [einsatz(MON, 21, 23, end_day=TUE, credit_next_day=False)]
+CROSS = [einsatz(MON, 20, 1, end_day=TUE)]
+CROSS_EMPLOYER = [einsatz(MON, 20, 1, end_day=TUE, employer_credit_minutes=30)]
+LATE = [work(MON, 8, 14), einsatz(MON, 20, (23, 30))]
+DAY_LONG = [einsatz(MON, 23, (22, 30), end_day=TUE)]
+THREE_DAYS = [einsatz(MON, 20, 2, end_day=WED)]
 
 
 @pytest.mark.parametrize(
@@ -156,8 +151,13 @@ HOURS_26 = [einsatz(MON, 21, 23, end_day=TUE, credit_next_day=False)]
             MON,
             {"credit": h(0), "credited": h(6, 30)},
         ),
-        ([einsatz(MON, 20, (23, 30))], {}, MON, {"einsatz": h(2), "credit": h(0)}),
-        ([einsatz(MON, 20, (23, 30))], {}, TUE, {"einsatz": h(1, 30), "credit": h(0)}),
+        ([einsatz(MON, 20, (23, 30))], {}, MON, {"einsatz": h(2), "credit": h(2)}),
+        (
+            [einsatz(MON, 20, (23, 30))],
+            {},
+            TUE,
+            {"einsatz": h(1, 30), "credit": h(1, 30)},
+        ),
         ([einsatz(FRI, (22, 30), 1, end_day=SAT)], {}, FRI, {"einsatz": h(0)}),
         (
             [einsatz(FRI, (22, 30), 1, end_day=SAT)],
@@ -193,23 +193,18 @@ HOURS_26 = [einsatz(MON, 21, 23, end_day=TUE, credit_next_day=False)]
             MON,
             {"einsatz": h(2), "credit": h(0)},
         ),
-        (CROSS_NEXT, {}, TUE, {"einsatz": h(5), "credit": h(5)}),
-        (CROSS_NEXT, {}, MON, {"einsatz": h(0), "credit": h(0)}),
-        (CROSS_FIRST, {}, MON, {"einsatz": h(5), "credit": h(5)}),
-        (CROSS_FIRST, {}, TUE, {"credit": h(0)}),
+        (CROSS, {}, MON, {"einsatz": h(2), "credit": h(2)}),
+        (CROSS, {}, TUE, {"einsatz": h(3), "credit": h(3)}),
         (CROSS_EMPLOYER, {}, TUE, {"credit": h(0, 30)}),
         (CROSS_EMPLOYER, {}, MON, {"credit": h(0)}),
-        (LATE, {}, MON, {"credit": h(1), "credited": h(7), "einsatz": h(3, 30)}),
-        (LATE, {}, TUE, {"credit": h(0), "einsatz": h(0)}),
-        (DAY_LONG_FIRST, {}, MON, {"credit": h(7)}),
-        (DAY_LONG_FIRST, {}, TUE, {"credit": h(0)}),
-        (DAY_LONG_NEXT, {}, TUE, {"credit": h(7)}),
-        (DAY_LONG_NEXT, {}, MON, {"credit": h(0)}),
-        (THREE_DAYS, {}, MON, {"credit": h(0)}),
-        (THREE_DAYS, {}, TUE, {"credit": h(0)}),
-        (THREE_DAYS, {}, WED, {"credit": h(0)}),
-        (HOURS_26, {}, MON, {"credit": h(0)}),
-        (HOURS_26, {}, TUE, {"credit": h(0)}),
+        (LATE, {}, MON, {"credit": h(1), "credited": h(7), "einsatz": h(2)}),
+        (LATE, {}, TUE, {"credit": h(1, 30), "einsatz": h(1, 30)}),
+        (DAY_LONG, {}, TUE, {"credit": h(7)}),
+        (DAY_LONG, {}, WED, {"credit": h(0, 30)}),
+        (DAY_LONG, {}, MON, {"credit": h(0)}),
+        (THREE_DAYS, {}, MON, {"credit": h(2)}),
+        (THREE_DAYS, {}, TUE, {"credit": h(7)}),
+        (THREE_DAYS, {}, WED, {"credit": h(4)}),
         (with_break(BreakStatus.DEDUCTED), {}, MON, {"worked": h(7, 20)}),
         (with_break(BreakStatus.KEPT), {}, MON, {"worked": h(8)}),
         (with_break(BreakStatus.PENDING), {}, MON, {"worked": h(8)}),
@@ -219,46 +214,6 @@ def test_the_day_values(sessions, kw, day, expected):
     got = ledger(sessions, **kw).day(day)
 
     assert {name: getattr(got, name) for name in expected} == expected
-
-
-@pytest.mark.parametrize(
-    ("sessions", "kw", "manual", "needs_day"),
-    [
-        (THREE_DAYS, {}, THREE_DAYS, []),
-        (HOURS_26, {}, HOURS_26, []),
-        (DAY_LONG_NEXT, {}, [], []),
-        (
-            [
-                waiting := einsatz(MON, 20, 1, end_day=TUE),
-                einsatz(WED, 18, 20),
-                einsatz(THU, 20, 1, end_day=FRI, credit_next_day=False),
-                einsatz(WED, 20, 1, end_day=THU, no_credit=True),
-                einsatz(THU, 20, 1, end_day=FRI, confirmed=False),
-            ],
-            {},
-            [],
-            [waiting],
-        ),
-        (
-            [
-                opened := Session(
-                    id="open", kind=SessionKind.EINSATZ, start=local(MON, 20)
-                )
-            ],
-            {"now": datetime(2026, 12, 7, 21, 0, tzinfo=TZ)},
-            [],
-            [],
-        ),
-        ([opened], {"now": datetime(2026, 12, 7, 23, 0, tzinfo=TZ)}, [], [opened]),
-    ],
-)
-def test_which_calls_need_a_credit_day_or_manual_handling(
-    sessions, kw, manual, needs_day
-):
-    led = ledger(sessions, **kw)
-
-    assert led.needs_manual_handling() == manual
-    assert led.needs_credit_day() == needs_day
 
 
 @pytest.mark.parametrize(
@@ -278,7 +233,7 @@ def test_which_calls_need_a_credit_day_or_manual_handling(
                 "absences": [absence(MON, AbsenceKind.BUEROTAG)],
                 "bookings": [Booking(date=MON, minutes=240)],
             },
-            -h(1),
+            h(0),
         ),
         (
             [work(MON, 8, (15, 40))],

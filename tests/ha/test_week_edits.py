@@ -59,7 +59,6 @@ async def test_times_note_and_credit_are_saved_together(
 @pytest.mark.parametrize(
     ("extra", "key"),
     [
-        ({"credit_next_day": True}, "credit_day_after_save"),
         ({"employer_credit_hours": "viel"}, "invalid_hours"),
     ],
 )
@@ -382,27 +381,6 @@ async def test_a_call_confirmed_without_detection_survives_its_expiry(
     assert [s["confirmed"] for s in calls_of(stored(hass_storage), "einsatz")] == [True]
 
 
-@pytest.mark.parametrize(
-    ("start", "kept"), [("2026-12-08 21:30:00", None), ("2026-12-07 23:10:00", True)]
-)
-async def test_a_moved_start_day_clears_the_chosen_credit_day(
-    hass, hass_ws_client, hass_storage, freezer, start, kept
-):
-    entry = await setup(hass, freezer, NOW)
-    session_id = await add(
-        hass, MONDAY, "23:00", "22:30", kind="einsatz", end_date="2026-12-08"
-    )
-    data = entry.runtime_data.data
-    data.sessions = [replace(s, credit_next_day=True) for s in data.sessions]
-    client = await admin_client(hass, hass_ws_client)
-
-    msg = await send(client, "save_session", session_id=session_id, start=start)
-
-    assert msg["success"], msg
-    (session,) = stored(hass_storage)
-    assert session.get("credit_next_day") is kept
-
-
 async def test_an_end_is_refused_while_the_alarm_runs(
     hass, hass_ws_client, hass_storage, freezer
 ):
@@ -441,54 +419,6 @@ async def test_a_late_break_answer_does_not_reverse_another(
     assert stored(hass_storage)[0]["breaks"][0]["status"] == "kept"
 
 
-@pytest.mark.parametrize(
-    "moved",
-    [{"start": "2026-12-08 21:30:00"}, {"end": "2026-12-08 22:45:00"}],
-)
-async def test_a_credit_day_is_refused_together_with_changed_times(
-    hass, hass_ws_client, hass_storage, freezer, moved
-):
-    await setup(hass, freezer, NOW)
-    session_id = await add(
-        hass, MONDAY, "23:00", "22:30", kind="einsatz", end_date="2026-12-08"
-    )
-    before = [dict(s) for s in stored(hass_storage)]
-    client = await admin_client(hass, hass_ws_client)
-
-    msg = await send(
-        client,
-        "save_session",
-        session_id=session_id,
-        note="neu",
-        credit_next_day=False,
-        **moved,
-    )
-
-    assert msg["success"] is False
-    assert msg["error"]["translation_key"] == "credit_day_after_save"
-    assert stored(hass_storage) == before
-
-
-async def test_a_credit_day_is_stored_with_unchanged_times(
-    hass, hass_ws_client, hass_storage, freezer
-):
-    await setup(hass, freezer, NOW)
-    session_id = await add(hass, MONDAY, "21:30", "22:30", kind="einsatz")
-    client = await admin_client(hass, hass_ws_client)
-
-    msg = await send(
-        client,
-        "save_session",
-        session_id=session_id,
-        start="2026-12-07 21:30:00",
-        end="2026-12-07 22:30:00",
-        credit_next_day=True,
-    )
-
-    assert msg["success"], msg
-    assert stored(hass_storage)[0]["credit_next_day"] is True
-
-
 async def test_an_alarm_that_ended_during_a_restart_is_ended_in_the_panel(
     hass, hass_ws_client, hass_storage, freezer
 ):
@@ -509,34 +439,3 @@ async def test_an_alarm_that_ended_during_a_restart_is_ended_in_the_panel(
     assert msg["success"], msg
     (closed,) = calls_of(stored(hass_storage), "einsatz")
     assert closed["end"] == "2026-12-07T09:20:00+00:00"
-
-
-async def test_the_second_half_past_two_counts_as_another_time(
-    hass, hass_ws_client, hass_storage, freezer
-):
-    entry = await setup(hass, freezer, NOW)
-    entry.runtime_data.data.sessions = [
-        Session(
-            "s",
-            SessionKind.EINSATZ,
-            local("2026-10-24 21:00"),
-            local("2026-10-25 02:30").replace(fold=1),
-        )
-    ]
-    await entry.runtime_data.store.async_save()
-    client = await admin_client(hass, hass_ws_client)
-    before = [dict(s) for s in stored(hass_storage)]
-    assert [s["id"] for s in before] == ["s"]
-
-    msg = await send(
-        client,
-        "save_session",
-        session_id="s",
-        end="2026-10-25 02:30:00",
-        credit_next_day=True,
-    )
-
-    assert msg["success"] is False
-    assert msg["error"]["translation_key"] == "credit_day_after_save"
-    assert stored(hass_storage) == before
-    assert entry.runtime_data.data.sessions[0].credit_next_day is None

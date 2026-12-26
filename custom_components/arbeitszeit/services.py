@@ -65,7 +65,6 @@ SERVICES: dict[str, dict] = {
         **SESSION_ID,
         Opt("no_credit"): cv.boolean,
         Opt("employer_credit_hours"): cv.string,
-        Opt("credit_next_day"): cv.boolean,
         Opt("clear_employer_credit", default=False): cv.boolean,
     },
 }

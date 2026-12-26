@@ -596,7 +596,7 @@ async def test_the_monthly_report_comes_on_the_1st_at_10_00(
 
     (report,) = [e for e in seen if e.data["type"] == "monthly"]
     assert report.data["month"] == "2026-11"
-    assert report.data["tracked_h"] == pytest.approx(7.0)
+    assert report.data["worked_h"] == pytest.approx(7.0)
     assert report.data["absences"] == {"urlaub": 2}
     assert any("November" in c.data["message"] for c in phone)
 
@@ -718,7 +718,7 @@ async def test_a_session_across_midnight_counts_to_the_month_only_up_to_midnight
     await move_to(hass, freezer, "2026-12-01 10:00")
 
     (report,) = [e for e in seen if e.data["type"] == "monthly"]
-    assert report.data["tracked_h"] == pytest.approx(2.0)
+    assert report.data["worked_h"] == pytest.approx(2.0)
 
 
 async def test_the_monthly_report_has_its_own_notification_tag(
@@ -737,7 +737,7 @@ async def test_the_monthly_report_has_its_own_notification_tag(
     assert tags[-1] != tags[-2]
 
 
-async def test_a_credited_call_out_on_a_day_with_no_target_has_a_row(
+async def test_a_credited_call_out_is_never_in_the_hours_to_book(
     hass, hass_storage, freezer
 ):
     seen = reminders(hass)
@@ -768,8 +768,8 @@ async def test_a_credited_call_out_on_a_day_with_no_target_has_a_row(
     await move_to(hass, freezer, f"{FRIDAY} 10:00")
 
     (reminder,) = seen
-    day = next(d for d in reminder.data["days"] if d["datum"] == "2026-12-09")
-    assert day["erfasst_h"] == pytest.approx(1.0)
+    assert [d["datum"] for d in reminder.data["days"]] == []
+    assert reminder.data["recorded_h"] == 0.0
 
 
 async def test_work_on_a_day_with_no_target_is_in_the_total_to_book(
@@ -803,7 +803,7 @@ async def test_work_on_a_day_with_no_target_is_in_the_total_to_book(
     await move_to(hass, freezer, f"{FRIDAY} 10:00")
 
     (reminder,) = seen
-    assert reminder.data["recorded_h"] == pytest.approx(3.0)
+    assert reminder.data["recorded_h"] == pytest.approx(2.0)
 
 
 MONDAY_WORK = {
@@ -976,7 +976,7 @@ async def test_the_monthly_report_counts_only_from_the_start_date(
     await move_to(hass, freezer, "2026-12-01 10:00")
 
     (report,) = [e for e in seen if e.data["type"] == "monthly"]
-    assert report.data["tracked_h"] == pytest.approx(0.0)
+    assert report.data["worked_h"] == pytest.approx(0.0)
     assert report.data["absences"] == {}
 
 
@@ -1061,7 +1061,7 @@ async def test_the_monthly_report_writes_last_months_file_and_names_it_in_the_ev
     assert report.data["csv_path"] == str(media / "arbeitszeit" / name)
     rows = parsed(report.data["csv_path"])
     assert len(rows) == 31
-    assert rows[-1][:10] == [
+    assert rows[-1] == [
         "30.11.2026",
         "Mo",
         "",
@@ -1071,6 +1071,7 @@ async def test_the_monthly_report_writes_last_months_file_and_names_it_in_the_ev
         "7,00",
         "0,00",
         "7,00",
+        "",
     ]
 
 

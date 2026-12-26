@@ -156,13 +156,6 @@ def check_absence(
         raise ValidationError("absence_session_conflict", days=_dates(busy))
 
 
-def check_credit_day(crosses_cutoff: bool, *, too_long: bool = False) -> None:
-    if too_long:
-        raise ValidationError("credit_day_too_long")
-    if not crosses_cutoff:
-        raise ValidationError("credit_day_not_applicable")
-
-
 def _has_session(
     sessions: Iterable[Session], day: date, tz: ZoneInfo, now: datetime
 ) -> bool:

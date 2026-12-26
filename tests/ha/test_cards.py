@@ -99,11 +99,13 @@ async def test_the_summary_equals_the_sensors(hass, hass_ws_client, freezer):
 
     today, week = state(hass, entry, "today"), state(hass, entry, "week")
     assert result["today"] == {
+        "estimated_h": today.attributes["estimated"],
         "worked_h": today.attributes["worked"],
         "credit_h": today.attributes["credit"],
         "target_h": today.attributes["target"],
     }
     assert result["week"] == {
+        "estimated_h": week.attributes["estimated"],
         "worked_h": week.attributes["worked"],
         "credit_h": week.attributes["credit"],
         "target_h": week.attributes["target"],

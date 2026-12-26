@@ -109,7 +109,7 @@ async def einsatz(hass, day: str, start: str, end: str, **extra) -> str:
     return made["session_id"]
 
 
-async def test_a_call_over_22_has_no_day_until_one_is_chosen(
+async def test_a_call_over_22_is_estimated_on_both_days_until_answered(
     hass, hass_ws_client, freezer
 ):
     await setup(hass, freezer, NOW)
@@ -119,26 +119,22 @@ async def test_a_call_over_22_has_no_day_until_one_is_chosen(
     days = (await ok_week(client))["days"]
 
     (call_view,) = days[0]["sessions"]
-    assert call_view["crosses_cutoff"] is True
-    assert call_view["too_long"] is False
     assert call_view["credit_date"] is None
+    assert call_view["estimated"] is True
     assert call_view["no_credit"] is False
     assert call_view["employer_minutes"] is None
-    assert days[1]["carried"] == []
+    assert [d["einsatz_credit_h"] for d in days[:2]] == [0.5, 0.5]
+    assert days[1]["carried"] == [{"date": MONDAY, "start_time": "21:30", "hours": 0.5}]
 
     await call(
-        hass,
-        "edit_einsatz",
-        session_id=session_id,
-        credit_next_day=True,
-        employer_credit_hours="0:45",
+        hass, "edit_einsatz", session_id=session_id, employer_credit_hours="0:45"
     )
     days = (await ok_week(client))["days"]
 
     (call_view,) = days[0]["sessions"]
     assert call_view["credit_date"] == "2026-12-08"
-    assert call_view["employer_minutes"] == 45
-    assert days[0]["carried"] == []
+    assert call_view["estimated"] is False
+    assert [d["einsatz_credit_h"] for d in days[:2]] == [0.0, 0.75]
     assert days[1]["carried"] == [
         {"date": MONDAY, "start_time": "21:30", "hours": 0.75}
     ]
@@ -154,7 +150,6 @@ async def test_a_call_that_began_after_22_counts_for_the_next_day(
     days = (await ok_week(client))["days"]
 
     (call_view,) = days[2]["sessions"]
-    assert call_view["crosses_cutoff"] is False
     assert call_view["credit_date"] == "2026-12-10"
     assert days[2]["carried"] == []
     (carried,) = days[3]["carried"]

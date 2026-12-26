@@ -48,6 +48,7 @@ HEADER = (
     "Gearbeitet",
     "Einsatz angerechnet",
     "Ist",
+    "Einsatz geschätzt",
 )
 
 
@@ -98,6 +99,7 @@ def _row(entry: ExportDay, tz: ZoneInfo) -> list[str]:
         _hours(f.worked),
         _hours(f.credit),
         _hours(f.credited),
+        "ja" if f.estimated else "",
     ]
 
 

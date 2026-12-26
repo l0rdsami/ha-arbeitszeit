@@ -105,7 +105,6 @@ async def test_existing_file_is_loaded_into_the_model(
     assert einsatz.confirmed is False
     assert einsatz.no_credit is True
     assert einsatz.employer_credit_minutes == 20
-    assert einsatz.credit_next_day is True
 
     assert [(a.id, a.kind, a.source) for a in data.absences] == [
         ("a1", AbsenceKind.URLAUB, AbsenceSource.MANUAL),

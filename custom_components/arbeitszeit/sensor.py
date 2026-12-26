@@ -31,13 +31,15 @@ DETECTION_KEYS = ("detection", "base_load", "sleep_delta")
 
 
 def period(p: PeriodFigures) -> dict[str, float]:
-    return {k: h(getattr(p, k)) for k in ("worked", "credit", "target")}
+    keys = ("worked", "credit", "estimated", "target")
+    return {k: h(getattr(p, k)) for k in keys}
 
 
 def _month(s: Summary) -> dict[str, Any]:
     return {
         "worked": h(s.month.worked),
         "credit": h(s.month.credit),
+        "estimated": h(s.month.estimated),
         "abwesenheiten": s.month_absences,
         "offene_wochen": open_weeks(s.month_open),
     }
@@ -97,15 +99,14 @@ DESCRIPTIONS = [
         "today", lambda s: h(s.today.credited), lambda s: period(s.today)
     ),
     _hours_description("week", lambda s: h(s.week.credited), lambda s: period(s.week)),
-    _hours_description("month", lambda s: h(s.month.credited), _month),
+    _hours_description("month", lambda s: h(s.month.worked), _month),
     _hours_description("target_today", lambda s: h(s.today.target)),
     _hours_description("einsatz_today", lambda s: h(s.today.einsatz)),
     _hours_description(
         "einsatz_credited_today",
         lambda s: h(s.today.credit),
         lambda s: {
-            "anrechnungstag_fehlt": _calls(s.needs_credit_day),
-            "manuell_zu_behandeln": _calls(s.needs_manual),
+            "gutschrift_offen": _calls(s.open_calls),
         },
     ),
     _hours_description(
@@ -114,7 +115,11 @@ DESCRIPTIONS = [
         lambda s: {"tage": _week_days(s)},
     ),
     _hours_description("booked_diff_week", lambda s: h(s.booked_diff_week)),
-    _hours_description("booked_diff_total", lambda s: h(s.booked_diff_total)),
+    _hours_description(
+        "booked_diff_total",
+        lambda s: h(s.booked_diff_total),
+        lambda s: {"offene_wochen": open_weeks(s.open_weeks)},
+    ),
 ]
 
 
