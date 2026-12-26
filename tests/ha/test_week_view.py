@@ -170,7 +170,7 @@ async def test_a_call_from_last_sunday_night_shows_up_on_monday(
 
     assert day["sessions"] == []
     assert day["carried"] == [
-        {"date": "2026-12-06", "start_time": "23:00", "hours": 0.5}
+        {"date": "2026-12-06", "start_time": "23:00", "hours": 0.5, "estimated": True}
     ]
 
 
