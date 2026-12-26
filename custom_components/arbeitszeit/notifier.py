@@ -299,7 +299,11 @@ class Notifier:
                     self._moment(data.get("start")),
                     self._moment(data.get("end")),
                 )
-                if start is not None and end is not None:
+                shown = (
+                    self._question_shows == str(data["break_id"])
+                    and (start, end) == self._question_span
+                )
+                if start is not None and end is not None and not shown:
                     self._ask_break(str(data["break_id"]), start, end)
             case "einsatz_check":
                 self._check_up = True
