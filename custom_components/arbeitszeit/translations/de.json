@@ -160,6 +160,12 @@
     },
     "einsatz_covers_work": {
       "message": "Die Arbeit liegt ganz im Einsatz, es bleibt nichts zu speichern."
+    },
+    "overlaps_changed": {
+      "message": "Die Sitzungen haben sich inzwischen geändert. Nichts gespeichert, bitte erneut wählen."
+    },
+    "form_handed_in_conflict": {
+      "message": "Abgabedatum setzen und entfernen geht nicht zugleich."
     }
   },
   "entity": {
@@ -326,6 +332,10 @@
         "cut_work": {
           "name": "Arbeit kürzen",
           "description": "Schneidet den Einsatz aus überlappender Arbeit heraus."
+        },
+        "cut_token": {
+          "name": "Gezeigter Stand",
+          "description": "Von der Seitenleiste gesetzt: gekürzt wird nur, was die Frage gezeigt hat."
         }
       }
     },
@@ -352,6 +362,10 @@
         "cut_work": {
           "name": "Arbeit kürzen",
           "description": "Schneidet den Einsatz aus überlappender Arbeit heraus."
+        },
+        "cut_token": {
+          "name": "Gezeigter Stand",
+          "description": "Von der Seitenleiste gesetzt: gekürzt wird nur, was die Frage gezeigt hat."
         }
       }
     },

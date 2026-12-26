@@ -27,6 +27,10 @@ async def test_older_data_loads_as_form_open(
     view = await week(hass, hass_ws_client, "2026-12-07")
 
     assert [q["form_handed_in"] for q in view["einsatz_questions"]] == [None]
+    (asked,) = view["einsatz_questions"]
+    assert asked["shown"]["employer_minutes"] is None
+    assert asked["shown"]["no_credit"] is False
+    assert asked["shown"]["start"].startswith("2026-12-08 ")
     (shown,) = view["days"][1]["sessions"]
     assert shown["form_handed_in"] is None
 

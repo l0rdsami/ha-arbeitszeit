@@ -100,3 +100,32 @@ async def test_work_entered_that_ended_before_the_start_leaves_it_alone(
     await run_to(hass, freezer, "08:10")
 
     assert works(hass_storage)[1]["start"] == utc("08:02")
+
+
+async def moved_after_stop(hass, hass_storage, freezer, start: str) -> None:
+    await at(hass, freezer, "10:00", einsatz_alarm="on")
+    await call(hass, "stop")
+    (einsatz,) = calls_of(stored(hass_storage), "einsatz")
+    await call(hass, "edit_session", session_id=einsatz["id"], start=start)
+    await at(hass, freezer, "10:04", person="not_home", presence="off")
+    await run_to(hass, freezer, "10:30")
+
+
+async def test_work_stopped_right_at_the_alarm_is_not_cut(hass, hass_storage, freezer):
+    await working(hass, freezer)
+
+    await moved_after_stop(hass, hass_storage, freezer, f"{D} 09:00:00")
+
+    (work,) = works(hass_storage)
+    assert span(work) == (utc("08:02"), utc("10:00"))
+
+
+async def test_a_start_equal_to_the_running_session_keeps_it(
+    hass, hass_storage, freezer
+):
+    await working(hass, freezer)
+
+    await call_moved_to(hass, hass_storage, freezer, f"{D} 08:02:00")
+
+    (work,) = works(hass_storage)
+    assert span(work) == (utc("08:02"), utc("10:00"))

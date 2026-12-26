@@ -94,11 +94,14 @@ async def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
         vol.Exclusive("session_id", "entry"): cv.string,
         vol.Optional("start"): cv.datetime,
         vol.Optional("end"): cv.datetime,
+        vol.Optional("confirm"): cv.boolean,
     }
 )
 async def ws_overlaps(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     fields = {k: v for k, v in msg.items() if k not in ("id", "type")}
-    return {"sessions": runtime.overlaps(**fields)}
+    if not {"start", "session_id"} & fields.keys():
+        return ("invalid_format", "start oder session_id fehlt.")
+    return runtime.overlaps(**fields)
 
 
 @_command(
@@ -183,6 +186,7 @@ async def ws_set_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict
         vol.Optional("form_handed_in"): cv.date,
         vol.Optional("clear_form_handed_in"): cv.boolean,
         vol.Optional("cut_work"): cv.boolean,
+        vol.Optional("cut_token"): cv.string,
         vol.Optional("shown"): {
             vol.Optional("start"): str,
             vol.Optional("end"): str,
@@ -223,10 +227,13 @@ async def ws_save_weeks(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dic
     {
         vol.Required("type"): "arbeitszeit/confirm_session",
         vol.Required("session_id"): cv.string,
+        vol.Optional("cut_work"): cv.boolean,
+        vol.Optional("cut_token"): cv.string,
     }
 )
 async def ws_confirm_session(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
-    await runtime.confirm_session(msg["session_id"])
+    fields = {k: v for k, v in msg.items() if k not in ("id", "type")}
+    await runtime.confirm_session(**fields)
     return {}
 
 

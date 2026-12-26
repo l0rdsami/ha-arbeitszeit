@@ -348,8 +348,10 @@ class Ledger:
     def over(self, weeks: Iterable[date]) -> list[tuple[date, timedelta]]:
         return [(m, -left) for m in weeks if (left := self._open(m)) < ZERO]
 
-    def totals(self) -> tuple[timedelta, timedelta, list[tuple[date, timedelta]]]:
-        weeks = self.counted_weeks()
+    def totals(
+        self, weeks: list[date] | None = None
+    ) -> tuple[timedelta, timedelta, list[tuple[date, timedelta]]]:
+        weeks = self.counted_weeks() if weeks is None else weeks
         booked = sum((self._bookings.get(monday, ZERO) for monday in weeks), ZERO)
         worked = sum((self.week_booking(monday)[0] for monday in weeks), ZERO)
         return booked, worked, self._under(weeks)

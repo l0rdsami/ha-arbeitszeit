@@ -913,7 +913,7 @@ class _Run:
         if self.has_session:
             end = min(cut, self.away_since or cut)
             start = self.open_session_start
-            if start is not None and cut < start < alarm_at:
+            if start is not None and cut <= start < alarm_at:
                 end = min(alarm_at, self.away_since or alarm_at)
             if start is not None and end <= start:
                 if self._kept_short() and cut > start:

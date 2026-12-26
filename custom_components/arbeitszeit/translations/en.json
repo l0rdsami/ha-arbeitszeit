@@ -160,6 +160,12 @@
     },
     "einsatz_covers_work": {
       "message": "The work lies entirely within the Einsatz, nothing is left to save."
+    },
+    "overlaps_changed": {
+      "message": "The sessions have changed meanwhile. Nothing was saved, please choose again."
+    },
+    "form_handed_in_conflict": {
+      "message": "A hand-in date cannot be set and cleared at once."
     }
   },
   "entity": {
@@ -326,6 +332,10 @@
         "cut_work": {
           "name": "Cut work",
           "description": "Cuts the Einsatz out of overlapping work."
+        },
+        "cut_token": {
+          "name": "Shown state",
+          "description": "Set by the panel: only what the question showed is cut."
         }
       }
     },
@@ -352,6 +362,10 @@
         "cut_work": {
           "name": "Cut work",
           "description": "Cuts the Einsatz out of overlapping work."
+        },
+        "cut_token": {
+          "name": "Shown state",
+          "description": "Set by the panel: only what the question showed is cut."
         }
       }
     },

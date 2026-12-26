@@ -43,6 +43,9 @@ add_session:
     cut_work:
       selector:
         boolean:
+    cut_token:
+      selector:
+        text:
 
 edit_session:
   fields:
@@ -62,6 +65,9 @@ edit_session:
     cut_work:
       selector:
         boolean:
+    cut_token:
+      selector:
+        text:
 
 delete_session:
   fields:

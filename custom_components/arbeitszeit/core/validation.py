@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
-from .model import AbsenceKind, SessionKind, SessionSource
+from .model import AbsenceKind, BreakStatus, SessionKind, SessionSource
 from .schedule import scheduled_minutes
 
 if TYPE_CHECKING:
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 _CLOCK = re.compile(r"([+-])?(\d+):(\d{2})")
 _DECIMAL = re.compile(r"([+-])?(?:(\d+)(?:[.,](\d+))?|[.,](\d+))")
 _FOREVER = datetime.max.replace(tzinfo=UTC)
+_MINUTE = timedelta(minutes=1)
 
 
 class ValidationError(Exception):
@@ -190,8 +191,7 @@ def overlapping(
         if s.kind is other
         and s.id != ignore_id
         and (s.kind is SessionKind.WORK or s.confirmed)
-        and s.start < end
-        and entered.start < (s.end or _FOREVER)
+        and min(end, s.end or _FOREVER) - max(entered.start, s.start) >= _MINUTE
     ]
 
 
@@ -205,7 +205,7 @@ def carve(
             (a, b)
             for start, end in spans
             for a, b in ((start, min(end, hole.start)), (max(start, stop), end))
-            if a < b
+            if b - a >= _MINUTE
         ]
     keeps = len(spans) - 1 if session.end is None else 0
     seen: set[str] = set()
@@ -213,8 +213,9 @@ def carve(
     for i, (start, end) in enumerate(spans):
         breaks = []
         for b in session.breaks:
-            if (a := max(b.start, start)) < (z := min(b.end, end)):
-                bid = new_id() if b.id in seen else b.id
+            if (z := min(b.end, end)) - (a := max(b.start, start)) >= _MINUTE:
+                again = b.id in seen and b.status is not BreakStatus.PENDING
+                bid = new_id() if again else b.id
                 seen.add(b.id)
                 breaks.append(replace(b, id=bid, start=a, end=z))
         pieces.append(

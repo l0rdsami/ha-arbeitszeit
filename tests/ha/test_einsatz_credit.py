@@ -1,3 +1,5 @@
+from unittest.mock import ANY
+
 import pytest
 
 from ._export import session
@@ -58,6 +60,7 @@ async def test_an_open_call_is_asked_with_its_estimate(
             "end_time": "23:20",
             "estimate_h": pytest.approx(11 / 6, abs=1e-3),
             "form_handed_in": None,
+            "shown": ANY,
         }
     ]
     assert credits_(view) == [0.5, pytest.approx(4 / 3, abs=1e-3)]
