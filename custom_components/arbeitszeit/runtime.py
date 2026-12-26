@@ -1312,11 +1312,18 @@ class Runtime:
 
     @_translated
     async def set_office_hours(
-        self, date: date, hours: str, force: bool = False, new: bool = True
+        self,
+        date: date,
+        hours: str,
+        force: bool = False,
+        replaces: AbsenceKind | None = None,
+        new: bool = True,
     ) -> dict[str, Any]:
         minutes = check.parse_hours(hours)
         check.check_booking_minutes(minutes, hours, "office_too_long")
         kinds = {a.date: a.kind for a in self.data.absences}
+        if replaces and kinds.get(date) not in (None, replaces):
+            raise ValidationError("absence_exists", days=date.strftime("%d.%m.%Y"))
         if kinds.get(date) is AbsenceKind.BUEROTAG:
             await self._set_office(date, minutes)
             return {}
@@ -1325,7 +1332,8 @@ class Runtime:
         if date > self.today:
             raise ValidationError("office_in_future")
         kind = AbsenceKind.BUEROTAG
-        self._check_absence([date], kind, self.data.absences, force)
+        allowed = force or replaces is not None
+        self._check_absence([date], kind, self.data.absences, allowed)
         day = Absence(uuid.uuid4().hex, date, kind, office_minutes=minutes)
         await self._book([a for a in self.data.absences if a.date != date], [day])
         return {}

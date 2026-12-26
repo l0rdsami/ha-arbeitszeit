@@ -150,15 +150,25 @@ export class DayEntry extends FormElement {
       "Gespeichert",
     );
   }
-  private _saveOffice(force = false) {
-    const { absence, date } = this.day;
-    if (!force && absence && absence !== "buerotag")
-      return this._askReplace(true);
+  private _foreign() {
+    const absence = this.day.absence;
+    return absence === "buerotag" ? null : absence;
+  }
+  private _saveOffice(replaces?: string) {
+    if (!replaces && this._foreign()) return this._askReplace(true);
     return this._submit(
       "set_office_hours",
-      { date, hours: this._officeHours(), ...(force && { force }) },
+      {
+        date: this.day.date,
+        hours: this._officeHours(),
+        ...(replaces && { replaces }),
+      },
       "Gespeichert",
     );
+  }
+  willUpdate(changed: Map<string, unknown>) {
+    const before = changed.get("day") as DayView | undefined;
+    if (before && before.absence !== this.day.absence) this._error = undefined;
   }
   private async _askReplace(replacing: boolean) {
     this._replacing = replacing;
@@ -204,14 +214,17 @@ export class DayEntry extends FormElement {
       <div class="fields">
         ${hoursField("office", "Stunden im Büro (netto)", this._officeHours(), (hours) => this._set({ hours }), { placeholder: "7:30" })}
       </div>
-      ${this._replacing ? this._renderReplace() : nothing}`;
+      ${
+        this._replacing && this._foreign()
+          ? this._renderReplace(this._foreign()!)
+          : nothing
+      }`;
   }
-  private _renderReplace() {
-    const absence = this.day.absence!;
+  private _renderReplace(absence: string) {
     return html`<div class="line" data-replace>
       <span>${ABSENCE[absence] ?? absence} ersetzen?</span>
       <span class="end">
-        ${button("confirm-replace", "Ersetzen", () => this._saveOffice(true), "danger")}
+        ${button("confirm-replace", "Ersetzen", () => this._saveOffice(absence), "danger")}
         ${button("cancel-replace", "Nein", () => this._askReplace(false))}
       </span>
     </div>`;

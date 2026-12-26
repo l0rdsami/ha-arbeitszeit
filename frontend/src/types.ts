@@ -112,7 +112,7 @@ export interface Current {
   token: string;
   away_since: string | null;
   paused: boolean;
-  today_figures: { counted_h: number; target_h: number; counting: boolean };
+  today_figures?: { counted_h: number; target_h: number; counting: boolean };
 }
 export interface Planned extends AbsenceRange {
   kind: string;
@@ -135,7 +135,7 @@ export interface WeekData extends Current {
   totals: Figures;
   difference_h: number | null;
   days: DayView[];
-  planned: Planned[];
+  planned?: Planned[];
   unbooked_before: UnbookedDay[];
   pending_breaks: PendingBreak[];
   question: OpenQuestion | null;

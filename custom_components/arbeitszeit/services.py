@@ -68,6 +68,7 @@ SERVICES: dict[str, dict] = {
         **DATE,
         Req("hours"): cv.string,
         Opt("force", default=False): cv.boolean,
+        Opt("replaces"): _choice(AbsenceKind),
     },
     "delete_office_hours": DATE,
     "export": {

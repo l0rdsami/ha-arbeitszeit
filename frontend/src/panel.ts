@@ -184,7 +184,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     </section>`;
   }
   private _renderPlanned({ planned, today }: WeekData) {
-    if (!planned.length) return nothing;
+    if (!planned?.length) return nothing;
     const line = ({ kind, first, last, days }: Planned) => {
       const until = last === first ? "" : `–${formatDay(last, today)}`;
       return html`<button

@@ -144,7 +144,10 @@ describe("Bürozeit in the day menu", () => {
     expect(t(q(entry, "[data-replace]"))).toContain("Urlaub ersetzen?");
     await press(entry, "[data-action=confirm-replace]");
     expect(calls(hass)).toEqual([
-      ["set_office_hours", { date: "2026-12-07", hours: "6", force: true }],
+      [
+        "set_office_hours",
+        { date: "2026-12-07", hours: "6", replaces: "urlaub" },
+      ],
     ]);
   });
   it("replaces nothing when the question is declined", async () => {
@@ -206,5 +209,99 @@ describe("Geplant", () => {
     expect(
       q(el, "[data-day='2026-12-21']")!.getAttribute("aria-expanded"),
     ).toBe("true");
+  });
+});
+
+describe("against the backend of v1.1.1", () => {
+  const strip = ({
+    today_figures: _a,
+    planned: _b,
+    ...rest
+  }: Record<string, unknown>) => rest;
+  it.each(["arbeitszeit-panel", "arbeitszeit-summary"])(
+    "keeps the start button in %s",
+    async (tag) => {
+      const hass = fakeHass({
+        "arbeitszeit/week": strip(WEEK as never),
+        "arbeitszeit/summary": strip(SUMMARY as never),
+      });
+      const el = await mount(tag, hass);
+      expect(q(el, "[data-action=start], [data-action=stop]")).not.toBeNull();
+      expect(today(el)).toBeNull();
+      expect(q(el, "[data-section=planned]")).toBeNull();
+    },
+  );
+});
+describe("a refresh while a planned range opens", () => {
+  it("still opens the day of its beginning", async () => {
+    const later: WeekData = {
+      ...weekWith({}),
+      week_start: "2026-12-21",
+      week_end: "2026-12-27",
+      planned: PLANNED,
+      days: [14, 15, 16, 17, 18, 19, 20].map((i) => day(i)),
+    };
+    const { el, hass } = await panel({ ...weekWith({}), planned: PLANNED });
+    const answers: (() => void)[] = [];
+    hass.callWS.mockImplementation(
+      () =>
+        new Promise((done) => answers.push(() => done(structuredClone(later)))),
+    );
+    await press(el, "[data-planned='2026-12-21']");
+    hass.changed();
+    await settle(el);
+    for (const answer of answers) {
+      answer();
+      await settle(el);
+    }
+    expect(
+      q(el, "[data-day='2026-12-21']")!.getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
+});
+describe("an absence that changes while the replace question is open", () => {
+  async function asking() {
+    const { el, hass } = await panel(weekWith({ 0: { absence: "urlaub" } }));
+    await openOffice(el, "2026-12-07");
+    await press(el, "[data-action=add-office]");
+    type(el, "office", "6");
+    await press(el, "[data-action=save]");
+    const becomes = async (change: Record<string, unknown>) => {
+      hass.callWS.mockImplementation(async () =>
+        structuredClone(weekWith({ 0: change })),
+      );
+      hass.changed();
+      await settle(el);
+    };
+    return { el, hass, becomes };
+  }
+  it("is asked about by its new name", async () => {
+    const { el, hass, becomes } = await asking();
+    await becomes({ absence: "krank" });
+    expect(t(q(el, "[data-replace]"))).toContain("Krank ersetzen?");
+    await press(el, "[data-action=confirm-replace]");
+    expect(calls(hass)).toEqual([
+      [
+        "set_office_hours",
+        { date: "2026-12-07", hours: "6", replaces: "krank" },
+      ],
+    ]);
+  });
+  it.each([null, "buerotag"])(
+    "is no longer asked when it is %s",
+    async (now) => {
+      const { el, becomes } = await asking();
+      await becomes({ absence: now });
+      expect(q(el, "[data-replace]")).toBeNull();
+    },
+  );
+  it("drops the refusal once the new name is there", async () => {
+    const { el, hass, becomes } = await asking();
+    hass.callService.mockRejectedValueOnce({ message: "Abgelehnt" });
+    await press(el, "[data-action=confirm-replace]");
+    expect(t(q(el, "[data-error]"))).toBe("Abgelehnt");
+    await becomes({ absence: "krank" });
+    expect(q(el, "[data-error]")).toBeNull();
+    expect(t(q(el, "[data-replace]"))).toContain("Krank ersetzen?");
   });
 });

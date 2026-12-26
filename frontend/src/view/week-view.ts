@@ -43,7 +43,8 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   private _csv?: string;
   protected readonly keepsData = true;
   private _weekStart?: string;
-  private _target?: { start: string } | { offset: number };
+  private _target?: { start: string; day?: string } | { offset: number };
+  private _wanted?: string;
   constructor() {
     super();
     this._message = "";
@@ -116,6 +117,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     if (target)
       this._weekStart =
         "offset" in target && !target.offset ? undefined : week.week_start;
+    if (target && "start" in target) this._wanted = target.day;
     this._target = undefined;
     return true;
   }
@@ -132,10 +134,13 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       if (!this._form("arbeitszeit-week-booking")?.dirty) this._booking = false;
       this._show();
     }
-    if (changed.has("_data") && week && this._openDay === undefined)
-      this._openDay = week.days.some((d) => d.date === week.today)
-        ? week.today
-        : null;
+    if (changed.has("_data") && week && this._openDay === undefined) {
+      const has = (date?: string) => week.days.some((d) => d.date === date);
+      const wanted = has(this._wanted) ? this._wanted : undefined;
+      this._wanted = undefined;
+      this._openDay = wanted ?? (has(week.today) ? week.today : null);
+      if (wanted) void this._focusDay(wanted);
+    }
     if (changed.has("_data") && week && this._openSession) {
       const day = week.days.find((d) => d.date === this._openDay);
       if (!day?.sessions.some((s) => s.id === this._openSession)) {
@@ -178,14 +183,13 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._show();
     await this._load();
   }
-  protected async _openDate(date: string) {
-    this._target = { start: date };
+  protected _openDate(date: string) {
+    this._target = { start: date, day: date };
     this._openDay = undefined;
     this._show();
-    await this._load();
-    await this.updateComplete;
-    if (!this._data!.days.some((d) => d.date === date)) return;
-    this._openDay = date;
+    return this._load();
+  }
+  private async _focusDay(date: string) {
     await this.updateComplete;
     this.renderRoot.querySelector<HTMLElement>(`[data-day="${date}"]`)?.focus();
   }

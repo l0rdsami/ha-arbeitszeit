@@ -123,12 +123,10 @@ export class StatusBar extends FormElement {
   }
 
   private _today() {
-    const {
-      counted_h: counted,
-      target_h: target,
-      counting,
-    } = this.current.today_figures;
-    if (this.showToday === false || (!counted && !target)) return nothing;
+    const figures = this.current.today_figures;
+    if (!figures || this.showToday === false) return nothing;
+    const { counted_h: counted, target_h: target, counting } = figures;
+    if (!counted && !target) return nothing;
     const left = Math.round((target - counted) * 60);
     const rest = !counting
       ? ""

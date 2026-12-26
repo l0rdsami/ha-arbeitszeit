@@ -216,3 +216,41 @@ async def test_a_range_ending_today_is_not_listed(hass, hass_ws_client, freezer,
     client = await admin_client(hass, hass_ws_client)
 
     assert await planned(client) == []
+
+
+async def test_replacing_a_named_absence_replaces_just_that_kind(
+    hass, hass_storage, freezer
+):
+    await setup(hass, freezer, NOW)
+    await absence(hass, WED, WED, "urlaub")
+
+    await call(hass, "set_office_hours", date=WED, hours="6:00", replaces="urlaub")
+
+    assert absences(hass_storage) == [(WED, "buerotag", 360)]
+
+
+@pytest.mark.parametrize("stored_now", ["krank", "buerotag"])
+async def test_an_absence_that_changed_is_not_replaced(
+    hass, hass_storage, freezer, stored_now
+):
+    await setup(hass, freezer, NOW)
+    await absence(hass, WED, WED, stored_now)
+    if stored_now == "buerotag":
+        await call(hass, "set_office_hours", date=WED, hours="7:00")
+    before = absences(hass_storage)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "set_office_hours", date=WED, hours="6:00", replaces="urlaub")
+
+    assert err.value.translation_key == "absence_exists"
+    assert absences(hass_storage) == before
+
+
+async def test_replacing_an_absence_that_is_gone_just_enters_the_hours(
+    hass, hass_storage, freezer
+):
+    await setup(hass, freezer, NOW)
+
+    await call(hass, "set_office_hours", date=WED, hours="6:00", replaces="urlaub")
+
+    assert absences(hass_storage) == [(WED, "buerotag", 360)]
