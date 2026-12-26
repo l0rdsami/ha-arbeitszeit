@@ -239,7 +239,7 @@ Ohne Grund startet während eines Einsatzes und [nach einem Stopp](#nach-einem-s
 
 ### Nach einem Stopp startet nichts
 
-Nach einem Stopp von Hand (Dienst, Schalter, Knopf, „Stoppen“ oder Stopp-Antwort auf die Nachfrage), nach „Stimmt nicht“ und nach dem Löschen der laufenden Sitzung startet die Erkennung erst wieder, wenn sie einmal sicher gemeldet hat: nicht am Schreibtisch, Laptop nicht in Benutzung oder PC aktiv. Ein unbekannter Wert zählt nicht.
+Nach einem Stopp von Hand (Dienst, Schalter, Knopf, „Stoppen“ oder Stopp-Antwort auf die Nachfrage), nach „Sitzung verwerfen“ und nach dem Löschen der laufenden Sitzung startet die Erkennung erst wieder, wenn sie einmal sicher gemeldet hat: nicht am Schreibtisch, Laptop nicht in Benutzung oder PC aktiv. Ein unbekannter Wert zählt nicht.
 
 ### Diagnose
 
@@ -269,11 +269,12 @@ Status, bei laufender Sitzung „seit 09:00 · 0:45 h“ (abgezogene Pausen zäh
 
 Eine erkannte Sitzung zählt sofort. Ein Tipp auf eine Benachrichtigung öffnet das Panel „Arbeitszeit“; Fragen bleiben dabei stehen.
 
-- **Laufende Sitzung** (Tag `arbeitszeit_session`): Aktionen „Stoppen“ und „Stimmt nicht“ (verwirft die Sitzung). Unter Android bleibt die Meldung stehen und zeigt eine Stoppuhr.
+- **Laufende Sitzung** (Tag `arbeitszeit_session`): Aktionen „Stoppen“ und „Sitzung verwerfen“. Der Text lautet „Arbeitszeit läuft seit 13:05“; unter Android bleibt die Meldung stehen und die Stoppuhr zeigt die Zeit des Tages (sie springt, wenn sich die Summe anders als durch Zeitablauf ändert, etwa nach einer Rückkehr oder einer Korrektur im Panel). Nach „Sitzung verwerfen“ meldet das Handy „Verworfen: 07:55–14:00“ mit „Rückgängig“: Innerhalb von fünf Minuten läuft die Sitzung mit Beginn, Pausen und Notiz weiter, solange seither keine andere Sitzung und kein bestätigter Einsatz begonnen hat; sonst wird sie zum Zeitpunkt des Verwerfens beendet wiederhergestellt. Das geht 24 Stunden lang, auch nach einem Neustart, nur für die zuletzt verworfene Sitzung. Würde sie sich mit etwas überschneiden, ändert sich nichts und die Meldung sagt warum.
 - **Weg vom Schreibtisch** oder Laptop nicht mehr in Benutzung (Tag `arbeitszeit_frage`): nach der Wartezeit „Als ich gegangen bin (10:05)“, „Jetzt“ oder „Weiterarbeiten“. Ohne Antwort endet die Sitzung zum Zeitpunkt des Weggehens. Nach „Weiterarbeiten“ wird erst wieder gefragt, wenn der Anlass einmal vorbei war: zwei Minuten ununterbrochen zurück am Schreibtisch (kurz vorbeigehen zählt nicht) oder, bei unbenutztem Laptop, der Laptop wieder in Benutzung und du am Schreibtisch.
+- **Fragen im Panel:** Die Frage „Weg seit 12:05. Arbeitszeit beenden?“ und die Zwei-Stunden-Frage stehen auch unter „Offene Fragen“ mit denselben Antworten wie am Handy. Eine Antwort an einer Stelle beantwortet die andere mit. Die Statusleiste (Panel und Karte) zeigt „Weg seit 12:05“, auch vor der Frage; „Stoppen“ beendet die Sitzung sofort. Blockiert nur die Regel „erst nach kurzem Verlassen des Schreibtischs“ den automatischen Start, steht dort „Inaktiv · startet erst wieder automatisch, wenn du den Schreibtisch kurz verlässt“, und „Start erlaubt“ auf der Karte „Erkennung“ zeigt „Pausiert“. „Starten“ geht weiterhin.
 - **Zurück während der Frage:** Die Pausenfrage „Pause 10:05–10:45 (40 min) abziehen?“ mit „Ja, abziehen“ und „Nein, war Arbeit“ ersetzt sie. Unbeantwortet zählt die Pause als Arbeit. Beantwortbar bleibt sie, bis die nächste Pause erkannt wird.
-- **Weg vom Schreibtisch und Rückkehr:** „nicht am Schreibtisch“ zählt erst, wenn der Sensor eine Minute lang ohne Unterbrechung nichts sieht; dann gilt es ab dem ersten Moment, die Fünf-Minuten-Frist läuft also vom Weggehen. Kürzere Aussetzer (der Radarsensor verliert still Sitzende oft für ein paar Sekunden) gelten als Anwesenheit. Die Rückkehr zählt nach zwei Minuten am Schreibtisch, Aussetzer eingerechnet; die Pause endet beim ersten Signal der Rückkehr. Mehrere kurze Besuche mit Lücken unter einer Minute zählen zusammen, ein einzelner kurzer Besuch nicht: Läuft die Frist für Start oder Rückkehr gerade ab, während der Sensor schon wieder nichts sieht, wartet sie, bis das entschieden ist. Bei einem Start von Hand (oder einer übernommenen Sitzung) bei leerem Schreibtisch kommt die Nachfrage fünf Minuten nach dem Start, nicht rückwirkend. Laptop, PC, Einsatz und Bürozone werden nicht verzögert.
-- Erledigte Fragen verschwinden vom Handy. Jeder Knopf gilt nur für die Sitzung, den Einsatz und die Frage, zu der seine Meldung gehört: „Stoppen“, „Stimmt nicht“, die Antworten auf „Arbeitszeit beenden?“ und „Beendet (jetzt)“ ändern nichts, wenn diese Sitzung nicht mehr läuft, ein anderer Einsatz läuft oder die Frage von einer früheren Abwesenheit stammt. Dasselbe gilt für Meldungen, die eine ältere Version geschickt hat. Eine zu späte Antwort meldet „Nicht übernommen: …“.
+- **Weg vom Schreibtisch und Rückkehr:** „nicht am Schreibtisch“ zählt erst, wenn der Sensor eine Minute lang ohne Unterbrechung nichts sieht; dann gilt es ab dem ersten Moment, die Fünf-Minuten-Frist läuft also vom Weggehen. Kürzere Aussetzer (der Radarsensor verliert still Sitzende oft für ein paar Sekunden) gelten als Anwesenheit. Die Rückkehr zählt nach zwei Minuten am Schreibtisch, Aussetzer eingerechnet; die Pause endet beim ersten Signal der Rückkehr. Mehrere kurze Besuche mit Lücken unter einer Minute zählen zusammen, ein einzelner kurzer Besuch nicht: Läuft die Frist für Start oder Rückkehr gerade ab, während der Sensor schon wieder nichts sieht, wartet sie, bis das entschieden ist. Bei einem Start von Hand (oder einer übernommenen Sitzung) bei leerem Schreibtisch gibt es keine Nachfrage nach fünf Minuten: Zwei Stunden nach dem Start fragt das Handy „Arbeitszeit läuft seit 18:00. Noch dabei?“ mit „Weiterarbeiten“ und „Jetzt beenden“, nach „Weiterarbeiten“ zwei Stunden später wieder. Ohne Antwort innerhalb einer Stunde endet die Sitzung zum Zeitpunkt der Frage. Saßt du zwischendurch am Schreibtisch, gelten die normalen Regeln; PC-Nutzung und ein bestätigter Einsatz beenden sie wie sonst. Ist der Schreibtisch beim Start unbekannt, ändert sich nichts. Laptop, PC, Einsatz und Bürozone werden nicht verzögert.
+- Erledigte Fragen verschwinden vom Handy. Jeder Knopf gilt nur für die Sitzung, den Einsatz und die Frage, zu der seine Meldung gehört: „Stoppen“, „Sitzung verwerfen“, „Rückgängig“, die Antworten auf „Arbeitszeit beenden?“ und „Beendet (jetzt)“ ändern nichts, wenn diese Sitzung nicht mehr läuft, ein anderer Einsatz läuft oder die Frage von einer früheren Abwesenheit stammt. Dasselbe gilt für Meldungen, die eine ältere Version geschickt hat. Eine zu späte Antwort meldet „Nicht übernommen: …“.
 
 Außerdem kommen Meldungen zur Erkennung (z. B. „Grundlast geändert“), zu Bürotagen, die Rückfrage „Einsatz läuft noch?“ nach einem Neustart, Urlaubsmails, Belege der Formulare und die Berichte.
 
@@ -360,16 +361,14 @@ type: custom:arbeitszeit-detection
 
 ## Formulare
 
-Für eigene Dashboards; die Seitenleiste braucht sie nicht. Sechs Skript-Blueprints. Import: **Einstellungen → Automatisierungen & Szenen → Blueprints → Blueprint importieren** mit dem Link aus der Tabelle, dann je Blueprint ein Skript anlegen. Der Blueprint Updater hält sie über ihre `source_url` aktuell.
+Für eigene Dashboards; die Seitenleiste braucht sie nicht. Vier Skript-Blueprints. Import: **Einstellungen → Automatisierungen & Szenen → Blueprints → Blueprint importieren** mit dem Link aus der Tabelle, dann je Blueprint ein Skript anlegen. Der Blueprint Updater hält sie über ihre `source_url` aktuell.
 
 | Datei | Formular | Beleg |
 | --- | --- | --- |
 | [`abwesenheit_eintragen.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/abwesenheit_eintragen.yaml) | Abwesenheit eintragen | ja |
 | [`sitzung_nachtragen.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/sitzung_nachtragen.yaml) | Sitzung nachtragen (Ende vor Beginn: nächster Tag) | nein |
-| [`sitzung_korrigieren.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/sitzung_korrigieren.yaml) | Sitzung ändern oder löschen | ja |
 | [`saldo_korrektur.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/saldo_korrektur.yaml) | Saldo-Korrektur | nein |
 | [`gebuchte_stunden.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/gebuchte_stunden.yaml) | Gebuchte Stunden | nein |
-| [`einsatz_bearbeiten.yaml`](https://github.com/l0rdsami/ha-arbeitszeit/blob/main/blueprints/script/einsatz_bearbeiten.yaml) | Einsatz bearbeiten | ja |
 
 „Beleg“: Eine Benachrichtigung nennt, was eingetragen, geändert oder gelöscht wurde. Früher importierte Blueprints dafür aktualisieren.
 
@@ -382,7 +381,7 @@ tap_action:
   action: more-info
 ```
 
-„Sitzung korrigieren“ und „Einsatz bearbeiten“ wirken auf die in „Sitzung auswählen“ gewählte Sitzung (die letzten 14 Tage, neueste zuerst). Die Auswahl am besten als Entitäten-Karte neben die beiden Buttons setzen.
+Sitzungen ändern, löschen und Einsätze bearbeiten gehen im Panel: Tag antippen, Sitzung antippen, ändern und „Speichern“, oder „Löschen“. Hat jemand denselben Wert inzwischen anders gespeichert, speichert das Panel nichts und fragt mit beiden Werten, welcher gelten soll (etwa „Das Ende wurde inzwischen auf 15:00 geändert.“ mit „Meinen Wert speichern (14:50)“ und „15:00 übernehmen“). Das Ende eines seit Tagen offenen Einsatzes lässt sich auf jeden Tag bis heute setzen. Automatisierungen rufen die Dienste `edit_session`, `delete_session` und `edit_einsatz` auf; sie prüfen nicht auf inzwischen geänderte Werte.
 
 ## Urlaub per Mail
 
@@ -433,7 +432,6 @@ Die Entitäts-IDs hängen von der Sprache des Systems ab.
 | Abweichung gesamt | `sensor` | gebucht minus erfasst seit Saldo-Start |
 | Tracking | `switch` | an, solange eine Arbeitssitzung läuft; schaltet Start und Stopp |
 | Jetzt stoppen | `button` | beendet die laufende Arbeitssitzung |
-| Sitzung auswählen | `select` | Sitzung für [Formulare](#formulare) und Dienste |
 | Arbeitszeit | `calendar` | nur mit [Kalenderansicht](#kalender) |
 | Erkennung | `sensor` (Diagnose) | Arbeit, PC aktiv, Unbekannt, Keine Arbeit; Attribute `gruende`, `signale`, `leistung_w`, `grundlast_w` |
 | Grundlast, Schlaf-Last des PCs | `sensor` (Diagnose) | gelernte oder fixierte Werte in Watt |
@@ -443,7 +441,7 @@ Die Diagnose-Entitäten gibt es nur mit Erkennung.
 
 ### Dienste
 
-Alle heißen `arbeitszeit.<name>`. **Fett** ist Pflicht. `start_time`, `end_time`, `alarm_time` sowie `start` und `end` bei `edit_session` brauchen Datum und Uhrzeit; `start` und `end` bei `add_session` nur eine Uhrzeit. Zeiten ohne Zeitzone sind Ortszeit. `session_id` fehlt: die in „Sitzung auswählen“ gewählte Sitzung. `receipt` (Standard `false`) sendet einen Beleg.
+Alle heißen `arbeitszeit.<name>`. **Fett** ist Pflicht. `start_time`, `end_time`, `alarm_time` sowie `start` und `end` bei `edit_session` brauchen Datum und Uhrzeit; `start` und `end` bei `add_session` nur eine Uhrzeit. Zeiten ohne Zeitzone sind Ortszeit. `session_id` ist bei `edit_session`, `delete_session` und `edit_einsatz` Pflicht. `receipt` (Standard `false`) sendet einen Beleg.
 
 | Dienst | Felder | Antwort |
 | --- | --- | --- |
@@ -451,14 +449,14 @@ Alle heißen `arbeitszeit.<name>`. **Fett** ist Pflicht. `start_time`, `end_time
 | `stop` | `end_time` (jetzt) | – |
 | `discard_current` | – | – |
 | `add_session` | **`date`**, **`start`**, **`end`**, `end_date` (= `date`; über Mitternacht nötig), `kind` (`work`, `einsatz`; Standard `work`), `note` | `session_id` |
-| `edit_session` | `session_id`, `start`, `end`, `note`, `receipt`; mindestens eines von `start`, `end`, `note` | `session` |
-| `delete_session` | `session_id`, `receipt` | `session` |
+| `edit_session` | **`session_id`**, `start`, `end`, `note`, `receipt`; mindestens eines von `start`, `end`, `note` | `session` |
+| `delete_session` | **`session_id`**, `receipt` | `session` |
 | `add_absence` | **`start_date`**, **`end_date`**, **`kind`** (`urlaub`, `krank`, `gleittag`, `sonstiges`, `buerotag`), `note`, `force` (`false`), `receipt` | `created`, `skipped`, `holidays` |
 | `delete_absence` | **`date`** | – |
 | `adjust_balance` | **`hours`** (auch negativ), **`reason`**, `date` (heute) | – |
 | `set_booking` | **`date`**, **`hours`** (0 bis 24), `note` | – |
 | `delete_booking` | **`date`** | – |
-| `edit_einsatz` | `session_id`, `no_credit`, `employer_credit_hours`, `credit_next_day`, `clear_employer_credit` (`false`), `receipt`; mindestens eine Änderung, `credit_next_day` nur bei Einsätzen über 22:00 | `session` |
+| `edit_einsatz` | **`session_id`**, `no_credit`, `employer_credit_hours`, `credit_next_day`, `clear_employer_credit` (`false`), `receipt`; mindestens eine Änderung, `credit_next_day` nur bei Einsätzen über 22:00 | `session` |
 | `confirm_einsatz` | **`alarm_time`** (±2 Minuten; braucht Erkennung) | – |
 | `import_absence_mail` | **`calendar`**, `content_transfer_encoding` | `result` (`imported`, `removed`, `ignored`, `asked`, `conflict`, `invalid`), `created`, `removed` |
 | `export` | **`period`** (`this_week`, `last_week`, `this_month`, `last_month`, `this_year`, `last_year`, `custom`), `from`, `to` (bei `custom` Pflicht) | `path` |
