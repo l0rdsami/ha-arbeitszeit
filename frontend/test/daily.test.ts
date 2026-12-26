@@ -216,6 +216,7 @@ describe("against the backend of v1.1.1", () => {
   const strip = ({
     today_figures: _a,
     planned: _b,
+    booking: _c,
     ...rest
   }: Record<string, unknown>) => rest;
   it.each(["arbeitszeit-panel", "arbeitszeit-summary"])(
@@ -229,6 +230,8 @@ describe("against the backend of v1.1.1", () => {
       expect(q(el, "[data-action=start], [data-action=stop]")).not.toBeNull();
       expect(today(el)).toBeNull();
       expect(q(el, "[data-section=planned]")).toBeNull();
+      expect(q(el, "[data-action=book-week]")).toBeNull();
+      expect(q(el, "[data-booked]")).toBeNull();
     },
   );
 });

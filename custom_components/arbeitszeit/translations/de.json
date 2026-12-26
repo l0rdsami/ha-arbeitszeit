@@ -123,10 +123,10 @@
       "message": "„{value}“: Negative Stunden sind hier nicht erlaubt."
     },
     "booking_too_long": {
-      "message": "„{value}“: Eine Buchung hat höchstens 24 Stunden."
+      "message": "„{value}“: Eine Woche hat höchstens 168 Stunden."
     },
     "booking_not_found": {
-      "message": "An diesem Tag gibt es keine Buchung."
+      "message": "In dieser Woche gibt es keine Buchung."
     },
     "office_too_long": {
       "message": "„{value}“: Bürozeit hat höchstens 24 Stunden."
@@ -157,15 +157,6 @@
     },
     "employer_credit_conflict": {
       "message": "Entweder die Anrechnung des Arbeitgebers entfernen oder neue Stunden angeben, nicht beides."
-    },
-    "calendar_event_unsupported": {
-      "message": "Hier lassen sich nur Sitzungen mit Beginn und Ende bearbeiten, keine ganztägigen oder wiederkehrenden Termine."
-    },
-    "calendar_title_fixed": {
-      "message": "Der Titel eines Termins lässt sich nicht ändern: Er zeigt die Art der Sitzung."
-    },
-    "calendar_open_end": {
-      "message": "Eine laufende Sitzung hat noch kein Ende. Beende sie mit „Stopp“."
     },
     "einsatz_no_match": {
       "message": "Kein Einsatz mit Alarm zu dieser Zeit (±2 Minuten)."
@@ -377,10 +368,6 @@
         "note": {
           "name": "Notiz",
           "description": "Leer lassen, um sie zu behalten."
-        },
-        "receipt": {
-          "name": "Beleg senden",
-          "description": "Bestätigt die Änderung über das Benachrichtigungs-Skript. Die Formular-Blueprints setzen das."
         }
       }
     },
@@ -391,10 +378,6 @@
         "session_id": {
           "name": "Sitzung",
           "description": "Kennung der Sitzung."
-        },
-        "receipt": {
-          "name": "Beleg senden",
-          "description": "Bestätigt die Änderung über das Benachrichtigungs-Skript. Die Formular-Blueprints setzen das."
         }
       }
     },
@@ -421,10 +404,6 @@
         "force": {
           "name": "Trotzdem eintragen",
           "description": "Auch eintragen, wenn es an den Tagen Sitzungen gibt oder schon eine Abwesenheit besteht; eine vorhandene Abwesenheit wird ersetzt."
-        },
-        "receipt": {
-          "name": "Beleg senden",
-          "description": "Bestätigt die Änderung über das Benachrichtigungs-Skript. Die Formular-Blueprints setzen das."
         }
       }
     },
@@ -470,31 +449,27 @@
         }
       }
     },
-    "set_booking": {
-      "name": "Gebuchte Stunden eintragen",
-      "description": "Trägt die im Zeiterfassungssystem der Firma gebuchten Stunden eines Tages ein. Sie werden nur verglichen und zählen nie zum Saldo.",
+    "book_week": {
+      "name": "Woche buchen",
+      "description": "Trägt die im Zeiterfassungssystem der Firma gebuchten Stunden einer Woche ein. Sie werden nur verglichen und zählen nie zum Saldo.",
       "fields": {
         "date": {
           "name": "Datum",
-          "description": "Tag der Buchung."
+          "description": "Ein Tag der Woche."
         },
         "hours": {
           "name": "Stunden",
-          "description": "Gebuchte Stunden, z. B. 7:15, 7,25 oder 7.25."
-        },
-        "note": {
-          "name": "Notiz",
-          "description": "Optionale Notiz."
+          "description": "Gebuchte Stunden der Woche, z. B. 28:15, 28,25 oder 28.25."
         }
       }
     },
-    "delete_booking": {
-      "name": "Gebuchte Stunden löschen",
-      "description": "Entfernt die Buchung eines Tages.",
+    "delete_week_booking": {
+      "name": "Wochenbuchung löschen",
+      "description": "Entfernt die Buchung einer Woche.",
       "fields": {
         "date": {
           "name": "Datum",
-          "description": "Tag der Buchung."
+          "description": "Ein Tag der Woche."
         }
       }
     },
@@ -553,10 +528,6 @@
         "clear_employer_credit": {
           "name": "Anrechnung des Arbeitgebers entfernen",
           "description": "Entfernt die Anrechnung des Arbeitgebers wieder, damit die übliche Regel gilt."
-        },
-        "receipt": {
-          "name": "Beleg senden",
-          "description": "Bestätigt die Änderung über das Benachrichtigungs-Skript. Die Formular-Blueprints setzen das."
         }
       }
     },

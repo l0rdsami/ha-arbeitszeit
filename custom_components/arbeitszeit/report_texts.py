@@ -62,25 +62,26 @@ def monthly(data: dict) -> str:
 
 
 def _day(entry: dict) -> str:
-    day = date.fromisoformat(entry["datum"])
-    name = WEEKDAYS[day.weekday()]
-    ticked = " \N{CHECK MARK}" if entry["gebucht_h"] is not None else ""
-    if entry["laeuft"]:
-        return f"{name} läuft{ticked}"
-    hours = clock(entry["erfasst_h"])
-    if entry["buerotag"]:
-        return f"{name} (Bürotag) HO {hours}{ticked}"
-    return f"{name} {hours}{ticked}"
+    name = WEEKDAYS[date.fromisoformat(entry["datum"]).weekday()]
+    home = " (Bürotag) HO" if entry["buerotag"] else ""
+    running = " (läuft)" if entry["laeuft"] else ""
+    return f"{name}{home} {clock(entry['erfasst_h'])}{running}"
 
 
 def reminder(data: dict) -> str:
-    missing = data["days_without_booking"]
-    words = "Tag" if missing == 1 else "Tage"
-    days = DOT.join(_day(d) for d in data["days"])
-    return (
-        (f"Homeoffice-Stunden eintragen: {days}\n" if days else "")
-        + f"Woche {clock(data['week_h'])} von {clock(data['week_target_h'])} h,"
-        f" Saldo {signed(data['balance_h'])} h\n"
-        f"Gebucht {MINUS} erfasst: {signed(data['booked_diff_h'])} h"
-        f" ({missing} {words} ohne Buchung)"
-    )
+    lines = [f"Diese Woche zu buchen: {clock(data['recorded_h'])} h"]
+    if data["days"]:
+        lines.append(DOT.join(_day(d) for d in data["days"]))
+    if last := data["before"]:
+        open_h = last["recorded_h"] - (last["booked_h"] or 0)
+        lines.append(f"Vorwoche: noch {clock(open_h)} h")
+    lines.append(f"Saldo {signed(data['balance_h'])} h")
+    return "\n".join(lines)
+
+
+def clash(found: dict) -> str:
+    week = f"{date.fromisoformat(found['date']):%d.%m.}"
+    if found["stored"] is None:
+        return f"Die Buchung der Woche ab {week} wurde inzwischen entfernt."
+    stored = clock(found["stored"] / 60)
+    return f"Für die Woche ab {week} sind inzwischen {stored} h gebucht."

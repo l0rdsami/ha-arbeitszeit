@@ -40,7 +40,7 @@ from .engine import Engine, detection_signature, engine_wanted
 from .export import async_export
 from .holidays import async_fetch_year
 from .notifier import spawn_send
-from .texts import ABSENCE_LABELS, WEEKDAYS, fill, translations
+from .texts import WEEKDAYS, fill, translations
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -57,7 +57,6 @@ PICKER_DAYS = 14
 UNDO_RUNNING = timedelta(minutes=5)
 KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 NOTHING = {"created": 0, "removed": 0}
-RECEIPT_TAG = "arbeitszeit_beleg"
 TRACKER_STATUS = {
     TrackerState.WORKING: "arbeitet",
     TrackerState.AWAY: "weg",
@@ -76,9 +75,8 @@ class Summary:
     month: PeriodFigures
     balance: timedelta
     balance_incl_today: timedelta
-    booked_diff_week: timedelta
+    booked_diff_week: timedelta | None
     booked_diff_total: timedelta
-    days_without_booking: int
     week_days: list[DayFigures]
     open_session: Session | None
     needs_credit_day: list[Session]
@@ -193,11 +191,6 @@ class Runtime:
         else:
             engine.release()
         return result
-
-    def _receipt(self, receipt: bool, message: str) -> None:
-        if receipt:
-            data = {"channel": "Arbeitszeit", "tag": RECEIPT_TAG}
-            spawn_send(self.hass, self.entry, "receipt", message, data)
 
     def _created(self) -> date:
         return self._local(self.entry.created_at).date()
@@ -381,7 +374,6 @@ class Runtime:
         ledger = self.ledger(dt_util.now())
         today = ledger.today
         week_days = ledger.week_days(today)
-        missing = sum(f.day <= today and f.needs_booking for f in week_days)
         balance, balance_incl_today = ledger.balances()
         return Summary(
             today=ledger.day(today),
@@ -389,9 +381,8 @@ class Runtime:
             month=ledger.month(today),
             balance=balance,
             balance_incl_today=balance_incl_today,
-            booked_diff_week=ledger.booked_diff(week_days),
+            booked_diff_week=ledger.booked_diff(week_start(today)),
             booked_diff_total=ledger.booked_diff_total(),
-            days_without_booking=missing,
             week_days=week_days,
             open_session=self.open_work(),
             needs_credit_day=ledger.credit_questions(),
@@ -400,13 +391,25 @@ class Runtime:
             away_since=self.engine and self.engine.snapshot.away_since,
         )
 
+    def week_booking(self, ledger: Ledger, monday: date) -> dict[str, Any]:
+        def week(start: date) -> dict[str, Any]:
+            recorded, booked = ledger.week_booking(start)
+            return {
+                "week_start": start.isoformat(),
+                "recorded_h": hours(recorded),
+                "booked_h": hours(booked),
+            }
+
+        last = week(monday - timedelta(days=7))
+        open_ = round(last["recorded_h"] * 60) > round((last["booked_h"] or 0) * 60)
+        return {**week(monday), "before": last if open_ else None}
+
     def week_view(self, any_day: date) -> dict[str, Any]:
         monday = week_start(any_day)
         now = dt_util.now()
         ledger = self.ledger(now)
         absences = {a.date: a.kind.value for a in self.data.absences}
         sessions = sorted(self.data.sessions, key=lambda s: s.start)
-        notes = {b.date: b.note for b in self.data.bookings}
         names = self._holiday_names()
         figures = ledger.week_days(monday)
         asked = {s.id for s in ledger.credit_questions()}
@@ -419,8 +422,6 @@ class Runtime:
                 "einsatz_credit_h": hours(fig.credit),
                 "office_h": hours(fig.office),
                 "recorded_h": hours(fig.recorded),
-                "booked_h": hours(fig.booked),
-                "diff_h": hours(fig.diff),
                 "before_start": fig.day < start,
                 "absence": absences.get(fig.day),
                 "absence_range": self._absence_range(fig.day),
@@ -434,7 +435,6 @@ class Runtime:
                     for a in self.data.adjustments
                     if a.date == fig.day
                 ],
-                "booked_note": notes.get(fig.day),
                 "carried": [
                     {
                         "date": self._day_of(s.start),
@@ -477,15 +477,7 @@ class Runtime:
                 for a in sorted(self.data.adjustments, key=lambda a: a.date)
             ],
             "einsatz_questions": self._einsatz_questions(ledger),
-            "unbooked_before": [
-                {
-                    "date": f.day.isoformat(),
-                    "recorded_h": hours(f.recorded),
-                    "buerotag": f.buerotag,
-                }
-                for f in ledger.week_days(monday - timedelta(days=7))
-                if f.recorded > timedelta(0) and f.booked is None
-            ],
+            "booking": self.week_booking(ledger, monday),
             "totals": {
                 "worked_h": hours(total.worked),
                 "credit_h": hours(total.credit),
@@ -793,15 +785,13 @@ class Runtime:
         await self._commit(last_discard=None)
 
     @_translated
-    async def delete_session(
-        self, session_id: str, receipt: bool = False
-    ) -> dict[str, Any]:
+    async def delete_session(self, session_id: str) -> dict[str, Any]:
         current = self._session(session_id)
         label = self.label_of(current.id)
         await self._drop(current)
-        self._receipt(receipt, f"Gelöscht: {label}")
         return {"session": label}
 
+    @_translated
     async def add_session(
         self,
         date: date,
@@ -813,19 +803,13 @@ class Runtime:
     ) -> dict[str, Any]:
         begin = datetime.combine(date, start, tzinfo=self.tz)
         finish = datetime.combine(end_date or date, end, tzinfo=self.tz)
-        return {"session_id": await self.add_span(begin, finish, kind, note)}
-
-    @_translated
-    async def add_span(
-        self, start: datetime, end: datetime, kind: SessionKind, note: str
-    ) -> str:
-        begin, finish = self._aware(start), self._aware(end)
+        begin, finish = self._aware(begin), self._aware(finish)
         check.check_times(begin, finish)
         check.check_not_future(finish, dt_util.now())
         check.check_no_overlap(self.data.sessions, kind, begin, finish)
         session = Session(uuid.uuid4().hex, kind, begin, finish, note=note)
         await self._commit(sessions=[*self.data.sessions, session])
-        return session.id
+        return {"session_id": session.id}
 
     def _retimed(
         self,
@@ -934,7 +918,6 @@ class Runtime:
         start: datetime | None = None,
         end: datetime | None = None,
         note: str | None = None,
-        receipt: bool = False,
     ) -> dict[str, Any]:
         current = self._session(session_id)
         if start is None and end is None and note is None:
@@ -943,15 +926,12 @@ class Runtime:
         retime = self._retimes(start, end, note)
         edited = self._retimed(current, start, end, note) if retime else current
         await self._store_edit(current, edited, finish)
-        if any(x.id == edited.id for x in self.data.sessions):
-            label = self.label_of(edited.id)
-            self._receipt(receipt, f"Geändert: {label}")
-        else:
-            label = self._label(replace(edited, end=finish))
-            self._receipt(
-                receipt,
-                f"Einsatz beendet und nicht behalten, die Tage sind frei: {label}",
-            )
+        kept = any(x.id == edited.id for x in self.data.sessions)
+        label = (
+            self.label_of(edited.id)
+            if kept
+            else self._label(replace(edited, end=finish))
+        )
         return {"session": label}
 
     def _stamp(self, moment: datetime | None) -> str:
@@ -1088,7 +1068,6 @@ class Runtime:
         kind: AbsenceKind,
         note: str = "",
         force: bool = False,
-        receipt: bool = False,
     ) -> dict[str, Any]:
         days, skipped = self._split(start_date, end_date, kind)
         if not days:
@@ -1113,14 +1092,6 @@ class Runtime:
             for d in skipped
             if d in holidays and scheduled_minutes(d, self._schedules) > 0
         ]
-        text = f"{ABSENCE_LABELS[kind]}: {len(created)} "
-        text += "Tag" if len(created) == 1 else "Tage"
-        text += " eingetragen"
-        if free:
-            word = "Feiertag" if len(free) == 1 else "Feiertage"
-            days = ", ".join(d.strftime("%d.%m.") for d in free)
-            text += f" ({word} {days} übersprungen)"
-        self._receipt(receipt, text)
         return {
             "created": len(created),
             "skipped": [d.isoformat() for d in skipped],
@@ -1232,56 +1203,50 @@ class Runtime:
         await self._commit(adjustments=[a for a in self.data.adjustments if a.id != id])
         return {}
 
+    def _minutes(self, text: str) -> int:
+        minutes = check.parse_hours(text)
+        check.check_booking_minutes(minutes, text)
+        return minutes
+
+    async def _set_weeks(self, changed: dict[date, int | None]) -> None:
+        notes = {b.date: b.note for b in self.data.bookings}
+        kept = [b for b in self.data.bookings if b.date not in changed]
+        added = [
+            Booking(monday, minutes, notes.get(monday, ""))
+            for monday, minutes in changed.items()
+            if minutes is not None
+        ]
+        await self._commit(bookings=sorted([*kept, *added], key=lambda b: b.date))
+
     @_translated
-    async def set_booking(
-        self, date: date, hours: str, note: str = ""
-    ) -> dict[str, Any]:
-        minutes = check.parse_hours(hours)
-        check.check_booking_minutes(minutes, hours)
-        booking = Booking(date, minutes, note)
-        kept = [b for b in self.data.bookings if b.date != date]
-        await self._commit(bookings=sorted([*kept, booking], key=lambda b: b.date))
+    async def book_week(self, date: date, hours: str) -> dict[str, Any]:
+        await self._set_weeks({week_start(date): self._minutes(hours)})
         return {}
 
     @_translated
-    async def save_bookings(
-        self, bookings: list[dict[str, Any]]
+    async def save_weeks(
+        self, weeks: list[dict[str, Any]]
     ) -> list[dict[str, Any]] | None:
-        stored = {b.date: b for b in self.data.bookings}
-        clashes = [
-            {"date": item["date"].isoformat(), "stored": found}
-            for item in bookings
-            if (
-                found := stored[item["date"]].minutes
-                if item["date"] in stored
-                else None
-            )
-            != item["shown"]
-        ]
+        stored = {b.date: b.minutes for b in self.data.bookings}
+        clashes, changed = [], {}
+        for item in weeks:
+            monday, text = week_start(item["date"]), item["hours"].strip()
+            minutes = self._minutes(text) if text else None
+            found = stored.get(monday)
+            if found not in (item["shown"], minutes):
+                clashes.append({"date": monday.isoformat(), "stored": found})
+            changed[monday] = minutes
         if clashes:
             return clashes
-        changed: dict[date, Booking | None] = {}
-        for item in bookings:
-            text = item["hours"].strip()
-            minutes = check.parse_hours(text) if text else None
-            if minutes is not None:
-                check.check_booking_minutes(minutes, text)
-            old = stored.get(item["date"])
-            changed[item["date"]] = (
-                None
-                if minutes is None
-                else Booking(item["date"], minutes, old.note if old else "")
-            )
-        kept = [b for b in self.data.bookings if b.date not in changed]
-        added = [b for b in changed.values() if b is not None]
-        await self._commit(bookings=sorted([*kept, *added], key=lambda b: b.date))
+        await self._set_weeks(changed)
         return None
 
     @_translated
-    async def delete_booking(self, date: date) -> dict[str, Any]:
-        if all(b.date != date for b in self.data.bookings):
+    async def delete_week_booking(self, date: date) -> dict[str, Any]:
+        monday = week_start(date)
+        if all(b.date != monday for b in self.data.bookings):
             raise ValidationError("booking_not_found")
-        await self._commit(bookings=[b for b in self.data.bookings if b.date != date])
+        await self._set_weeks({monday: None})
         return {}
 
     def office_missing(self, day: date) -> bool:
@@ -1320,7 +1285,9 @@ class Runtime:
         new: bool = True,
     ) -> dict[str, Any]:
         minutes = check.parse_hours(hours)
-        check.check_booking_minutes(minutes, hours, "office_too_long")
+        check.check_booking_minutes(
+            minutes, hours, "office_too_long", check.MAX_OFFICE_MINUTES
+        )
         kinds = {a.date: a.kind for a in self.data.absences}
         if replaces and kinds.get(date) not in (None, replaces):
             raise ValidationError("absence_exists", days=date.strftime("%d.%m.%Y"))
@@ -1370,7 +1337,6 @@ class Runtime:
         employer_credit_hours: str | None = None,
         credit_next_day: bool | None = None,
         clear_employer_credit: bool = False,
-        receipt: bool = False,
     ) -> dict[str, Any]:
         current = self._session(session_id)
         edited = self._recredited(
@@ -1382,5 +1348,4 @@ class Runtime:
         )
         await self._commit(sessions=self._replaced(edited))
         label = self.label_of(current.id)
-        self._receipt(receipt, f"Einsatz geändert: {label}")
         return {"session": label}

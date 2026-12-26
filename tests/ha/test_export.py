@@ -49,13 +49,13 @@ async def test_the_file_is_in_the_media_folder_and_named_after_the_range(
 async def test_the_same_period_overwrites_its_file(hass, hass_storage, freezer, media):
     await month(hass, hass_storage, freezer)
     first = await export(hass, "this_month")
-    await call(hass, "set_booking", date="2026-12-11", hours="3,5")
+    await call(hass, "adjust_balance", hours="2,75", reason="synthetic")
 
     second = await export(hass, "this_month")
 
     assert second == first
     last = parsed(second["path"])[-1]
-    assert last[-2:] == ["3,50", "-0,50"]
+    assert "2,75" in last
     assert len(list((media / "arbeitszeit").iterdir())) == 1
 
 

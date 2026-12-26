@@ -1,3 +1,6 @@
+from dataclasses import replace
+from datetime import timedelta
+
 import pytest
 
 from custom_components.arbeitszeit.core.model import Absence, AbsenceKind, Booking
@@ -112,12 +115,11 @@ def test_the_booking_is_compared_with_the_home_work_only():
     led = ledger(
         [work(WED, 8, 10)],
         absences=[office(WED, 300)],
-        bookings=[Booking(WED, 120)],
+        bookings=[Booking(MON, 120)],
         now=SAT_NOON,
     )
 
-    assert led.day(WED).diff == h(0)
-    assert led.booked_diff(led.week_days(MON)) == h(0)
+    assert led.booked_diff(MON) == h(0)
 
 
 @pytest.mark.parametrize(("booked", "diff"), [(90, -h(0.5)), (150, h(0.5))])
@@ -125,51 +127,22 @@ def test_a_booking_over_or_under_the_home_work_shows_the_difference(booked, diff
     led = ledger(
         [work(WED, 8, 10)],
         absences=[office(WED, 300)],
-        bookings=[Booking(WED, booked)],
+        bookings=[Booking(MON, booked)],
         now=SAT_NOON,
     )
 
-    assert led.day(WED).diff == diff
+    assert led.booked_diff(MON) == diff
 
 
 def test_a_booking_on_a_buerotag_without_hours_compares_with_the_work_as_before():
     led = ledger(
         [work(WED, 8, 10)],
         absences=[absence(WED, AbsenceKind.BUEROTAG)],
-        bookings=[Booking(WED, 90)],
+        bookings=[Booking(MON, 90)],
         now=SAT_NOON,
     )
 
-    assert led.day(WED).diff == -h(0.5)
-
-
-def test_home_work_is_what_is_left_after_the_office_hours():
-    day = ledger([work(WED, 8, 10)], absences=[office(WED, 300)], now=SAT_NOON).day(WED)
-
-    assert day.home == h(2)
-
-
-def test_a_buerotag_with_hours_and_no_home_work_needs_no_booking():
-    led = ledger(absences=[office(WED, 420)], now=SAT_NOON)
-
-    assert not led.day(WED).needs_booking
-
-
-@pytest.mark.parametrize(
-    ("sessions", "absences", "needs"),
-    [
-        ([work(WED, 8, 10)], [office(WED, 300)], True),
-        ([work(WED, 8, 10)], [absence(WED, AbsenceKind.BUEROTAG)], True),
-        ([], [absence(WED, AbsenceKind.BUEROTAG)], False),
-        ([], [], False),
-        ([], [absence(WED, AbsenceKind.URLAUB)], False),
-        ([], [absence(WED, AbsenceKind.GLEITTAG)], False),
-    ],
-)
-def test_which_days_need_a_booking(sessions, absences, needs):
-    day = ledger(sessions, absences=absences, now=SAT_NOON).day(WED)
-
-    assert day.needs_booking is needs
+    assert led.booked_diff(MON) == -h(0.5)
 
 
 def test_the_export_row_of_a_buerotag_with_hours_counts_in_the_balance():
@@ -179,3 +152,15 @@ def test_the_export_row_of_a_buerotag_with_hours_counts_in_the_balance():
 
     assert [r.balance for r in rows] == [-h(14), -h(21)]
     assert rows[0].figures.office == h(6)
+
+
+@pytest.mark.parametrize(("seconds", "minutes"), [(29, 1684), (30, 1685), (31, 1685)])
+def test_the_hours_to_book_are_whole_minutes_with_half_a_minute_up(seconds, minutes):
+    session = work(WED, 0, 1)
+    session = replace(
+        session, end=session.start + timedelta(minutes=1684, seconds=seconds)
+    )
+    led = ledger([session], bookings=[Booking(MON, minutes)], now=SAT_NOON)
+
+    assert led.week_booking(MON)[0] == timedelta(minutes=minutes)
+    assert led.booked_diff(MON) == timedelta(0)

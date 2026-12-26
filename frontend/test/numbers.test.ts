@@ -356,33 +356,6 @@ describe("removing absences", () => {
 
 describe("hours fields", () => {
   const preview = (el: Panel) => q(el, "[data-preview]");
-  it("shows a decimal booking as hours and minutes while typing", async () => {
-    const { el } = await mount(week());
-    await open(el);
-    await press(el, "[data-action=add]");
-    await press(el, "[data-action=add-booking]");
-    expect(preview(el)).toBeNull();
-    type(el, "hours", "7,45");
-    await settle(el);
-    expect(t(preview(el))).toBe("= 7:27 h");
-    type(el, "hours", "7:27");
-    await settle(el);
-    expect(preview(el)).toBeNull();
-    type(el, "hours", "abc");
-    await settle(el);
-    expect(preview(el)).toBeNull();
-  });
-  it("sends what was typed for the backend to read", async () => {
-    const { el, hass } = await mount(week());
-    await open(el);
-    await press(el, "[data-action=add]");
-    await press(el, "[data-action=add-booking]");
-    type(el, "hours", "7,45");
-    await press(el, "[data-action=save]");
-    expect(calls(hass)).toEqual([
-      ["set_booking", { date: "2026-12-09", hours: "7,45", note: "" }],
-    ]);
-  });
   it("shows the employer's hours of an Einsatz", async () => {
     const call = session("e1", { kind: "einsatz", date: "2026-12-09" });
     const { el } = await mount(week({ 2: { sessions: [call] } }));
@@ -407,8 +380,8 @@ describe("saved and refused", () => {
     const { el } = await mount(week());
     await open(el);
     await press(el, "[data-action=add]");
-    await press(el, "[data-action=add-booking]");
-    type(el, "hours", "7:00");
+    await press(el, "[data-action=add-office]");
+    type(el, "office", "7:00");
     await press(el, "[data-action=save]");
     const shown = status(el).filter((n) => n.textContent!.trim());
     expect(shown.map((n) => t(n).trim())).toEqual(["Gespeichert"]);
@@ -755,18 +728,6 @@ describe("reviewed details", () => {
     expect(t(q(el, "[data-einsatz-question=n1]"))).toContain(
       "Einsatz Di 30.12.2025 21:30–23:20 anrechnen?",
     );
-  });
-  it("shows no preview for a booking over 24 hours", async () => {
-    const { el } = await mount(week());
-    await open(el);
-    await press(el, "[data-action=add]");
-    await press(el, "[data-action=add-booking]");
-    type(el, "hours", "25,5");
-    await settle(el);
-    expect(q(el, "[data-preview]")).toBeNull();
-    type(el, "hours", "7,45");
-    await settle(el);
-    expect(t(q(el, "[data-preview]"))).toContain("= 7:27 h");
   });
 });
 

@@ -49,8 +49,6 @@ def _week_days(s: Summary) -> list[dict[str, Any]]:
             "buero_h": h(d.office),
             "einsatz_angerechnet_h": h(d.credit),
             "soll_h": h(d.target),
-            "gebucht_h": h(d.booked),
-            "abweichung_h": h(d.diff),
         }
         for d in s.week_days
     ]
@@ -110,11 +108,7 @@ DESCRIPTIONS = [
         lambda s: h(s.week.credited),
         lambda s: {"tage": _week_days(s)},
     ),
-    _hours_description(
-        "booked_diff_week",
-        lambda s: h(s.booked_diff_week),
-        lambda s: {"tage_ohne_buchung": s.days_without_booking},
-    ),
+    _hours_description("booked_diff_week", lambda s: h(s.booked_diff_week)),
     _hours_description("booked_diff_total", lambda s: h(s.booked_diff_total)),
 ]
 

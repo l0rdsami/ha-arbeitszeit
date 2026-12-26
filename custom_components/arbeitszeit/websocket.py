@@ -185,8 +185,8 @@ async def ws_save_session(hass: HomeAssistant, runtime: Runtime, msg: dict) -> d
 
 @_command(
     {
-        vol.Required("type"): "arbeitszeit/save_bookings",
-        vol.Required("bookings"): vol.All(
+        vol.Required("type"): "arbeitszeit/save_weeks",
+        vol.Required("weeks"): vol.All(
             [
                 {
                     vol.Required("date"): cv.date,
@@ -194,12 +194,12 @@ async def ws_save_session(hass: HomeAssistant, runtime: Runtime, msg: dict) -> d
                     vol.Required("shown"): vol.Any(None, _whole),
                 }
             ],
-            vol.Length(max=21),
+            vol.Length(max=2),
         ),
     }
 )
-async def ws_save_bookings(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
-    conflicts = await runtime.save_bookings(msg["bookings"])
+async def ws_save_weeks(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+    conflicts = await runtime.save_weeks(msg["weeks"])
     return {"conflicts": conflicts} if conflicts else {}
 
 
@@ -290,7 +290,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_answer_question,
         ws_set_break,
         ws_save_session,
-        ws_save_bookings,
+        ws_save_weeks,
         ws_confirm_session,
         ws_subscribe,
         ws_summary,

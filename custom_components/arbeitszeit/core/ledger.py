@@ -45,7 +45,6 @@ class DayFigures(PeriodFigures):
     day: date
     einsatz: timedelta
     excluded: bool
-    booked: timedelta | None = None
     flex: bool = False
     buerotag: bool = False
     office: timedelta | None = None
@@ -55,24 +54,8 @@ class DayFigures(PeriodFigures):
         return self.worked - (self.office or ZERO)
 
     @property
-    def diff(self) -> timedelta | None:
-        if self.booked is None:
-            return None
-        return self.booked - (self.home if self.buerotag else self.credited)
-
-    @property
     def recorded(self) -> timedelta:
         return self.home if self.buerotag else self.credited
-
-    @property
-    def bookable(self) -> bool:
-        if self.buerotag:
-            return self.home > ZERO
-        return bool((self.target and not self.flex) or self.worked)
-
-    @property
-    def needs_booking(self) -> bool:
-        return self.booked is None and self.recorded > ZERO
 
 
 @dataclass(frozen=True)
@@ -366,7 +349,6 @@ class Ledger:
             credit=sum((c for _, c in self._shares(calls, target, worked)), ZERO),
             excluded=self._absences.get(day) is AbsenceKind.BUEROTAG
             and day not in self._office,
-            booked=self._bookings.get(day),
             flex=self._absences.get(day) is AbsenceKind.GLEITTAG,
             buerotag=self._absences.get(day) is AbsenceKind.BUEROTAG,
             office=self._office.get(day),
@@ -453,12 +435,17 @@ class Ledger:
             )
         return rows
 
-    @staticmethod
-    def booked_diff(days: Iterable[DayFigures]) -> timedelta:
-        return sum((f.diff for f in days if f.diff is not None), ZERO)
+    def week_booking(self, monday: date) -> tuple[timedelta, timedelta | None]:
+        recorded = sum((f.recorded for f in self.week_days(monday)), ZERO)
+        minutes = int(recorded / timedelta(minutes=1) + 0.5)
+        return timedelta(minutes=minutes), self._bookings.get(monday)
+
+    def booked_diff(self, monday: date) -> timedelta | None:
+        recorded, booked = self.week_booking(monday)
+        return None if booked is None else booked - recorded
 
     def booked_diff_total(self) -> timedelta:
-        start, today = self._base.start_date, self.today
-        return self.booked_diff(
-            self.day(d) for d in self._bookings if start <= d <= today
+        start, today = week_start(self._base.start_date), self.today
+        return sum(
+            (self.booked_diff(m) for m in self._bookings if start <= m <= today), ZERO
         )

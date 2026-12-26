@@ -107,7 +107,12 @@ class Reporter:
             found.append(("daily", day, "arbeitszeit_report", self._daily(day, ledger)))
         if (week := self._reminder_week(now, sent, ledger)) is not None:
             found.append(
-                ("reminder", week, "arbeitszeit_booking_reminder", self._reminder(week))
+                (
+                    "reminder",
+                    week,
+                    "arbeitszeit_booking_reminder",
+                    self._reminder(week, ledger),
+                )
             )
         month = _month(_last_month(now.date()))
         if now.day == 1 and now.time() >= MONTHLY_AT and sent.monthly != month:
@@ -202,28 +207,26 @@ class Reporter:
             ),
         }
 
-    def _reminder(self, week: str) -> dict[str, Any]:
-        summary = self.runtime.summary
-        today = summary.today.day
-        running = summary.open_session is not None
+    def _reminder(self, week: str, ledger) -> dict[str, Any]:
+        running = self.runtime.open_work() is not None
+        days = ledger.week_days(ledger.today)
+        total = ledger.period(days)
         return {
             "week": week,
             "days": [
                 {
                     "datum": f.day.isoformat(),
                     "erfasst_h": hours(f.recorded),
-                    "gebucht_h": hours(f.booked),
                     "buerotag": f.buerotag,
-                    "laeuft": running and f.day == today,
+                    "laeuft": running and f.day == ledger.today,
                 }
-                for f in summary.week_days
-                if f.day <= today and (f.recorded or f.booked is not None)
+                for f in days
+                if f.day <= ledger.today and f.recorded
             ],
-            "week_h": hours(summary.week.credited),
-            "week_target_h": hours(summary.week.target),
-            "balance_h": hours(summary.balance),
-            "booked_diff_h": hours(summary.booked_diff_week),
-            "days_without_booking": summary.days_without_booking,
+            "week_h": hours(total.credited),
+            "week_target_h": hours(total.target),
+            "balance_h": hours(ledger.balances()[0]),
+            **self.runtime.week_booking(ledger, week_start(ledger.today)),
         }
 
     async def _attach_csv(self, payload: dict[str, Any]) -> None:

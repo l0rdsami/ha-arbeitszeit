@@ -224,10 +224,13 @@ export const viewStyles = css`
     color: var(--secondary-text-color);
   }
   .booking .name {
-    min-width: 72px;
+    min-width: 130px;
   }
   .booking .meta {
     min-width: 180px;
+  }
+  .booked {
+    margin: -4px 12px 8px;
   }
   .hours {
     display: flex;

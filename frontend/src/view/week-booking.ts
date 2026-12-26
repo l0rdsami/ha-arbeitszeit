@@ -1,163 +1,149 @@
 import { defineElement } from "../boot";
-import { html } from "lit";
+import { html, nothing } from "lit";
 import { hourMinutes } from "../logic/edit";
-import {
-  formatDay,
-  formatHours,
-  weekdayIndex,
-  weekdayName,
-  weekdayShort,
-} from "../logic/format";
-import type { WeekData } from "../types";
+import { formatDay, formatHours } from "../logic/format";
+import type { Booking, WeekTotal } from "../types";
 import { FormElement, button, errorBox, hoursField } from "./form";
-interface Row {
-  date: string;
+interface Field {
+  week: string;
+  name: string;
   recorded: number;
   booked: number | null;
-  earlier: boolean;
-  buerotag: boolean;
+  value: string;
 }
 interface Clash {
   date: string;
   stored: number | null;
-  mine: string;
 }
-const minutesOf = (row: Row) =>
-  row.booked === null ? null : Math.round(row.booked * 60);
-const shownText = (row: Row) =>
-  row.booked === null ? "" : formatHours(row.booked);
-const mineText = (text: string) => {
-  const minutes = text === "" ? null : hourMinutes(text);
-  return minutes === null ? text || "keine Buchung" : formatHours(minutes / 60);
-};
-const storedText = (minutes: number | null) =>
+const minutesOf = (hours: number | null) =>
+  hours === null ? null : Math.round(hours * 60);
+const textOf = (hours: number | null) =>
+  hours === null ? "" : formatHours(hours);
+const named = (minutes: number | null) =>
   minutes === null ? "keine Buchung" : formatHours(minutes / 60);
+const field = (name: string, total: WeekTotal): Field => ({
+  week: total.week_start,
+  name,
+  recorded: total.recorded_h,
+  booked: total.booked_h,
+  value: textOf(total.booked_h),
+});
 export class WeekBooking extends FormElement {
   static properties = {
     ...FormElement.properties,
-    week: { attribute: false },
+    booking: { attribute: false },
     _fields: { state: true },
     _clashes: { state: true },
   };
-  declare week: WeekData;
-  declare private _fields: Record<string, string>;
+  declare booking: Booking;
+  declare private _fields: Field[];
   declare private _clashes: Clash[];
-  private _shown: Record<string, number | null> = {};
+  private _typed = false;
   constructor() {
     super();
-    this._fields = {};
+    this._fields = [];
     this._clashes = [];
   }
   get dirty() {
-    return Object.keys(this._fields).length > 0;
+    return this._typed;
   }
-  private _known: Record<string, Row> = {};
-  private _rows(): Row[] {
-    const rows = this._current();
-    for (const row of rows) this._known[row.date] = row;
-    const gone = Object.keys(this._fields)
-      .filter((date) => !rows.some((row) => row.date === date))
-      .map((date) => this._known[date]);
-    return [...rows, ...gone].sort((a, b) => (a.date < b.date ? -1 : 1));
+  willUpdate() {
+    const first = this._fields[0]?.week;
+    if (first && (this._typed || first === this.booking.week_start)) return;
+    const { before } = this.booking;
+    this._fields = [
+      field("Woche", this.booking),
+      ...(before ? [field("Vorwoche", before)] : []),
+    ];
   }
-  private _current(): Row[] {
-    const earlier = this.week.unbooked_before.map((d) => ({
-      date: d.date,
-      recorded: d.recorded_h,
-      booked: null,
-      earlier: true,
-      buerotag: d.buerotag,
-    }));
-    const days = this.week.days
-      .filter((d) => d.recorded_h > 0 || d.booked_h !== null)
-      .map((d) => ({
-        date: d.date,
-        recorded: d.recorded_h,
-        booked: d.booked_h,
-        earlier: false,
-        buerotag: d.absence === "buerotag",
-      }));
-    return [...earlier, ...days];
-  }
-  private _value(row: Row) {
-    return this._fields[row.date] ?? shownText(row);
-  }
-  private _set(row: Row, value: string) {
-    if (!(row.date in this._shown)) this._shown[row.date] = minutesOf(row);
-    this._fields = { ...this._fields, [row.date]: value };
-  }
-  private _take() {
-    for (const row of this._rows())
-      if (row.date < this.week.today && this._value(row).trim() === "")
-        this._set(row, formatHours(row.recorded));
-  }
-  private _changes() {
-    return this._rows().filter((row) => {
-      const typed = this._fields[row.date];
-      return typed !== undefined && typed.trim() !== shownText(row);
-    });
+  private _update(week: string, change: Partial<Field>) {
+    this._fields = this._fields.map((f) =>
+      f.week === week ? { ...f, ...change } : f,
+    );
   }
   private async _save() {
-    const items: { date: string; hours: string; shown: number | null }[] = [];
-    for (const row of this._changes()) {
-      const hours = this._fields[row.date].trim();
+    const weeks: { date: string; hours: string; shown: number | null }[] = [];
+    for (const f of this._fields) {
+      const hours = f.value.trim();
+      if (hours === textOf(f.booked)) continue;
       const minutes = hours === "" ? 0 : hourMinutes(hours);
-      if (minutes === null || minutes < 0 || minutes > 1440)
-        return (this._error = `${weekdayName(row.date)}: „${hours}“ ist keine gültige Stundenangabe (z. B. 7:30 oder 7,5, höchstens 24:00).`);
-      const shown = this._shown[row.date] ?? minutesOf(row);
-      items.push({ date: row.date, hours, shown });
+      if (minutes === null || minutes < 0 || minutes > 168 * 60)
+        return (this._error = `${f.name}: „${hours}“ ist keine gültige Stundenangabe (z. B. 28:15 oder 28,25, höchstens 168:00).`);
+      weeks.push({ date: f.week, hours, shown: minutesOf(f.booked) });
     }
-    if (!items.length) return (this._error = "Nichts geändert.");
-    let answer: { conflicts?: { date: string; stored: number | null }[] } = {};
+    if (!weeks.length) return this.emit("az-done", "");
+    let answer: { conflicts?: Clash[] } = {};
     const saved = await this.send(async () => {
       answer = await this.hass!.callWS({
-        type: "arbeitszeit/save_bookings",
-        bookings: items,
+        type: "arbeitszeit/save_weeks",
+        weeks,
       });
     });
     if (!saved) return this.emit("az-changed");
-    if (answer.conflicts?.length)
-      this._clashes = answer.conflicts.map((c) => ({
-        ...c,
-        mine: (this._fields[c.date] ?? "").trim(),
-      }));
+    if (answer.conflicts?.length) this._clashes = answer.conflicts;
     else this.emit("az-done", "Gespeichert");
   }
   private async _resolve(clash: Clash, mine: boolean) {
-    this._shown[clash.date] = clash.stored;
+    const booked = clash.stored === null ? null : clash.stored / 60;
+    this._update(
+      clash.date,
+      mine ? { booked } : { booked, value: textOf(booked) },
+    );
     this._clashes = this._clashes.filter((c) => c !== clash);
-    if (!mine) {
-      const fields = { ...this._fields };
-      delete fields[clash.date];
-      this._fields = fields;
-      this.emit("az-changed");
-    }
-    if (mine && !this._clashes.length) await this._save();
+    if (!mine) this.emit("az-changed");
+    else if (!this._clashes.length) await this._save();
   }
   private _renderClash(clash: Clash) {
-    const stored = storedText(clash.stored);
+    const typed = this._fields.find((f) => f.week === clash.date)!.value.trim();
+    const mine = typed === "" ? null : hourMinutes(typed);
+    const stored = named(clash.stored);
     return html`<div class="conflict" role="alert" data-conflict=${clash.date}>
       <p>
-        Die Buchung für ${weekdayName(clash.date)} wurde inzwischen auf
+        Die Buchung der Woche ab ${formatDay(clash.date)} wurde inzwischen auf
         ${stored} geändert.
       </p>
       <div class="actions">
-        ${button("keep-mine", `Meinen Wert speichern (${mineText(clash.mine)})`, () => this._resolve(clash, true), "primary")}
+        ${button("keep-mine", `Meinen Wert speichern (${named(mine)})`, () => this._resolve(clash, true), "primary")}
         ${button("take-stored", `${stored} übernehmen`, () => this._resolve(clash, false))}
       </div>
     </div>`;
   }
-  private _renderRow(row: Row) {
-    const what = row.buerotag ? "Bürotag, Homeoffice" : "erfasst";
-    return html`<div class="line booking" data-booking=${row.date}>
-      <span class="name"
-        >${weekdayShort(weekdayIndex(row.date))} ${formatDay(row.date)}</span
-      >
+  private _fill(f: Field) {
+    this._typed = true;
+    this.dispatchEvent(new Event("input"));
+    this._update(f.week, { value: formatHours(f.recorded) });
+  }
+  private _renderField(f: Field) {
+    const recorded = minutesOf(f.recorded);
+    return html`<div class="line booking" data-booking=${f.week}>
+      <span class="name">${f.name} ab ${formatDay(f.week)}</span>
       <span class="meta"
-        >${row.earlier ? "Vorwoche · " : ""}${what}
-        ${formatHours(row.recorded)}&nbsp;h</span
+        >erfasst
+        ${formatHours(f.recorded)}&nbsp;h${
+          f.booked === null
+            ? nothing
+            : ` · gebucht ${formatHours(f.booked)}\u00a0h (leer = entfernen)`
+        }</span
       >
-      ${hoursField(`hours-${row.date}`, "Gebucht", this._value(row), (value) => this._set(row, value), { placeholder: "7:00", aria: `Gebucht für ${weekdayName(row.date)}, ${formatDay(row.date)}` })}
+      ${
+        recorded && recorded !== minutesOf(f.booked)
+          ? button(
+              "take-recorded",
+              `${formatHours(f.recorded)} übernehmen`,
+              () => this._fill(f),
+            )
+          : nothing
+      }
+      ${hoursField(
+        `hours-${f.week}`,
+        "Gebucht",
+        f.value,
+        (value) => {
+          this._typed = true;
+          this._update(f.week, { value });
+        },
+        { aria: `Gebucht in der Woche ab ${formatDay(f.week)}` },
+      )}
     </div>`;
   }
   render() {
@@ -169,11 +155,8 @@ export class WeekBooking extends FormElement {
         void this._save();
       }}
     >
-      ${this._rows().map((row) => this._renderRow(row))}
-      <div class="actions">
-        ${button("take-recorded", "Erfasste Stunden übernehmen", () => this._take())}
-      </div>
-      ${errorBox(this._error)} ${this._clashes.map((c) => this._renderClash(c))}
+      ${this._fields.map((f) => this._renderField(f))} ${errorBox(this._error)}
+      ${this._clashes.map((c) => this._renderClash(c))}
       <div class="actions">
         <button type="submit" class="primary" data-action="save">
           Speichern

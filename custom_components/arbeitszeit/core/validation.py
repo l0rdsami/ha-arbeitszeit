@@ -25,7 +25,8 @@ class ValidationError(Exception):
         self.placeholders = placeholders
 
 
-MAX_BOOKING_MINUTES = 24 * 60
+MAX_BOOKING_MINUTES = 168 * 60
+MAX_OFFICE_MINUTES = 24 * 60
 
 
 def parse_hours(text: str, *, allow_negative: bool = False) -> int:
@@ -49,9 +50,12 @@ def parse_hours(text: str, *, allow_negative: bool = False) -> int:
 
 
 def check_booking_minutes(
-    minutes: int, text: str, key: str = "booking_too_long"
+    minutes: int,
+    text: str,
+    key: str = "booking_too_long",
+    limit: int = MAX_BOOKING_MINUTES,
 ) -> None:
-    if minutes > MAX_BOOKING_MINUTES:
+    if minutes > limit:
         raise ValidationError(key, value=text)
 
 

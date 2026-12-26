@@ -1,8 +1,6 @@
 from .._mail import invite
 from ._detect import at, exactly, run_to, setup_detection
 from ._helpers import move_to, setup
-from ._store_data import KEY, file_of
-from .test_blueprints import holidays, run_form
 from .test_einsatz_runtime import asked_after_restart, pushes
 from .test_live_mode import (
     QUESTION_TAG,
@@ -109,25 +107,13 @@ async def test_reports_reminder_and_refused_booking_open_the_panel(
     await reply(hass, "ARBEITSZEIT_BOOKING_2026-11-30", "viel")
 
     messages = [v(c)["message"] for c in phone]
-    assert any(m.startswith("Nicht übernommen für") for m in messages)
+    assert any(m.startswith("Nicht übernommen:") for m in messages)
     assert {v(c)["data"]["tag"] for c in phone} == {
         "arbeitszeit_bericht",
         "arbeitszeit_monatsbericht",
         "arbeitszeit_erinnerung",
     }
     opens_the_panel(phone)
-
-
-async def test_a_form_receipt_opens_the_panel(hass, hass_storage, freezer):
-    hass_storage[KEY] = file_of(holidays())
-    await setup(hass, freezer, options=ON)
-    phone = phone_of(hass)
-
-    await run_form(
-        hass, "abwesenheit_eintragen", art="krank", von="2026-12-08", bis="2026-12-08"
-    )
-
-    opens_the_panel(exactly(phone, 1))
 
 
 async def test_a_mail_message_opens_the_panel_and_its_clear_does_not(

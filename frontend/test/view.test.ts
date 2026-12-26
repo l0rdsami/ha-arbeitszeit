@@ -126,10 +126,10 @@ describe("the timeline", () => {
   });
 });
 describe("the day rows", () => {
-  it("shows credited time, difference, absence and booked hours", async () => {
+  it("shows credited time, difference and absence", async () => {
     const { el } = await mount(
       weekWith({
-        0: { worked_h: 5, einsatz_credit_h: 1, booked_h: 6.25, diff_h: 0.25 },
+        0: { worked_h: 5, einsatz_credit_h: 1 },
         1: { absence: "urlaub", target_h: 0 },
         2: { worked_h: 2 },
       }),
@@ -138,7 +138,6 @@ describe("the day rows", () => {
     expect(monday).toContain("Mo 7.");
     expect(monday).toContain("6:00");
     expect(monday).toContain("−1:00");
-    expect(monday).toContain("Gebucht 6:15 (+0:15)");
     expect(t(q(el, '[data-day="2026-12-08"]'))).toContain("Urlaub");
     const today = t(q(el, '[data-day="2026-12-09"]'));
     expect(today).toContain("2:00");
@@ -409,7 +408,6 @@ describe("entering something for a day", () => {
   });
   it.each([
     ["work", "add_session", { start: "08:00", end: "09:00" }],
-    ["booking", "set_booking", { hours: "7:15" }],
     ["absence", "add_absence", {}],
   ])(
     "shows the refusal of the %s form and keeps it",
@@ -460,27 +458,6 @@ describe("entering something for a day", () => {
     expect(calls(hass)).toEqual([]);
     await press(el, "[data-action=confirm-remove]");
     expect(calls(hass)).toEqual([["delete_absence", { date: "2026-12-09" }]]);
-  });
-  it("changes booked hours without losing their note", async () => {
-    const { el, hass } = await entry(
-      "booking",
-      weekWith({ 2: { booked_h: 6.5, booked_note: "Portal" } }),
-    );
-    expect(input(el, "hours").value).toBe("6:30");
-    type(el, "hours", "7:00");
-    await press(el, "[data-action=save]");
-    expect(calls(hass)).toEqual([
-      ["set_booking", { date: "2026-12-09", hours: "7:00", note: "Portal" }],
-    ]);
-  });
-  it("removes booked hours after a confirmation", async () => {
-    const { el, hass } = await entry(
-      "booking",
-      weekWith({ 2: { booked_h: 6.5 } }),
-    );
-    await press(el, "[data-action=remove]");
-    await press(el, "[data-action=confirm-remove]");
-    expect(calls(hass)).toEqual([["delete_booking", { date: "2026-12-09" }]]);
   });
   it("keeps what is being typed through a live update", async () => {
     const { el, hass } = await entry("work");
@@ -581,8 +558,8 @@ describe("keyboard use", () => {
     async (action) => {
       const { el } = await mount(weekWith({}));
       await press(el, "[data-action=add]");
-      await press(el, "[data-action=add-booking]");
-      type(el, "hours", "7:00");
+      await press(el, "[data-action=add-office]");
+      type(el, "office", "7:00");
       await press(el, `[data-action=${action}]`);
       expect(focused(el)?.dataset.action).toBe("add");
     },
@@ -735,9 +712,11 @@ describe("focus", () => {
     expect(focused(el)).toBe("delete");
   });
   it("moves between remove and its confirmation", async () => {
-    const { el } = await mount(weekWith({ 2: { booked_h: 6 } }));
+    const { el } = await mount(
+      weekWith({ 2: { absence: "buerotag", office_h: 6 } }),
+    );
     await press(el, "[data-action=add]");
-    await press(el, "[data-action=add-booking]");
+    await press(el, "[data-action=add-office]");
     await press(el, "[data-action=remove]");
     expect(focused(el)).toBe("cancel-remove");
     await press(el, "[data-action=cancel-remove]");

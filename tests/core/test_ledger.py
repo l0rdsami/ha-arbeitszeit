@@ -375,16 +375,14 @@ def test_a_buerotag_is_left_out_of_the_week_and_a_gleittag_costs_the_target():
 
 
 @pytest.mark.parametrize(
-    ("sessions", "kw", "day", "diff", "week"),
+    ("sessions", "kw", "diff"),
     [
         (
-            [work(MON, 8, 12), *full_week(skip=(MON,))],
+            [work(MON, 8, 12)],
             {
                 "absences": [absence(MON, AbsenceKind.BUEROTAG)],
                 "bookings": [Booking(date=MON, minutes=180)],
             },
-            MON,
-            -h(1),
             -h(1),
         ),
         (
@@ -393,56 +391,38 @@ def test_a_buerotag_is_left_out_of_the_week_and_a_gleittag_costs_the_target():
                 "absences": [absence(MON, AbsenceKind.BUEROTAG)],
                 "bookings": [Booking(date=MON, minutes=240)],
             },
-            MON,
-            h(0),
             h(0),
         ),
         (
             [work(MON, 8, (15, 40))],
             {"bookings": [Booking(date=MON, minutes=420)]},
-            MON,
-            -h(0, 40),
             -h(0, 40),
         ),
         (
-            [
-                work(MON, 8, (15, 15)),
-                work(TUE, 8, 15),
-                work(WED, 8, (14, 45)),
-                work(THU, 8, 15),
-                work(FRI, 8, 15),
-            ],
-            {
-                "bookings": [
-                    Booking(date=MON, minutes=420),
-                    Booking(date=TUE, minutes=405),
-                    Booking(date=WED, minutes=420),
-                ]
-            },
-            THU,
-            None,
-            -h(0, 15),
+            [work(MON, 8, 15), work(TUE, 8, 15), work(SAT, 9, 10)],
+            {"bookings": [Booking(date=MON, minutes=900)]},
+            h(0),
         ),
+        ([work(MON, 8, 15)], {}, None),
     ],
 )
-def test_the_booked_difference_counts_only_booked_days(sessions, kw, day, diff, week):
-    led = ledger(sessions, **kw)
+def test_the_booked_difference_is_the_week_total_minus_the_week(sessions, kw, diff):
+    led = ledger(sessions, now=SAT_NOON, **kw)
 
-    assert led.day(day).diff == diff
-    assert led.booked_diff(led.week_days(day)) == week
+    assert led.booked_diff(MON) == diff
 
 
-def test_booked_diff_total_runs_from_the_start_date():
+def test_booked_diff_total_counts_booked_weeks_from_the_start_date():
     led = ledger(
         [work(MON, 8, (15, 30)), work(date(2026, 12, 14), 8, 15)],
         bookings=[
-            Booking(date=date(2026, 12, 3), minutes=60),
-            Booking(date=MON, minutes=420),
+            Booking(date=date(2026, 11, 23), minutes=600),
+            Booking(date=MON, minutes=480),
             Booking(date=date(2026, 12, 14), minutes=450),
-            Booking(date=date(2026, 12, 15), minutes=420),
         ],
+        now=datetime(2026, 12, 15, 12, 0, tzinfo=TZ),
     )
-    assert led.booked_diff_total() == h(7)
+    assert led.booked_diff_total() == h(1)
 
 
 def test_week_runs_monday_to_sunday_and_sums_credited_time():

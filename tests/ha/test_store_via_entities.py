@@ -10,7 +10,7 @@ async def _add_week(hass) -> None:
     ):
         await call(hass, "add_session", date=day, start=start, end=end, kind="work")
     await call(hass, "adjust_balance", hours="0:30", reason="synthetic")
-    await call(hass, "set_booking", date="2026-12-07", hours="7:15")
+    await call(hass, "book_week", date="2026-12-07", hours="7:15")
 
 
 async def test_entered_data_survives_unload_and_reload(hass, hass_storage, freezer):
