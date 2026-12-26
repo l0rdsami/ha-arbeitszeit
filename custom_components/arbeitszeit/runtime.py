@@ -1177,6 +1177,14 @@ class Runtime:
         await self._commit(bookings=[b for b in self.data.bookings if b.date != date])
         return {}
 
+    def office_missing(self, day: date) -> bool:
+        return any(
+            a.date == day
+            and a.kind is AbsenceKind.BUEROTAG
+            and a.office_minutes is None
+            for a in self.data.absences
+        )
+
     async def _set_office(self, date: date, minutes: int | None) -> None:
         if all(
             a.date != date or a.kind is not AbsenceKind.BUEROTAG
