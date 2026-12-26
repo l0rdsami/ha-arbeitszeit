@@ -220,7 +220,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     } else if (!this._data) {
       content = html`<p class="meta">Lädt …</p>`;
     } else {
-      content = html`${errorBox(this._error)}${errorBox(this._actionError)}${this.body(this._data)}`;
+      content = html`${errorBox(this._actionError || this._error)}${this.body(this._data)}`;
     }
     const linked =
       this.opensPanel && this._data !== undefined && canOpen(this.hass!);

@@ -22,6 +22,9 @@ export interface SessionView {
   crosses_cutoff: boolean;
   too_long: boolean;
   credit_date: string | null;
+  credit_question: boolean;
+  credited_h: number | null;
+  lasted_h: number | null;
   breaks: BreakView[];
 }
 export interface CarriedCall {
@@ -44,6 +47,16 @@ export interface BlockView {
   to: number;
   gaps: GapView[];
 }
+export interface Correction {
+  id: string;
+  hours: number;
+  reason: string;
+}
+export interface AbsenceRange {
+  first: string;
+  last: string;
+  days: number;
+}
 export interface DayView {
   date: string;
   target_h: number;
@@ -51,8 +64,12 @@ export interface DayView {
   einsatz_credit_h: number;
   booked_h: number | null;
   diff_h: number | null;
+  before_start: boolean;
   booked_note: string | null;
   absence: string | null;
+  absence_range: AbsenceRange | null;
+  holiday: string | null;
+  corrections: Correction[];
   carried: CarriedCall[];
   blocks: BlockView[];
   sessions: SessionView[];
@@ -63,6 +80,16 @@ export interface PendingBreak {
   date: string;
   start_time: string;
   end_time: string;
+}
+export interface EinsatzQuestion {
+  kind: "credit_day" | "unconfirmed";
+  session_id: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+}
+export interface StoredCorrection extends Correction {
+  date: string;
 }
 export type Status = "inaktiv" | "arbeitet" | "weg" | "nachfrage" | "einsatz";
 export interface Running {
@@ -91,7 +118,11 @@ export interface WeekData extends Current {
   today: string;
   crediting: boolean;
   balance_h: number;
+  balance_start: { date: string; hours: number };
+  corrections: StoredCorrection[];
+  einsatz_questions: EinsatzQuestion[];
   totals: Figures;
+  difference_h: number | null;
   days: DayView[];
   pending_breaks: PendingBreak[];
   question: OpenQuestion | null;

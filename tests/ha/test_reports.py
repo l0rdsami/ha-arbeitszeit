@@ -1295,7 +1295,7 @@ async def test_the_monthly_report_writes_last_months_file_and_names_it_in_the_ev
     ]
 
 
-async def test_the_monthly_notification_has_an_action_that_opens_the_panel(
+async def test_the_monthly_notification_opens_the_export_of_its_month(
     hass, hass_storage, freezer, media
 ):
     _, phone = await last_month_with_work(hass, hass_storage, freezer)
@@ -1304,7 +1304,9 @@ async def test_the_monthly_notification_has_an_action_that_opens_the_panel(
 
     (message,) = [c for c in phone if "November" in c.data["message"]]
     actions = message.data["data"]["actions"]
-    assert any(a["action"] == "URI" and a["uri"] == "/arbeitszeit" for a in actions)
+    assert any(
+        a["action"] == "URI" and a["uri"] == "/arbeitszeit?csv=2026-11" for a in actions
+    )
 
 
 async def test_a_failing_write_still_sends_the_monthly_report_once_without_a_path(

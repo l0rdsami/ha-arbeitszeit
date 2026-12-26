@@ -1,5 +1,5 @@
 import { html, nothing } from "lit";
-import { FormElement, button, errorBox, textField } from "./form";
+import { FormElement, button, errorBox, hoursField, textField } from "./form";
 const EXPORT_PERIODS: Record<string, string> = {
   this_week: "Diese Woche",
   last_week: "Letzte Woche",
@@ -21,13 +21,27 @@ export class WeekMenu extends FormElement {
   static properties = {
     ...FormElement.properties,
     today: { attribute: false },
+    csv: { attribute: false },
     _fields: { state: true },
   };
   declare today: string;
+  declare csv?: string;
   declare private _fields: Fields;
   constructor() {
     super();
     this._fields = {};
+  }
+  willUpdate(changed: Map<string, unknown>) {
+    const [year, month] = (this.csv ?? "").split("-").map(Number);
+    if (!changed.has("csv") || !month) return;
+    const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const from = `${year}-${pad(month)}-01`;
+    this._set({
+      period: "custom",
+      from,
+      to: `${year}-${pad(month)}-${pad(last)}`,
+    });
   }
   get dirty() {
     const { amount, reason, date } = this._fields;
@@ -106,7 +120,7 @@ export class WeekMenu extends FormElement {
       >
         <h3>Saldo-Korrektur</h3>
         <div class="fields">
-          ${textField("amount", "Stunden (z. B. −1:30)", this._fields.amount ?? "", (amount) => this._set({ amount }))}
+          ${hoursField("amount", "Stunden (z. B. −1:30)", this._fields.amount ?? "", (amount) => this._set({ amount }), { negative: true })}
           ${textField("reason", "Grund", this._fields.reason ?? "", (reason) => this._set({ reason }), { cls: "grow" })}
           ${textField("date", "Datum", this._fields.date ?? this.today, (date) => this._set({ date }), { type: "date" })}
         </div>

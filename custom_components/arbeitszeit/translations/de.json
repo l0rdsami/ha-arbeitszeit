@@ -113,6 +113,9 @@
     "absence_not_found": {
       "message": "An diesem Tag gibt es keine Abwesenheit."
     },
+    "adjustment_not_found": {
+      "message": "Diese Korrektur gibt es nicht mehr."
+    },
     "invalid_hours": {
       "message": "„{value}“ ist keine gültige Stundenangabe. Erlaubt sind z. B. 7:15, 7,25 oder 7.25."
     },
@@ -420,6 +423,20 @@
         "date": {
           "name": "Datum",
           "description": "Tag der Abwesenheit."
+        },
+        "whole_range": {
+          "name": "Ganzer Zeitraum",
+          "description": "Entfernt den ganzen Zeitraum mit gleicher Art und Notiz, über Wochenenden, Feiertage und Tage ohne Soll hinweg."
+        }
+      }
+    },
+    "delete_adjustment": {
+      "name": "Saldo-Korrektur löschen",
+      "description": "Entfernt eine Saldo-Korrektur. Der Saldo rechnet ohne sie neu.",
+      "fields": {
+        "id": {
+          "name": "Kennung",
+          "description": "Kennung der Korrektur, wie die Seitenleiste sie anzeigt."
         }
       }
     },

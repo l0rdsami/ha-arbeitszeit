@@ -31,6 +31,8 @@ export function formatHours(hours: number): string {
   const text = `${Math.floor(total / 60)}:${pad(total % 60)}`;
   return minutes(hours) < 0 ? `−${text}` : text;
 }
+export const hoursUnit = (hours: number): string =>
+  `${formatHours(hours)}\u00a0h`;
 export function formatDelta(hours: number): string {
   const total = minutes(hours);
   if (total === 0) return "±0:00";
@@ -39,9 +41,10 @@ export function formatDelta(hours: number): string {
 export function weekdayShort(index: number): string {
   return WEEKDAYS[index] ?? "";
 }
-export function formatDay(iso: string): string {
-  const [, month, day] = iso.split("-");
-  return `${day}.${month}.`;
+export function formatDay(iso: string, today?: string): string {
+  const [year, month, day] = iso.split("-");
+  const shown = today === undefined || year === today.slice(0, 4) ? "" : year;
+  return `${day}.${month}.${shown}`;
 }
 function isoWeek(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);

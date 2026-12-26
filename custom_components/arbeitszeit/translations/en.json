@@ -113,6 +113,9 @@
     "absence_not_found": {
       "message": "There is no absence on this day."
     },
+    "adjustment_not_found": {
+      "message": "This correction no longer exists."
+    },
     "invalid_hours": {
       "message": "\"{value}\" is not a valid number of hours. Use 7:15, 7,25 or 7.25."
     },
@@ -420,6 +423,20 @@
         "date": {
           "name": "Date",
           "description": "Day of the absence."
+        },
+        "whole_range": {
+          "name": "Whole range",
+          "description": "Remove the whole run of days with the same kind and note, joined over weekends, holidays and days without target."
+        }
+      }
+    },
+    "delete_adjustment": {
+      "name": "Delete balance correction",
+      "description": "Remove a balance correction. The balance is recalculated without it.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "ID of the correction, as the panel sends it."
         }
       }
     },

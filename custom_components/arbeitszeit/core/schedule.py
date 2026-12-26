@@ -48,14 +48,21 @@ def target_minutes(
     return scheduled_minutes(day, schedules)
 
 
+def holiday_names(
+    holidays: Mapping[int, Mapping[str, Mapping[str, str]]],
+    overrides: Mapping[str, bool] | None = None,
+) -> dict[date, str]:
+    switches = overrides or {}
+    return {
+        date.fromisoformat(entry["datum"]): name
+        for payload in holidays.values()
+        for name, entry in payload.items()
+        if switches.get(name, holiday_default(name))
+    }
+
+
 def resolve_holidays(
     holidays: Mapping[int, Mapping[str, Mapping[str, str]]],
     overrides: Mapping[str, bool] | None = None,
 ) -> frozenset[date]:
-    switches = overrides or {}
-    return frozenset(
-        date.fromisoformat(entry["datum"])
-        for payload in holidays.values()
-        for name, entry in payload.items()
-        if switches.get(name, holiday_default(name))
-    )
+    return frozenset(holiday_names(holidays, overrides))

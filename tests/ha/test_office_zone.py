@@ -151,3 +151,24 @@ async def test_the_day_is_saved(hass, hass_storage, freezer):
     assert [
         (a["date"], a["kind"], a["source"]) for a in stored(hass_storage, "absences")
     ] == [(DAY, "buerotag", "zone")]
+
+
+async def test_the_notification_names_the_menu_entry_that_undoes_the_buerotag(
+    hass, freezer
+):
+    from .test_notifications import SCRIPT, phone_of
+
+    phone = phone_of(hass)
+    zone(hass)
+    await setup_detection(
+        hass,
+        freezer,
+        now=f"{DAY} 07:00",
+        options={**OPTS, "notify_script": SCRIPT},
+        person="home",
+    )
+    await go(hass, freezer, "08:00", ZONE_NAME)
+    await run_to(hass, freezer, "09:01")
+
+    (message,) = [c.data["message"] for c in phone if "Bürotag" in c.data["message"]]
+    assert message.endswith("Rückgängig über „Abwesenheit oder Bürotag“.")

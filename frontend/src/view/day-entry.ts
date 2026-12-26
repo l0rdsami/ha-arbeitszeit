@@ -1,7 +1,7 @@
 import { html, nothing } from "lit";
 import { endDate, parseTime, duration } from "../logic/edit";
-import { formatHours, weekdayName } from "../logic/format";
-import type { DayView } from "../types";
+import { formatDay, formatHours, weekdayName } from "../logic/format";
+import type { AbsenceRange, DayView } from "../types";
 import { ABSENCE } from "./labels";
 import {
   BAD_TIME,
@@ -9,13 +9,14 @@ import {
   button,
   checkField,
   errorBox,
+  hoursField,
   textField,
   timeField,
 } from "./form";
 const KINDS = {
   work: "Arbeit",
   einsatz: "Einsatz",
-  absence: "Urlaub oder krank",
+  absence: "Abwesenheit oder Bürotag",
   booking: "Gebuchte Stunden",
 } as const;
 type Kind = keyof typeof KINDS;
@@ -36,17 +37,20 @@ export class DayEntry extends FormElement {
     _kind: { state: true },
     _entry: { state: true },
     _removing: { state: true },
+    _ranging: { state: true },
   };
   declare day: DayView;
   declare private _open: boolean;
   declare private _kind?: Kind;
   declare private _entry: Entry;
   declare private _removing: boolean;
+  declare private _ranging: boolean;
   constructor() {
     super();
     this._open = false;
     this._entry = {};
     this._removing = false;
+    this._ranging = false;
   }
   get dirty() {
     return Object.keys(this._entry).length > 0;
@@ -57,6 +61,12 @@ export class DayEntry extends FormElement {
       `[data-action=${removing ? "cancel-remove" : "remove"}]`,
     );
   }
+  private async _askRange(ranging: boolean) {
+    this._ranging = ranging;
+    await this.focusOn(
+      `[data-action=${ranging ? "cancel-remove-range" : "remove-range"}]`,
+    );
+  }
   private _set(change: Entry) {
     this._entry = { ...this._entry, ...change };
   }
@@ -64,6 +74,7 @@ export class DayEntry extends FormElement {
     this._kind = kind;
     this._entry = {};
     this._removing = false;
+    this._ranging = false;
     this._error = undefined;
   }
   private async _submit(
@@ -153,24 +164,47 @@ export class DayEntry extends FormElement {
           : html`<p class="meta" data-duration>Dauer ${hours} h</p>`
       }`;
   }
-  private _renderRemove(current: string, service: string) {
+  private _renderRemove(
+    current: string,
+    service: string,
+    range?: AbsenceRange | null,
+  ) {
     const data = { date: this.day.date };
+    const whole = { ...data, whole_range: true };
+    const single = this._removing
+      ? html`${button("confirm-remove", "Wirklich entfernen", () => this._submit(service, data, "Entfernt"), "danger")}
+        ${button("cancel-remove", "Nein", () => this._ask(false))}`
+      : button("remove", "Entfernen", () => this._ask(true), "danger-text");
     return html`<div class="line">
-      <span>${current}</span>
-      <span class="end">
-        ${
-          this._removing
-            ? html`${button("confirm-remove", "Wirklich entfernen", () => this._submit(service, data, "Entfernt"), "danger")}
-              ${button("cancel-remove", "Nein", () => this._ask(false))}`
-            : button(
-                "remove",
-                "Entfernen",
-                () => this._ask(true),
-                "danger-text",
-              )
-        }
-      </span>
-    </div>`;
+        <span>${current}</span>
+        <span class="end">
+          ${single}
+          ${
+            range && !this._removing && !this._ranging
+              ? button(
+                  "remove-range",
+                  "Ganzen Zeitraum entfernen",
+                  () => this._askRange(true),
+                  "danger-text",
+                )
+              : nothing
+          }
+        </span>
+      </div>
+      ${
+        range && this._ranging
+          ? html`<div class="line" data-remove-range>
+              <span
+                >${range.days} Tage vom ${formatDay(range.first)} bis
+                ${formatDay(range.last)} entfernen?</span
+              >
+              <span class="end">
+                ${button("confirm-remove-range", "Wirklich entfernen", () => this._submit(service, whole, "Entfernt"), "danger")}
+                ${button("cancel-remove-range", "Nein", () => this._askRange(false))}
+              </span>
+            </div>`
+          : nothing
+      }`;
   }
   private _renderAbsenceFields() {
     const absence = this.day.absence;
@@ -179,6 +213,7 @@ export class DayEntry extends FormElement {
           ? this._renderRemove(
               `Eingetragen: ${ABSENCE[absence] ?? absence}`,
               "delete_absence",
+              this.day.absence_range,
             )
           : nothing
       }
@@ -217,7 +252,7 @@ export class DayEntry extends FormElement {
             )
       }
       <div class="fields">
-        ${textField("hours", "Stunden", this._hours(), (hours) => this._set({ hours }), { placeholder: "7:00" })}
+        ${hoursField("hours", "Stunden", this._hours(), (hours) => this._set({ hours }), { placeholder: "7:00", max: 24 })}
         ${textField("note", "Notiz", this._entry.note ?? this.day.booked_note ?? "", (note) => this._set({ note }), { cls: "grow" })}
       </div>`;
   }

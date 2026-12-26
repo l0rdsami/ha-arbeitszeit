@@ -196,6 +196,10 @@ class Reporter:
                 ledger.closing_balance(ledger.today.replace(day=1) - timedelta(days=1))
             ),
             "absences": dict(kinds),
+            "calls_without_credit_day": sum(
+                _month(s.start.astimezone(self.runtime.tz).date()) == _month(first)
+                for s in ledger.credit_questions()
+            ),
         }
 
     def _reminder(self, week: str) -> dict[str, Any]:

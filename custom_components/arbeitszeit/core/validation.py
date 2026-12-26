@@ -93,12 +93,46 @@ def split_absence_days(
     skipped: list[date] = []
     day = first
     while day <= last:
-        free = kind is not AbsenceKind.BUEROTAG and (
-            day in holidays or scheduled_minutes(day, schedules) == 0
-        )
+        free = skippable(day, schedules, holidays, kind)
         (skipped if free else bookable).append(day)
         day += timedelta(days=1)
     return bookable, skipped
+
+
+def skippable(
+    day: date,
+    schedules: Iterable[Schedule],
+    holidays: frozenset[date],
+    kind: AbsenceKind | None,
+) -> bool:
+    return kind is not AbsenceKind.BUEROTAG and (
+        day in holidays or scheduled_minutes(day, schedules) == 0
+    )
+
+
+def absence_run(
+    absences: Iterable[Absence],
+    day: date,
+    schedules: Iterable[Schedule],
+    holidays: frozenset[date],
+) -> list[Absence]:
+    found = {a.date: a for a in absences}
+    start = found.get(day)
+    if start is None:
+        return []
+    schedules = list(schedules)
+    run = [start]
+    for step in (1, -1):
+        probe = day
+        while min(found) <= probe + timedelta(days=step) <= max(found):
+            probe += timedelta(days=step)
+            other = found.get(probe)
+            if other is None and skippable(probe, schedules, holidays, start.kind):
+                continue
+            if other is None or (other.kind, other.note) != (start.kind, start.note):
+                break
+            run.append(other)
+    return sorted(run, key=lambda a: a.date)
 
 
 def check_absence(

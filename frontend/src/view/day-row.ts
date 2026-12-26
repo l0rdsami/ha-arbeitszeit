@@ -2,6 +2,7 @@ import { html, nothing } from "lit";
 import {
   formatDelta,
   formatHours,
+  hoursUnit,
   weekdayIndex,
   weekdayName,
   weekdayShort,
@@ -11,25 +12,30 @@ import type { DayView, SessionView, WeekData } from "../types";
 import { ABSENCE, KIND } from "./labels";
 export const openBreak = (s: SessionView) =>
   s.breaks.some((b) => b.status === "pending");
-const missingCreditDay = (s: SessionView) =>
-  s.crosses_cutoff &&
-  s.confirmed &&
-  !s.no_credit &&
-  !s.too_long &&
-  s.credit_date === null;
 function figures(day: DayView, today: string): [string, string] {
   const credited = day.worked_h + day.einsatz_credit_h;
   if (day.date === today) return [formatHours(credited), "heute"];
   if (!credited && (day.date > today || !day.target_h)) return ["–", ""];
-  const excluded = day.absence === "buerotag";
+  const excluded = day.absence === "buerotag" || day.before_start;
   return [
     formatHours(credited),
     excluded ? "" : formatDelta(credited - day.target_h),
   ];
 }
-function notes(day: DayView, crediting: boolean, breaks: boolean): string[] {
+function left(day: DayView): number {
+  return day.absence ? 0 : day.target_h - day.worked_h - day.einsatz_credit_h;
+}
+function notes(day: DayView, week: WeekData, breaks: boolean): string[] {
   const found: string[] = [];
+  const crediting = week.crediting;
   if (day.absence) found.push(ABSENCE[day.absence] ?? day.absence);
+  if (day.holiday) found.push(day.holiday);
+  for (const c of day.corrections)
+    found.push(
+      `Korrektur ${formatDelta(c.hours)}${c.reason ? ` · ${c.reason}` : ""}`,
+    );
+  if (day.date === week.today && Math.round(left(day) * 60) > 0)
+    found.push(`noch ${hoursUnit(left(day))}`);
   if (day.booked_h !== null) {
     const diff = day.diff_h === null ? "" : ` (${formatDelta(day.diff_h)})`;
     found.push(`Gebucht ${formatHours(day.booked_h)}${diff}`);
@@ -38,7 +44,7 @@ function notes(day: DayView, crediting: boolean, breaks: boolean): string[] {
     found.push(
       `${KIND[b.kind]} von ${weekdayName(b.date)}, ${b.start_time} Uhr`,
     );
-  if (crediting && day.sessions.some(missingCreditDay))
+  if (crediting && day.sessions.some((s) => s.credit_question))
     found.push("Anrechnungstag fehlt");
   if (day.sessions.some((s) => !s.confirmed)) found.push("Einsatz unbestätigt");
   if (breaks && day.sessions.some(openBreak)) found.push("Pause offen");
@@ -77,7 +83,7 @@ export function dayRow(
 ) {
   const index = weekdayIndex(day.date);
   const [sum, diff] = figures(day, week.today);
-  const meta = notes(day, week.crediting, breaks);
+  const meta = notes(day, week, breaks);
   const compact =
     index >= 5 && !day.blocks.length && !meta.length && sum === "–";
   return html`<button
