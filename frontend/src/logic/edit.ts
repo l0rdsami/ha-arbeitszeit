@@ -23,7 +23,7 @@ export function parseTime(text: string): string | null {
 }
 const CLOCK = /^([+-])?(\d+):(\d{2})$/;
 const DECIMAL = /^([+-])?(?:(\d+)(?:[.,](\d+))?|[.,](\d+))$/;
-function hourMinutes(text: string): number | null {
+export function hourMinutes(text: string): number | null {
   const typed = text.trim().replace("\u2212", "-");
   const clock = CLOCK.exec(typed);
   if (clock) {

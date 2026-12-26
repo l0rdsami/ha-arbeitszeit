@@ -992,7 +992,9 @@ class _Run:
         seconds = int((seen - counted).total_seconds()) if seen > counted else 0
         if zone.day == day:
             seconds += zone.seconds
-        self.zone = replace(zone, day=day, seconds=seconds, since=None, seen_at=None)
+        self.zone = replace(
+            zone, day=day, seconds=seconds, since=None, seen_at=None, ask_day=day
+        )
         self.cancel_timer(TimerName.BUERO_ZONE)
 
     def _zone_signals(self, sig: Signals) -> None:
@@ -1008,6 +1010,12 @@ class _Run:
         elif sig.in_office_zone:
             if sig.at - (zone.seen_at or sig.at) >= ZONE_SEEN_STEP:
                 self.zone = replace(zone, seen_at=sig.at)
+        elif (
+            zone.since is None
+            and zone.ask_day is not None
+            and TimerName.OFFICE_ASK not in self.timers
+        ):
+            self.set_timer(TimerName.OFFICE_ASK, sig.at + OFFICE_ASK_AFTER)
         elif zone.since is not None:
             seconds = int(self._zone_time_today(sig.at).total_seconds())
             self.zone = replace(

@@ -118,3 +118,33 @@ def test_the_zone_hour_marker_still_works_with_the_question_timer_pending():
     sim.advance(t(12, 30))
 
     assert len(sim.emitted(EventName.BUEROTAG_DETECTED, sim.effects)) == 1
+
+
+def test_leaving_the_zone_during_downtime_asks_two_hours_after_the_start():
+    sim = Sim()
+    sim.sig(t(8, 0), in_office_zone=True)
+    sim.restore(t(10, 0))
+    sim.sig(t(10, 5), in_office_zone=False)
+
+    assert sim.snap.timers == {TimerName.OFFICE_ASK: t(12, 5)}
+    sim.advance(t(12, 5))
+    assert [e.payload for e in asked(sim)] == [{"day": MON}]
+
+
+def test_still_being_in_the_zone_after_the_restart_arms_nothing():
+    sim = Sim()
+    sim.sig(t(8, 0), in_office_zone=True)
+    sim.restore(t(10, 0))
+    sim.sig(t(10, 5), in_office_zone=True)
+    sim.sig(t(10, 10), in_office_zone=True)
+
+    assert sim.snap.timers.get(TimerName.OFFICE_ASK) is None
+
+
+def test_an_old_visit_that_was_already_left_is_not_armed_twice_by_a_restart():
+    sim = Sim()
+    visit(sim)
+    sim.restore(t(10, 0))
+    sim.sig(t(10, 5), in_office_zone=False)
+
+    assert sim.snap.timers == {TimerName.OFFICE_ASK: t(11, 30)}
