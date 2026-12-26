@@ -72,7 +72,7 @@ class DayFigures(PeriodFigures):
 
     @property
     def needs_booking(self) -> bool:
-        return self.booked is None and self.bookable
+        return self.booked is None and self.recorded > ZERO
 
 
 @dataclass(frozen=True)

@@ -57,6 +57,11 @@ export const viewStyles = css`
   .end {
     margin-left: auto;
   }
+  .tools {
+    display: flex;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
   .totals {
     padding: 0 12px 12px;
   }

@@ -79,6 +79,7 @@ export interface DayView {
 export interface UnbookedDay {
   date: string;
   recorded_h: number;
+  buerotag: boolean;
 }
 export interface PendingBreak {
   id: string;

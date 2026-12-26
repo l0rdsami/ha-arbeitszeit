@@ -641,7 +641,7 @@ async def test_the_reminder_lists_the_days_and_the_week_summary(
     assert data["week_target_h"] == pytest.approx(28.0)
     assert data["balance_h"] == pytest.approx(-1.0 - 6.0 + 0.0)
     assert data["booked_diff_h"] == pytest.approx(-0.5)
-    assert data["days_without_booking"] == 3
+    assert data["days_without_booking"] == 2
     (pushed,) = phone
     assert "✓" in pushed.data["message"]
     assert "-0:30" in pushed.data["message"].replace("\N{MINUS SIGN}", "-")
@@ -1129,7 +1129,7 @@ async def test_an_unused_flex_day_has_no_report_no_row_and_no_missing_booking(
     assert [e.data["date"] for e in daily if e.data["date"] == "2026-12-09"] == []
     (reminder,) = seen
     assert "2026-12-09" not in [d["datum"] for d in reminder.data["days"]]
-    assert reminder.data["days_without_booking"] == 1
+    assert reminder.data["days_without_booking"] == 0
 
 
 async def test_a_flex_day_with_work_is_reported_like_a_worked_day_off(

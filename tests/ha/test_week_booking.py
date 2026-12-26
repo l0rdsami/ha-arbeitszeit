@@ -83,7 +83,9 @@ async def test_last_weeks_days_with_work_and_no_booking_are_listed_for_this_week
 
     _, week = await days_of(hass, hass_ws_client)
 
-    assert week["unbooked_before"] == [{"date": LAST_FRI, "recorded_h": 3.5}]
+    assert week["unbooked_before"] == [
+        {"date": LAST_FRI, "recorded_h": 3.5, "buerotag": False}
+    ]
 
 
 async def test_no_days_are_listed_when_last_week_is_booked_or_empty(
@@ -240,3 +242,21 @@ async def test_a_second_try_with_the_stored_value_as_shown_goes_through(
 
     assert msg["result"] == {}
     assert minutes(hass_storage) == {MON: 360}
+
+
+async def test_a_listed_day_of_last_week_says_whether_it_was_a_buerotag(
+    hass, hass_ws_client, hass_storage, freezer
+):
+    await setup(hass, freezer, NOW)
+    await call(
+        hass, "add_absence", start_date=LAST_THU, end_date=LAST_THU, kind="buerotag"
+    )
+    await work(hass, LAST_THU, "18:00", "19:30")
+    await work(hass, LAST_FRI, "08:00", "11:30")
+
+    _, week = await days_of(hass, hass_ws_client)
+
+    assert week["unbooked_before"] == [
+        {"date": LAST_THU, "recorded_h": 1.5, "buerotag": True},
+        {"date": LAST_FRI, "recorded_h": 3.5, "buerotag": False},
+    ]

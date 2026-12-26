@@ -82,6 +82,9 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       `${location.pathname}${query ? `?${query}` : ""}${location.hash}`,
     );
   };
+  private _form(tag: string) {
+    return this.renderRoot?.querySelector<FormElement>(tag);
+  }
   private _typing() {
     const forms = this.renderRoot?.querySelectorAll<FormElement>(
       "arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-menu, arbeitszeit-week-booking",
@@ -125,7 +128,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     const before = changed.get("_data") as WeekData | undefined;
     if (before && week && before.week_start !== week.week_start) {
       this._openDay = undefined;
-      this._booking = false;
+      if (!this._form("arbeitszeit-week-booking")?.dirty) this._booking = false;
       this._show();
     }
     if (changed.has("_data") && week && this._openDay === undefined)
@@ -230,16 +233,18 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
             ? nothing
             : button("this-week", "Heute", () => this._go("today"))
         }
-        ${button("book-week", "Woche buchen", () => this._toggleBooking(), "end")}
-        <button
-          type="button"
-          data-action="menu"
-          aria-label="CSV und Saldo-Korrektur"
-          aria-expanded=${this._menu}
-          @click=${() => (this._menu = !this._menu)}
-        >
-          ⋯
-        </button>
+        <span class="end tools">
+          ${button("book-week", "Woche buchen", () => this._toggleBooking())}
+          <button
+            type="button"
+            data-action="menu"
+            aria-label="CSV und Saldo-Korrektur"
+            aria-expanded=${this._menu}
+            @click=${() => (this._menu = !this._menu)}
+          >
+            ⋯
+          </button>
+        </span>
       </nav>
       ${
         this._menu
@@ -261,8 +266,8 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
           : nothing
       }`;
   }
-  private async _toggleBooking() {
-    this._booking = !this._booking;
+  private async _toggleBooking(open = !this._booking) {
+    this._booking = open;
     await this.updateComplete;
     this.renderRoot
       .querySelector<HTMLElement>(
@@ -281,7 +286,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       @change=${this._typed}
       @az-changed=${this._changed}
       @az-done=${(e: CustomEvent<string>) => {
-        this._booking = false;
+        void this._toggleBooking(false);
         if (e.detail) this._changed(e, "top");
       }}
     ></arbeitszeit-week-booking>`;

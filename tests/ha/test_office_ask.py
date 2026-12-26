@@ -222,3 +222,54 @@ async def test_the_question_is_not_a_second_buerotag_notification(hass, freezer)
 
     assert [v(c)["message"] for c in phone if "Bürotag erkannt" in v(c)["message"]]
     assert len(asked(phone)) == 1
+
+
+TUE = "2026-12-08"
+
+
+async def test_after_a_restart_entering_the_hours_clears_the_question_sent_before(
+    hass, freezer
+):
+    entry, phone = await office_day(hass, freezer)
+    await run_to(hass, freezer, "12:01")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    await call(hass, "set_office_hours", date=DAY, hours="7:30")
+
+    assert cleared_tags(phone) == [OFFICE_TAG]
+
+
+async def test_a_late_reply_does_not_overwrite_hours_entered_meanwhile(hass, freezer):
+    entry, phone = await office_day(hass, freezer)
+    await run_to(hass, freezer, "12:01")
+    await call(hass, "set_office_hours", date=DAY, hours="7:30")
+    before = len(phone)
+
+    await reply(hass, "5")
+
+    assert office_minutes(entry) == 450
+    (refusal,) = [
+        v(c)["message"] for c in phone[before:] if "Nicht übernommen" in v(c)["message"]
+    ]
+    assert "7:30" in refusal
+    assert [c for c in phone[before:] if v(c)["data"].get("actions")] == []
+
+
+async def test_a_refused_reply_for_an_earlier_day_leaves_the_newer_question_alone(
+    hass, freezer
+):
+    _, phone = await office_day(hass, freezer)
+    await run_to(hass, freezer, "12:01")
+    await call(hass, "add_absence", start_date=TUE, end_date=TUE, kind="buerotag")
+    hass.bus.async_fire("arbeitszeit_office_hours_question", {"day": TUE})
+    await hass.async_block_till_done()
+    assert v(asked(phone)[-1])["message"].startswith("Bürotag Di 08.12.")
+    before = len(phone)
+
+    await reply(hass, "viel")
+
+    later = phone[before:]
+    assert [c for c in later if v(c)["data"].get("tag") == OFFICE_TAG] == []
+    assert not any(v(c)["data"].get("actions") for c in later)
+    assert any("Nicht übernommen" in v(c)["message"] for c in later)

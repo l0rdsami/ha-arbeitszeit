@@ -1015,11 +1015,19 @@ class _Run:
             and zone.ask_day is not None
             and TimerName.OFFICE_ASK not in self.timers
         ):
-            self.set_timer(TimerName.OFFICE_ASK, sig.at + OFFICE_ASK_AFTER)
+            ended = self._midnight(zone.ask_day + timedelta(days=1))
+            if sig.at - ended > OFFICE_ASK_MAX_AGE:
+                self.zone = replace(zone, ask_day=None)
+            else:
+                self.set_timer(TimerName.OFFICE_ASK, sig.at + OFFICE_ASK_AFTER)
         elif zone.since is not None:
             seconds = int(self._zone_time_today(sig.at).total_seconds())
             self.zone = replace(
-                zone, seconds=seconds, since=None, seen_at=None, ask_day=today
+                zone,
+                seconds=seconds,
+                since=None,
+                seen_at=None,
+                ask_day=self._local_day(zone.since),
             )
             self.cancel_timer(TimerName.BUERO_ZONE)
             self.set_timer(TimerName.OFFICE_ASK, sig.at + OFFICE_ASK_AFTER)

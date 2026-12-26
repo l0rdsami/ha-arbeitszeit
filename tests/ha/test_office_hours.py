@@ -226,7 +226,7 @@ async def test_the_weekly_reminder_row_of_a_buerotag_with_hours_is_the_home_part
     assert days[WED]["buerotag"] is True
     assert days[WED]["erfasst_h"] == pytest.approx(1.0)
     assert "2026-12-08" not in days
-    assert reminder.data["days_without_booking"] == 4
+    assert reminder.data["days_without_booking"] == 1
     assert reminder.data["week_h"] == pytest.approx(14.0)
 
 
@@ -244,3 +244,23 @@ async def test_the_daily_report_of_a_buerotag_with_hours_has_a_difference(
     (report,) = seen
     assert report.data["tracked_h"] == pytest.approx(6.0)
     assert report.data["delta_h"] == pytest.approx(-1.0)
+
+
+async def test_entering_the_buerotag_again_with_force_keeps_its_office_hours(
+    hass, hass_storage, freezer
+):
+    await setup(hass, freezer, NOW)
+    await buerotag(hass)
+    await call(hass, "set_office_hours", date=WED, hours="6:30")
+
+    await call(
+        hass,
+        "add_absence",
+        start_date="2026-12-08",
+        end_date="2026-12-10",
+        kind="buerotag",
+        force=True,
+    )
+
+    assert office_of(hass_storage) == 390
+    assert office_of(hass_storage, "2026-12-08") is None

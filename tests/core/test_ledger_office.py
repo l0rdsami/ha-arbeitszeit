@@ -161,7 +161,7 @@ def test_a_buerotag_with_hours_and_no_home_work_needs_no_booking():
         ([work(WED, 8, 10)], [office(WED, 300)], True),
         ([work(WED, 8, 10)], [absence(WED, AbsenceKind.BUEROTAG)], True),
         ([], [absence(WED, AbsenceKind.BUEROTAG)], False),
-        ([], [], True),
+        ([], [], False),
         ([], [absence(WED, AbsenceKind.URLAUB)], False),
         ([], [absence(WED, AbsenceKind.GLEITTAG)], False),
     ],

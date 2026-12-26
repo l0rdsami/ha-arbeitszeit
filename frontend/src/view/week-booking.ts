@@ -25,6 +25,10 @@ const minutesOf = (row: Row) =>
   row.booked === null ? null : Math.round(row.booked * 60);
 const shownText = (row: Row) =>
   row.booked === null ? "" : formatHours(row.booked);
+const mineText = (text: string) => {
+  const minutes = text === "" ? null : hourMinutes(text);
+  return minutes === null ? text || "keine Buchung" : formatHours(minutes / 60);
+};
 const storedText = (minutes: number | null) =>
   minutes === null ? "keine Buchung" : formatHours(minutes / 60);
 export class WeekBooking extends FormElement {
@@ -46,13 +50,22 @@ export class WeekBooking extends FormElement {
   get dirty() {
     return Object.keys(this._fields).length > 0;
   }
+  private _known: Record<string, Row> = {};
   private _rows(): Row[] {
+    const rows = this._current();
+    for (const row of rows) this._known[row.date] = row;
+    const gone = Object.keys(this._fields)
+      .filter((date) => !rows.some((row) => row.date === date))
+      .map((date) => this._known[date]);
+    return [...rows, ...gone].sort((a, b) => (a.date < b.date ? -1 : 1));
+  }
+  private _current(): Row[] {
     const earlier = this.week.unbooked_before.map((d) => ({
       date: d.date,
       recorded: d.recorded_h,
       booked: null,
       earlier: true,
-      buerotag: false,
+      buerotag: d.buerotag,
     }));
     const days = this.week.days
       .filter((d) => d.recorded_h > 0 || d.booked_h !== null)
@@ -128,7 +141,7 @@ export class WeekBooking extends FormElement {
         ${stored} geändert.
       </p>
       <div class="actions">
-        ${button("keep-mine", `Meinen Wert speichern (${clash.mine || "keine Buchung"})`, () => this._resolve(clash, true), "primary")}
+        ${button("keep-mine", `Meinen Wert speichern (${mineText(clash.mine)})`, () => this._resolve(clash, true), "primary")}
         ${button("take-stored", `${stored} übernehmen`, () => this._resolve(clash, false))}
       </div>
     </div>`;
@@ -143,7 +156,7 @@ export class WeekBooking extends FormElement {
         >${row.earlier ? "Vorwoche · " : ""}${what}
         ${formatHours(row.recorded)}&nbsp;h</span
       >
-      ${hoursField(`hours-${row.date}`, "Gebucht", this._value(row), (value) => this._set(row, value), { placeholder: "7:00" })}
+      ${hoursField(`hours-${row.date}`, "Gebucht", this._value(row), (value) => this._set(row, value), { placeholder: "7:00", aria: `Gebucht für ${weekdayName(row.date)}, ${formatDay(row.date)}` })}
     </div>`;
   }
   render() {

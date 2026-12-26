@@ -15,7 +15,7 @@ export function textField(
   label: string,
   value: string,
   set: (value: string) => void,
-  { type = "text", mode = "text", placeholder = "", cls = "" } = {},
+  { type = "text", mode = "text", placeholder = "", cls = "", aria = "" } = {},
 ) {
   return html`<label class="field ${cls}"
     >${label}
@@ -24,6 +24,7 @@ export function textField(
       inputmode=${mode}
       placeholder=${placeholder}
       autocomplete="off"
+      aria-label=${aria || nothing}
       data-field=${name}
       .value=${value}
       @input=${(e: Event) => set((e.target as HTMLInputElement).value)}
@@ -34,11 +35,17 @@ export function hoursField(
   label: string,
   value: string,
   set: (value: string) => void,
-  { negative = false, placeholder = "", cls = "", max = Infinity } = {},
+  {
+    negative = false,
+    placeholder = "",
+    cls = "",
+    max = Infinity,
+    aria = "",
+  } = {},
 ) {
   const preview = hoursPreview(value, negative, max);
   return html`<div class="hours ${cls}">
-    ${textField(name, label, value, set, { placeholder })}
+    ${textField(name, label, value, set, { placeholder, aria })}
     ${
       preview === null
         ? nothing

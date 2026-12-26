@@ -217,7 +217,7 @@ class Reporter:
                     "laeuft": running and f.day == today,
                 }
                 for f in summary.week_days
-                if f.day <= today and (f.bookable or f.credit)
+                if f.day <= today and (f.recorded or f.booked is not None)
             ],
             "week_h": hours(summary.week.credited),
             "week_target_h": hours(summary.week.target),

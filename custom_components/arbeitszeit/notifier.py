@@ -160,8 +160,13 @@ class Notifier:
         self._unsubs: list[Callable[[], None]] = []
         self._timer_from = dt_util.utcnow()
         self._discard_up = self._away_shown = False
-        self._office_up: date | None = None
+        self._office_up: date | None = self._last_office_gap()
         self._discard_expiry: Callable[[], None] | None = None
+
+    def _last_office_gap(self) -> date | None:
+        today, runtime = dt_util.now().date(), self.runtime
+        days = (a.date for a in runtime.data.absences if a.date <= today)
+        return max(filter(runtime.office_missing, days), default=None)
 
     @property
     def active(self) -> bool:
@@ -416,16 +421,32 @@ class Notifier:
             sticky=True,
         )
 
+    def _refuse_office(self, day: date, reason: str) -> None:
+        self._push(
+            "office refused",
+            f"Bürotag {report_texts.day_label(day)}: Nicht übernommen: {reason}",
+            f"{OFFICE_TAG}_{day}",
+        )
+
     async def _office(self, day: str, text: str) -> None:
         try:
             moment = date.fromisoformat(day)
         except ValueError:
             return
+        if (stored := self.runtime.office_minutes(moment)) is not None:
+            self._refuse_office(
+                moment,
+                f"Es sind schon {report_texts.clock(stored / 60)} h eingetragen.",
+            )
+            return
         try:
             await self.runtime.set_office_hours(moment, text)
         except ServiceValidationError as err:
             reason = await refusal(self.hass, err) or "Es hat sich etwas geändert."
-            self._ask_office(moment, f"Nicht übernommen: {reason}")
+            if self._office_up in (None, moment):
+                self._ask_office(moment, f"Nicht übernommen: {reason}")
+            else:
+                self._refuse_office(moment, reason)
         except HomeAssistantError:
             _LOGGER.warning("Could not save the office hours")
 

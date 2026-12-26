@@ -448,7 +448,11 @@ class Runtime:
             ],
             "einsatz_questions": self._einsatz_questions(ledger),
             "unbooked_before": [
-                {"date": f.day.isoformat(), "recorded_h": hours(f.recorded)}
+                {
+                    "date": f.day.isoformat(),
+                    "recorded_h": hours(f.recorded),
+                    "buerotag": f.buerotag,
+                }
                 for f in ledger.week_days(monday - timedelta(days=7))
                 if f.recorded > timedelta(0) and f.booked is None
             ],
@@ -1059,8 +1063,16 @@ class Runtime:
         if not days:
             raise ValidationError("no_days_to_book")
         self._check_absence(days, kind, self.data.absences, force)
+        office = {a.date: a.office_minutes for a in self.data.absences}
         created = [
-            Absence(uuid.uuid4().hex, day, kind, AbsenceSource.MANUAL, note)
+            Absence(
+                uuid.uuid4().hex,
+                day,
+                kind,
+                AbsenceSource.MANUAL,
+                note,
+                office.get(day) if kind is AbsenceKind.BUEROTAG else None,
+            )
             for day in days
         ]
         await self._book([a for a in self.data.absences if a.date not in days], created)
@@ -1247,6 +1259,16 @@ class Runtime:
             and a.kind is AbsenceKind.BUEROTAG
             and a.office_minutes is None
             for a in self.data.absences
+        )
+
+    def office_minutes(self, day: date) -> int | None:
+        return next(
+            (
+                a.office_minutes
+                for a in self.data.absences
+                if a.date == day and a.kind is AbsenceKind.BUEROTAG
+            ),
+            None,
         )
 
     async def _set_office(self, date: date, minutes: int | None) -> None:
