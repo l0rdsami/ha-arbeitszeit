@@ -488,6 +488,23 @@ def test_the_end_action_closes_the_call_after_a_restart():
     assert sim.snap.einsatz.phase is EinsatzPhase.NONE
 
 
+def test_the_end_action_closes_the_call_at_the_given_moment():
+    sim = active_call_after_restart()
+    sim.act(ActionKind.EINSATZ_ENDED, t(20, 40), moment=t(20, 10))
+    assert sim.session().end == t(20, 10)
+    assert sim.snap.einsatz.phase is EinsatzPhase.NONE
+    assert [e["end"] for e in sim.emitted(EventName.EINSATZ_ENDED)] == [t(20, 10)]
+
+
+def test_the_end_action_does_nothing_while_the_alarm_is_really_on():
+    sim = Sim()
+    sim.sig(t(19, 0), einsatz_alarm=True)
+    sim.sig(t(19, 4), person_home=False)
+    sim.act(ActionKind.EINSATZ_ENDED, t(19, 30), moment=t(19, 20))
+    assert sim.session().end is None
+    assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
+
+
 def test_end_sensor_means_nothing_without_a_restart():
     sim = Sim()
     sim.sig(t(19, 0), einsatz_alarm=True)

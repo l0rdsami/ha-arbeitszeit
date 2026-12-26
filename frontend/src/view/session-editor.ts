@@ -23,6 +23,7 @@ import {
   timeField,
 } from "./form";
 import { DELETED } from "./labels";
+const alarmEnds = (s: SessionView) => s.ends_with_alarm && !s.alarm_unanswered;
 export class SessionEditor extends FormElement {
   static properties = {
     ...FormElement.properties,
@@ -52,7 +53,7 @@ export class SessionEditor extends FormElement {
   }
   private async _save() {
     const session = this.session;
-    const draft = session.ends_with_alarm
+    const draft = alarmEnds(session)
       ? { ...this._draft, end: undefined, endDay: undefined }
       : this._draft;
     const start = draft.start ?? session.start_time;
@@ -142,14 +143,8 @@ export class SessionEditor extends FormElement {
       </div>
       <div class="fields">
         ${
-          session.ends_with_alarm
-            ? html`<p class="meta">
-                ${
-                  session.alarm_unanswered
-                    ? "Ende offen: Bitte die Frage „Einsatz läuft noch?“ am Handy beantworten."
-                    : "Endet mit dem Alarm"
-                }
-              </p>`
+          alarmEnds(session)
+            ? html`<p class="meta">Endet mit dem Alarm</p>`
             : html`${timeField("end", "Ende", draft.end ?? session.end_time ?? "", (end) => this._set({ end }))}
               ${overnight ? this._renderDay("end") : nothing}`
         }
@@ -160,7 +155,7 @@ export class SessionEditor extends FormElement {
     const draft = this._draft;
     const days = chosenDays(session, draft);
     const end = draft.end ?? session.end_time;
-    if (session.ends_with_alarm || end === null) return nothing;
+    if (alarmEnds(session) || end === null) return nothing;
     if (!retimed(session, draft) && days.end <= days.start) return nothing;
     const hours = duration(
       days.end - days.start,

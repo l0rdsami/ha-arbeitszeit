@@ -923,8 +923,9 @@ describe("typing in the week still shown after a week change", () => {
   );
 });
 describe("an unanswered alarm", () => {
-  it("asks for the answer on the phone instead of an end", async () => {
-    const waiting = call("c", {
+  const waiting = () =>
+    call("c", {
+      start_time: "10:00",
       end_date: null,
       end_time: null,
       running: true,
@@ -933,14 +934,33 @@ describe("an unanswered alarm", () => {
       crosses_cutoff: false,
       credit_date: "2026-12-08",
     });
-    const { el } = await mount(weekWith({ 1: { sessions: [waiting] } }));
+  it("offers the normal end field and no word about the phone", async () => {
+    const { el } = await mount(weekWith({ 1: { sessions: [waiting()] } }));
     await openSession(el, "2026-12-08", "c");
     const editor = t(q(el, "[data-editor=c]"));
-    expect(editor).toContain(
-      "Ende offen: Bitte die Frage „Einsatz läuft noch?“ am Handy beantworten.",
-    );
+    expect(q(el, "[data-field=end]")).not.toBeNull();
     expect(editor).not.toContain("Endet mit dem Alarm");
-    expect(q(el, "[data-field=end]")).toBeNull();
+    expect(editor).not.toContain("Handy");
+  });
+  it("saves the entered end", async () => {
+    const { el, hass } = await mount(
+      weekWith({ 1: { sessions: [waiting()] } }),
+    );
+    await openSession(el, "2026-12-08", "c");
+    type(el, "end", "10:20");
+    await press(el, "[data-action=save]");
+    expect(saves(hass)).toEqual([
+      { session_id: "c", end: "2026-12-08 10:20:00" },
+    ]);
+  });
+  it("still saves a note without an end", async () => {
+    const { el, hass } = await mount(
+      weekWith({ 1: { sessions: [waiting()] } }),
+    );
+    await openSession(el, "2026-12-08", "c");
+    type(el, "note", "Übung");
+    await press(el, "[data-action=save]");
+    expect(saves(hass)).toEqual([{ session_id: "c", note: "Übung" }]);
   });
 });
 describe("the selected week", () => {

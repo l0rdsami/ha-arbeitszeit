@@ -751,11 +751,13 @@ class Runtime:
         retime = start is not None or end is not None or note is not None
         if not retime and not credit:
             raise ValidationError("nothing_to_change")
-        if end is not None and self._ends_with_alarm(current):
-            unanswered = self._alarm_unanswered(current)
-            raise ValidationError(
-                "alarm_unanswered" if unanswered else "ends_with_alarm"
-            )
+        closing = end is not None and self._alarm_unanswered(current)
+        if end is not None and self._ends_with_alarm(current) and not closing:
+            raise ValidationError("ends_with_alarm")
+        finish = self._aware(end) if closing else None
+        if closing:
+            self._retimed(current, start, end, note)
+            end, retime = None, start is not None or note is not None
         edited = self._retimed(current, start, end, note) if retime else current
         if self._day_of(edited.start) != self._day_of(current.start):
             edited = replace(edited, credit_next_day=None)
@@ -763,6 +765,12 @@ class Runtime:
             raise ValidationError("credit_day_after_save")
         if credit:
             edited = self._recredited(edited, **credit)
+        if closing:
+            if edited != current:
+                await self._store_session(current, edited)
+            if not await self.run_action(lambda e: e.end_einsatz(finish)):
+                raise ValidationError("ends_with_alarm")
+            return
         await self._store_session(current, edited)
 
     @_translated

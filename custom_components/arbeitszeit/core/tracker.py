@@ -691,7 +691,7 @@ class _Run:
         elif kind in (ActionKind.BREAK_DEDUCT, ActionKind.BREAK_KEEP):
             self._answer_break(act)
         elif kind is ActionKind.EINSATZ_ENDED and self.einsatz.check_pending:
-            self._end_call(act.at)
+            self._end_call(act.moment or act.at)
         elif kind is ActionKind.CONFIRM_EINSATZ:
             self._confirm_late(act)
         else:

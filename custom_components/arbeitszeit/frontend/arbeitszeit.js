@@ -165,7 +165,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
       @click=${r?Tt:O}
     >
       ${e?E`<h2 class="title">${e}</h2>`:O}${t}
-    </div>`}static styles=X},Dt=1440;function Ot(e){return{from:Math.min(360,...e.map(e=>Math.floor(e.from/60)*60)),to:Dt}}function kt(e,t){return(e-t.from)/(t.to-t.from)*100}function At(e,t){let n=kt(e.from,t),r=Math.max(kt(e.to,t)-n,.8);return`left:${n.toFixed(2)}%;width:${r.toFixed(2)}%`}function jt(e){let t=e=>String(e).padStart(2,`0`);return`${t(Math.floor(e/60))}:${t(e%60)}`}var Mt={urlaub:`Urlaub`,krank:`Krank`,gleittag:`Gleittag`,buerotag:`Bürotag`,sonstiges:`Sonstiges`},Q={work:`Arbeit`,einsatz:`Einsatz`},Nt=`Gelöscht`,Pt={work:`Arbeit`,einsatz:`Einsatz`,absence:`Urlaub oder krank`,booking:`Gebuchte Stunden`},Ft=class extends q{static properties={...q.properties,day:{attribute:!1},_open:{state:!0},_kind:{state:!0},_entry:{state:!0},_removing:{state:!0}};constructor(){super(),this._open=!1,this._entry={},this._removing=!1}get dirty(){return Object.keys(this._entry).length>0}async _ask(e){this._removing=e,await this.focusOn(`[data-action=${e?`cancel-remove`:`remove`}]`)}_set(e){this._entry={...this._entry,...e}}_choose(e){this._kind=e,this._entry={},this._removing=!1,this._error=void 0}async _submit(e,t,n){await this.send(()=>this.service(e,t))&&(this._open=!1,this._leave(),this.emit(`az-done`,n))}async _leave(){this._choose(),await this.focusOn(`[data-action=add]`)}_saveSession(e){let t=B(this._entry.start??``),n=B(this._entry.end??``);if(!t||!n)return this._error=at;let r=this.day.date,i=qe(r,t,n),a=this._entry.note;return this._submit(`add_session`,{date:r,start:t,end:n,kind:e,...i!==r&&{end_date:i},...a&&{note:a}},`Gespeichert`)}_saveAbsence(){let{kind:e=`urlaub`,until:t,note:n,force:r}=this._entry;return this._submit(`add_absence`,{start_date:this.day.date,end_date:t||this.day.date,kind:e,...n&&{note:n},...r&&{force:r}},`Gespeichert`)}_saveBooking(){return this._submit(`set_booking`,{date:this.day.date,hours:this._hours(),note:this._entry.note??this.day.booked_note??``},`Gespeichert`)}_hours(){let e=this.day.booked_h;return this._entry.hours??(e===null?``:P(e))}_renderSessionFields(){let e=B(this._entry.start??``),t=B(this._entry.end??``),n=Xe(e&&t&&t<e?1:0,e??``,t??``);return E`<div class="fields">
+    </div>`}static styles=X},Dt=1440;function Ot(e){return{from:Math.min(360,...e.map(e=>Math.floor(e.from/60)*60)),to:Dt}}function kt(e,t){return(e-t.from)/(t.to-t.from)*100}function At(e,t){let n=kt(e.from,t),r=Math.max(kt(e.to,t)-n,.8);return`left:${n.toFixed(2)}%;width:${r.toFixed(2)}%`}function jt(e){let t=e=>String(e).padStart(2,`0`);return`${t(Math.floor(e/60))}:${t(e%60)}`}var Mt={urlaub:`Urlaub`,krank:`Krank`,gleittag:`Gleittag`,buerotag:`Bürotag`,sonstiges:`Sonstiges`},Nt={work:`Arbeit`,einsatz:`Einsatz`},Pt=`Gelöscht`,Ft={work:`Arbeit`,einsatz:`Einsatz`,absence:`Urlaub oder krank`,booking:`Gebuchte Stunden`},It=class extends q{static properties={...q.properties,day:{attribute:!1},_open:{state:!0},_kind:{state:!0},_entry:{state:!0},_removing:{state:!0}};constructor(){super(),this._open=!1,this._entry={},this._removing=!1}get dirty(){return Object.keys(this._entry).length>0}async _ask(e){this._removing=e,await this.focusOn(`[data-action=${e?`cancel-remove`:`remove`}]`)}_set(e){this._entry={...this._entry,...e}}_choose(e){this._kind=e,this._entry={},this._removing=!1,this._error=void 0}async _submit(e,t,n){await this.send(()=>this.service(e,t))&&(this._open=!1,this._leave(),this.emit(`az-done`,n))}async _leave(){this._choose(),await this.focusOn(`[data-action=add]`)}_saveSession(e){let t=B(this._entry.start??``),n=B(this._entry.end??``);if(!t||!n)return this._error=at;let r=this.day.date,i=qe(r,t,n),a=this._entry.note;return this._submit(`add_session`,{date:r,start:t,end:n,kind:e,...i!==r&&{end_date:i},...a&&{note:a}},`Gespeichert`)}_saveAbsence(){let{kind:e=`urlaub`,until:t,note:n,force:r}=this._entry;return this._submit(`add_absence`,{start_date:this.day.date,end_date:t||this.day.date,kind:e,...n&&{note:n},...r&&{force:r}},`Gespeichert`)}_saveBooking(){return this._submit(`set_booking`,{date:this.day.date,hours:this._hours(),note:this._entry.note??this.day.booked_note??``},`Gespeichert`)}_hours(){let e=this.day.booked_h;return this._entry.hours??(e===null?``:P(e))}_renderSessionFields(){let e=B(this._entry.start??``),t=B(this._entry.end??``),n=Xe(e&&t&&t<e?1:0,e??``,t??``);return E`<div class="fields">
         ${G(`start`,`Beginn`,this._entry.start??``,e=>this._set({start:e}))}
         ${G(`end`,`Ende`,this._entry.end??``,e=>this._set({end:e}))}
         ${W(`note`,`Notiz`,this._entry.note??``,e=>this._set({note:e}),{cls:`grow`})}
@@ -202,7 +202,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
         ${W(`note`,`Notiz`,this._entry.note??this.day.booked_note??``,e=>this._set({note:e}),{cls:`grow`})}
       </div>`}_renderForm(e){let t=()=>e===`absence`?this._saveAbsence():e===`booking`?this._saveBooking():this._saveSession(e);return E`<form
       class="editor"
-      aria-label="${Pt[e]} für ${L(this.day.date)}"
+      aria-label="${Ft[e]} für ${L(this.day.date)}"
       @submit=${e=>{e.preventDefault(),t()}}
     >
       ${e===`absence`?this._renderAbsenceFields():e===`booking`?this._renderBookingFields():this._renderSessionFields()}
@@ -224,7 +224,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
         eintragen
       </button>
       ${this._open?E`<div class="actions">
-              ${Object.entries(Pt).map(([e,t])=>E`<button
+              ${Object.entries(Ft).map(([e,t])=>E`<button
                     type="button"
                     data-action="add-${e}"
                     aria-pressed=${this._kind===e}
@@ -233,7 +233,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                     ${t}
                   </button>`)}
             </div>`:O}
-      ${this._kind?this._renderForm(this._kind):O}`}};customElements.get(`arbeitszeit-day-entry`)||customElements.define(`arbeitszeit-day-entry`,Ft);var It=e=>e.breaks.some(e=>e.status===`pending`),Lt=e=>e.crosses_cutoff&&e.confirmed&&!e.no_credit&&!e.too_long&&e.credit_date===null;function Rt(e,t){let n=e.worked_h+e.einsatz_credit_h;if(e.date===t)return[P(n),`heute`];if(!n&&(e.date>t||!e.target_h))return[`–`,``];let r=e.absence===`buerotag`;return[P(n),r?``:F(n-e.target_h)]}function zt(e,t,n){let r=[];if(e.absence&&r.push(Mt[e.absence]??e.absence),e.booked_h!==null){let t=e.diff_h===null?``:` (${F(e.diff_h)})`;r.push(`Gebucht ${P(e.booked_h)}${t}`)}for(let t of e.blocks.filter(t=>t.date!==e.date))r.push(`${Q[t.kind]} von ${L(t.date)}, ${t.start_time} Uhr`);return t&&e.sessions.some(Lt)&&r.push(`Anrechnungstag fehlt`),e.sessions.some(e=>!e.confirmed)&&r.push(`Einsatz unbestätigt`),n&&e.sessions.some(It)&&r.push(`Pause offen`),r}function Bt(e,t,n){return E`<span class="track" aria-hidden="true">
+      ${this._kind?this._renderForm(this._kind):O}`}};customElements.get(`arbeitszeit-day-entry`)||customElements.define(`arbeitszeit-day-entry`,It);var Lt=e=>e.breaks.some(e=>e.status===`pending`),Rt=e=>e.crosses_cutoff&&e.confirmed&&!e.no_credit&&!e.too_long&&e.credit_date===null;function zt(e,t){let n=e.worked_h+e.einsatz_credit_h;if(e.date===t)return[P(n),`heute`];if(!n&&(e.date>t||!e.target_h))return[`–`,``];let r=e.absence===`buerotag`;return[P(n),r?``:F(n-e.target_h)]}function Bt(e,t,n){let r=[];if(e.absence&&r.push(Mt[e.absence]??e.absence),e.booked_h!==null){let t=e.diff_h===null?``:` (${F(e.diff_h)})`;r.push(`Gebucht ${P(e.booked_h)}${t}`)}for(let t of e.blocks.filter(t=>t.date!==e.date))r.push(`${Nt[t.kind]} von ${L(t.date)}, ${t.start_time} Uhr`);return t&&e.sessions.some(Rt)&&r.push(`Anrechnungstag fehlt`),e.sessions.some(e=>!e.confirmed)&&r.push(`Einsatz unbestätigt`),n&&e.sessions.some(Lt)&&r.push(`Pause offen`),r}function Vt(e,t,n){return E`<span class="track" aria-hidden="true">
     ${[...e.blocks].sort((e,t)=>e.kind===t.kind?0:e.kind===`work`?-1:1).map(e=>E`<span
             class="block ${e.kind} ${e.confirmed?``:`unconfirmed`}"
             data-block=${e.session_id}
@@ -244,7 +244,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 data-gap=${e.break_id}
                 style=${At(e,t)}
               ></span>`)}`)}
-  </span>`}function Vt(e,t,n,r,i,a){let o=ze(e.date),[s,c]=Rt(e,t.today),l=zt(e,t.crediting,i),u=o>=5&&!e.blocks.length&&!l.length&&s===`–`;return E`<button
+  </span>`}function Ht(e,t,n,r,i,a){let o=ze(e.date),[s,c]=zt(e,t.today),l=Bt(e,t.crediting,i),u=o>=5&&!e.blocks.length&&!l.length&&s===`–`;return E`<button
     type="button"
     class="day ${r?`open`:``} ${e.date===t.today?`today`:``} ${u?`compact`:``}"
     data-day=${e.date}
@@ -254,15 +254,15 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
     <span class="name"
       >${Ie(o)} ${Number(e.date.slice(8))}.</span
     >
-    ${u?E`<span></span>`:Bt(e,n,i)}
+    ${u?E`<span></span>`:Vt(e,n,i)}
     <span class="sr">
-      ${e.blocks.map(e=>`${Q[e.kind]} ${jt(e.from)} bis ${jt(e.to)}, `)}
+      ${e.blocks.map(e=>`${Nt[e.kind]} ${jt(e.from)} bis ${jt(e.to)}, `)}
     </span>
     <span class="figures"
       ><strong>${s}</strong> <span class="meta">${c}</span></span
     >
     ${l.length?E`<span class="notes">${l.join(` · `)}</span>`:O}
-  </button>`}var Ht=class extends q{static properties={...q.properties,session:{attribute:!1},showBreaks:{attribute:!1},crediting:{attribute:!1},today:{attribute:!1},_draft:{state:!0},_confirming:{state:!0}};constructor(){super(),this._draft={},this._confirming=!1}get dirty(){return Object.keys(this._draft).length>0}_set(e){this._draft={...this._draft,...e}}async _save(){let e=this.session,t=e.ends_with_alarm?{...this._draft,end:void 0,endDay:void 0}:this._draft,n=t.start??e.start_time,r=t.end??e.end_time??``;if(!Ke(n)||r!==``&&!Ke(r))return this._error=at;if(r===``&&!e.running)return this._error=`Bitte ein Ende eingeben.`;let i={...Je(e,t),...e.kind===`einsatz`&&$e(e,t)};if(!(`session_id`in i))return this._error=`Nichts geändert.`;let a={type:`arbeitszeit/save_session`,...i};await this.send(()=>this.hass.callWS(a))?this.emit(`az-done`,`Gespeichert`):this.emit(`az-changed`)}async _ask(e){this._confirming=e,await this.focusOn(`[data-action=${e?`cancel-delete`:`delete`}]`)}async _delete(){this._confirming=!1;let e={session_id:this.session.id};await this.send(()=>this.service(`delete_session`,e))?this.emit(`az-done`,Nt):await this.focusOn(`[data-action=delete]`)}async _confirmCall(){let e={type:`arbeitszeit/confirm_session`,session_id:this.session.id};await this.send(()=>this.hass.callWS(e))&&(this.emit(`az-changed`,`Bestätigt`),await this.focusOn(`[data-action=save]`))}async _setBreak(e,t){let n={type:`arbeitszeit/set_break`,break_id:e.id,deduct:t,shown:e.status};if(!await this.send(()=>this.hass.callWS(n)))return this.emit(`az-changed`);this.emit(`az-changed`,`Gespeichert`),await this.focusOn(`[data-pause="${e.id}"] button`)}_renderDay(e){let t=H(this.session,this._draft)[e],n=[.../* @__PURE__ */ new Set([0,1,t])].sort((e,t)=>e-t),r=t=>this._set(e===`start`?{startDay:t}:{endDay:t});return E`<label class="field"
+  </button>`}var Q=e=>e.ends_with_alarm&&!e.alarm_unanswered,Ut=class extends q{static properties={...q.properties,session:{attribute:!1},showBreaks:{attribute:!1},crediting:{attribute:!1},today:{attribute:!1},_draft:{state:!0},_confirming:{state:!0}};constructor(){super(),this._draft={},this._confirming=!1}get dirty(){return Object.keys(this._draft).length>0}_set(e){this._draft={...this._draft,...e}}async _save(){let e=this.session,t=Q(e)?{...this._draft,end:void 0,endDay:void 0}:this._draft,n=t.start??e.start_time,r=t.end??e.end_time??``;if(!Ke(n)||r!==``&&!Ke(r))return this._error=at;if(r===``&&!e.running)return this._error=`Bitte ein Ende eingeben.`;let i={...Je(e,t),...e.kind===`einsatz`&&$e(e,t)};if(!(`session_id`in i))return this._error=`Nichts geändert.`;let a={type:`arbeitszeit/save_session`,...i};await this.send(()=>this.hass.callWS(a))?this.emit(`az-done`,`Gespeichert`):this.emit(`az-changed`)}async _ask(e){this._confirming=e,await this.focusOn(`[data-action=${e?`cancel-delete`:`delete`}]`)}async _delete(){this._confirming=!1;let e={session_id:this.session.id};await this.send(()=>this.service(`delete_session`,e))?this.emit(`az-done`,Pt):await this.focusOn(`[data-action=delete]`)}async _confirmCall(){let e={type:`arbeitszeit/confirm_session`,session_id:this.session.id};await this.send(()=>this.hass.callWS(e))&&(this.emit(`az-changed`,`Bestätigt`),await this.focusOn(`[data-action=save]`))}async _setBreak(e,t){let n={type:`arbeitszeit/set_break`,break_id:e.id,deduct:t,shown:e.status};if(!await this.send(()=>this.hass.callWS(n)))return this.emit(`az-changed`);this.emit(`az-changed`,`Gespeichert`),await this.focusOn(`[data-pause="${e.id}"] button`)}_renderDay(e){let t=H(this.session,this._draft)[e],n=[.../* @__PURE__ */ new Set([0,1,t])].sort((e,t)=>e-t),r=t=>this._set(e===`start`?{startDay:t}:{endDay:t});return E`<label class="field"
       >${e===`start`?`Tag des Beginns`:`Tag des Endes`}
       <select
         data-field="${e}-day"
@@ -277,11 +277,9 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
         ${r?this._renderDay(`start`):O}
       </div>
       <div class="fields">
-        ${e.ends_with_alarm?E`<p class="meta">
-                ${e.alarm_unanswered?`Ende offen: Bitte die Frage „Einsatz läuft noch?“ am Handy beantworten.`:`Endet mit dem Alarm`}
-              </p>`:E`${G(`end`,`Ende`,t.end??e.end_time??``,e=>this._set({end:e}))}
+        ${Q(e)?E`<p class="meta">Endet mit dem Alarm</p>`:E`${G(`end`,`Ende`,t.end??e.end_time??``,e=>this._set({end:e}))}
               ${r?this._renderDay(`end`):O}`}
-      </div>`}_renderDuration(){let e=this.session,t=this._draft,n=H(e,t),r=t.end??e.end_time;if(e.ends_with_alarm||r===null||!Ye(e,t)&&n.end<=n.start)return O;let i=Xe(n.end-n.start,t.start??e.start_time,r);return i===null?O:E`<p class="meta" data-duration>Dauer ${i} h</p>`}_renderCreditDay(){let e=this.session;if(!this.crediting)return O;if(e.too_long)return E`<p class="warn">
+      </div>`}_renderDuration(){let e=this.session,t=this._draft,n=H(e,t),r=t.end??e.end_time;if(Q(e)||r===null||!Ye(e,t)&&n.end<=n.start)return O;let i=Xe(n.end-n.start,t.start??e.start_time,r);return i===null?O:E`<p class="meta" data-duration>Dauer ${i} h</p>`}_renderCreditDay(){let e=this.session;if(!this.crediting)return O;if(e.too_long)return E`<p class="warn">
         Zu lang für einen Anrechnungstag: Dieser Einsatz wird nicht angerechnet.
       </p>`;let t=Ye(e,this._draft);if(!e.crosses_cutoff){if(!e.confirmed||t)return O;let n=(this._draft.hours??Ze(e.employer_minutes)).trim()?``:`, höchstens bis zum Soll`;return E`<p class="meta">
         Zählt für ${L(e.credit_date)}${n}.
@@ -341,7 +339,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 ${U(`cancel-delete`,`Nein`,()=>this._ask(!1))}`:U(`delete`,`Löschen`,()=>this._ask(!0),`danger-text`)}
         </span>
       </div>
-    </form>`}};customElements.get(`arbeitszeit-session-editor`)||customElements.define(`arbeitszeit-session-editor`,Ht);var Ut=o`
+    </form>`}};customElements.get(`arbeitszeit-session-editor`)||customElements.define(`arbeitszeit-session-editor`,Ut);var Wt=o`
   .az {
     font-size: 14px;
     --az-surface: var(--card-background-color, #fff);
@@ -638,7 +636,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
       padding: 8px;
     }
   }
-`,Wt={this_week:`Diese Woche`,last_week:`Letzte Woche`,this_month:`Dieser Monat`,last_month:`Letzter Monat`,this_year:`Dieses Jahr`,last_year:`Letztes Jahr`,custom:`Eigener Zeitraum`},Gt=class extends q{static properties={...q.properties,today:{attribute:!1},_fields:{state:!0}};constructor(){super(),this._fields={}}get dirty(){let{amount:e,reason:t,date:n}=this._fields;return[e,t,n].some(e=>e!==void 0)}_set(e){this._fields={...this._fields,...e}}_export(){let{period:e=`this_month`,from:t,to:n}=this._fields,r=e===`custom`;return this.send(async()=>{let i=await this.hass.callWS({type:`arbeitszeit/export`,period:e,...r&&t&&{from:t},...r&&n&&{to:n}}),a=document.createElement(`a`);a.href=i.url,a.download=i.name,a.click()})}async _adjust(){let{amount:e=``,reason:t=``,date:n=this.today}=this._fields;if(!e.trim()||!t.trim())return this._error=`Bitte Stunden und Grund eingeben.`;if(!n)return this._error=`Bitte ein Datum eingeben.`;let r={hours:e.trim().replace(`−`,`-`),reason:t,date:n};await this.send(()=>this.service(`adjust_balance`,r))&&this.emit(`az-done`,`Saldo korrigiert`)}render(){let{period:e=`this_month`}=this._fields;return E`<div class="menu">
+`,Gt={this_week:`Diese Woche`,last_week:`Letzte Woche`,this_month:`Dieser Monat`,last_month:`Letzter Monat`,this_year:`Dieses Jahr`,last_year:`Letztes Jahr`,custom:`Eigener Zeitraum`},Kt=class extends q{static properties={...q.properties,today:{attribute:!1},_fields:{state:!0}};constructor(){super(),this._fields={}}get dirty(){let{amount:e,reason:t,date:n}=this._fields;return[e,t,n].some(e=>e!==void 0)}_set(e){this._fields={...this._fields,...e}}_export(){let{period:e=`this_month`,from:t,to:n}=this._fields,r=e===`custom`;return this.send(async()=>{let i=await this.hass.callWS({type:`arbeitszeit/export`,period:e,...r&&t&&{from:t},...r&&n&&{to:n}}),a=document.createElement(`a`);a.href=i.url,a.download=i.name,a.click()})}async _adjust(){let{amount:e=``,reason:t=``,date:n=this.today}=this._fields;if(!e.trim()||!t.trim())return this._error=`Bitte Stunden und Grund eingeben.`;if(!n)return this._error=`Bitte ein Datum eingeben.`;let r={hours:e.trim().replace(`−`,`-`),reason:t,date:n};await this.send(()=>this.service(`adjust_balance`,r))&&this.emit(`az-done`,`Saldo korrigiert`)}render(){let{period:e=`this_month`}=this._fields;return E`<div class="menu">
       ${K(this._error)}
       <section
         @input=${e=>e.stopPropagation()}
@@ -652,7 +650,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
               data-field="export-period"
               @change=${e=>this._set({period:e.target.value})}
             >
-              ${Object.entries(Wt).map(([t,n])=>E`<option value=${t} ?selected=${t===e}>
+              ${Object.entries(Gt).map(([t,n])=>E`<option value=${t} ?selected=${t===e}>
                     ${n}
                   </option>`)}
             </select></label
@@ -677,7 +675,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
           <button type="submit" data-action="adjust">Korrigieren</button>
         </div>
       </form>
-    </div>`}};customElements.get(`arbeitszeit-week-menu`)||customElements.define(`arbeitszeit-week-menu`,Gt);var $=class extends Z{static properties={...Z.properties,_openDay:{state:!0},_openSession:{state:!0},_menu:{state:!0},_message:{state:!0},_gone:{state:!0}};keepsData=!0;_weekStart;_target;constructor(){super(),this._menu=!1,this._message=``,this._gone=!1}_typing(){return[...this.renderRoot?.querySelectorAll(`arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-menu`)??[]].some(e=>e.dirty)}message(){let e=`arbeitszeit/week`,t=this._target;if(!t&&this._typing())return{type:e,week_start:this._data.week_start};if(t&&`offset`in t)return{type:e,...t.offset&&{week_offset:t.offset}};let n=t?t.start:this._weekStart;return{type:e,...n&&{week_start:n}}}accepts(e){let t=this._target;return!t&&this._typing()&&e.week_start!==this._data.week_start?(this._load(),!1):(t&&(this._weekStart=`offset`in t&&!t.offset?void 0:e.week_start),this._target=void 0,!0)}failed(){this._target=void 0}willUpdate(e){super.willUpdate(e);let t=this._data,n=e.get(`_data`);n&&t&&n.week_start!==t.week_start&&(this._openDay=void 0,this._show()),e.has(`_data`)&&t&&this._openDay===void 0&&(this._openDay=t.days.some(e=>e.date===t.today)?t.today:null),e.has(`_data`)&&t&&this._openSession&&(t.days.find(e=>e.date===this._openDay)?.sessions.some(e=>e.id===this._openSession)||(this._openSession=void 0,this._gone=!0))}_typed=()=>{this._target&&(this._target=void 0,this._load())};_next(e){if(e===`today`)return{offset:0};let t=this._target;return t&&`offset`in t?{offset:t.offset+e}:{start:Ue(t?.start??this._data.week_start,e)}}_show(e){this._openSession=e,this._message=``,this._gone=!1}async _go(e){this._target=this._next(e),this._openDay=void 0,this._show(),await this._load()}_toggleDay(e){this._openDay=this._openDay===e?null:e,this._show()}_toggleSession(e){this._show(this._openSession===e?void 0:e)}_changed=e=>{this._message=e.detail,this._load()};async _closeSession(e,t){this._openSession=void 0,this._message=e.detail,await this._load(),this._gone=!1,await this.updateComplete;let n=e.detail!==`Gelöscht`&&this.renderRoot.querySelector(`[data-session="${t}"]`),r=`[data-day="${this._openDay}"]`;(n||this.renderRoot.querySelector(r))?.focus()}_renderNav(e){return E`<nav class="weeknav">
+    </div>`}};customElements.get(`arbeitszeit-week-menu`)||customElements.define(`arbeitszeit-week-menu`,Kt);var $=class extends Z{static properties={...Z.properties,_openDay:{state:!0},_openSession:{state:!0},_menu:{state:!0},_message:{state:!0},_gone:{state:!0}};keepsData=!0;_weekStart;_target;constructor(){super(),this._menu=!1,this._message=``,this._gone=!1}_typing(){return[...this.renderRoot?.querySelectorAll(`arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-menu`)??[]].some(e=>e.dirty)}message(){let e=`arbeitszeit/week`,t=this._target;if(!t&&this._typing())return{type:e,week_start:this._data.week_start};if(t&&`offset`in t)return{type:e,...t.offset&&{week_offset:t.offset}};let n=t?t.start:this._weekStart;return{type:e,...n&&{week_start:n}}}accepts(e){let t=this._target;return!t&&this._typing()&&e.week_start!==this._data.week_start?(this._load(),!1):(t&&(this._weekStart=`offset`in t&&!t.offset?void 0:e.week_start),this._target=void 0,!0)}failed(){this._target=void 0}willUpdate(e){super.willUpdate(e);let t=this._data,n=e.get(`_data`);n&&t&&n.week_start!==t.week_start&&(this._openDay=void 0,this._show()),e.has(`_data`)&&t&&this._openDay===void 0&&(this._openDay=t.days.some(e=>e.date===t.today)?t.today:null),e.has(`_data`)&&t&&this._openSession&&(t.days.find(e=>e.date===this._openDay)?.sessions.some(e=>e.id===this._openSession)||(this._openSession=void 0,this._gone=!0))}_typed=()=>{this._target&&(this._target=void 0,this._load())};_next(e){if(e===`today`)return{offset:0};let t=this._target;return t&&`offset`in t?{offset:t.offset+e}:{start:Ue(t?.start??this._data.week_start,e)}}_show(e){this._openSession=e,this._message=``,this._gone=!1}async _go(e){this._target=this._next(e),this._openDay=void 0,this._show(),await this._load()}_toggleDay(e){this._openDay=this._openDay===e?null:e,this._show()}_toggleSession(e){this._show(this._openSession===e?void 0:e)}_changed=e=>{this._message=e.detail,this._load()};async _closeSession(e,t){this._openSession=void 0,this._message=e.detail,await this._load(),this._gone=!1,await this.updateComplete;let n=e.detail!==`Gelöscht`&&this.renderRoot.querySelector(`[data-session="${t}"]`),r=`[data-day="${this._openDay}"]`;(n||this.renderRoot.querySelector(r))?.focus()}_renderNav(e){return E`<nav class="weeknav">
         <button
           type="button"
           data-action="prev-week"
@@ -730,7 +728,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
             >${t>24?t-24:t}</span
           >`})}
       </span>
-    </div>`}_renderSession(e){let t=this._openSession===e.id,n=e.end_date?He(e.date,e.end_date):0,r=this._flag(`show_breaks`)?e.breaks.length:0,i=It(e)?` (offen)`:``,a=[`${Q[e.kind]}${e.confirmed?``:` (unbestätigt)`}`,r?`${r} ${r===1?`Pause`:`Pausen`}${i}`:``,e.note];return E`<button
+    </div>`}_renderSession(e){let t=this._openSession===e.id,n=e.end_date?He(e.date,e.end_date):0,r=this._flag(`show_breaks`)?e.breaks.length:0,i=Lt(e)?` (offen)`:``,a=[`${Nt[e.kind]}${e.confirmed?``:` (unbestätigt)`}`,r?`${r} ${r===1?`Pause`:`Pausen`}${i}`:``,e.note];return E`<button
         type="button"
         class="row ${e.kind}"
         data-session=${e.id}
@@ -774,7 +772,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
     </div>`}view(e){let t=Ot(e.days.flatMap(e=>e.blocks)),n=this._flag(`show_breaks`);return E`<div class="az">
       ${this._renderNav(e)} ${this._renderTotals(e)}
       ${this._renderAxis(t)}
-      ${St(e.days,e=>e.date,r=>E`${Vt(r,e,t,this._openDay===r.date,n,()=>this._toggleDay(r.date))}
+      ${St(e.days,e=>e.date,r=>E`${Ht(r,e,t,this._openDay===r.date,n,()=>this._toggleDay(r.date))}
           ${this._openDay===r.date?this._renderDetail(r):O}`)}
       <div class="legend">
         <span><span class="key work" aria-hidden="true"></span> Arbeit</span>
@@ -783,7 +781,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
         >
         <span class="status" role="status">${this._message}</span>
       </div>
-    </div>`}static styles=[X,Ut]},Kt=class extends ${static properties={...$.properties,narrow:{type:Boolean,reflect:!0}};defaultTitle=`Arbeitszeit`;constructor(){super(),this.narrow=!1,this._config={type:`panel`}}body(){throw Error(`the panel renders itself`)}_answer(e,t){return this._act(()=>this.hass.callWS({type:`arbeitszeit/answer_break`,break_id:e.id,deduct:t}))}_renderQuestions(e){return e.pending_breaks.length?E`<section class="box questions az">
+    </div>`}static styles=[X,Wt]},qt=class extends ${static properties={...$.properties,narrow:{type:Boolean,reflect:!0}};defaultTitle=`Arbeitszeit`;constructor(){super(),this.narrow=!1,this._config={type:`panel`}}body(){throw Error(`the panel renders itself`)}_answer(e,t){return this._act(()=>this.hass.callWS({type:`arbeitszeit/answer_break`,break_id:e.id,deduct:t}))}_renderQuestions(e){return e.pending_breaks.length?E`<section class="box questions az">
       <h2>Offene Fragen</h2>
       ${e.pending_breaks.map(e=>E`<div class="line" data-break=${e.id}>
             <span
@@ -861,17 +859,17 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
       .questions {
         padding: 12px;
       }
-    `]},qt={arbeit:`Arbeit`,pc_aktiv:`PC aktiv`,unbekannt:`Unbekannt`,keine_arbeit:`Keine Arbeit`},Jt={at_desk:`Am Schreibtisch`,laptop_online:`Laptop online`,laptop_in_use:`Laptop in Benutzung`,pc_active:`PC aktiv`,start_ok:`Start erlaubt`};function Yt(e){return e===!0?`Ja`:e===!1?`Nein`:`Unbekannt`}var Xt=class extends Z{defaultTitle=`Erkennung`;message(){return{type:`arbeitszeit/detection`}}body(e){return E`
+    `]},Jt={arbeit:`Arbeit`,pc_aktiv:`PC aktiv`,unbekannt:`Unbekannt`,keine_arbeit:`Keine Arbeit`},Yt={at_desk:`Am Schreibtisch`,laptop_online:`Laptop online`,laptop_in_use:`Laptop in Benutzung`,pc_active:`PC aktiv`,start_ok:`Start erlaubt`};function Xt(e){return e===!0?`Ja`:e===!1?`Nein`:`Unbekannt`}var Zt=class extends Z{defaultTitle=`Erkennung`;message(){return{type:`arbeitszeit/detection`}}body(e){return E`
       <div class="verdict" data-verdict>
-        ${qt[e.verdict]??e.verdict}
+        ${Jt[e.verdict]??e.verdict}
       </div>
       ${e.reasons.length?E`<ul class="reasons">
               ${e.reasons.map(e=>E`<li>${e}</li>`)}
             </ul>`:O}
       ${this._flag(`show_signals`)?E`<div class="signals">
-                ${Object.entries(Jt).map(([t,n])=>E`<div data-signal=${t}>
+                ${Object.entries(Yt).map(([t,n])=>E`<div data-signal=${t}>
                       <span class="meta">${n}</span>
-                      <strong>${Yt(e.signals[t])}</strong>
+                      <strong>${Xt(e.signals[t])}</strong>
                     </div>`)}
               </div>
               ${e.power_w===null?O:E`<p class="meta">
@@ -901,7 +899,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
         display: flex;
         flex-direction: column;
       }
-    `]},Zt=class extends N{static properties={_config:{state:!0}};switches={};setConfig(e){this._config={...e}}_emit(e){this._config=e,this.dispatchEvent(new CustomEvent(`config-changed`,{detail:{config:e},bubbles:!0,composed:!0}))}_title(e){let t={...this._config};e===``?delete t.title:t.title=e,this._emit(t)}_switch(e,t){this._emit({...this._config,[e]:t})}render(){let e=this._config;return e?E`<div class="editor">
+    `]},Qt=class extends N{static properties={_config:{state:!0}};switches={};setConfig(e){this._config={...e}}_emit(e){this._config=e,this.dispatchEvent(new CustomEvent(`config-changed`,{detail:{config:e},bubbles:!0,composed:!0}))}_title(e){let t={...this._config};e===``?delete t.title:t.title=e,this._emit(t)}_switch(e,t){this._emit({...this._config,[e]:t})}render(){let e=this._config;return e?E`<div class="editor">
       <label class="row"
         >Titel
         <input
@@ -944,7 +942,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
       background: var(--card-background-color, #fff);
       color: var(--primary-text-color);
     }
-  `};function Qt(e){return class extends Zt{switches=e}}var $t=class extends ${defaultTitle=`Sitzungen`;body(e){return this.view(e)}static styles=[...$.styles,o`
+  `};function $t(e){return class extends Qt{switches=e}}var en=class extends ${defaultTitle=`Sitzungen`;body(e){return this.view(e)}static styles=[...$.styles,o`
       .card {
         padding: 12px 0 0;
       }
@@ -955,7 +953,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
         margin-left: 12px;
         margin-right: 12px;
       }
-    `]},en=class extends Z{defaultTitle=`Arbeitszeit`;opensPanel=!0;keepsData=!0;message(){return{type:`arbeitszeit/summary`}}_period(e,t,n){return E`<div class="tile" data-tile=${e}>
+    `]},tn=class extends Z{defaultTitle=`Arbeitszeit`;opensPanel=!0;keepsData=!0;message(){return{type:`arbeitszeit/summary`}}_period(e,t,n){return E`<div class="tile" data-tile=${e}>
       <small>${t}</small>
       <strong>${P(n.worked_h+n.credit_h)}</strong>
       <span class="meta"
@@ -1006,7 +1004,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
           font-size: 20px;
         }
       }
-    `]},tn=class extends Z{defaultTitle=`Woche`;opensPanel=!0;message(){return{type:`arbeitszeit/week`}}_bar(e,t){let n=e=>`${Math.round(e/t*100)}%`,r=this._flag(`show_einsatz`);return E`<div class="bar">
+    `]},nn=class extends Z{defaultTitle=`Woche`;opensPanel=!0;message(){return{type:`arbeitszeit/week`}}_bar(e,t){let n=e=>`${Math.round(e/t*100)}%`,r=this._flag(`show_einsatz`);return E`<div class="bar">
       <div class="target" data-target style="bottom:${n(e.target_h)}"></div>
       <div class="stack">
         ${r&&e.einsatz_credit_h>0?E`<div
@@ -1109,4 +1107,4 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
           display: none;
         }
       }
-    `]},nn=[{tag:`arbeitszeit-summary`,card:en,name:`Arbeitszeit: Übersicht`,description:`Heute, Woche und Saldo auf einen Blick.`,switches:{show_today:`Heute anzeigen`,show_week:`Woche anzeigen`,show_balance:`Saldo anzeigen`}},{tag:`arbeitszeit-week`,card:tn,name:`Arbeitszeit: Woche`,description:`Balken je Tag mit Soll-Linie und Einsatz-Anrechnung.`,switches:{show_einsatz:`Einsatz-Anrechnung anzeigen`}},{tag:`arbeitszeit-sessions`,card:$t,name:`Arbeitszeit: Sitzungen`,description:`Sitzungen der Woche, bearbeiten und löschen.`,switches:{show_breaks:`Pausen anzeigen`}},{tag:`arbeitszeit-detection`,card:Xt,name:`Arbeitszeit: Erkennung`,description:`Urteil, Gründe und Signale der Erkennung (aktualisiert sich alle 60 s).`,switches:{show_signals:`Signale anzeigen`}}],rn=window.customCards??=[];for(let e of nn){let t=`${e.tag}-editor`;customElements.get(t)||customElements.define(t,Qt(e.switches)),customElements.get(e.tag)||(customElements.define(e.tag,class extends e.card{static getConfigElement(){return document.createElement(t)}static getStubConfig(){return{type:`custom:${e.tag}`}}}),rn.push({type:e.tag,name:e.name,description:e.description,preview:!1}))}customElements.get(`arbeitszeit-panel`)||customElements.define(`arbeitszeit-panel`,Kt);
+    `]},rn=[{tag:`arbeitszeit-summary`,card:tn,name:`Arbeitszeit: Übersicht`,description:`Heute, Woche und Saldo auf einen Blick.`,switches:{show_today:`Heute anzeigen`,show_week:`Woche anzeigen`,show_balance:`Saldo anzeigen`}},{tag:`arbeitszeit-week`,card:nn,name:`Arbeitszeit: Woche`,description:`Balken je Tag mit Soll-Linie und Einsatz-Anrechnung.`,switches:{show_einsatz:`Einsatz-Anrechnung anzeigen`}},{tag:`arbeitszeit-sessions`,card:en,name:`Arbeitszeit: Sitzungen`,description:`Sitzungen der Woche, bearbeiten und löschen.`,switches:{show_breaks:`Pausen anzeigen`}},{tag:`arbeitszeit-detection`,card:Zt,name:`Arbeitszeit: Erkennung`,description:`Urteil, Gründe und Signale der Erkennung (aktualisiert sich alle 60 s).`,switches:{show_signals:`Signale anzeigen`}}],an=window.customCards??=[];for(let e of rn){let t=`${e.tag}-editor`;customElements.get(t)||customElements.define(t,$t(e.switches)),customElements.get(e.tag)||(customElements.define(e.tag,class extends e.card{static getConfigElement(){return document.createElement(t)}static getStubConfig(){return{type:`custom:${e.tag}`}}}),an.push({type:e.tag,name:e.name,description:e.description,preview:!1}))}customElements.get(`arbeitszeit-panel`)||customElements.define(`arbeitszeit-panel`,qt);

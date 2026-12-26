@@ -18,7 +18,7 @@ from .const import (
     OPT_NOTIFY_SCRIPT,
     SIGNAL_UPDATED,
 )
-from .core.model import SessionKind, TrackerState
+from .core.model import TrackerState
 from .core.tracker import ActionKind
 from .panel import PANEL_PATH
 
@@ -39,15 +39,12 @@ LIVE_ACTIONS = {
     "CONTINUE": ActionKind.CONTINUE,
     "STOP": ActionKind.STOP,
     "DISCARD": ActionKind.DISCARD,
-    "EINSATZ_ENDED": ActionKind.EINSATZ_ENDED,
 }
 BREAK_ACTIONS = {
     "BREAK_DEDUCT_": ActionKind.BREAK_DEDUCT,
     "BREAK_KEEP_": ActionKind.BREAK_KEEP,
 }
 LIVE_EVENTS = ("started", "left_desk", "resumed", "break_question")
-EINSATZ_TAG = "arbeitszeit_einsatz"
-EINSATZ_EVENTS = ("einsatz_started", "einsatz_ended", "einsatz_check")
 REPORT_TAG = "arbeitszeit_bericht"
 MONTHLY_TAG = "arbeitszeit_monatsbericht"
 REMINDER_TAG = "arbeitszeit_erinnerung"
@@ -142,9 +139,8 @@ class Notifier:
         self, hass: HomeAssistant, entry: ArbeitszeitConfigEntry, runtime: Runtime
     ) -> None:
         self.hass, self.entry, self.runtime = hass, entry, runtime
-        self._session_up = self._session_sent = self._einsatz_up = False
+        self._session_up = self._session_sent = False
         self._question_shows: str | None = None
-        self._running_calls: set[str] = set()
         self._unsubs: list[Callable[[], None]] = []
 
     @property
@@ -162,7 +158,7 @@ class Notifier:
             async_dispatcher_connect(self.hass, SIGNAL_UPDATED, self._clear_settled),
             *(
                 self.hass.bus.async_listen(f"arbeitszeit_{name}", self._on_live)
-                for name in (*LIVE_EVENTS, *EINSATZ_EVENTS, *REPORT_EVENTS)
+                for name in (*LIVE_EVENTS, *REPORT_EVENTS)
             ),
         ]
 
@@ -240,21 +236,6 @@ class Notifier:
                 self._report(data)
             case "booking_reminder":
                 self._remind(data)
-            case "einsatz_started":
-                since = self._moment(data.get("alarm_at"))
-                self._einsatz_up = True
-                when = f" seit {self._local(since)}" if since is not None else ""
-                self._einsatz("started", f"Einsatz erkannt{when}")
-            case "einsatz_check":
-                self._einsatz_up = True
-                self._einsatz(
-                    "check",
-                    "Einsatz läuft noch?",
-                    [_button(f"{LIVE_PREFIX}EINSATZ_ENDED", "Beendet (jetzt)")],
-                    sticky=True,
-                )
-            case "einsatz_ended":
-                self._einsatz_ended(data)
 
     def _report(self, data: Any) -> None:
         if data.get("type") == "monthly":
@@ -311,24 +292,6 @@ class Notifier:
             )
         except HomeAssistantError:
             _LOGGER.warning("Could not save the booked hours")
-
-    def _einsatz(self, name: str, message: str, actions=None, **extra: Any) -> None:
-        self._push(
-            f"arbeitszeit einsatz {name}", message, EINSATZ_TAG, actions, **extra
-        )
-
-    def _einsatz_ended(self, data: Any) -> None:
-        sid = data.get("session_id")
-        session = next((s for s in self.runtime.data.sessions if s.id == sid), None)
-        if not self._einsatz_up and not (session is not None and session.confirmed):
-            return
-        self._einsatz_up = False
-        end = self._moment(data.get("end"))
-        span = ""
-        if end is not None:
-            span = f": {self._local(session.start)}\N{EN DASH}" if session else ": bis "
-            span += self._local(end)
-        self._einsatz("ended", f"Einsatz beendet{span}")
 
     def _send_session(self, away_since: datetime | None = None) -> None:
         session = self.runtime.open_work()
@@ -388,18 +351,11 @@ class Notifier:
             ],
         )
 
-    @staticmethod
-    def _einsatz_shown(snap) -> bool:
-        return snap.einsatz.check_pending or any(
-            c.confirmed and c.ended_at is None for c in snap.calls
-        )
-
     def _remember_live(self) -> None:
         snap = self.runtime.data.snapshot
         if self._engine is None or snap is None:
             return
         real = {s.id for s in self.runtime.data.sessions}
-        self._einsatz_up = self._einsatz_shown(snap)
         self._session_up = snap.open_session_id in real
         asking = snap.state is TrackerState.ASKING and snap.open_session_id in real
         self._question_shows = (
@@ -434,21 +390,6 @@ class Notifier:
 
     @callback
     def _clear_settled(self) -> None:
-        snap = self.runtime.data.snapshot
-        sessions = self.runtime.data.sessions
-        existing = {s.id for s in sessions}
-        deleted = self._running_calls - existing
-        self._running_calls = {
-            s.id for s in sessions if s.kind is SessionKind.EINSATZ and s.end is None
-        }
-        if (
-            self._einsatz_up
-            and deleted
-            and snap is not None
-            and not self._einsatz_shown(snap)
-        ):
-            self._einsatz_up = False
-            self._clear_tag(EINSATZ_TAG)
         wanted = self._wanted_session()
         if self._session_up and not wanted:
             self._session_up = False

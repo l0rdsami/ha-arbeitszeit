@@ -201,6 +201,21 @@ class Ledger:
         last = self._last_instant(s)
         return self._einsatz_day(s.start) != self._einsatz_day(last)
 
+    def _free(self, day: date) -> bool:
+        return (
+            self._target(day) == 0
+            and self._absences.get(day) is not AbsenceKind.BUEROTAG
+        )
+
+    def on_free_days(self, s: Session) -> bool:
+        first = self._local_date(s.start)
+        days = (
+            first,
+            first + timedelta(days=1),
+            self._einsatz_day(self._last_instant(s)),
+        )
+        return all(self._free(day) for day in days)
+
     def credit_date(self, s: Session) -> date | None:
         if not self.crosses_cutoff(s):
             return self._einsatz_day(s.start)
