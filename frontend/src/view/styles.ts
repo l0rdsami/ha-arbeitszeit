@@ -57,6 +57,11 @@ export const viewStyles = css`
   .end {
     margin-left: auto;
   }
+  .tools {
+    display: flex;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
   .totals {
     padding: 0 12px 12px;
   }
@@ -217,6 +222,12 @@ export const viewStyles = css`
     max-width: 100%;
     font-size: 12px;
     color: var(--secondary-text-color);
+  }
+  .booking .name {
+    min-width: 72px;
+  }
+  .booking .meta {
+    min-width: 180px;
   }
   .hours {
     display: flex;

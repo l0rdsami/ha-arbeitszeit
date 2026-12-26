@@ -28,6 +28,7 @@ class TimerName(StrEnum):
     PC_DEBOUNCE = "pc_debounce"
     EINSATZ_CONFIRM = "einsatz_confirm"
     BUERO_ZONE = "buero_zone"
+    OFFICE_ASK = "office_ask"
     DESK_RETURN = "desk_return"
     EINSATZ_UNKNOWN = "einsatz_unknown"
     CHECK = "check"
@@ -35,6 +36,8 @@ class TimerName(StrEnum):
 
 READING_TIMERS = (TimerName.START_DEBOUNCE, TimerName.DESK_RETURN)
 ZONE_SEEN_STEP = timedelta(minutes=5)
+OFFICE_ASK_AFTER = timedelta(hours=2)
+OFFICE_ASK_MAX_AGE = timedelta(hours=24)
 DECISION_GRACE = timedelta(seconds=1)
 MIN_KEPT = timedelta(minutes=1)
 
@@ -70,6 +73,7 @@ class EventName(StrEnum):
     EINSATZ_ENDED = "einsatz_ended"
     EINSATZ_CHECK = "einsatz_check"
     BUEROTAG_DETECTED = "buerotag_detected"
+    OFFICE_HOURS_QUESTION = "office_hours_question"
 
 
 class ActionKind(StrEnum):
@@ -440,6 +444,8 @@ class _Run:
                 self._ask_call()
         elif name == TimerName.BUERO_ZONE:
             self._zone_tick(deadline)
+        elif name == TimerName.OFFICE_ASK:
+            self._office_ask(deadline, now)
         elif name.startswith(EINSATZ_EXPIRE_PREFIX):
             self._call_expired(name.removeprefix(EINSATZ_EXPIRE_PREFIX))
 
@@ -986,7 +992,9 @@ class _Run:
         seconds = int((seen - counted).total_seconds()) if seen > counted else 0
         if zone.day == day:
             seconds += zone.seconds
-        self.zone = replace(zone, day=day, seconds=seconds, since=None, seen_at=None)
+        self.zone = replace(
+            zone, day=day, seconds=seconds, since=None, seen_at=None, ask_day=day
+        )
         self.cancel_timer(TimerName.BUERO_ZONE)
 
     def _zone_signals(self, sig: Signals) -> None:
@@ -996,15 +1004,33 @@ class _Run:
         self._zone_normalise(today)
         zone = self.zone
         if sig.in_office_zone and zone.since is None:
-            self.zone = replace(zone, since=sig.at, seen_at=sig.at)
+            self.zone = replace(zone, since=sig.at, seen_at=sig.at, ask_day=None)
+            self.cancel_timer(TimerName.OFFICE_ASK)
             self._zone_arm(sig.at)
         elif sig.in_office_zone:
             if sig.at - (zone.seen_at or sig.at) >= ZONE_SEEN_STEP:
                 self.zone = replace(zone, seen_at=sig.at)
+        elif (
+            zone.since is None
+            and zone.ask_day is not None
+            and TimerName.OFFICE_ASK not in self.timers
+        ):
+            ended = self._midnight(zone.ask_day + timedelta(days=1))
+            if sig.at - ended > OFFICE_ASK_MAX_AGE:
+                self.zone = replace(zone, ask_day=None)
+            else:
+                self.set_timer(TimerName.OFFICE_ASK, sig.at + OFFICE_ASK_AFTER)
         elif zone.since is not None:
             seconds = int(self._zone_time_today(sig.at).total_seconds())
-            self.zone = replace(zone, seconds=seconds, since=None, seen_at=None)
+            self.zone = replace(
+                zone,
+                seconds=seconds,
+                since=None,
+                seen_at=None,
+                ask_day=self._local_day(zone.since),
+            )
             self.cancel_timer(TimerName.BUERO_ZONE)
+            self.set_timer(TimerName.OFFICE_ASK, sig.at + OFFICE_ASK_AFTER)
 
     def _zone_arm(self, now: datetime) -> None:
         today = self._local_day(now)
@@ -1013,6 +1039,11 @@ class _Run:
         remaining = self.cfg.office_zone_min - self._zone_time_today(now)
         midnight = self._midnight(today + timedelta(days=1))
         self.set_timer(TimerName.BUERO_ZONE, min(now + remaining, midnight))
+
+    def _office_ask(self, deadline: datetime, now: datetime) -> None:
+        day, self.zone = self.zone.ask_day, replace(self.zone, ask_day=None)
+        if day is not None and now - deadline <= OFFICE_ASK_MAX_AGE:
+            self.emit(EventName.OFFICE_HOURS_QUESTION, day=day)
 
     def _zone_tick(self, now: datetime) -> None:
         if self.zone.since is None:

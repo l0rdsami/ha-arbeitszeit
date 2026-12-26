@@ -128,6 +128,15 @@
     "booking_not_found": {
       "message": "An diesem Tag gibt es keine Buchung."
     },
+    "office_too_long": {
+      "message": "„{value}“: Bürozeit hat höchstens 24 Stunden."
+    },
+    "not_buerotag": {
+      "message": "Dieser Tag ist kein Bürotag."
+    },
+    "office_hours_not_found": {
+      "message": "Für diesen Tag sind keine Bürozeiten eingetragen."
+    },
     "not_einsatz": {
       "message": "Diese Sitzung ist kein Einsatz."
     },
@@ -483,6 +492,30 @@
         "date": {
           "name": "Datum",
           "description": "Tag der Buchung."
+        }
+      }
+    },
+    "set_office_hours": {
+      "name": "Bürozeit eintragen",
+      "description": "Trägt die Nettostunden im Büro für einen Bürotag ein. Mit Bürozeit zählt der Tag zum Saldo; ohne bleibt er draußen. 0 zählt als eingetragen.",
+      "fields": {
+        "date": {
+          "name": "Datum",
+          "description": "Der Bürotag."
+        },
+        "hours": {
+          "name": "Stunden",
+          "description": "Nettostunden im Büro, z. B. 7:30, 7,5 oder 7.5."
+        }
+      }
+    },
+    "delete_office_hours": {
+      "name": "Bürozeit löschen",
+      "description": "Entfernt die Bürozeit eines Bürotags; der Tag zählt dann wieder nicht zum Saldo.",
+      "fields": {
+        "date": {
+          "name": "Datum",
+          "description": "Der Bürotag."
         }
       }
     },

@@ -18,6 +18,7 @@ import { button, type FormElement } from "./form";
 import { DELETED, KIND } from "./labels";
 import "./session-editor";
 import { viewStyles } from "./styles";
+import "./week-booking";
 import "./week-menu";
 export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   static properties = {
@@ -29,6 +30,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     _where: { state: true },
     _balance: { state: true },
     _gone: { state: true },
+    _booking: { state: true },
   };
   declare private _openDay?: string | null;
   declare private _openSession?: string;
@@ -37,6 +39,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   declare private _where: "top" | "day";
   declare private _balance: boolean;
   declare private _gone: boolean;
+  declare private _booking: boolean;
   private _csv?: string;
   protected readonly keepsData = true;
   private _weekStart?: string;
@@ -48,25 +51,43 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._balance = false;
     this._gone = false;
     this._menu = false;
-    this._readCsv();
+    this._booking = false;
+    this._readLinks();
   }
   connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("location-changed", this._readCsv);
+    window.addEventListener("location-changed", this._readLinks);
   }
   disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("location-changed", this._readCsv);
+    window.removeEventListener("location-changed", this._readLinks);
   }
-  private _readCsv = () => {
-    const csv = new URLSearchParams(location.search).get("csv") ?? "";
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(csv)) return;
-    this._csv = csv;
-    this._menu = true;
+  private _readLinks = () => {
+    const params = new URLSearchParams(location.search);
+    const csv = params.get("csv") ?? "";
+    const book = params.get("book") === "1";
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(csv);
+    if (month) {
+      this._csv = csv;
+      this._menu = true;
+    }
+    if (book) this._booking = true;
+    if (!month && !book) return;
+    params.delete("csv");
+    params.delete("book");
+    const query = params.toString();
+    history.replaceState(
+      history.state,
+      "",
+      `${location.pathname}${query ? `?${query}` : ""}${location.hash}`,
+    );
   };
+  private _form(tag: string) {
+    return this.renderRoot?.querySelector<FormElement>(tag);
+  }
   private _typing() {
     const forms = this.renderRoot?.querySelectorAll<FormElement>(
-      "arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-menu",
+      "arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-menu, arbeitszeit-week-booking",
     );
     return [...(forms ?? [])].some((form) => form.dirty);
   }
@@ -107,6 +128,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     const before = changed.get("_data") as WeekData | undefined;
     if (before && week && before.week_start !== week.week_start) {
       this._openDay = undefined;
+      if (!this._form("arbeitszeit-week-booking")?.dirty) this._booking = false;
       this._show();
     }
     if (changed.has("_data") && week && this._openDay === undefined)
@@ -211,16 +233,18 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
             ? nothing
             : button("this-week", "Heute", () => this._go("today"))
         }
-        <button
-          type="button"
-          class="end"
-          data-action="menu"
-          aria-label="CSV und Saldo-Korrektur"
-          aria-expanded=${this._menu}
-          @click=${() => (this._menu = !this._menu)}
-        >
-          ⋯
-        </button>
+        <span class="end tools">
+          ${button("book-week", "Woche buchen", () => this._toggleBooking())}
+          <button
+            type="button"
+            data-action="menu"
+            aria-label="CSV und Saldo-Korrektur"
+            aria-expanded=${this._menu}
+            @click=${() => (this._menu = !this._menu)}
+          >
+            ⋯
+          </button>
+        </span>
       </nav>
       ${
         this._menu
@@ -241,6 +265,31 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
             ></arbeitszeit-week-menu>`
           : nothing
       }`;
+  }
+  private async _toggleBooking(open = !this._booking) {
+    this._booking = open;
+    await this.updateComplete;
+    this.renderRoot
+      .querySelector<HTMLElement>(
+        this._booking
+          ? "arbeitszeit-week-booking input"
+          : "[data-action=book-week]",
+      )
+      ?.focus();
+  }
+  private _renderBooking(week: WeekData) {
+    if (!this._booking) return nothing;
+    return html`<arbeitszeit-week-booking
+      .hass=${this.hass}
+      .week=${week}
+      @input=${this._typed}
+      @change=${this._typed}
+      @az-changed=${this._changed}
+      @az-done=${(e: CustomEvent<string>) => {
+        void this._toggleBooking(false);
+        if (e.detail) this._changed(e, "top");
+      }}
+    ></arbeitszeit-week-booking>`;
   }
   private _renderBalanceButton(week: WeekData) {
     const counted = week.corrections.some(
@@ -407,8 +456,8 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     const top =
       this._where === "top" || !week.days.some((d) => d.date === this._openDay);
     return html`<div class="az">
-      ${this._renderNav(week)} ${this._status(top)} ${this._renderTotals(week)}
-      ${this._renderAxis(axis)}
+      ${this._renderNav(week)} ${this._renderBooking(week)} ${this._status(top)}
+      ${this._renderTotals(week)} ${this._renderAxis(axis)}
       ${repeat(
         week.days,
         (d) => d.date,

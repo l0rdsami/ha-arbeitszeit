@@ -641,7 +641,7 @@ async def test_the_reminder_lists_the_days_and_the_week_summary(
     assert data["week_target_h"] == pytest.approx(28.0)
     assert data["balance_h"] == pytest.approx(-1.0 - 6.0 + 0.0)
     assert data["booked_diff_h"] == pytest.approx(-0.5)
-    assert data["days_without_booking"] == 3
+    assert data["days_without_booking"] == 2
     (pushed,) = phone
     assert "✓" in pushed.data["message"]
     assert "-0:30" in pushed.data["message"].replace("\N{MINUS SIGN}", "-")
@@ -677,7 +677,7 @@ async def test_the_reminder_is_done_with_a_tap_and_opens_the_panel(
     actions = sent.data["data"]["actions"]
     done = next(a for a in actions if "uri" not in a)
     opens = next(a for a in actions if "uri" in a)
-    assert opens["uri"] == "/arbeitszeit"
+    assert opens["uri"] == "/arbeitszeit?book=1"
     phone.clear()
 
     hass.bus.async_fire(TAP, {"action": done["action"]})
@@ -1129,7 +1129,7 @@ async def test_an_unused_flex_day_has_no_report_no_row_and_no_missing_booking(
     assert [e.data["date"] for e in daily if e.data["date"] == "2026-12-09"] == []
     (reminder,) = seen
     assert "2026-12-09" not in [d["datum"] for d in reminder.data["days"]]
-    assert reminder.data["days_without_booking"] == 1
+    assert reminder.data["days_without_booking"] == 0
 
 
 async def test_a_flex_day_with_work_is_reported_like_a_worked_day_off(
@@ -1282,7 +1282,7 @@ async def test_the_monthly_report_writes_last_months_file_and_names_it_in_the_ev
     assert report.data["csv_path"] == str(media / "arbeitszeit" / name)
     rows = parsed(report.data["csv_path"])
     assert len(rows) == 31
-    assert rows[-1][:9] == [
+    assert rows[-1][:10] == [
         "30.11.2026",
         "Mo",
         "",
@@ -1291,6 +1291,7 @@ async def test_the_monthly_report_writes_last_months_file_and_names_it_in_the_ev
         "0,00",
         "7,00",
         "7,00",
+        "",
         "0,00",
     ]
 
