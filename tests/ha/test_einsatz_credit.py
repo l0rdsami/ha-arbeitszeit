@@ -57,6 +57,7 @@ async def test_an_open_call_is_asked_with_its_estimate(
             "start_time": "21:30",
             "end_time": "23:20",
             "estimate_h": pytest.approx(11 / 6, abs=1e-3),
+            "form_handed_in": None,
         }
     ]
     assert credits_(view) == [0.5, pytest.approx(4 / 3, abs=1e-3)]
@@ -229,6 +230,7 @@ async def test_calls_of_older_versions_keep_their_answer_and_lose_the_credit_day
 
     (kept,) = stored(hass_storage, "sessions")
     expected = {k: v for k, v in old.items() if k != "credit_next_day"}
+    expected["form_handed_in"] = None
     assert kept == expected
 
 
@@ -264,7 +266,7 @@ async def test_the_monthly_report_names_the_open_calls_of_its_month(
     assert [c["date"] for c in report.data["open_calls"]] == ["2026-11-25"]
     (message,) = [c for c in phone if "November" in c.data["message"]]
     assert message.data["message"].splitlines()[-1] == (
-        "Gutschrift offen: Di 24.11. 21:30\N{EN DASH}23:20"
+        "Formular noch abzugeben: Di 24.11. 21:30\N{EN DASH}23:20"
     )
 
 

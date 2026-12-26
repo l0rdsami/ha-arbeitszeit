@@ -199,6 +199,7 @@ class Reporter:
                     "date": ledger.einsatz_date(c).isoformat(),
                     "start": c.start.astimezone(self.runtime.tz).isoformat(),
                     "end": c.end.astimezone(self.runtime.tz).isoformat(),
+                    "form_handed_in": c.form_handed_in and c.form_handed_in.isoformat(),
                 }
                 for c in sorted(ledger.open_calls(), key=lambda c: c.start)
                 if _month(ledger.einsatz_date(c)) == _month(first)

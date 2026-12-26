@@ -448,6 +448,14 @@
         "clear_employer_credit": {
           "name": "Remove employer credit",
           "description": "Removes the employer credit again, so the usual rule applies."
+        },
+        "form_handed_in": {
+          "name": "Form handed in on",
+          "description": "Day the form was handed in."
+        },
+        "clear_form_handed_in": {
+          "name": "Take hand-in back",
+          "description": "Marks the form as still to hand in."
         }
       }
     },

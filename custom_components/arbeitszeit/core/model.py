@@ -54,6 +54,7 @@ class Session:
     confirmed: bool = True
     no_credit: bool = False
     employer_credit_minutes: int | None = None
+    form_handed_in: date | None = None
 
 
 @dataclass(frozen=True)

@@ -90,7 +90,9 @@ async def test_old_data_keeps_every_recorded_fact_through_a_save(
 
     old = old_data()
     assert stored(hass_storage, "sessions") == [
-        {k: v for k, v in s.items() if k != "credit_next_day"} for s in old["sessions"]
+        {k: v for k, v in s.items() if k != "credit_next_day"}
+        | {"form_handed_in": None}
+        for s in old["sessions"]
     ]
     assert stored(hass_storage, "absences") == [
         absence("2026-12-08", "buerotag"),

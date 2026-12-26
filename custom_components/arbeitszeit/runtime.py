@@ -512,6 +512,7 @@ class Runtime:
                 "start_time": self._clock(s.start),
                 "end_time": self._clock(s.end),
                 "estimate_h": hours(ledger.credited(s)),
+                "form_handed_in": s.form_handed_in and s.form_handed_in.isoformat(),
             }
             for kind, s in sorted(asked, key=lambda item: item[1].start)
         ]
@@ -561,6 +562,7 @@ class Runtime:
             "alarm_unanswered": self._alarm_unanswered(s),
             "no_credit": s.no_credit,
             "employer_minutes": s.employer_credit_minutes,
+            "form_handed_in": s.form_handed_in and s.form_handed_in.isoformat(),
             "credit_date": credit and credit.isoformat(),
             "open": s.id in asked,
             "estimated": call and ledger.estimated(s),
@@ -902,6 +904,8 @@ class Runtime:
         no_credit: bool | None = None,
         employer_credit_hours: str | None = None,
         clear_employer_credit: bool = False,
+        form_handed_in: date | None = None,
+        clear_form_handed_in: bool = False,
     ) -> Session:
         if current.kind is not SessionKind.EINSATZ:
             raise ValidationError("not_einsatz")
@@ -920,6 +924,12 @@ class Runtime:
                 check.check_credit_minutes(minutes, text)
                 changes["confirmed"] = True
                 changes.setdefault("no_credit", False)
+        if clear_form_handed_in:
+            changes["form_handed_in"] = None
+        elif form_handed_in is not None:
+            if form_handed_in > self.today:
+                raise ValidationError("in_future")
+            changes["form_handed_in"] = form_handed_in
         if not changes:
             raise ValidationError("nothing_to_change")
         return replace(current, **changes)
@@ -1042,6 +1052,7 @@ class Runtime:
             "note": s.note,
             "no_credit": s.no_credit,
             "employer_minutes": s.employer_credit_minutes,
+            "form_handed_in": s.form_handed_in and s.form_handed_in.isoformat(),
         }
 
     def _conflicts(self, s: Session, shown: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1328,6 +1339,8 @@ class Runtime:
         no_credit: bool | None = None,
         employer_credit_hours: str | None = None,
         clear_employer_credit: bool = False,
+        form_handed_in: date | None = None,
+        clear_form_handed_in: bool = False,
     ) -> dict[str, Any]:
         current = self._session(session_id)
         edited = self._recredited(
@@ -1335,6 +1348,8 @@ class Runtime:
             no_credit,
             employer_credit_hours,
             clear_employer_credit,
+            form_handed_in,
+            clear_form_handed_in,
         )
         await self._store_edit(current, edited, None)
         label = self.label_of(current.id)

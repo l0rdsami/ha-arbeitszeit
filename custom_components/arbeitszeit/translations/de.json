@@ -448,6 +448,14 @@
         "clear_employer_credit": {
           "name": "Anrechnung des Arbeitgebers entfernen",
           "description": "Entfernt die Anrechnung des Arbeitgebers wieder, damit die übliche Regel gilt."
+        },
+        "form_handed_in": {
+          "name": "Formular abgegeben am",
+          "description": "Tag, an dem das Formular abgegeben wurde."
+        },
+        "clear_form_handed_in": {
+          "name": "Abgabe zurücknehmen",
+          "description": "Setzt den Einsatz wieder auf „Formular offen“."
         }
       }
     },

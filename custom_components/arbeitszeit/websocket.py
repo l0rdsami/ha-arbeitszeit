@@ -180,6 +180,8 @@ async def ws_set_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict
         vol.Optional("no_credit"): cv.boolean,
         vol.Optional("employer_credit_hours"): cv.string,
         vol.Optional("clear_employer_credit"): cv.boolean,
+        vol.Optional("form_handed_in"): cv.date,
+        vol.Optional("clear_form_handed_in"): cv.boolean,
         vol.Optional("cut_work"): cv.boolean,
         vol.Optional("shown"): {
             vol.Optional("start"): str,
@@ -187,6 +189,7 @@ async def ws_set_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict
             vol.Optional("note"): str,
             vol.Optional("no_credit"): bool,
             vol.Optional("employer_minutes"): vol.Any(None, _whole),
+            vol.Optional("form_handed_in"): vol.Any(None, str),
         },
     }
 )

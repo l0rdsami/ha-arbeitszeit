@@ -70,8 +70,14 @@ def monthly(data: dict) -> str:
             f"ab {date.fromisoformat(w['week_start']):%d.%m.} {clock(w['open_h'])} h"
             for w in weeks
         )
-    if calls := data["open_calls"]:
-        text += "\nGutschrift offen: " + ", ".join(map(_call, calls))
+    for label, handed_in in (
+        ("Formular noch abzugeben", False),
+        ("Gutschrift offen", True),
+    ):
+        if calls := [
+            c for c in data["open_calls"] if bool(c.get("form_handed_in")) is handed_in
+        ]:
+            text += f"\n{label}: " + ", ".join(map(_call, calls))
     return text
 
 
