@@ -45,6 +45,7 @@ from .core.model import (
     AbsenceKind,
     AbsenceSource,
     DetectionLogEntry,
+    EinsatzPhase,
     Session,
     SessionKind,
     SessionSource,
@@ -469,17 +470,18 @@ class Engine:
         kind: tracker.ActionKind,
         break_id: str | None = None,
         session_id: str | None = None,
+        asked: int | None = None,
     ) -> bool:
         sid = self.snapshot.open_session_id
         manual = any(
             s.id == sid and s.source is SessionSource.MANUAL for s in self.data.sessions
         )
-        if kind is tracker.ActionKind.DISCARD and manual:
+        if kind is tracker.ActionKind.DISCARD and manual and session_id in (None, sid):
             kind = tracker.ActionKind.DELETE
-        return not self._logged(
-            self._action(kind, break_id=break_id, session_id=session_id),
-            "ignored_action",
+        effects = self._action(
+            kind, break_id=break_id, session_id=session_id, asked=asked
         )
+        return not self._logged(effects, "ignored_action")
 
     def answer_break(self, break_id: str, deduct: bool) -> bool:
         if break_id not in self.snapshot.pending_breaks:
@@ -500,6 +502,18 @@ class Engine:
         )
         if edited.end is not None:
             self._action(tracker.ActionKind.MANUAL_STOP, moment=edited.end)
+
+    def edit_call(self, edited: Session) -> None:
+        self.put_session(edited)
+        snap = self.snapshot
+        call = next(
+            (c for c in snap.calls if c.session_id == edited.id and c.ended_at is None),
+            None,
+        )
+        if call is not None and snap.einsatz.phase is EinsatzPhase.PENDING:
+            cut = None if edited.start == call.alarm_at else edited.start
+            einsatz = replace(snap.einsatz, cut_at=cut)
+            self.snapshot = self.data.snapshot = replace(snap, einsatz=einsatz)
 
     def release(self) -> None:
         held, self._held = self._held, []
@@ -602,7 +616,7 @@ class Engine:
                         effect.session_id, lambda s: replace(s, confirmed=True)
                     )
                 case tracker.ClipWork():
-                    dropped |= self._clip_work(effect.alarm_at)
+                    dropped |= self._clip_work(effect.limit)
                     changed = True
                 case tracker.CloseSession():
                     end = effect.end
@@ -656,23 +670,22 @@ class Engine:
         if changed or snapshot != previous:
             self.runtime.refresh()
 
-    def _clip_work(self, alarm_at: datetime) -> set[str]:
+    def _clip_work(self, limit: datetime) -> set[str]:
         kept: list[Session] = []
         dropped: set[str] = set()
         for s in self.data.sessions:
-            if s.kind is not SessionKind.WORK or s.end is None or s.end <= alarm_at:
+            if s.kind is not SessionKind.WORK or s.end is None:
                 kept.append(s)
                 continue
-            if s.start >= alarm_at:
-                dropped.update(b.id for b in s.breaks)
+            alive = [b for b in s.breaks if b.start < limit]
+            dropped.update(b.id for b in s.breaks if b.start >= limit)
+            if s.start >= limit:
                 continue
-            alive = [b for b in s.breaks if b.start < alarm_at]
-            dropped.update(b.id for b in s.breaks if b.start >= alarm_at)
             kept.append(
                 replace(
                     s,
-                    end=alarm_at,
-                    breaks=[replace(b, end=min(b.end, alarm_at)) for b in alive],
+                    end=min(s.end, limit),
+                    breaks=[replace(b, end=min(b.end, limit)) for b in alive],
                 )
             )
         self.data.sessions = kept

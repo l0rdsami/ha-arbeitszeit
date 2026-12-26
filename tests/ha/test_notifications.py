@@ -20,7 +20,11 @@ ON = {"notify_script": SCRIPT, "notify_persons": [PERSON]}
 
 
 def phone_of(hass) -> list:
-    return async_mock_service(hass, "script", "test_notify_people")
+    if "test_phone" not in hass.data:
+        hass.data["test_phone"] = async_mock_service(
+            hass, "script", "test_notify_people"
+        )
+    return hass.data["test_phone"]
 
 
 def v(call) -> dict:

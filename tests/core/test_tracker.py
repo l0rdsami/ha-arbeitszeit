@@ -185,7 +185,12 @@ def test_t8_exactly_five_minutes_away_asks_the_question():
     assert sim.snap.state is ASKING
     assert sim.snap.asked_at == t(10, 10)
     (left,) = sim.emitted(EventName.LEFT_DESK)
-    assert left == {"since": t(10, 5), "cause": "desk"}
+    assert left == {
+        "since": t(10, 5),
+        "cause": "desk",
+        "session_id": sim.snap.open_session_id,
+        "asked_at": t(10, 10),
+    }
     assert sim.snap.timers == {TimerName.AUTO_STOP: t(11, 10)}
 
 
@@ -814,18 +819,6 @@ def test_restart_during_the_confirmation_window_does_not_end_the_call():
     assert sim.session().end is None
     sim.sig(t(19, 5), einsatz_alarm=False, person_home=False)
     assert sim.session().confirmed is True
-    assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
-
-
-def test_restart_with_an_unknown_alarm_reading_is_not_a_startup_reading():
-    sim = Sim()
-    sim.sig(t(19, 0), einsatz_alarm=True)
-    sim.sig(t(19, 4), person_home=False)
-    sim.restore(t(19, 40), einsatz_alarm=None)
-    assert len(sim.emitted(EventName.EINSATZ_CHECK)) == 1
-    sim.sig(t(19, 41), einsatz_alarm=None)
-    sim.sig(t(19, 42), einsatz_alarm=False)
-    assert sim.session().end is None
     assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
 
 

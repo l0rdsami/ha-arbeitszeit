@@ -50,6 +50,18 @@ async def tap(hass, action: str) -> None:
     await hass.async_block_till_done()
 
 
+def button(phone, name: str) -> str:
+    for one in reversed(phone):
+        for action in v(one)["data"].get("actions", []):
+            if action["action"].split(":")[0] == f"ARBEITSZEIT_{name}":
+                return action["action"]
+    raise AssertionError(f"no {name} button on any notification")
+
+
+async def press(hass, name: str) -> None:
+    await tap(hass, button(phone_of(hass), name))
+
+
 def status(hass, entry) -> str:
     return state(hass, entry, "status").state
 
@@ -136,9 +148,10 @@ async def test_the_session_notification_runs_a_stopwatch_and_follows_the_desk(
         "clickAction": "/arbeitszeit",
         "url": "/arbeitszeit",
     }
+    (running,) = stored(hass_storage)
     assert action_ids(note) == [
-        ("ARBEITSZEIT_STOP", "Stoppen"),
-        ("ARBEITSZEIT_DISCARD", "Stimmt nicht"),
+        (f"ARBEITSZEIT_STOP:{running['id']}", "Stoppen"),
+        (f"ARBEITSZEIT_DISCARD:{running['id']}", "Stimmt nicht"),
     ]
 
     await at(hass, freezer, "09:00", presence="off")
@@ -147,7 +160,7 @@ async def test_the_session_notification_runs_a_stopwatch_and_follows_the_desk(
     assert "09:00" in v(away)["message"]
     assert (v(away)["data"]["when"], v(away)["data"]["sticky"]) == (started, True)
 
-    await tap(hass, "ARBEITSZEIT_CONTINUE")
+    await press(hass, "CONTINUE")
     back = of_tag(phone, SESSION_TAG)[-1]
     assert "08:02" in v(back)["message"]
     assert "09:00" not in v(back)["message"]
@@ -162,22 +175,24 @@ async def test_leaving_the_desk_asks_with_the_three_actions(
     (question,) = exactly(of_tag(phone, QUESTION_TAG), 1)
     assert v(question)["data"]["channel"] == "Arbeitszeit"
     assert v(question)["data"]["sticky"] is True
+    (running,) = stored(hass_storage)
+    token = f"{running['id']}:{int(local('2026-12-07 09:05').timestamp())}"
     assert action_ids(question) == [
-        ("ARBEITSZEIT_STOP_LEFT", "Als ich gegangen bin (09:00)"),
-        ("ARBEITSZEIT_STOP_NOW", "Jetzt"),
-        ("ARBEITSZEIT_CONTINUE", "Weiterarbeiten"),
+        (f"ARBEITSZEIT_STOP_LEFT:{token}", "Als ich gegangen bin (09:00)"),
+        (f"ARBEITSZEIT_STOP_NOW:{token}", "Jetzt"),
+        (f"ARBEITSZEIT_CONTINUE:{token}", "Weiterarbeiten"),
     ]
     assert "09:00" in v(question)["message"]
 
 
 async def answer_left(hass, freezer):
     await run_to(hass, freezer, "09:20")
-    await tap(hass, "ARBEITSZEIT_STOP_LEFT")
+    await press(hass, "STOP_LEFT")
 
 
 async def answer_now(hass, freezer):
     await run_to(hass, freezer, "09:20")
-    await tap(hass, "ARBEITSZEIT_STOP_NOW")
+    await press(hass, "STOP_NOW")
 
 
 async def no_answer(hass, freezer):
@@ -225,7 +240,7 @@ async def test_weiterarbeiten_keeps_the_session_and_takes_the_question_away(
     phone = phone_of(hass)
     entry = await asked(hass, freezer)
 
-    await tap(hass, "ARBEITSZEIT_CONTINUE")
+    await press(hass, "CONTINUE")
     await run_to(hass, freezer, "11:00")
 
     (session,) = exactly(stored(hass_storage), 1)
@@ -247,7 +262,7 @@ async def test_walking_past_after_weiterarbeiten_asks_again_only_after_a_return(
 ):
     phone = phone_of(hass)
     entry = await asked(hass, freezer)
-    await tap(hass, "ARBEITSZEIT_CONTINUE")
+    await press(hass, "CONTINUE")
 
     for moment in ("09:10", "09:20"):
         await walk_past(hass, freezer, moment)
@@ -341,7 +356,7 @@ async def test_stimmt_nicht_discards_the_session_and_blocks_a_restart(
     discarded = async_capture_events(hass, "arbeitszeit_discarded")
     entry = await working(hass, freezer)
 
-    await tap(hass, "ARBEITSZEIT_DISCARD")
+    await press(hass, "DISCARD")
     await run_to(hass, freezer, "08:30")
 
     assert stored(hass_storage) == []
@@ -359,7 +374,7 @@ async def test_stoppen_on_the_session_notification_stops_now(
     await working(hass, freezer)
     await run_to(hass, freezer, "08:30")
 
-    await tap(hass, "ARBEITSZEIT_STOP")
+    await press(hass, "STOP")
     await run_to(hass, freezer, "10:00")
 
     (session,) = exactly(stored(hass_storage), 1)
@@ -370,7 +385,7 @@ async def test_stoppen_on_the_session_notification_stops_now(
 @pytest.mark.parametrize(
     ("asked_first", "action"),
     [
-        (True, "ARBEITSZEIT_STOP_NOW"),
+        (True, "STOP_NOW"),
         (False, "ARBEITSZEIT_STOP_LEFT"),
         (False, "ARBEITSZEIT_BREAK_DEDUCT_nosuchbreak"),
     ],
@@ -382,6 +397,7 @@ async def test_a_late_or_unknown_answer_is_refused_with_a_reason(
     if asked_first:
         await asked(hass, freezer)
         await run_to(hass, freezer, "10:10")
+        action = button(phone, action)
     else:
         await working(hass, freezer)
     before = stored(hass_storage)
@@ -590,7 +606,7 @@ async def test_a_settled_stop_question_gives_the_phone_back_the_pending_break(
         await at(hass, freezer, "11:10", power="400.0")
         await run_to(hass, freezer, "11:20")
     else:
-        await tap(hass, f"ARBEITSZEIT_{settle}")
+        await press(hass, settle)
 
     last = last_question(phone)
     assert "Pause 09:00–09:20 (20 min) abziehen?" in last["message"]
@@ -627,7 +643,7 @@ async def test_a_newer_break_settles_the_older_one_as_kept_and_is_the_one_asked(
     await at(hass, freezer, "11:00", presence="off")
     await run_to(hass, freezer, "11:06")
 
-    await tap(hass, "ARBEITSZEIT_STOP_NOW")
+    await press(hass, "STOP_NOW")
 
     assert "Pause 10:00–10:15" in last_question(phone)["message"]
     (session,) = stored(hass_storage)
@@ -797,11 +813,12 @@ def false_positives(hass_storage) -> list:
 async def test_discarding_a_manual_session_is_no_false_positive(
     hass, hass_storage, freezer, how
 ):
+    phone_of(hass)
     entry = await setup_detection(hass, freezer, now="2026-12-07 08:00", options=LIVE)
     session_id = (await call(hass, "start"))["session_id"]
 
     if how == "tap":
-        await tap(hass, "ARBEITSZEIT_DISCARD")
+        await press(hass, "DISCARD")
     else:
         await call(
             hass, how, **({"session_id": session_id} if how == "delete_session" else {})

@@ -29,6 +29,7 @@ class TimerName(StrEnum):
     EINSATZ_CONFIRM = "einsatz_confirm"
     BUERO_ZONE = "buero_zone"
     DESK_RETURN = "desk_return"
+    EINSATZ_UNKNOWN = "einsatz_unknown"
 
 
 READING_TIMERS = (TimerName.START_DEBOUNCE, TimerName.DESK_RETURN)
@@ -49,6 +50,10 @@ class CloseReason(StrEnum):
 
 
 KEPT_SHORT = (CloseReason.AUTO, CloseReason.LEFT)
+
+
+def stamp(moment: datetime | None) -> int | None:
+    return None if moment is None else int(moment.timestamp())
 
 
 class EventName(StrEnum):
@@ -80,6 +85,10 @@ class ActionKind(StrEnum):
     MANUAL_STOP = "manual_stop"
 
 
+ANSWERS = (ActionKind.STOP_LEFT, ActionKind.STOP_NOW, ActionKind.CONTINUE)
+BOUND = (*ANSWERS, ActionKind.STOP, ActionKind.DISCARD)
+
+
 @dataclass(frozen=True)
 class TrackerConfig:
     tz: ZoneInfo
@@ -90,6 +99,7 @@ class TrackerConfig:
     einsatz_confirm: timedelta = timedelta(minutes=10)
     einsatz_expire: timedelta = timedelta(hours=24)
     einsatz_match: timedelta = timedelta(minutes=2)
+    einsatz_unknown: timedelta = timedelta(minutes=5)
     office_zone_min: timedelta = timedelta(hours=1)
     desk_return_debounce: timedelta = timedelta(minutes=2)
 
@@ -124,6 +134,7 @@ class UserAction:
     break_id: str | None = None
     moment: datetime | None = None
     session_id: str | None = None
+    asked: int | None = None
 
 
 Event = Signals | TimerFired | UserAction
@@ -158,7 +169,7 @@ class ConfirmEinsatz:
 
 @dataclass(frozen=True)
 class ClipWork:
-    alarm_at: datetime
+    limit: datetime
 
 
 @dataclass(frozen=True)
@@ -253,15 +264,10 @@ def restore(
     at = at.astimezone(UTC)
     run = _Run(snapshot, config, new_id)
     run.pause_zone()
+    run.timers.pop(TimerName.EINSATZ_UNKNOWN, None)
     run.fire_due(at, skip=READING_TIMERS)
-    ein = run.einsatz
-    if (
-        ein.phase is not EinsatzPhase.NONE
-        and einsatz_alarm is not True
-        and not ein.check_pending
-    ):
-        run.einsatz = replace(ein, check_pending=True)
-        run.emit(EventName.EINSATZ_CHECK, alarm_at=ein.alarm_at)
+    if run.einsatz.phase is not EinsatzPhase.NONE:
+        run.restart_alarm(einsatz_alarm, at)
     for name, deadline in sorted(run.timers.items(), key=lambda i: (i[1], i[0])):
         if name in READING_TIMERS and deadline <= at:
             continue
@@ -303,7 +309,11 @@ class _Run:
         self.desk_floor = _utc(snap.desk_floor)
         self.desk_due = _utc(snap.desk_due)
         self.open_session_source = snap.open_session_source
-        self.einsatz = replace(snap.einsatz, alarm_at=_utc(snap.einsatz.alarm_at))
+        self.einsatz = replace(
+            snap.einsatz,
+            alarm_at=_utc(snap.einsatz.alarm_at),
+            cut_at=_utc(snap.einsatz.cut_at),
+        )
         self.timers = {n: d.astimezone(UTC) for n, d in snap.timers.items()}
         self.timer_origins = {
             n: d.astimezone(UTC) for n, d in snap.timer_origins.items()
@@ -392,6 +402,8 @@ class _Run:
                     EventName.LEFT_DESK,
                     since=self.away_since,
                     cause=self.away_cause.value if self.away_cause else None,
+                    session_id=self.open_session_id,
+                    asked_at=deadline,
                 )
                 self.set_timer(TimerName.AUTO_STOP, deadline + cfg.auto_stop)
         elif name == TimerName.AUTO_STOP:
@@ -406,6 +418,9 @@ class _Run:
         elif name == TimerName.EINSATZ_CONFIRM:
             if self.einsatz.phase is EinsatzPhase.PENDING:
                 self.einsatz = replace(self.einsatz, phase=EinsatzPhase.ACTIVE)
+        elif name == TimerName.EINSATZ_UNKNOWN:
+            if self.einsatz.phase is not EinsatzPhase.NONE and self.einsatz.unseen:
+                self._ask_call()
         elif name == TimerName.BUERO_ZONE:
             self._zone_tick(deadline)
         elif name.startswith(EINSATZ_EXPIRE_PREFIX):
@@ -659,9 +674,22 @@ class _Run:
                 TimerName.START_DEBOUNCE, sig.at + self.cfg.start_debounce, sig.at
             )
 
+    def _stale(self, act: UserAction) -> bool:
+        kind, sid = act.kind, act.session_id
+        if kind is ActionKind.EINSATZ_ENDED:
+            return sid is not None and not self._is_open_call(sid)
+        if kind not in BOUND:
+            return False
+        if sid is not None and sid != self.open_session_id:
+            return True
+        return kind in ANSWERS and act.asked not in (None, stamp(self.asked_at))
+
     def on_action(self, act: UserAction) -> None:
         kind = act.kind
         asking = self.state is TrackerState.ASKING
+        if self._stale(act):
+            self.ignored(kind)
+            return
         if kind is ActionKind.STOP_LEFT and asking:
             assert self.away_since is not None
             self._close_work(self.away_since, CloseReason.LEFT, rearm=True)
@@ -722,6 +750,34 @@ class _Run:
         self.effects.append(SetBreakStatus(act.break_id, status))
         self.emit(EventName.BREAK_ANSWERED, break_id=act.break_id, status=status.value)
 
+    def restart_alarm(self, alarm: bool | None, at: datetime) -> None:
+        ein = self.einsatz
+        if alarm is None:
+            if not ein.check_pending:
+                self.einsatz = replace(ein, unseen=True)
+                self.set_timer(TimerName.EINSATZ_UNKNOWN, at + self.cfg.einsatz_unknown)
+        else:
+            self._alarm_seen(alarm=alarm)
+
+    def _alarm_seen(self, *, alarm: bool) -> None:
+        ein = self.einsatz
+        self.cancel_timer(TimerName.EINSATZ_UNKNOWN)
+        if alarm:
+            pending = ein.check_pending and not ein.unseen
+            self.einsatz = replace(ein, unseen=False, check_pending=pending)
+        else:
+            self.einsatz = replace(ein, unseen=False)
+            self._ask_call()
+
+    def _ask_call(self) -> None:
+        ein, call = self.einsatz, self._open_call()
+        if ein.check_pending or call is None:
+            return
+        self.einsatz = replace(ein, check_pending=True)
+        self.emit(
+            EventName.EINSATZ_CHECK, alarm_at=ein.alarm_at, session_id=call.session_id
+        )
+
     def _open_call(self) -> EinsatzCall | None:
         return next((c for c in reversed(self.calls) if c.ended_at is None), None)
 
@@ -735,6 +791,7 @@ class _Run:
         self.calls.remove(call)
         self.einsatz = EinsatzSnapshot(deleted=not self.einsatz.check_pending)
         self.cancel_timer(TimerName.EINSATZ_CONFIRM)
+        self.cancel_timer(TimerName.EINSATZ_UNKNOWN)
         self.effects.append(DiscardSession(call.session_id, "deleted"))
 
     def _set_call(self, old: EinsatzCall, **changes: object) -> None:
@@ -753,6 +810,8 @@ class _Run:
             if sig.einsatz_alarm is not True:
                 return
             self._call_starts(sig, prior_home)
+        elif ein.unseen and sig.einsatz_alarm is not None:
+            self._alarm_seen(alarm=sig.einsatz_alarm)
         elif sig.einsatz_alarm is True and ein.check_pending:
             self._end_call(sig.at)
             self._call_starts(sig, prior_home)
@@ -768,7 +827,7 @@ class _Run:
             and sig.person_home is False
         ):
             self._call_confirmed_by_leaving()
-        elif ein.check_pending and sig.einsatz_end is True:
+        elif (ein.check_pending or ein.unseen) and sig.einsatz_end is True:
             self._end_call(sig.at)
 
     def _call_starts(self, sig: Signals, prior_home: bool | None) -> None:
@@ -794,19 +853,20 @@ class _Run:
         self.einsatz = replace(self.einsatz, phase=EinsatzPhase.ACTIVE)
         self._set_call(call, confirmed=True)
         self.effects.append(ConfirmEinsatz(call.session_id))
-        self.effects.append(ClipWork(alarm_at))
+        cut = limit = self.einsatz.cut_at or alarm_at
         if self.has_session:
-            end = min(alarm_at, self.away_since or alarm_at)
+            end = min(cut, self.away_since or cut)
             start = self.open_session_start
             if start is not None and end <= start:
-                if self._kept_short() and alarm_at > start:
-                    self._close_work(
-                        min(start + MIN_KEPT, alarm_at), CloseReason.EINSATZ
-                    )
+                if self._kept_short() and cut > start:
+                    limit = min(start + MIN_KEPT, cut)
+                    self._close_work(limit, CloseReason.EINSATZ)
                 else:
                     self._discard_work("zero_length")
             else:
+                limit = end
                 self._close_work(end, CloseReason.EINSATZ)
+        self.effects.append(ClipWork(limit))
         self.emit(
             EventName.EINSATZ_STARTED, session_id=call.session_id, alarm_at=alarm_at
         )
@@ -815,6 +875,7 @@ class _Run:
         call = self._open_call()
         self.einsatz = EinsatzSnapshot()
         self.cancel_timer(TimerName.EINSATZ_CONFIRM)
+        self.cancel_timer(TimerName.EINSATZ_UNKNOWN)
         if call is None:
             return
         self.effects.append(CloseSession(call.session_id, at, CloseReason.EINSATZ))

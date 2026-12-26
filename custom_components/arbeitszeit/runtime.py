@@ -717,6 +717,10 @@ class Runtime:
             mark = self.engine.checkpoint()
             self.engine.edit_open(edited)
             await self._persist(mark)
+        elif self._ends_with_alarm(current):
+            mark = self.engine.checkpoint()
+            self.engine.edit_call(edited)
+            await self._persist(mark)
         else:
             await self._commit(sessions=self._replaced(edited))
 

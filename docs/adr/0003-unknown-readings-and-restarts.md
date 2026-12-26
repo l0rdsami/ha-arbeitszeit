@@ -12,7 +12,7 @@ Sensors drop out, and Home Assistant restarts while a session runs. Neither may 
 - A configured person whose state stays unknown stops the base-load learning and shows up in the reasons.
 - Timers that fell due during downtime fire with their original deadline, earliest first. A stop is back-dated to when it really happened, not to the boot.
 - A start debounce or a desk return that fell due during downtime is decided only by its own callback or by the next reading, never by another timer firing first.
-- After a restart, the alarm automation's run is gone. A helper reading "off" is then not the end of a call; the user is asked instead.
+- After a restart, the alarm automation's run is gone. A helper reading "off" is then not the end of a call; the user is asked instead, unless the alarm is still unknown after the start (0011).
 - There is never more than one open work session. On start, the engine adopts a running manual session. A tracker snapshot that names an open detected session missing from the data recreates it with its id and start.
 
 ## Consequences
