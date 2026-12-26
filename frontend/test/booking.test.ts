@@ -77,6 +77,8 @@ const typeInto = async (el: Panel, week: string, value: string) => {
   node.dispatchEvent(new Event("input", { bubbles: true }));
   await settle(el);
 };
+const take = (week: string) =>
+  `[data-booking="${week}"] [data-action=take-recorded]`;
 const line = (el: HTMLElement) => q(el, "[data-booked]");
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -117,15 +119,38 @@ describe("the week booking form", () => {
     const { el } = await mount(weekWith(total()), {}, "?book=1");
     expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
   });
-  it("is one number, prefilled with the recorded total", async () => {
+  it("is one empty number while nothing is stored", async () => {
     const { el } = await open();
     expect(rows(el)).toEqual([THIS]);
+    expect(field(el, THIS).value).toBe("");
+  });
+  it("shows the stored total, not the recorded one", async () => {
+    const { el } = await open(total({ booked_h: 28.25 }));
+    expect(field(el, THIS).value).toBe("28:15");
+  });
+  it("fills one field with the recorded total on request", async () => {
+    const { el, hass } = await open(total({ before: open_last(25) }));
+    expect(t(q(el, take(THIS))).trim()).toBe("31:40 übernehmen");
+    await press(el, take(THIS));
     expect(field(el, THIS).value).toBe("31:40");
+    expect(field(el, LAST).value).toBe("25:00");
+    await press(el, "[data-action=save]");
+    expect(sent(hass)[0].weeks).toEqual([
+      { date: THIS, hours: "31:40", shown: null },
+    ]);
+  });
+  it.each([
+    ["nothing is recorded", total({ recorded_h: 0 })],
+    ["it is stored already", total({ booked_h: 31 + 40 / 60 })],
+  ])("offers no filling when %s", async (_, booking) => {
+    const { el } = await open(booking);
+    expect(q(el, take(THIS))).toBeNull();
   });
   it("has a second field while hours are open in last week", async () => {
     const { el } = await open(total({ before: open_last(25) }));
     expect(rows(el)).toEqual([THIS, LAST]);
-    expect(field(el, LAST).value).toBe("30:00");
+    expect(field(el, LAST).value).toBe("25:00");
+    expect(t(q(el, take(LAST))).trim()).toBe("30:00 übernehmen");
     const last = t(q(el, `[data-booking="${LAST}"]`));
     expect(last).toContain("Vorwoche");
     expect(last).toContain("gebucht 25:00");
@@ -139,6 +164,8 @@ describe("the week booking form", () => {
 describe("saving the week", () => {
   it("sends both weeks in one message with what was stored", async () => {
     const { el, hass } = await open(total({ before: open_last(25) }));
+    await press(el, take(THIS));
+    await press(el, take(LAST));
     await press(el, "[data-action=save]");
     expect(sent(hass)).toEqual([
       {
@@ -166,19 +193,33 @@ describe("saving the week", () => {
       { date: THIS, hours: "", shown: 1695 },
     ]);
   });
+  it("sends only this week when last week was left alone", async () => {
+    const { el, hass } = await open(total({ before: open_last() }));
+    await typeInto(el, THIS, "30");
+    await press(el, "[data-action=save]");
+    expect(sent(hass)[0].weeks).toEqual([
+      { date: THIS, hours: "30", shown: null },
+    ]);
+  });
   it("closes with a confirmation after saving", async () => {
     const { el } = await open();
+    await press(el, take(THIS));
     await press(el, "[data-action=save]");
     await settle(el);
     expect(q(el, "arbeitszeit-week-booking")).toBeNull();
     expect(text(el)).toContain("Gespeichert");
   });
-  it("says that nothing changed and sends nothing", async () => {
-    const { el, hass } = await open(total({ booked_h: 31 + 40 / 60 }));
-    await press(el, "[data-action=save]");
-    expect(sent(hass)).toEqual([]);
-    expect(t(q(el, "[data-error]"))).toBe("Nichts geändert.");
-  });
+  it.each([null, 28.25])(
+    "just closes without a change when %s is stored",
+    async (booked_h) => {
+      const { el, hass } = await open(total({ booked_h, before: open_last() }));
+      await press(el, "[data-action=save]");
+      await settle(el);
+      expect(sent(hass)).toEqual([]);
+      expect(q(el, "arbeitszeit-week-booking")).toBeNull();
+      expect(text(el)).not.toContain("Gespeichert");
+    },
+  );
   it.each(["viel", "168:01", "-1"])(
     "refuses %s before sending",
     async (bad) => {
@@ -223,6 +264,7 @@ describe("saving the week", () => {
   });
   it("keeps the number and what was stored when the week changed", async () => {
     const { el, hass } = await open();
+    await press(el, take(THIS));
     hass.callWS.mockImplementation(async (m: Record<string, unknown>) =>
       m.type === "arbeitszeit/week"
         ? structuredClone(weekWith(total({ recorded_h: 33, booked_h: 20 })))
@@ -241,6 +283,7 @@ describe("a total changed elsewhere meanwhile", () => {
   const conflicting = { [TYPE]: { conflicts: [{ date: THIS, stored: 450 }] } };
   async function clash(value = "31:00") {
     const made = await open(total({ before: open_last() }), conflicting);
+    await press(made.el, take(LAST));
     await typeInto(made.el, THIS, value);
     await press(made.el, "[data-action=save]");
     return made;
@@ -319,6 +362,46 @@ describe("links with a query", () => {
     await settle(el);
     expect(q(el, "arbeitszeit-week-booking")).toBeNull();
   });
+  const EARLIER = "2026-11-23";
+  const earlier = () =>
+    weekWith(
+      total({ week_start: EARLIER }),
+      {},
+      { week_start: EARLIER, week_end: "2026-11-29" },
+    );
+  async function onEarlierWeek() {
+    const { el, hass } = await mount(earlier());
+    hass.callWS.mockImplementation(async (m: Record<string, unknown>) =>
+      structuredClone(m.week_start ? earlier() : weekWith(total())),
+    );
+    return { el, hass };
+  }
+  const followLink = async (el: Panel) => {
+    history.replaceState(null, "", "/arbeitszeit?book=1");
+    window.dispatchEvent(new CustomEvent("location-changed"));
+    await settle(el);
+    await settle(el);
+  };
+  it("open the form of the current week from an earlier one", async () => {
+    const { el } = await onEarlierWeek();
+    await followLink(el);
+    expect(rows(el)).toEqual([THIS]);
+  });
+  it("replace an untouched form of the earlier week", async () => {
+    const { el } = await onEarlierWeek();
+    await press(el, "[data-action=book-week]");
+    expect(rows(el)).toEqual([EARLIER]);
+    await followLink(el);
+    expect(rows(el)).toEqual([THIS]);
+  });
+  it("keep a form with input for the earlier week", async () => {
+    const { el } = await onEarlierWeek();
+    await press(el, "[data-action=book-week]");
+    await typeInto(el, EARLIER, "5");
+    await followLink(el);
+    expect(rows(el)).toEqual([EARLIER]);
+    expect(field(el, EARLIER).value).toBe("5");
+  });
   it("do not reopen the menu after it was closed", async () => {
     const { el } = await mount(weekWith(total()), {}, "?csv=2026-11");
     expect(q(el, "arbeitszeit-week-menu")).not.toBeNull();
@@ -372,6 +455,7 @@ describe("focus", () => {
     (el.shadowRoot as ShadowRoot).activeElement?.getAttribute("data-action");
   it("returns to the button that opened the form after saving", async () => {
     const { el } = await open();
+    await press(el, take(THIS));
     await press(el, "[data-action=save]");
     await settle(el);
     expect(focused(el)).toBe("book-week");

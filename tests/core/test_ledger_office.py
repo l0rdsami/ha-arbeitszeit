@@ -1,3 +1,6 @@
+from dataclasses import replace
+from datetime import timedelta
+
 import pytest
 
 from custom_components.arbeitszeit.core.model import Absence, AbsenceKind, Booking
@@ -140,3 +143,24 @@ def test_a_booking_on_a_buerotag_without_hours_compares_with_the_work_as_before(
     )
 
     assert led.booked_diff(MON) == -h(0.5)
+
+
+def test_the_export_row_of_a_buerotag_with_hours_counts_in_the_balance():
+    rows = ledger(
+        [work(WED, 8, 9)], absences=[office(WED, 360)], now=SAT_NOON
+    ).export_days(WED, THU)
+
+    assert [r.balance for r in rows] == [-h(14), -h(21)]
+    assert rows[0].figures.office == h(6)
+
+
+@pytest.mark.parametrize(("seconds", "minutes"), [(29, 1684), (30, 1685), (31, 1685)])
+def test_the_hours_to_book_are_whole_minutes_with_half_a_minute_up(seconds, minutes):
+    session = work(WED, 0, 1)
+    session = replace(
+        session, end=session.start + timedelta(minutes=1684, seconds=seconds)
+    )
+    led = ledger([session], bookings=[Booking(MON, minutes)], now=SAT_NOON)
+
+    assert led.week_booking(MON)[0] == timedelta(minutes=minutes)
+    assert led.booked_diff(MON) == timedelta(0)

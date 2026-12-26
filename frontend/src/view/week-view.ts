@@ -45,6 +45,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   private _weekStart?: string;
   private _target?: { start: string; day?: string } | { offset: number };
   private _wanted?: string;
+  private _wantsBooking = false;
   constructor() {
     super();
     this._message = "";
@@ -73,7 +74,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       this._csv = csv;
       this._menu = true;
     }
-    if (book) this._booking = true;
+    if (book) this._openBooking();
     if (!month && !book) return;
     params.delete("csv");
     params.delete("book");
@@ -84,6 +85,15 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       `${location.pathname}${query ? `?${query}` : ""}${location.hash}`,
     );
   };
+  private _openBooking() {
+    const week = this._data;
+    const away = week && !isCurrentWeek(week.week_start, week.today);
+    if (away && this._typing()) return;
+    this._booking = !away;
+    this._wantsBooking = !!away;
+    if (away || this._target) void this._go("today");
+  }
+
   private _form(tag: string) {
     return this.renderRoot?.querySelector<FormElement>(tag);
   }
@@ -131,7 +141,10 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     const before = changed.get("_data") as WeekData | undefined;
     if (before && week && before.week_start !== week.week_start) {
       this._openDay = undefined;
-      if (!this._form("arbeitszeit-week-booking")?.dirty) this._booking = false;
+      if (!this._form("arbeitszeit-week-booking")?.dirty)
+        this._booking =
+          this._wantsBooking && isCurrentWeek(week.week_start, week.today);
+      this._wantsBooking = false;
       this._show();
     }
     if (changed.has("_data") && week && this._openDay === undefined) {

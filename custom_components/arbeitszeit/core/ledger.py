@@ -437,7 +437,8 @@ class Ledger:
 
     def week_booking(self, monday: date) -> tuple[timedelta, timedelta | None]:
         recorded = sum((f.recorded for f in self.week_days(monday)), ZERO)
-        return recorded, self._bookings.get(monday)
+        minutes = int(recorded / timedelta(minutes=1) + 0.5)
+        return timedelta(minutes=minutes), self._bookings.get(monday)
 
     def booked_diff(self, monday: date) -> timedelta | None:
         recorded, booked = self.week_booking(monday)

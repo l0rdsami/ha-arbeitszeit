@@ -26,7 +26,7 @@ const field = (name: string, total: WeekTotal): Field => ({
   name,
   recorded: total.recorded_h,
   booked: total.booked_h,
-  value: formatHours(total.recorded_h),
+  value: textOf(total.booked_h),
 });
 export class WeekBooking extends FormElement {
   static properties = {
@@ -70,7 +70,7 @@ export class WeekBooking extends FormElement {
         return (this._error = `${f.name}: „${hours}“ ist keine gültige Stundenangabe (z. B. 28:15 oder 28,25, höchstens 168:00).`);
       weeks.push({ date: f.week, hours, shown: minutesOf(f.booked) });
     }
-    if (!weeks.length) return (this._error = "Nichts geändert.");
+    if (!weeks.length) return this.emit("az-done", "");
     let answer: { conflicts?: Clash[] } = {};
     const saved = await this.send(async () => {
       answer = await this.hass!.callWS({
@@ -107,7 +107,12 @@ export class WeekBooking extends FormElement {
       </div>
     </div>`;
   }
+  private _fill(f: Field) {
+    this._typed = true;
+    this._update(f.week, { value: formatHours(f.recorded) });
+  }
   private _renderField(f: Field) {
+    const recorded = minutesOf(f.recorded);
     return html`<div class="line booking" data-booking=${f.week}>
       <span class="name">${f.name} ab ${formatDay(f.week)}</span>
       <span class="meta"
@@ -118,6 +123,15 @@ export class WeekBooking extends FormElement {
             : ` · gebucht ${formatHours(f.booked)}\u00a0h (leer = entfernen)`
         }</span
       >
+      ${
+        recorded && recorded !== minutesOf(f.booked)
+          ? button(
+              "take-recorded",
+              `${formatHours(f.recorded)} übernehmen`,
+              () => this._fill(f),
+            )
+          : nothing
+      }
       ${hoursField(
         `hours-${f.week}`,
         "Gebucht",
