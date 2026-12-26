@@ -29,6 +29,7 @@ import {
   hoursField,
   textField,
   timeField,
+  longTime,
 } from "./form";
 import { DELETED } from "./labels";
 const alarmEnds = (s: SessionView) => s.ends_with_alarm && !s.alarm_unanswered;
@@ -86,7 +87,20 @@ export class SessionEditor extends FormElement {
       ...(session.kind === "einsatz" && buildEinsatz(session, draft)),
     };
     if (!("session_id" in data)) return (this._error = "Nichts geändert.");
-    const shown = buildShown(this._opened ?? session, data, this._rebased);
+    const times = "start" in data || "end" in data;
+    const days = chosenDays(session, draft);
+    const long =
+      times && session.kind === "work" && end !== ""
+        ? longTime(duration(days.end - days.start, start, end))
+        : null;
+    const { session_id, start: from, end: to } = data as Record<string, string>;
+    const query = times ? { session_id, start: from, end: to } : null;
+    return this.guard(long, query, (cut) =>
+      this._store(cut ? { ...data, cut_work: cut } : data),
+    );
+  }
+  private async _store(data: Record<string, unknown>) {
+    const shown = buildShown(this._opened ?? this.session, data, this._rebased);
     const message = { type: "arbeitszeit/save_session", ...data, shown };
     let answer: { conflicts?: Conflict[] } | undefined;
     const saved = await this.send(async () => {
@@ -267,7 +281,7 @@ export class SessionEditor extends FormElement {
           "Stunden laut Arbeitgeber",
           this._draft.hours ?? employerText(session.employer_minutes),
           (value) => this._set({ hours: value }),
-          { placeholder: "0:45" },
+          { placeholder: "z. B. 1:30" },
         )}
       </div>
       ${credit ? this._renderCredit() : nothing}`;
@@ -316,7 +330,7 @@ export class SessionEditor extends FormElement {
       </div>
       ${session.kind === "einsatz" ? this._renderEinsatz() : nothing}
       ${this.showBreaks ? session.breaks.map((b) => this._renderBreak(b)) : nothing}
-      ${errorBox(this._error)} ${this._renderClashes()}
+      ${errorBox(this._error)} ${this.renderQuestion()} ${this._renderClashes()}
       <div class="actions">
         <button type="submit" class="primary" data-action="save">
           Speichern

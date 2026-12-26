@@ -2,7 +2,8 @@ import { html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ArbeitszeitCard, cardStyles } from "../cards/base";
 import {
-  einsatzPart,
+  einsatzLine,
+  formatDay,
   formatHours,
   hoursUnit,
   rangeLabel,
@@ -45,6 +46,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   private _target?: { start: string; day?: string } | { offset: number };
   private _wanted?: string;
   private _wantsBooking = false;
+  private _reveal = false;
   constructor() {
     super();
     this._message = "";
@@ -89,7 +91,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     const away = week && !isCurrentWeek(week.week_start, week.today);
     if (away && this._typing()) return;
     this._booking = !away;
-    this._wantsBooking = true;
+    this._wantsBooking = this._reveal = true;
     if (away || this._target) void this._go("today");
   }
 
@@ -170,7 +172,19 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       }
     }
   }
+  updated() {
+    if (!this._reveal) return;
+    const form = this._form("arbeitszeit-week-booking");
+    if (!form) return;
+    this._reveal = false;
+    void form.updateComplete.then(() => {
+      const field = form.querySelector("input");
+      field?.scrollIntoView?.({ block: "center" });
+      field?.focus();
+    });
+  }
   private _typed = () => {
+    this._message = "";
     if (!this._target) return;
     this._target = undefined;
     void this._load();
@@ -323,47 +337,60 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       }}
     ></arbeitszeit-week-booking>`;
   }
-  private _renderBooked({ booking, week_end, today }: WeekData) {
-    if (!booking) return nothing;
-    const { booked_h: booked, recorded_h: recorded } = booking;
-    let words = "Noch nicht gebucht";
-    if (booked !== null) {
+  private _renderBooked({ booking, totals }: WeekData) {
+    const recorded = booking?.recorded_h ?? totals.worked_h;
+    let rest = "";
+    if (booking) {
+      const booked = booking.booked_h ?? 0;
       const open = Math.round(recorded * 60) - Math.round(booked * 60);
-      const rest =
+      const left =
         open > 0
-          ? ` · noch ${formatHours(open / 60)} h`
+          ? `noch ${hoursUnit(open / 60)}`
           : open < 0
-            ? ` · ${formatHours(-open / 60)} h zu viel`
-            : "";
-      words = `Gebucht ${formatHours(booked)} von ${formatHours(recorded)}${rest}`;
-    } else if (week_end >= today || !recorded) return nothing;
-    return html`<div class="meta booked" data-booked>${words}</div>`;
+            ? `${hoursUnit(-open / 60)} zu viel`
+            : "alles gebucht";
+      rest = ` · gebucht ${formatHours(booked)} · ${left}`;
+    }
+    return html`<div ?data-booked=${booking !== undefined}>
+      <strong>${formatHours(recorded)}</strong>&nbsp;h gearbeitet${rest}
+    </div>`;
   }
   private _renderTotal({ week_start, today, total }: WeekData) {
     if (!total || !isCurrentWeek(week_start, today)) return nothing;
-    const { booked_h: booked, worked_h: worked, open_weeks: open } = total;
+    const { booked_h: booked, worked_h: worked, until } = total;
     if (!booked && !worked) return nothing;
-    const shown = this._allWeeks ? open : open.slice(0, 3);
+    const weeks = [
+      ...total.open_weeks.map((w) => ({
+        monday: w.week_start,
+        words: `noch ${hoursUnit(w.open_h)}`,
+      })),
+      ...(total.over_weeks ?? []).map((w) => ({
+        monday: w.week_start,
+        words: `${hoursUnit(w.over_h)} zu viel`,
+      })),
+    ];
+    const shown = this._allWeeks ? weeks : weeks.slice(0, 3);
     return html`<div class="meta booked" data-total>
         Insgesamt gebucht ${formatHours(booked)} von ${hoursUnit(worked)}
+        ${until ? `(bis ${formatDay(until, today)})` : ""}
       </div>
       <div class="short">
         ${shown.map(
-          ({ week_start: monday, open_h }) =>
+          ({ monday, words }) =>
             html`<button
               type="button"
               data-open-week=${monday}
               @click=${() => this._openWeek(monday)}
             >
               <span
-                >${rangeLabel(monday, addDays(monday, 6), today)} · noch
-                ${hoursUnit(open_h)}</span
+                >${rangeLabel(monday, addDays(monday, 6), today)} ·
+                ${words}</span
               >
               <span aria-hidden="true">›</span>
             </button>`,
         )}
         ${
-          shown.length < open.length
+          shown.length < weeks.length
             ? button(
                 "all-weeks",
                 "alle anzeigen",
@@ -374,15 +401,12 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       </div>`;
   }
   private _renderTotals(week: WeekData) {
-    const { worked_h, credit_h, estimated_h, target_h } = week.totals;
-    const sum = worked_h + credit_h;
-    const part = einsatzPart(credit_h, estimated_h);
+    const part = einsatzLine(week.totals);
     return html`<div class="totals">
-        <strong>${target_h ? formatHours(sum) : hoursUnit(sum)}</strong>
-        ${target_h ? html`<span class="meta">von ${hoursUnit(target_h)}</span>` : nothing}
+        ${this._renderBooked(week)}
         ${part ? html`<div class="meta" data-einsatz-part>${part}</div>` : nothing}
       </div>
-      ${this._renderBooked(week)} ${this._renderTotal(week)}`;
+      ${this._renderTotal(week)}`;
   }
   private _status(show: boolean) {
     return html`<div class="status" role="status" data-notice>

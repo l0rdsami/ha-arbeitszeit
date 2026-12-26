@@ -57,6 +57,7 @@ export interface DayView {
   target_h: number;
   worked_h: number;
   einsatz_credit_h: number;
+  einsatz_estimated_h?: number;
   absence: string | null;
   absence_range: AbsenceRange | null;
   holiday: string | null;
@@ -82,6 +83,7 @@ export interface PendingBreak {
 export interface EinsatzQuestion {
   kind: "open" | "unconfirmed" | "credit_day";
   estimate_h?: number;
+  form_handed_in?: string | null;
   session_id: string;
   date: string;
   start_time: string;
@@ -121,6 +123,8 @@ export interface WeekData extends Current {
     booked_h: number;
     worked_h: number;
     open_weeks: { week_start: string; open_h: number }[];
+    until?: string | null;
+    over_weeks?: { week_start: string; over_h: number }[];
   };
   einsatz_questions: EinsatzQuestion[];
   totals: Figures;
@@ -129,6 +133,13 @@ export interface WeekData extends Current {
   booking?: Booking;
   pending_breaks: PendingBreak[];
   question: OpenQuestion | null;
+}
+export interface Overlap {
+  id: string;
+  kind: "work" | "einsatz";
+  date: string;
+  start_time: string;
+  end_time: string | null;
 }
 export interface Hass {
   panels?: Record<string, unknown>;
@@ -148,6 +159,8 @@ export interface Hass {
     domain: string,
     service: string,
     data?: Record<string, unknown>,
+    target?: undefined,
+    notifyOnError?: boolean,
   ): Promise<unknown>;
 }
 export interface Figures {

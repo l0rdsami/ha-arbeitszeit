@@ -2,7 +2,7 @@ import { css, html, nothing } from "lit";
 import { canOpen } from "../logic/open";
 import "../view/status-bar";
 import { barStyles } from "../view/status-bar";
-import { einsatzPart, formatHours, hoursUnit } from "../logic/format";
+import { einsatzLine, formatHours } from "../logic/format";
 import type { Figures, SummaryData } from "../types";
 import { ArbeitszeitCard, cardStyles } from "./base";
 export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
@@ -12,13 +12,14 @@ export class ArbeitszeitSummaryCard extends ArbeitszeitCard<SummaryData> {
   protected message() {
     return { type: "arbeitszeit/summary" };
   }
-  private _week({ worked_h, credit_h, estimated_h, target_h }: Figures) {
-    const sum = worked_h + credit_h;
-    const part = einsatzPart(credit_h, estimated_h);
+  private _week(figures: Figures) {
+    const part = einsatzLine(figures);
     return html`<div class="tile" data-tile="week">
       <small>Woche</small>
-      <strong>${target_h ? formatHours(sum) : hoursUnit(sum)}</strong>
-      ${target_h ? html`<span class="meta">von ${hoursUnit(target_h)}</span>` : nothing}
+      <span
+        ><strong>${formatHours(figures.worked_h)}</strong>&nbsp;h
+        gearbeitet</span
+      >
       ${part ? html`<span class="meta" data-einsatz-part>${part}</span>` : nothing}
     </div>`;
   }

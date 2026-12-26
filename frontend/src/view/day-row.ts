@@ -1,6 +1,7 @@
 import { html, nothing } from "lit";
 import {
   formatHours,
+  hoursUnit,
   weekdayIndex,
   weekdayName,
   weekdayShort,
@@ -13,7 +14,7 @@ export const openBreak = (s: SessionView) =>
 function figures(day: DayView, today: string): string {
   const credited = day.worked_h + day.einsatz_credit_h;
   const empty = !credited && (day.date > today || !day.target_h);
-  return day.date !== today && empty ? "–" : formatHours(credited);
+  return day.date !== today && empty ? "–" : formatHours(day.worked_h);
 }
 function notes(day: DayView, breaks: boolean): string[] {
   const found: string[] = [];
@@ -82,7 +83,15 @@ export function dayRow(
     </span>
     <span class="figures"
       ><strong>${sum}</strong>
-      ${day.date === week.today ? html`<span class="meta">heute</span>` : nothing}</span
+      ${day.date === week.today ? html`<span class="meta">heute</span>` : nothing}
+      ${
+        day.einsatz_credit_h
+          ? html`<span class="meta"
+              >+ ${hoursUnit(day.einsatz_credit_h)}
+              Einsatz${day.einsatz_estimated_h ? " geschätzt" : ""}</span
+            >`
+          : nothing
+      }</span
     >
     ${meta.length ? html`<span class="notes">${meta.join(" · ")}</span>` : nothing}
   </button>`;

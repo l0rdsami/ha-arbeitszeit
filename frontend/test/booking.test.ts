@@ -85,27 +85,27 @@ beforeEach(() => {
   history.replaceState(null, "", "/arbeitszeit");
 });
 describe("the booked line of the week", () => {
+  const worked = "31:40 h gearbeitet · gebucht";
   it.each([
-    [28.25, "Gebucht 28:15 von 31:40 · noch 3:25 h"],
-    [33, "Gebucht 33:00 von 31:40 · 1:20 h zu viel"],
-    [31 + 40 / 60, "Gebucht 31:40 von 31:40"],
+    [28.25, `${worked} 28:15 · noch 3:25 h`],
+    [33, `${worked} 33:00 · 1:20 h zu viel`],
+    [31 + 40 / 60, `${worked} 31:40 · alles gebucht`],
   ])("says how %s h compare with the week", async (booked_h, words) => {
     const { el } = await mount(weekWith(total({ booked_h })));
     expect(t(line(el)).trim()).toBe(words);
   });
-  it("says nothing for a running week without a total", async () => {
-    const { el } = await mount(weekWith(total()));
-    expect(line(el)).toBeNull();
-  });
-  it("says Noch nicht gebucht for a finished week with hours", async () => {
-    const { el } = await mount(weekWith(total(), {}, { today: "2026-12-14" }));
-    expect(t(line(el)).trim()).toBe("Noch nicht gebucht");
-  });
-  it("says nothing for a finished week without hours", async () => {
-    const { el } = await mount(
-      weekWith(total({ recorded_h: 0 }), {}, { today: "2026-12-14" }),
+  it.each(["2026-12-09", "2026-12-14"])(
+    "is there for a week without a booking, seen on %s",
+    async (today) => {
+      const { el } = await mount(weekWith(total(), {}, { today }));
+      expect(t(line(el)).trim()).toBe(`${worked} 0:00 · noch 31:40 h`);
+    },
+  );
+  it("is there for a week without hours", async () => {
+    const { el } = await mount(weekWith(total({ recorded_h: 0 })));
+    expect(t(line(el)).trim()).toBe(
+      "0:00 h gearbeitet · gebucht 0:00 · alles gebucht",
     );
-    expect(line(el)).toBeNull();
   });
 });
 describe("the week booking form", () => {

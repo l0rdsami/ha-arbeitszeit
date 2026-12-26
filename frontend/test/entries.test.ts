@@ -57,9 +57,9 @@ beforeEach(() => {
 describe("the week in the panel", () => {
   it("compares the hours with the target and what is booked", async () => {
     const el = await panel(WORKED);
-    expect(t(q(el, ".totals"))).toContain("31:40 von 35:00 h");
+    expect(t(q(el, ".totals"))).toContain("von 35:00 h Soll");
     expect(t(q(el, "[data-booked]"))).toContain(
-      "Gebucht 28:15 von 31:40 · noch 3:25 h",
+      "31:40 h gearbeitet · gebucht 28:15 · noch 3:25 h",
     );
   });
 
@@ -108,7 +108,9 @@ describe("the cards", () => {
       },
     });
     const el = await mount("arbeitszeit-summary", hass, { show_balance: true });
-    expect(t(q(el, "[data-tile=week]"))).toContain("31:40 von 35:00 h");
+    expect(t(q(el, "[data-tile=week]"))).toContain(
+      "31:40 h gearbeitet von 35:00 h Soll",
+    );
     expect(q(el, "[data-tile=balance]")).toBeNull();
     expect(text(el)).not.toContain("Saldo");
   });
@@ -117,8 +119,11 @@ describe("the cards", () => {
     "count Einsatz credit in the week card total with show_einsatz=%s",
     async (show_einsatz) => {
       const el = await mount("arbeitszeit-week", fakeHass(), { show_einsatz });
-      expect(t(q(el, ".head"))).toContain("8:15 von 35:00 h");
-      expect(t(q(el, "[data-day=2026-12-08]"))).toContain("4:15");
+      expect(t(q(el, ".head"))).toContain("7:30 h gearbeitet");
+      expect(t(q(el, "[data-einsatz-part]"))).toContain(
+        "Mit Einsatz 8:15 von 35:00 h",
+      );
+      expect(t(q(el, "[data-day=2026-12-08]"))).toContain("3:30");
       expect(qa(el, "[data-target]")).toHaveLength(0);
     },
   );
@@ -211,6 +216,8 @@ describe.each(["1.1.1", "1.2.0"] as const)(
         "arbeitszeit",
         "add_session",
         { date: "2026-12-09", start: "08:00", end: "09:00", kind: "work" },
+        undefined,
+        false,
       );
     });
 

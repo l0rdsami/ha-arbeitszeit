@@ -1,6 +1,13 @@
 import { LitElement, html, nothing } from "lit";
-import { errorMessage, hoursPreview, parseTime } from "../logic/edit";
-import type { Hass } from "../types";
+import {
+  errorMessage,
+  hourMinutes,
+  hoursPreview,
+  parseTime,
+} from "../logic/edit";
+import { formatDay, weekdayShort, weekdayIndex } from "../logic/format";
+import type { Hass, Overlap } from "../types";
+import { KIND } from "./labels";
 export const button = (
   action: string,
   label: unknown,
@@ -102,17 +109,34 @@ export const errorBox = (message?: string) =>
     ? html`<div class="error" data-error role="alert">${message}</div>`
     : nothing;
 export const BAD_TIME = "Bitte die Uhrzeit als HH:MM eingeben.";
+const LONG_MINUTES = 12 * 60;
+export const longTime = (hours: string | null) =>
+  hours !== null && hourMinutes(hours)! > LONG_MINUTES ? hours : null;
+type Question = { next: (cut?: true) => unknown } & (
+  { long: string } | { found: Overlap[] }
+);
+const named = (s: Overlap) =>
+  `${KIND[s.kind]} ${weekdayShort(weekdayIndex(s.date))} ${formatDay(s.date)} ${s.start_time}–${s.end_time ?? "läuft"}`;
 export abstract class FormElement extends LitElement {
   static properties = {
     hass: { attribute: false },
     _error: { state: true },
+    _question: { state: true },
   };
   declare hass?: Hass;
   declare protected _error?: string;
+  declare protected _errorKey?: string;
+  declare protected _question?: Question;
   private _sending = false;
   createRenderRoot() {
+    this.addEventListener("input", this._edited);
+    this.addEventListener("change", this._edited);
     return this;
   }
+  private _edited = () => {
+    this._error = undefined;
+    this._question = undefined;
+  };
   protected refusal(err: unknown): string {
     return errorMessage(err, (key, values) => this.hass!.localize(key, values));
   }
@@ -125,13 +149,66 @@ export abstract class FormElement extends LitElement {
       return true;
     } catch (err) {
       this._error = this.refusal(err);
+      this._errorKey = (err as { translation_key?: string }).translation_key;
       return false;
     } finally {
       this._sending = false;
     }
   }
   protected service(name: string, data: Record<string, unknown>) {
-    return this.hass!.callService("arbeitszeit", name, data);
+    return this.hass!.callService("arbeitszeit", name, data, undefined, false);
+  }
+  private async _overlapping(query: object): Promise<Overlap[] | undefined> {
+    try {
+      const answer = await this.hass!.callWS<{ sessions?: Overlap[] }>({
+        type: "arbeitszeit/overlaps",
+        ...query,
+      });
+      return answer.sessions ?? [];
+    } catch (err) {
+      if ((err as { code?: string }).code === "unknown_command") return [];
+      this._error = this.refusal(err);
+    }
+  }
+  protected async guard(
+    long: string | null,
+    query: object | null,
+    next: (cut?: true) => unknown,
+  ): Promise<void> {
+    this._question = undefined;
+    if (long) {
+      this._question = { long, next: () => this.guard(null, query, next) };
+    } else {
+      const found = query ? await this._overlapping(query) : [];
+      if (!found) return;
+      if (!found.length) return void (await next());
+      this._question = { found, next };
+    }
+    await this.focusOn(".conflict button");
+  }
+  protected renderQuestion() {
+    const question = this._question;
+    if (!question) return nothing;
+    const answer = (cut?: true) => {
+      this._question = undefined;
+      return question.next(cut);
+    };
+    const cancel = button("keep-editing", "Abbrechen", () => this._edited());
+    return "long" in question
+      ? html`<div class="conflict" role="alert" data-long>
+          <p>Die Arbeit dauert ${question.long} h. So speichern?</p>
+          <div class="actions">
+            ${button("save-long", "So speichern", () => answer(), "primary")}
+            ${cancel}
+          </div>
+        </div>`
+      : html`<div class="conflict" role="alert" data-overlap>
+          <p>Überschneidet sich mit ${question.found.map(named).join(", ")}.</p>
+          <div class="actions">
+            ${button("cut-work", "Arbeit kürzen", () => answer(true), "primary")}
+            ${button("keep-both", "Beides behalten", () => answer())} ${cancel}
+          </div>
+        </div>`;
   }
   get dirty(): boolean {
     return false;

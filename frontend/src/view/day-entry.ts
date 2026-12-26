@@ -12,6 +12,7 @@ import {
   errorBox,
   textField,
   timeField,
+  longTime,
 } from "./form";
 const KINDS = {
   work: "Arbeit",
@@ -37,6 +38,7 @@ export class DayEntry extends FormElement {
     _entry: { state: true },
     _removing: { state: true },
     _ranging: { state: true },
+    _conflicted: { state: true },
   };
   declare day: DayView;
   declare today: string;
@@ -45,12 +47,14 @@ export class DayEntry extends FormElement {
   declare private _entry: Entry;
   declare private _removing: boolean;
   declare private _ranging: boolean;
+  declare private _conflicted: boolean;
   constructor() {
     super();
     this._open = false;
     this._entry = {};
     this._removing = false;
     this._ranging = false;
+    this._conflicted = false;
   }
   get dirty() {
     return Object.keys(this._entry).length > 0;
@@ -76,13 +80,20 @@ export class DayEntry extends FormElement {
     this._removing = false;
     this._ranging = false;
     this._error = undefined;
+    this._question = undefined;
+    this._conflicted = false;
   }
   private async _submit(
     service: string,
     data: Record<string, unknown>,
     message: string,
   ) {
-    if (!(await this.send(() => this.service(service, data)))) return;
+    if (!(await this.send(() => this.service(service, data)))) {
+      this._conflicted ||= /^absence_(exists|session_conflict)$/.test(
+        this._errorKey ?? "",
+      );
+      return;
+    }
     this._open = false;
     void this._leave();
     this.emit("az-done", message);
@@ -98,17 +109,29 @@ export class DayEntry extends FormElement {
     const date = this.day.date;
     const last = endDate(date, start, end);
     const note = this._entry.note;
-    return this._submit(
-      "add_session",
-      {
-        date,
-        start,
-        end,
-        kind,
-        ...(last !== date && { end_date: last }),
-        ...(note && { note }),
-      },
-      "Gespeichert",
+    const data = {
+      date,
+      start,
+      end,
+      kind,
+      ...(last !== date && { end_date: last }),
+      ...(note && { note }),
+    };
+    const long =
+      kind === "work"
+        ? longTime(duration(last === date ? 0 : 1, start, end))
+        : null;
+    const query = {
+      kind,
+      start: `${date} ${start}:00`,
+      end: `${last} ${end}:00`,
+    };
+    return this.guard(long, query, (cut) =>
+      this._submit(
+        "add_session",
+        cut ? { ...data, cut_work: cut } : data,
+        "Gespeichert",
+      ),
     );
   }
   private _saveAbsence() {
@@ -224,7 +247,7 @@ export class DayEntry extends FormElement {
         ${textField("until", "Bis", this._entry.until ?? this.day.date, (until) => this._set({ until }), { type: "date" })}
         ${textField("note", "Notiz", this._entry.note ?? "", (note) => this._set({ note }), { cls: "grow" })}
       </div>
-      ${checkField("force", "Trotzdem eintragen", this._entry.force ?? false, (force) => this._set({ force }))}`;
+      ${this._conflicted ? checkField("force", "Trotzdem eintragen", this._entry.force ?? false, (force) => this._set({ force })) : nothing}`;
   }
   private _renderForm(kind: Kind) {
     const save = () => {
@@ -244,7 +267,7 @@ export class DayEntry extends FormElement {
           ? this._renderAbsenceFields()
           : this._renderSessionFields()
       }
-      ${errorBox(this._error)}
+      ${errorBox(this._error)} ${this.renderQuestion()}
       <div class="actions">
         <button type="submit" class="primary" data-action="save">
           Speichern
