@@ -24,6 +24,7 @@ const session: SessionView = {
   crosses_cutoff: false,
   too_long: false,
   credit_date: null,
+  credit_question: false,
   credited_h: null,
   lasted_h: null,
   breaks: [],
@@ -229,6 +230,13 @@ describe("hoursPreview", () => {
     ["-0:30", "−0:30"],
   ])("reads %s as %s where negative hours are allowed", (typed, shown) => {
     expect(hoursPreview(typed, true)).toBe(shown);
+  });
+  it("shows nothing for hours the backend refuses above the limit", () => {
+    expect(hoursPreview("24", false, 24)).toBe("24:00");
+    expect(hoursPreview("24,01", false, 24)).toBeNull();
+    expect(hoursPreview("25", false, 24)).toBeNull();
+    expect(hoursPreview("24:01", false, 24)).toBeNull();
+    expect(hoursPreview("25", false)).toBe("25:00");
   });
   it("shows nothing for a clock time that needs no explanation", () => {
     expect(hoursPreview("7:27", false)).toBeNull();

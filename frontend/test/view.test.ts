@@ -39,6 +39,7 @@ const call = (id: string, over: Record<string, unknown> = {}) =>
     start_time: "21:30",
     end_time: "22:30",
     crosses_cutoff: true,
+    credit_question: true,
     ...over,
   });
 function weekWith(

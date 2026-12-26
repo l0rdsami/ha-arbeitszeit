@@ -14,6 +14,7 @@ All points below were decided by the user on 2026-12-26 unless a date says other
 - A hours field reads `7,45` as 7:27, as the backend always did; the panel shows the reading while typing. Time fields read `12` as 12:00.
 - „Gespeichert“ is shown in the open day or, after the menu, under the week bar. A panel shows one error at a time at the top; errors of a form stay above its buttons.
 - „Urlaub oder krank“ is called „Abwesenheit oder Bürotag“ everywhere, as the entry also books a Bürotag.
+- Review of the first version (2026-12-26): only ended Einsätze ask, and only from the start of the balance on. Panel, sensor attribute (`anrechnungstag_fehlt`), day row and monthly count all use that one list. The week difference counts only days from the start of the balance and is absent for a week entirely before it; day rows before it show no difference. A date outside the current year carries its year, and a question older than six days names its date. The hours preview stays empty for a booking over 24 hours, which the backend refuses.
 
 ## Not wanted
 Adding breaks by hand, a confirmation after replying with booked hours, absences in the Home Assistant calendar.

@@ -34,9 +34,9 @@ export function hoursField(
   label: string,
   value: string,
   set: (value: string) => void,
-  { negative = false, placeholder = "", cls = "" } = {},
+  { negative = false, placeholder = "", cls = "", max = Infinity } = {},
 ) {
-  const preview = hoursPreview(value, negative);
+  const preview = hoursPreview(value, negative, max);
   return html`<div class="hours ${cls}">
     ${textField(name, label, value, set, { placeholder })}
     ${

@@ -5,7 +5,7 @@ import {
   weekdayShort,
   weekdayIndex,
 } from "./logic/format";
-import { addDays } from "./logic/week";
+import { addDays, daysBetween } from "./logic/week";
 import type {
   EinsatzQuestion,
   OpenQuestion,
@@ -70,8 +70,19 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       </span>
     </div>`;
   }
+  private async _decide(q: EinsatzQuestion, call: () => Promise<unknown>) {
+    await this._act(call);
+    await this.updateComplete;
+    const root = this.renderRoot;
+    if (root.querySelector(`[data-einsatz-question="${q.session_id}"]`)) return;
+    const next =
+      root.querySelector<HTMLElement>("[data-einsatz-question] button") ??
+      root.querySelector<HTMLElement>(`[data-day="${q.date}"]`) ??
+      root.querySelector<HTMLElement>("[data-action=menu]");
+    next?.focus();
+  }
   private _creditCall(q: EinsatzQuestion, data: Record<string, unknown>) {
-    return this._act(() =>
+    return this._decide(q, () =>
       this.hass!.callService("arbeitszeit", "edit_einsatz", {
         session_id: q.session_id,
         ...data,
@@ -79,31 +90,35 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     );
   }
   private _confirmCall(q: EinsatzQuestion) {
-    return this._act(() =>
+    return this._decide(q, () =>
       this.hass!.callWS({
         type: "arbeitszeit/confirm_session",
         session_id: q.session_id,
       }),
     );
   }
-  private async _askDelete(id?: string) {
-    this._deleting = id;
+  private async _askDelete(id: string, asking: boolean) {
+    this._deleting = asking ? id : undefined;
     await this.updateComplete;
-    const wanted = id ? "cancel-delete" : "delete-einsatz";
+    const wanted = asking ? "cancel-delete" : "delete-einsatz";
     this.renderRoot
-      .querySelector<HTMLElement>(`[data-action=${wanted}]`)
+      .querySelector<HTMLElement>(
+        `[data-einsatz-question="${id}"] [data-action=${wanted}]`,
+      )
       ?.focus();
   }
   private async _deleteCall(q: EinsatzQuestion) {
     this._deleting = undefined;
-    await this._act(() =>
+    await this._decide(q, () =>
       this.hass!.callService("arbeitszeit", "delete_session", {
         session_id: q.session_id,
       }),
     );
   }
-  private _renderEinsatzQuestion(q: EinsatzQuestion) {
-    const span = `${weekdayShort(weekdayIndex(q.date))} ${q.start_time}–${q.end_time}`;
+  private _renderEinsatzQuestion(q: EinsatzQuestion, week: WeekData) {
+    const old = daysBetween(q.date, week.today) > 6;
+    const date = old ? ` ${formatDay(q.date, week.today)}` : "";
+    const span = `${weekdayShort(weekdayIndex(q.date))}${date} ${q.start_time}–${q.end_time}`;
     if (q.kind === "credit_day")
       return html`<div class="line" data-einsatz-question=${q.session_id}>
         <span>Einsatz ${span} anrechnen?</span>
@@ -120,11 +135,11 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
         ${
           this._deleting === q.session_id
             ? html`${button("confirm-delete", "Wirklich löschen", () => this._deleteCall(q), "danger")}
-              ${button("cancel-delete", "Nein", () => this._askDelete())}`
+              ${button("cancel-delete", "Nein", () => this._askDelete(q.session_id, false))}`
             : button(
                 "delete-einsatz",
                 "Löschen",
-                () => this._askDelete(q.session_id),
+                () => this._askDelete(q.session_id, true),
                 "danger-text",
               )
         }
@@ -141,7 +156,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     return html`<section class="box questions az">
       <h2>Offene Fragen</h2>
       ${week.question ? this._renderQuestion(week.question) : nothing}
-      ${week.einsatz_questions.map((q) => this._renderEinsatzQuestion(q))}
+      ${week.einsatz_questions.map((q) => this._renderEinsatzQuestion(q, week))}
       ${week.pending_breaks.map(
         (b) =>
           html`<div class="line" data-break=${b.id}>

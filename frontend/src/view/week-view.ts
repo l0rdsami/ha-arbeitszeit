@@ -47,10 +47,23 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._where = "day";
     this._balance = false;
     this._gone = false;
-    const csv = new URLSearchParams(location.search).get("csv") ?? "";
-    this._csv = /^\d{4}-(0[1-9]|1[0-2])$/.test(csv) ? csv : undefined;
-    this._menu = this._csv !== undefined;
+    this._menu = false;
+    this._readCsv();
   }
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("location-changed", this._readCsv);
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener("location-changed", this._readCsv);
+  }
+  private _readCsv = () => {
+    const csv = new URLSearchParams(location.search).get("csv") ?? "";
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(csv)) return;
+    this._csv = csv;
+    this._menu = true;
+  };
   private _typing() {
     const forms = this.renderRoot?.querySelectorAll<FormElement>(
       "arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-menu",
@@ -249,7 +262,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
           >von
           ${target}${current ? " diese Woche · " : ""}${
             current ? this._renderBalanceButton(week) : nothing
-          }${past ? ` · Differenz ${formatDelta(week.totals.delta_h)}\u00a0h` : ""}</span
+          }${past && week.difference_h !== null ? ` · Differenz ${formatDelta(week.difference_h)}\u00a0h` : ""}</span
         >
       </div>
       ${
@@ -260,7 +273,13 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
               .start=${week.balance_start}
               .corrections=${week.corrections}
               .today=${week.today}
-              @az-changed=${(e: CustomEvent<string>) => this._changed(e, "top")}
+              @az-changed=${async (e: CustomEvent<string>) => {
+                this._changed(e, "top");
+                await this.updateComplete;
+                this.renderRoot
+                  .querySelector<HTMLElement>("[data-action=balance]")
+                  ?.focus();
+              }}
             ></arbeitszeit-balance>`
           : nothing
       }`;

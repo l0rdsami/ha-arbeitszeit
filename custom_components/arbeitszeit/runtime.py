@@ -369,7 +369,7 @@ class Runtime:
             days_without_booking=missing,
             week_days=week_days,
             open_session=self.open_work(),
-            needs_credit_day=ledger.needs_credit_day(),
+            needs_credit_day=ledger.credit_questions(),
             needs_manual=ledger.needs_manual_handling(),
             status=self.status(),
             away_since=self.engine and self.engine.snapshot.away_since,
@@ -384,6 +384,8 @@ class Runtime:
         notes = {b.date: b.note for b in self.data.bookings}
         names = self._holiday_names()
         figures = ledger.week_days(monday)
+        asked = {s.id for s in ledger.credit_questions()}
+        start = ledger.start_date
         days = [
             {
                 "date": fig.day.isoformat(),
@@ -392,6 +394,7 @@ class Runtime:
                 "einsatz_credit_h": hours(fig.credit),
                 "booked_h": hours(fig.booked),
                 "diff_h": hours(fig.diff),
+                "before_start": fig.day < start,
                 "absence": absences.get(fig.day),
                 "absence_range": self._absence_range(fig.day),
                 "holiday": names.get(fig.day),
@@ -418,7 +421,7 @@ class Runtime:
                     for b in day_blocks(sessions, fig.day, self.tz, now)
                 ],
                 "sessions": [
-                    self._session_view(s, ledger)
+                    self._session_view(s, ledger, asked)
                     for s in sessions
                     if self._local(s.start).date() == fig.day
                 ],
@@ -426,6 +429,7 @@ class Runtime:
             for fig in figures
         ]
         total = ledger.period(figures)
+        counted = [f for f in figures if f.day >= start]
         return {
             "week_start": monday.isoformat(),
             "week_end": (monday + timedelta(days=6)).isoformat(),
@@ -452,6 +456,7 @@ class Runtime:
                 "target_h": hours(total.target),
                 "delta_h": hours(total.delta),
             },
+            "difference_h": hours(ledger.period(counted).delta) if counted else None,
             "days": days,
             "pending_breaks": self.pending_breaks(),
             "question": self.open_question(),
@@ -515,7 +520,9 @@ class Runtime:
     def _alarm_unanswered(self, s: Session) -> bool:
         return self._ends_with_alarm(s) and self.engine.snapshot.einsatz.check_pending
 
-    def _session_view(self, s: Session, ledger: Ledger) -> dict[str, Any]:
+    def _session_view(
+        self, s: Session, ledger: Ledger, asked: set[str]
+    ) -> dict[str, Any]:
         call = s.kind is SessionKind.EINSATZ
         credit = ledger.credit_date(s) if call else None
         return {
@@ -536,6 +543,7 @@ class Runtime:
             "crosses_cutoff": call and ledger.crosses_cutoff(s),
             "too_long": call and ledger.needs_manual(s),
             "credit_date": credit and credit.isoformat(),
+            "credit_question": s.id in asked,
             "credited_h": hours(ledger.credited(s)) if call and s.end else None,
             "lasted_h": hours(s.end - s.start) if call and s.end else None,
             "breaks": [

@@ -1,6 +1,8 @@
+from dataclasses import replace
+
 import pytest
 
-from custom_components.arbeitszeit.core.model import Adjustment
+from custom_components.arbeitszeit.core.model import Adjustment, BalanceBase
 
 from .test_ledger import FRI, MON, SAT, TUE, WED, einsatz, h, ledger, work
 
@@ -119,3 +121,17 @@ def test_the_export_shows_the_correction_of_each_day_and_the_balance_adds_up():
     assert tuesday.correction is None
     assert monday.balance == h()
     assert tuesday.balance == monday.balance
+
+
+def test_a_call_that_still_runs_asks_nothing_until_it_has_ended():
+    running = replace(crossing(), end=None)
+
+    assert ledger([running]).credit_questions() == []
+
+
+def test_a_call_before_the_start_of_the_balance_asks_nothing():
+    call = crossing()
+    base = BalanceBase(start_date=TUE, start_minutes=0)
+
+    assert ledger([call], base=base).credit_questions() == []
+    assert ledger([call], base=BalanceBase(MON, 0)).credit_questions() == [call]
