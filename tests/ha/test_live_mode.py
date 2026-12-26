@@ -141,6 +141,7 @@ async def test_the_session_notification_runs_a_stopwatch_and_follows_the_desk(
         "sticky": True,
         "persistent": True,
         "chronometer": True,
+        "alert_once": True,
         "when": started,
         "channel": "Arbeitszeit",
         "importance": "low",
@@ -151,7 +152,7 @@ async def test_the_session_notification_runs_a_stopwatch_and_follows_the_desk(
     (running,) = stored(hass_storage)
     assert action_ids(note) == [
         (f"ARBEITSZEIT_STOP:{running['id']}", "Stoppen"),
-        (f"ARBEITSZEIT_DISCARD:{running['id']}", "Stimmt nicht"),
+        (f"ARBEITSZEIT_DISCARD:{running['id']}", "Sitzung verwerfen"),
     ]
 
     await at(hass, freezer, "09:00", presence="off")
@@ -305,6 +306,27 @@ async def test_the_break_question_replaces_the_stop_question(
         (f"ARBEITSZEIT_BREAK_KEEP_{brk['id']}", "Nein, war Arbeit"),
     ]
     assert brk["status"] == "pending"
+
+
+async def test_a_break_question_is_not_pushed_twice_for_the_same_moment(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await break_asked(hass, freezer)
+    (session,) = exactly(stored(hass_storage), 1)
+    (brk,) = session["breaks"]
+
+    hass.bus.async_fire(
+        "arbeitszeit_break_question",
+        {
+            "break_id": brk["id"],
+            "start": brk["start"],
+            "end": brk["end"],
+        },
+    )
+    await hass.async_block_till_done()
+
+    exactly(of_tag(phone, QUESTION_TAG), 2)
 
 
 @pytest.mark.parametrize(

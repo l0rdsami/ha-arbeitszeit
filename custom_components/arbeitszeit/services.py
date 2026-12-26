@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 Opt, Req = vol.Optional, vol.Required
 NOTE = {Opt("note", default=""): cv.string}
-SESSION_ID = {Opt("session_id"): cv.string}
+SESSION_ID = {Req("session_id"): cv.string}
 RECEIPT = {Opt("receipt", default=False): cv.boolean}
 DATE = {Req("date"): cv.date}
 

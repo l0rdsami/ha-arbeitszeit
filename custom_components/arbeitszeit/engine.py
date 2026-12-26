@@ -44,7 +44,9 @@ from .core.model import (
     Absence,
     AbsenceKind,
     AbsenceSource,
+    BreakStatus,
     DetectionLogEntry,
+    Discarded,
     EinsatzPhase,
     Session,
     SessionKind,
@@ -82,6 +84,16 @@ ADOPT_DROPS = (
     tracker.TimerName.AWAY,
     tracker.TimerName.AUTO_STOP,
     tracker.TimerName.DESK_RETURN,
+)
+
+SESSION_TIMERS = (*ADOPT_DROPS, tracker.TimerName.CHECK)
+SESSION_FIELDS = (
+    "state",
+    "away_since",
+    "away_cause",
+    "asked_at",
+    "hold_away",
+    "desk_floor",
 )
 
 
@@ -202,6 +214,7 @@ class Engine:
         self._unsubs: list[Callable[[], None]] = []
         self._held: list[tracker.Emit] = []
         self._started = False
+        self._paused = False
 
     @property
     def data(self):
@@ -210,6 +223,17 @@ class Engine:
     def reasons(self) -> list[str]:
         found = self.last.reasons if self.last else ()
         return [*found, *self.extra_reasons]
+
+    @property
+    def start_paused(self) -> bool:
+        snap, ev = self.snapshot, self.last
+        return bool(
+            ev
+            and ev.signals.start_ok
+            and snap.state is TrackerState.IDLE
+            and snap.rearm_required
+            and snap.einsatz.phase is EinsatzPhase.NONE
+        )
 
     @property
     def tracks_real_session(self) -> bool:
@@ -376,6 +400,9 @@ class Engine:
             self.verdict = verdict
             self._log(at, verdict, signal_values(ev.signals))
         self._run(ev.signals, at)
+        if (paused := self.start_paused) != self._paused:
+            self._paused = paused
+            self.runtime.refresh()
         self._plan_next(at, ev)
         async_dispatcher_send(self.hass, SIGNAL_DETECTION)
 
@@ -483,6 +510,42 @@ class Engine:
         )
         return not self._logged(effects, "ignored_action")
 
+    def discard_tapped(self, session_id: str) -> bool:
+        before = next((s for s in self.data.sessions if s.id == session_id), None)
+        snapshot = self.snapshot
+        done = self.user_action(tracker.ActionKind.DISCARD, session_id=session_id)
+        if done and before is not None:
+            self.data.last_discard = Discarded(before, dt_util.utcnow(), snapshot)
+        return done
+
+    def revive(self, session: Session, live: bool = True) -> None:
+        self.data.sessions = [*self.data.sessions, session]
+        if live:
+            self._adopt(session)
+        waiting = tuple(b.id for b in session.breaks if b.status is BreakStatus.PENDING)
+        snap = self.snapshot
+        self.snapshot = self.data.snapshot = replace(
+            snap,
+            rearm_required=snap.rearm_required and not live,
+            pending_breaks=(*snap.pending_breaks, *waiting),
+            break_sessions={
+                **snap.break_sessions,
+                **dict.fromkeys(waiting, session.id),
+            },
+        )
+        if live and (old := self.data.last_discard.snapshot) is not None:
+            timers = {n: d for n, d in old.timers.items() if n in SESSION_TIMERS}
+            origins = {n: d for n, d in old.timer_origins.items() if n in timers}
+            self.snapshot = self.data.snapshot = replace(
+                self.snapshot,
+                **{name: getattr(old, name) for name in SESSION_FIELDS},
+                timers={**self.snapshot.timers, **timers},
+                timer_origins={**self.snapshot.timer_origins, **origins},
+            )
+            for name, deadline in timers.items():
+                self._set_timer(name, deadline)
+        self.data.last_discard = None
+
     def answer_break(self, break_id: str, deduct: bool) -> bool:
         if break_id not in self.snapshot.pending_breaks:
             return False
@@ -521,7 +584,7 @@ class Engine:
             self._emit(effect)
         self.runtime.refresh()
 
-    MARKED = ("sessions", "detection_log", "absences")
+    MARKED = ("sessions", "detection_log", "absences", "last_discard")
 
     def checkpoint(self) -> tuple[Any, ...]:
         return (self.snapshot, *(getattr(self.data, n) for n in self.MARKED))

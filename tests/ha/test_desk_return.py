@@ -171,7 +171,7 @@ async def test_a_restart_shortly_after_leaving_keeps_the_original_departure(
         ("09:10", "07:55"),
     ],
 )
-async def test_a_manual_start_at_an_empty_desk_asks_five_minutes_after_the_tap(
+async def test_a_manual_start_at_an_empty_desk_asks_two_hours_after_the_tap(
     hass, hass_storage, freezer, tap, begin
 ):
     entry = await setup_detection(hass, freezer)
@@ -180,12 +180,14 @@ async def test_a_manual_start_at_an_empty_desk_asks_five_minutes_after_the_tap(
     assert engine.manual_start(local(f"{DAY} {begin}")) is not None
     await hass.async_block_till_done()
     tapped = local(f"{DAY} {tap}")
-    await run_to(hass, freezer, tapped + timedelta(minutes=4, seconds=30))
-    assert engine.snapshot.state.value == "away"
-    assert engine.snapshot.away_since == tapped
     await run_to(hass, freezer, tapped + timedelta(minutes=5, seconds=30))
-    assert engine.snapshot.state.value == "asking"
-    assert engine.snapshot.asked_at == tapped + timedelta(minutes=5)
+    assert engine.snapshot.state.value == "working"
+    assert engine.snapshot.asked_at is None
+    await run_to(hass, freezer, tapped + timedelta(hours=1, minutes=59))
+    assert engine.snapshot.asked_at is None
+    await run_to(hass, freezer, tapped + timedelta(hours=2, seconds=30))
+    assert engine.snapshot.state.value == "working"
+    assert engine.snapshot.asked_at == tapped + timedelta(hours=2)
     assert engine.tracks_real_session
 
 
@@ -238,8 +240,8 @@ async def test_a_visit_of_70_seconds_starts_no_session(hass, hass_storage, freez
 
 
 @pytest.mark.parametrize("how", ["service", "engine"])
-@pytest.mark.parametrize("answer", ["none", "left", "restart"])
-async def test_an_unanswered_manual_start_at_an_empty_desk_is_kept_for_a_minute(
+@pytest.mark.parametrize("answer", ["none", "restart"])
+async def test_an_unanswered_manual_start_at_an_empty_desk_ends_at_the_question(
     hass, hass_storage, freezer, how, answer
 ):
     phone_of(hass)
@@ -250,17 +252,15 @@ async def test_an_unanswered_manual_start_at_an_empty_desk_is_kept_for_a_minute(
         await call(hass, "start")
     else:
         entry.runtime_data.engine.manual_start(dt_util.utcnow())
-    await run_to(hass, freezer, f"{DAY} 09:16")
-    if answer == "left":
-        await press(hass, "STOP_LEFT")
-    elif answer == "restart":
-        await restart(hass, entry, freezer, f"{DAY} 09:17")
-    await run_to(hass, freezer, "11:30")
+    await run_to(hass, freezer, f"{DAY} 11:12")
+    if answer == "restart":
+        await restart(hass, entry, freezer, f"{DAY} 11:30")
+    await run_to(hass, freezer, "13:30")
 
     (done,) = exactly(stored(hass_storage), 1)
     assert done["source"] == "manual"
     assert done["start"] == utc(f"{DAY} 09:10:07")
-    assert done["end"] == utc(f"{DAY} 09:11:07")
+    assert done["end"] == utc(f"{DAY} 11:10:07")
     (stopped,) = stops
     assert stopped.data["end"] == done["end"]
 
@@ -274,15 +274,15 @@ async def test_an_edited_manual_start_at_an_empty_desk_keeps_its_note(
     await run_to(hass, freezer, f"{DAY} 09:12")
     (session,) = stored(hass_storage)
     await call(hass, "edit_session", session_id=session["id"], note="kept")
-    await run_to(hass, freezer, "11:30")
+    await run_to(hass, freezer, "13:30")
 
     (done,) = exactly(stored(hass_storage), 1)
     assert done["note"] == "kept"
     assert done["start"] == utc(f"{DAY} 09:10:07")
-    assert done["end"] == utc(f"{DAY} 09:11:07")
+    assert done["end"] == utc(f"{DAY} 11:10:07")
 
 
-async def test_an_alarm_during_the_question_keeps_a_manual_start_for_a_minute(
+async def test_an_alarm_that_confirms_ends_a_manual_start_at_an_empty_desk_at_the_alarm(
     hass, hass_storage, freezer
 ):
     await setup_detection(hass, freezer, options={**ON, **EINSATZ})
@@ -297,7 +297,7 @@ async def test_an_alarm_during_the_question_keeps_a_manual_start_for_a_minute(
     (done,) = exactly(work, 1)
     assert (done["start"], done["end"]) == (
         utc(f"{DAY} 09:10:07"),
-        utc(f"{DAY} 09:11:07"),
+        utc(f"{DAY} 09:50"),
     )
     assert len([s for s in stored(hass_storage) if s["kind"] == "einsatz"]) == 1
 

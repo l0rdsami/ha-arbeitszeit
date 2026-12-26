@@ -5,7 +5,7 @@ from ._helpers import call, hours
 from ._store_data import stored
 from .test_detection_restart import restart
 from .test_einsatz_runtime import LIVE, calls_of, working
-from .test_live_mode import QUESTION_TAG, cleared_tags, of_tag, press, tap
+from .test_live_mode import QUESTION_TAG, cleared_tags, of_tag, tap
 from .test_notifications import phone_of
 
 D = "2026-12-07"
@@ -59,9 +59,8 @@ async def test_the_day_counts_the_minutes_after_the_alarm_only_once(
 
     assert works(hass_storage) == [(utc("08:02"), utc("10:00"))]
     assert hours(hass, entry, "einsatz_today") == pytest.approx(0.5)
-    assert hours(hass, entry, "today") == pytest.approx(
-        118 / 60 + hours(hass, entry, "einsatz_credited_today"), abs=1e-3
-    )
+    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.5)
+    assert hours(hass, entry, "today") == pytest.approx(2.4667, abs=1e-3)
 
 
 async def test_work_begun_after_the_alarm_is_removed(hass, hass_storage, freezer):
@@ -214,7 +213,7 @@ async def test_a_break_reaching_past_the_alarm_is_clipped(
     )
 
 
-async def test_the_kept_minute_of_a_short_manual_session_ends_at_the_alarm(
+async def test_a_short_manual_session_at_an_empty_desk_ends_at_the_alarm(
     hass, hass_storage, freezer
 ):
     phone_of(hass)
@@ -223,8 +222,7 @@ async def test_the_kept_minute_of_a_short_manual_session_ends_at_the_alarm(
     await call(hass, "start", start_time=f"{D}T09:00:00")
     await at(hass, freezer, f"{D} 09:00:20", einsatz_alarm="on")
     await run_to(hass, freezer, f"{D} 09:05:05")
-    await press(hass, "STOP_LEFT")
-    assert works(hass_storage) == [(utc("09:00"), utc("09:01"))]
+    assert works(hass_storage) == [(utc("09:00"), None)]
     await at(hass, freezer, f"{D} 09:05:15", person="not_home")
     await run_to(hass, freezer, "09:20")
 

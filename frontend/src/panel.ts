@@ -1,6 +1,6 @@
 import { css, html, nothing } from "lit";
 import { formatDay } from "./logic/format";
-import type { PendingBreak, WeekData } from "./types";
+import type { OpenQuestion, PendingBreak, WeekData } from "./types";
 import { button, errorBox } from "./view/form";
 import "./view/status-bar";
 import { barStyles } from "./view/status-bar";
@@ -29,10 +29,41 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       }),
     );
   }
+  private async _reply(question: OpenQuestion, answer: string) {
+    await this._act(() =>
+      this.hass!.callWS({
+        type: "arbeitszeit/answer_question",
+        answer,
+        session_id: question.session_id,
+        asked: question.asked,
+      }),
+    );
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLElement>("[data-status]")?.focus();
+  }
+  private _renderQuestion(q: OpenQuestion) {
+    const away = q.kind === "away";
+    return html`<div class="line" data-question=${q.kind}>
+      <span
+        >${away ? `Weg seit ${q.since}. Arbeitszeit beenden?` : `Arbeitszeit läuft seit ${q.since}. Noch dabei?`}</span
+      >
+      <span class="actions end">
+        ${
+          away
+            ? html`${button("stop-left", `Als ich gegangen bin (${q.since})`, () => this._reply(q, "stop_left"), "primary")}
+              ${button("stop-now", "Jetzt", () => this._reply(q, "stop_now"))}
+              ${button("continue", "Weiterarbeiten", () => this._reply(q, "continue"))}`
+            : html`${button("continue", "Weiterarbeiten", () => this._reply(q, "continue"), "primary")}
+              ${button("stop-now", "Jetzt beenden", () => this._reply(q, "stop_now"))}`
+        }
+      </span>
+    </div>`;
+  }
   private _renderQuestions(week: WeekData) {
-    if (!week.pending_breaks.length) return nothing;
+    if (!week.pending_breaks.length && !week.question) return nothing;
     return html`<section class="box questions az">
       <h2>Offene Fragen</h2>
+      ${week.question ? this._renderQuestion(week.question) : nothing}
       ${week.pending_breaks.map(
         (b) =>
           html`<div class="line" data-break=${b.id}>

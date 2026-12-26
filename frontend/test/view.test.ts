@@ -4,6 +4,7 @@ import type { Hass, WeekData } from "../src/types";
 import {
   WEEK,
   check,
+  click,
   day,
   fakeHass,
   input,
@@ -12,6 +13,7 @@ import {
   q,
   qa,
   saves,
+  shownOf,
   session,
   settle,
   t,
@@ -561,6 +563,15 @@ describe("keyboard use", () => {
     held[0]();
     await settle(el);
     held[1]();
+    await settle(el);
+    expect(focused(el)?.dataset.day).toBe("2026-12-07");
+  });
+  it("goes back to the day at once while the reload after deleting is pending", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    await press(el, "[data-action=delete]");
+    hass.callWS.mockImplementation(() => new Promise(() => {}));
+    click(el, "[data-action=confirm-delete]");
     await settle(el);
     expect(focused(el)?.dataset.day).toBe("2026-12-07");
   });
@@ -1192,4 +1203,285 @@ describe("the selected week", () => {
       expect(shown(el)).toBe("2026-12-14");
     },
   );
+});
+
+describe("the end of an Einsatz open for days", () => {
+  it("offers every day up to today", async () => {
+    const open = call("c", {
+      date: "2026-12-07",
+      end_date: null,
+      end_time: null,
+      running: true,
+    });
+    const { el } = await mount(weekWith({ 0: { sessions: [open] } }));
+    await openSession(el, "2026-12-07", "c");
+    const options = [
+      ...(q(el, "[data-field=end-day]") as HTMLSelectElement).options,
+    ].map((o) => t(o).trim());
+    expect(options).toEqual(["Montag", "Dienstag", "Mittwoch"]);
+  });
+  it("sends the chosen later day as the end", async () => {
+    const open = call("c", {
+      date: "2026-12-07",
+      end_date: null,
+      end_time: null,
+      running: true,
+    });
+    const { el, hass } = await mount(weekWith({ 0: { sessions: [open] } }));
+    await openSession(el, "2026-12-07", "c");
+    type(el, "end", "22:00");
+    const select = q(el, "[data-field=end-day]") as HTMLSelectElement;
+    select.value = "2";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle(el);
+    await press(el, "[data-action=save]");
+    expect(saves(hass)[0]).toMatchObject({ end: "2026-12-09 22:00:00" });
+  });
+});
+describe("saving over a value changed meanwhile", () => {
+  const CONFLICT = (field: string, stored: unknown) => ({
+    conflicts: [{ field, stored }],
+  });
+  async function editing(over: Record<string, unknown> = {}) {
+    const hass = fakeHass({ "arbeitszeit/week": WEEK });
+    const el = document.createElement("arbeitszeit-panel") as Panel;
+    el.hass = hass;
+    document.body.appendChild(el);
+    await settle(el);
+    await openSession(el, "2026-12-07", "s1");
+    return { el, hass, over };
+  }
+  it("sends the value shown when editing began for each changed field only", async () => {
+    const { el, hass } = await editing();
+    type(el, "end", "11:50");
+    type(el, "note", "Plan");
+    await press(el, "[data-action=save]");
+    expect(shownOf(hass)).toEqual([{ end: "2026-12-07 12:00:00", note: "" }]);
+  });
+  it("names both values and saves nothing more when the stored one differs", async () => {
+    const { el, hass } = await editing();
+    hass.callWS.mockImplementationOnce(async () =>
+      CONFLICT("end", "2026-12-07 15:00:00"),
+    );
+    type(el, "end", "14:50");
+    await press(el, "[data-action=save]");
+    expect(text(el)).toContain("Das Ende wurde inzwischen auf 15:00 geändert.");
+    expect(t(q(el, "[data-action=keep-mine]"))).toContain(
+      "Meinen Wert speichern (14:50)",
+    );
+    expect(t(q(el, "[data-action=take-stored]"))).toContain("15:00 übernehmen");
+    expect(q(el, "[data-field=end]")).not.toBeNull();
+    expect(saves(hass)).toHaveLength(1);
+  });
+  it("saves my value against the stored one after choosing it", async () => {
+    const { el, hass } = await editing();
+    hass.callWS.mockImplementationOnce(async () =>
+      CONFLICT("end", "2026-12-07 15:00:00"),
+    );
+    type(el, "end", "14:50");
+    await press(el, "[data-action=save]");
+    await press(el, "[data-action=keep-mine]");
+    expect(saves(hass)).toEqual([
+      { session_id: "s1", end: "2026-12-07 14:50:00" },
+      { session_id: "s1", end: "2026-12-07 14:50:00" },
+    ]);
+    expect(shownOf(hass)[1]).toEqual({ end: "2026-12-07 15:00:00" });
+    expect(q(el, "[data-action=keep-mine]")).toBeNull();
+  });
+  it("drops my value and reloads after taking the stored one", async () => {
+    const { el, hass } = await editing();
+    hass.callWS.mockImplementationOnce(async () =>
+      CONFLICT("end", "2026-12-07 15:00:00"),
+    );
+    type(el, "end", "14:50");
+    await press(el, "[data-action=save]");
+    const before = hass.callWS.mock.calls.length;
+    await press(el, "[data-action=take-stored]");
+    expect(saves(hass)).toHaveLength(1);
+    expect(hass.callWS.mock.calls.length).toBeGreaterThan(before);
+    expect(q(el, "[data-action=take-stored]")).toBeNull();
+    expect(input(el, "end").value).toBe("12:00");
+  });
+  it("keeps my other changes when one field is taken from the store", async () => {
+    const { el, hass } = await editing();
+    hass.callWS.mockImplementationOnce(async () =>
+      CONFLICT("end", "2026-12-07 15:00:00"),
+    );
+    type(el, "end", "14:50");
+    type(el, "note", "Plan");
+    await press(el, "[data-action=save]");
+    await press(el, "[data-action=take-stored]");
+    expect(input(el, "note").value).toBe("Plan");
+    await press(el, "[data-action=save]");
+    expect(saves(hass)[1]).toEqual({ session_id: "s1", note: "Plan" });
+  });
+  it.each([
+    [
+      "start",
+      "2026-12-07 07:30:00",
+      "Der Beginn wurde inzwischen auf 07:30 geändert.",
+    ],
+    ["note", "Neu", "Die Notiz wurde inzwischen auf „Neu“ geändert."],
+  ])("words a changed %s", async (field, stored, sentence) => {
+    const { el, hass } = await editing();
+    hass.callWS.mockImplementationOnce(async () => CONFLICT(field, stored));
+    type(el, field, field === "start" ? "08:15" : "Mein");
+    await press(el, "[data-action=save]");
+    expect(text(el)).toContain(sentence);
+  });
+  it("keeps the first shown value when the week reloaded meanwhile", async () => {
+    const { el, hass } = await editing();
+    type(el, "end", "11:50");
+    const moved = structuredClone(WEEK);
+    moved.days[0].sessions[0].end_time = "15:00";
+    hass.callWS.mockImplementation(async (msg: Record<string, unknown>) =>
+      msg.type === "arbeitszeit/week" ? structuredClone(moved) : {},
+    );
+    hass.changed();
+    await settle(el);
+    await press(el, "[data-action=save]");
+    expect(shownOf(hass)).toEqual([{ end: "2026-12-07 12:00:00" }]);
+  });
+  it("shows the refusal when the session was deleted meanwhile", async () => {
+    const { el, hass } = await editing();
+    hass.callWS.mockRejectedValueOnce({
+      code: "service_validation_error",
+      message: "Validation error: This session does not exist",
+    });
+    type(el, "note", "Plan");
+    await press(el, "[data-action=save]");
+    expect(t(q(el, "[data-error]"))).toContain("This session does not exist");
+  });
+  const TWO = {
+    conflicts: [
+      { field: "end", stored: "2026-12-07 15:00:00" },
+      { field: "note", stored: "Neu" },
+    ],
+  };
+  const choose = (el: Panel, field: string, action: string) =>
+    press(el, `[data-conflict=${field}] [data-action=${action}]`);
+  const focused = (el: HTMLElement) =>
+    el.shadowRoot!.activeElement as HTMLElement | null;
+  async function twoClashes() {
+    const ctx = await editing();
+    ctx.hass.callWS.mockImplementationOnce(async () => structuredClone(TWO));
+    type(ctx.el, "end", "14:50");
+    type(ctx.el, "note", "Mein");
+    await press(ctx.el, "[data-action=save]");
+    return ctx;
+  }
+  it.each([
+    [["keep-mine", "keep-mine"], { end: "2026-12-07 14:50:00", note: "Mein" }],
+    [["keep-mine", "take-stored"], { end: "2026-12-07 14:50:00" }],
+    [["take-stored", "keep-mine"], { note: "Mein" }],
+  ] as const)(
+    "saves the right values for the choices %j on two conflicts",
+    async (choices, expected) => {
+      const { el, hass } = await twoClashes();
+      await choose(el, "end", choices[0]);
+      await choose(el, "note", choices[1]);
+      expect(saves(hass)).toEqual([
+        { session_id: "s1", end: "2026-12-07 14:50:00", note: "Mein" },
+        { session_id: "s1", ...expected },
+      ]);
+    },
+  );
+  it.each([
+    ["end", "note"],
+    ["note", "end"],
+  ])(
+    "saves both against the stored values choosing %s then %s",
+    async (a, b) => {
+      const { el, hass } = await twoClashes();
+      await choose(el, a, "keep-mine");
+      await choose(el, b, "keep-mine");
+      expect(shownOf(hass)[1]).toEqual({
+        end: "2026-12-07 15:00:00",
+        note: "Neu",
+      });
+    },
+  );
+  it("saves nothing when both stored values are taken", async () => {
+    const { el, hass } = await twoClashes();
+    await choose(el, "end", "take-stored");
+    await choose(el, "note", "take-stored");
+    expect(saves(hass)).toHaveLength(1);
+  });
+  it("puts focus on the save button after taking the stored value", async () => {
+    const { el } = await editing();
+    const { hass } = { hass: (el as unknown as { hass: FakeHass }).hass };
+    hass.callWS.mockImplementationOnce(async () => ({
+      conflicts: [{ field: "end", stored: "2026-12-07 15:00:00" }],
+    }));
+    type(el, "end", "14:50");
+    await press(el, "[data-action=save]");
+    await press(el, "[data-action=take-stored]");
+    expect(focused(el)?.dataset.action).toBe("save");
+  });
+  it("puts focus on the next conflict, not on its twin button", async () => {
+    const { el } = await twoClashes();
+    await choose(el, "end", "keep-mine");
+    expect(focused(el)?.dataset.conflict).toBe("note");
+  });
+  it("names the value that will be saved when the field changes again", async () => {
+    const { el, hass } = await editing();
+    hass.callWS.mockImplementationOnce(async () => ({
+      conflicts: [{ field: "end", stored: "2026-12-07 15:00:00" }],
+    }));
+    type(el, "end", "14:50");
+    await press(el, "[data-action=save]");
+    type(el, "end", "14:55");
+    await settle(el);
+    expect(t(q(el, "[data-action=keep-mine]"))).toContain("(14:55)");
+    await press(el, "[data-action=keep-mine]");
+    expect(saves(hass)[1]).toEqual({
+      session_id: "s1",
+      end: "2026-12-07 14:55:00",
+    });
+  });
+});
+describe("the button of a cleared employer value", () => {
+  it("names the empty value it will save", async () => {
+    const einsatz = call("e", {
+      date: "2026-12-08",
+      start_time: "19:00",
+      end_time: "19:45",
+      crosses_cutoff: false,
+      credit_date: "2026-12-08",
+      employer_minutes: 45,
+    });
+    const { el, hass } = await mount(weekWith({ 1: { sessions: [einsatz] } }));
+    await openSession(el, "2026-12-08", "e");
+    hass.callWS.mockImplementationOnce(async () => ({
+      conflicts: [{ field: "employer_minutes", stored: 60 }],
+    }));
+    type(el, "hours", "0:30");
+    await press(el, "[data-action=save]");
+    type(el, "hours", "");
+    await settle(el);
+    expect(t(q(el, "[data-action=keep-mine]"))).toContain("(leer)");
+  });
+});
+describe("focus when the open session disappears", () => {
+  it("leaves focus alone while typing elsewhere", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    const other = q(el, '[data-day="2026-12-08"]')!;
+    other.focus();
+    hass.callWS.mockImplementation(async () => structuredClone(weekWith({})));
+    hass.changed();
+    await settle(el);
+    expect(el.shadowRoot!.activeElement).toBe(other);
+  });
+  it("goes to the day when the edited session was deleted elsewhere", async () => {
+    const { el, hass } = await mount();
+    await openSession(el, "2026-12-07", "s1");
+    input(el, "note").focus();
+    hass.callWS.mockImplementation(async () => structuredClone(weekWith({})));
+    hass.changed();
+    await settle(el);
+    expect(
+      (el.shadowRoot!.activeElement as HTMLElement | null)?.dataset.day,
+    ).toBe("2026-12-07");
+  });
 });

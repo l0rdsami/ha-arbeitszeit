@@ -13,6 +13,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL_UPDATED
 from .core.model import BreakStatus
+from .core.tracker import ANSWERS, ActionKind
 from .engine import signal_values
 from .export import PERIODS, SIGNED_FOR, URL
 from .sensor import h, iso, period
@@ -63,6 +64,8 @@ def _state(runtime: Runtime) -> dict[str, Any]:
         "status": runtime.status(),
         "running": runtime.running(),
         "token": runtime.token(),
+        "away_since": runtime.away_clock(),
+        "paused": runtime.paused(),
     }
 
 
@@ -118,6 +121,29 @@ async def ws_answer_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> A
 
 @_command(
     {
+        vol.Required("type"): "arbeitszeit/answer_question",
+        vol.Required("answer"): vol.In([kind.value for kind in ANSWERS]),
+        vol.Required("session_id"): cv.string,
+        vol.Required("asked"): _whole,
+    }
+)
+async def ws_answer_question(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
+    if runtime.engine is None:
+        return ("not_found", "Diese Frage ist nicht mehr offen.")
+    kind = ActionKind(msg["answer"])
+    try:
+        answered = await runtime.run_action(
+            lambda e: e.user_action(kind, None, msg["session_id"], msg["asked"])
+        )
+    except HomeAssistantError:
+        return ("save_failed", "Die Antwort konnte nicht gespeichert werden.")
+    if not answered:
+        return ("not_found", "Diese Frage ist nicht mehr offen.")
+    return {}
+
+
+@_command(
+    {
         vol.Required("type"): "arbeitszeit/set_break",
         vol.Required("break_id"): cv.string,
         vol.Required("deduct"): cv.boolean,
@@ -140,12 +166,20 @@ async def ws_set_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict
         vol.Optional("employer_credit_hours"): cv.string,
         vol.Optional("clear_employer_credit"): cv.boolean,
         vol.Optional("credit_next_day"): cv.boolean,
+        vol.Optional("shown"): {
+            vol.Optional("start"): str,
+            vol.Optional("end"): str,
+            vol.Optional("note"): str,
+            vol.Optional("no_credit"): bool,
+            vol.Optional("employer_minutes"): vol.Any(None, _whole),
+            vol.Optional("credit_next_day"): vol.Any(None, bool),
+        },
     }
 )
 async def ws_save_session(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     fields = {k: v for k, v in msg.items() if k not in ("id", "type")}
-    await runtime.save_session(**fields)
-    return {}
+    conflicts = await runtime.save_session(**fields)
+    return {"conflicts": conflicts} if conflicts else {}
 
 
 @_command(
@@ -222,6 +256,7 @@ async def ws_detection(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
         "signals": signal_values(ev.signals) if ev else {},
         "power_w": ev.adjusted_w if ev else None,
         "baseline_w": ev.baseline_w if ev else None,
+        "paused": runtime.paused(),
     }
 
 
@@ -231,6 +266,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_week,
         ws_start_stop,
         ws_answer_break,
+        ws_answer_question,
         ws_set_break,
         ws_save_session,
         ws_confirm_session,

@@ -76,6 +76,14 @@ export interface Current {
   status: Status;
   running: Running | null;
   token: string;
+  away_since: string | null;
+  paused: boolean;
+}
+export interface OpenQuestion {
+  kind: "away" | "check";
+  session_id: string;
+  asked: number;
+  since: string;
 }
 export interface WeekData extends Current {
   week_start: string;
@@ -86,6 +94,7 @@ export interface WeekData extends Current {
   totals: Figures;
   days: DayView[];
   pending_breaks: PendingBreak[];
+  question: OpenQuestion | null;
 }
 export interface Hass {
   panels?: Record<string, unknown>;
@@ -126,4 +135,5 @@ export interface DetectionData {
   signals: Record<string, boolean | null>;
   power_w: number | null;
   baseline_w: number | null;
+  paused: boolean;
 }

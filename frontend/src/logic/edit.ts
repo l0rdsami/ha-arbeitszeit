@@ -1,5 +1,5 @@
 import type { SessionView } from "../types";
-import { formatHours } from "./format";
+import { formatHours, weekdayName } from "./format";
 import { addDays, daysBetween } from "./week";
 export interface Draft {
   start?: string;
@@ -143,3 +143,92 @@ export function errorMessage(
   }
   return "Unbekannter Fehler";
 }
+
+export interface Conflict {
+  field: string;
+  stored: unknown;
+}
+export interface Clash extends Conflict {
+  mine: unknown;
+}
+const OWN: Record<string, (keyof Draft)[]> = {
+  start: ["start", "startDay"],
+  end: ["end", "endDay"],
+  note: ["note"],
+  no_credit: ["credit"],
+  employer_minutes: ["hours"],
+  credit_next_day: ["nextDay"],
+};
+export const draftKeys = (field: string): (keyof Draft)[] => OWN[field] ?? [];
+const FIELD_OF: Record<string, string> = {
+  start: "start",
+  end: "end",
+  note: "note",
+  no_credit: "no_credit",
+  employer_credit_hours: "employer_minutes",
+  clear_employer_credit: "employer_minutes",
+  credit_next_day: "credit_next_day",
+};
+const stamped = (date: string | null, time: string | null) =>
+  date === null || time === null ? "" : `${date} ${time}:00`;
+export function openedValue(session: SessionView, field: string): unknown {
+  if (field === "start") return stamped(session.date, session.start_time);
+  if (field === "end") return stamped(session.end_date, session.end_time);
+  if (field === "note") return session.note;
+  if (field === "no_credit") return session.no_credit;
+  if (field === "employer_minutes") return session.employer_minutes;
+  return creditsNextDay(session) ?? null;
+}
+export function buildShown(
+  opened: SessionView,
+  data: Record<string, unknown>,
+  rebased: Record<string, unknown>,
+): Record<string, unknown> {
+  const fields = new Set(
+    Object.keys(data)
+      .map((key) => FIELD_OF[key])
+      .filter(Boolean),
+  );
+  return Object.fromEntries(
+    [...fields].map((f) => [
+      f,
+      f in rebased ? rebased[f] : openedValue(opened, f),
+    ]),
+  );
+}
+export function mineOf(field: string, data: Record<string, unknown>): unknown {
+  if (field === "employer_minutes")
+    return data.clear_employer_credit ? null : data.employer_credit_hours;
+  return data[field];
+}
+const LABEL: Record<string, string> = {
+  start: "Der Beginn wurde",
+  end: "Das Ende wurde",
+  note: "Die Notiz wurde",
+  no_credit: "Die Anrechnung wurde",
+  employer_minutes: "Die Stunden laut Arbeitgeber wurden",
+  credit_next_day: "Der Anrechnungstag wurde",
+};
+export function showValue(
+  session: SessionView,
+  field: string,
+  value: unknown,
+): string {
+  if (field === "start" || field === "end") {
+    const text = String(value);
+    if (text === "") return "leer";
+    const day = text.slice(0, 10);
+    const time = text.slice(11, 16);
+    return day === session.date ? time : `${weekdayName(day)} ${time}`;
+  }
+  if (field === "note") return `„${String(value)}“`;
+  if (field === "no_credit") return value ? "nicht anrechnen" : "anrechnen";
+  if (field === "employer_minutes") {
+    if (value === null || value === "") return "leer";
+    return typeof value === "number" ? formatHours(value / 60) : String(value);
+  }
+  if (value === null || value === undefined) return "offen";
+  return weekdayName(addDays(session.date, value ? 1 : 0));
+}
+export const conflictText = (session: SessionView, c: Conflict) =>
+  `${LABEL[c.field]} inzwischen auf ${showValue(session, c.field, c.stored)} geändert.`;

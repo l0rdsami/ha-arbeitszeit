@@ -5,7 +5,7 @@ import pytest
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
 
-from ._helpers import call, entity_id, setup
+from ._helpers import call, setup
 from ._store_data import KEY, file_of, stored
 from .test_notifications import ON, phone_of
 
@@ -37,15 +37,6 @@ async def run_form(hass, name: str, **fields) -> None:
         await hass.async_block_till_done()
     await hass.services.async_call("script", name, fields, blocking=True)
     await hass.async_block_till_done()
-
-
-async def choose(hass, entry, option: str) -> None:
-    await hass.services.async_call(
-        "select",
-        "select_option",
-        {"entity_id": entity_id(entry, hass, "select", "session"), "option": option},
-        blocking=True,
-    )
 
 
 def holidays(*dates: str) -> dict:
@@ -173,7 +164,6 @@ async def test_add_session_form_books_the_local_times(
             "end_before_start",
             "sessions",
         ),
-        ("sitzung_korrigieren", {"notiz": "x"}, "no_session_selected", "sessions"),
         (
             "gebuchte_stunden",
             {"datum": "2026-12-07", "stunden": "abc"},
@@ -194,82 +184,6 @@ async def test_a_refused_form_names_the_error_and_changes_nothing(
 
     assert err.value.translation_key == key
     assert stored(hass_storage, table) == before
-
-
-async def two_sessions(hass, freezer, options=None):
-    entry = await setup(hass, freezer, "2026-12-09 14:00", options=options)
-    for start, end in (("08:00:00", "10:00:00"), ("11:00:00", "12:00:00")):
-        await call(
-            hass,
-            "add_session",
-            date="2026-12-09",
-            start=start,
-            end=end,
-            kind="work",
-            note="alt",
-        )
-    return entry
-
-
-@pytest.mark.parametrize(
-    ("picked", "fields", "left", "toast"),
-    [
-        (
-            "08:00–10:00",
-            {
-                "neuer_beginn": "2026-12-09 08:30:00",
-                "neues_ende": "2026-12-09 10:45:00",
-                "notiz": "neu",
-            },
-            [("07:30", "09:45", "neu"), ("10:00", "11:00", "alt")],
-            "Geändert: Mi 09.12. 08:30–10:45 (Arbeit)",
-        ),
-        (
-            "08:00–10:00",
-            {"neues_ende": "2026-12-09 11:00:00"},
-            [("07:00", "10:00", "alt"), ("10:00", "11:00", "alt")],
-            "Geändert: Mi 09.12. 08:00–11:00 (Arbeit)",
-        ),
-        (
-            "11:00–12:00",
-            {"loeschen": True},
-            [("07:00", "09:00", "alt")],
-            "Gelöscht: Mi 09.12. 11:00–12:00 (Arbeit)",
-        ),
-    ],
-)
-async def test_correct_form_acts_on_the_selected_session_and_names_it(
-    hass, hass_storage, freezer, picked, fields, left, toast
-):
-    entry = await two_sessions(hass, freezer, ON)
-    await choose(hass, entry, f"Mi 09.12. {picked} (Arbeit)")
-    phone = phone_of(hass)
-
-    await run_form(hass, "sitzung_korrigieren", **fields)
-
-    rows = sorted(stored(hass_storage), key=lambda s: s["start"])
-    assert [(s["start"][11:16], s["end"][11:16], s["note"]) for s in rows] == left
-    assert [c.data["message"] for c in phone] == [toast]
-    assert phone[0].data["data"]["tag"] not in LIVE_TAGS
-
-
-async def test_a_plain_edit_or_delete_sends_no_receipt(hass, hass_storage, freezer):
-    entry = await two_sessions(hass, freezer, ON)
-    phone = phone_of(hass)
-    await choose(hass, entry, "Mi 09.12. 08:00–10:00 (Arbeit)")
-
-    await call(hass, "edit_session", note="neu")
-    await call(hass, "delete_session")
-    await call(
-        hass,
-        "add_absence",
-        start_date="2026-12-10",
-        end_date="2026-12-10",
-        kind="krank",
-    )
-    await hass.async_block_till_done()
-
-    assert phone == []
 
 
 @pytest.mark.parametrize(
@@ -310,74 +224,3 @@ async def test_hours_forms_store_signed_minutes(
 
     [stored_row] = stored(hass_storage, table)
     assert {k: stored_row[k] for k in row} == row
-
-
-async def _selected_einsatz(hass, freezer, options=None):
-    entry = await setup(hass, freezer, "2026-12-08 10:00", options=options)
-    await call(
-        hass,
-        "add_session",
-        date="2026-12-07",
-        start="21:30:00",
-        end="23:00:00",
-        kind="einsatz",
-        note="",
-    )
-    await choose(hass, entry, "Mo 07.12. 21:30–23:00 (Einsatz)")
-    return entry
-
-
-@pytest.mark.parametrize(
-    ("steps", "expected"),
-    [
-        (
-            [{"angerechnet_am": "folgetag", "arbeitgeber_stunden": "0:45"}],
-            (True, False, 45),
-        ),
-        ([{"angerechnet_am": "starttag", "anrechnung": "nein"}], (False, True, None)),
-        (
-            [
-                {
-                    "angerechnet_am": "folgetag",
-                    "anrechnung": "nein",
-                    "arbeitgeber_stunden": "0:45",
-                },
-                {"arbeitgeber_stunden": "1:00"},
-            ],
-            (True, True, 60),
-        ),
-        (
-            [
-                {"anrechnung": "nein", "arbeitgeber_stunden": "0:45"},
-                {"anrechnung": "ja", "arbeitgeber_entfernen": True},
-            ],
-            (None, False, None),
-        ),
-    ],
-)
-async def test_einsatz_form_changes_only_what_it_is_given(
-    hass, hass_storage, freezer, steps, expected
-):
-    await _selected_einsatz(hass, freezer, ON)
-    phone = phone_of(hass)
-
-    for fields in steps:
-        await run_form(hass, "einsatz_bearbeiten", **fields)
-
-    [s] = stored(hass_storage)
-    got = (s.get("credit_next_day"), s["no_credit"], s.get("employer_credit_minutes"))
-    assert got == expected
-    assert {c.data["message"] for c in phone} == {
-        "Einsatz geändert: Mo 07.12. 21:30–23:00 (Einsatz)"
-    }
-
-
-async def test_einsatz_form_refuses_a_work_session(hass, hass_storage, freezer):
-    entry = await setup(hass, freezer, "2026-12-08 10:00")
-    await call(hass, "add_session", date="2026-12-07", start="08:00:00", end="10:00:00")
-    await choose(hass, entry, "Mo 07.12. 08:00–10:00 (Arbeit)")
-
-    with pytest.raises(ServiceValidationError) as err:
-        await run_form(hass, "einsatz_bearbeiten", anrechnung="nein")
-
-    assert err.value.translation_key == "not_einsatz"

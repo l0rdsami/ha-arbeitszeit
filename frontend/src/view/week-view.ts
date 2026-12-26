@@ -92,8 +92,17 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     if (changed.has("_data") && week && this._openSession) {
       const day = week.days.find((d) => d.date === this._openDay);
       if (!day?.sessions.some((s) => s.id === this._openSession)) {
+        const typing = this.renderRoot
+          .querySelector("arbeitszeit-session-editor")
+          ?.contains((this.renderRoot as ShadowRoot).activeElement);
         this._openSession = undefined;
         this._gone = true;
+        if (typing)
+          void this.updateComplete.then(() =>
+            this.renderRoot
+              .querySelector<HTMLElement>(`[data-day="${this._openDay}"]`)
+              ?.focus(),
+          );
       }
     }
   }
@@ -136,11 +145,16 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   private async _closeSession(e: CustomEvent<string>, id: string) {
     this._openSession = undefined;
     this._message = e.detail;
+    await this.updateComplete;
+    this._focusRow(id, e.detail !== DELETED);
     await this._load();
     this._gone = false;
     await this.updateComplete;
+    this._focusRow(id, e.detail !== DELETED);
+  }
+  private _focusRow(id: string, session: boolean) {
     const row =
-      e.detail !== DELETED &&
+      session &&
       this.renderRoot.querySelector<HTMLElement>(`[data-session="${id}"]`);
     const day = `[data-day="${this._openDay}"]`;
     (row || this.renderRoot.querySelector<HTMLElement>(day))?.focus();

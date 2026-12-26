@@ -258,23 +258,24 @@ def test_a_laptop_that_idles_before_the_desk_empties_stays_an_idle_absence():
     ("tap", "start"),
     [(-2400, -2400), (600, 600), (600, -1800), (600, -3900)],
 )
-def test_a_manual_start_with_an_empty_desk_asks_five_minutes_after_the_start_action(
+def test_a_manual_start_with_an_empty_desk_asks_two_hours_after_the_start_action(
     tap, start
 ):
     feed = Feed()
     feed.read(tap - 20, False, -3600)
     feed.sim.manual_start(feed.at(tap), feed.at(start))
     feed.read(tap + 10, False, -3600)
-    assert feed.sim.snap.state is TrackerState.AWAY
-    assert feed.sim.snap.away_since == feed.at(tap)
-    feed.advance(tap + 299)
-    assert feed.sim.snap.state is TrackerState.AWAY
-    feed.advance(tap + 300)
-    assert feed.sim.snap.state is TrackerState.ASKING
-    feed.advance(tap + 300 + 3600)
+    feed.advance(tap + 3600)
+    assert feed.sim.snap.state is TrackerState.WORKING
+    assert feed.sim.snap.away_since is None
+    feed.advance(tap + 7199)
+    assert feed.sim.snap.asked_at is None
+    feed.advance(tap + 7200)
+    assert feed.sim.snap.asked_at == feed.at(tap + 7200)
+    assert feed.sim.snap.state is TrackerState.WORKING
+    feed.advance(tap + 7200 + 3600)
     (close,) = feed.sim.all_of(CloseSession)
-    assert close.end == feed.at(tap + 60 if start == tap else tap)
-    assert close.end > feed.at(start)
+    assert close.end == feed.at(tap + 7200)
 
 
 def test_a_desk_left_just_before_the_manual_start_asks_after_the_start():
