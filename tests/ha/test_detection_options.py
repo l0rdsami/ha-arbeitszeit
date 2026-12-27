@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
-from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.arbeitszeit.core import learner_codec
 from custom_components.arbeitszeit.core.detection import Calibration, LearnerState
@@ -52,36 +52,13 @@ def stored_learner(hass_storage) -> tuple[Calibration, LearnerState]:
     return learner_codec.decode(hass_storage[LEARNER_KEY]["data"])
 
 
-async def test_pins_are_used_instead_of_the_learner_until_cleared(
-    hass, hass_storage, freezer
-):
-    entry = await setup_detection(hass, freezer, NOW)
-    assert float(state(hass, entry, "base_load").state) == 41.0
-    result = await open_step(hass, entry, "detection", "detection_settings")
-    with pytest.raises(InvalidData):
-        await submit(hass, result, {"base_w": -5})
-
-    result = await open_step(hass, entry, "detection", "detection_settings")
-    await submit(hass, result, {"base_w": 55, "sleep_delta_w": 100})
-    assert entry.options["base_w"] == 55
-    assert float(state(hass, entry, "base_load").state) == 55.0
-    assert float(state(hass, entry, "sleep_delta").state) == 100.0
-
-    result = await open_step(hass, entry, "detection", "detection_settings")
-    shown = {str(k): k.description for k in result["data_schema"].schema}
-    assert shown["base_w"]["suggested_value"] == 55
-    await submit(hass, result, {})
-    assert "base_w" not in entry.options
-    assert float(state(hass, entry, "base_load").state) == 41.0
-
-
 async def test_a_longer_away_delay_postpones_the_question(hass, hass_storage, freezer):
     entry = await setup_detection(hass, freezer, NOW)
     result = await open_step(hass, entry, "behaviour")
     await submit(
         hass,
         result,
-        {"crediting": True, "calendar_view": True, "away_delay": 20, "auto_stop": 30},
+        {"crediting": True, "away_delay": 20, "auto_stop": 30},
     )
     await hass.async_block_till_done()
     assert (entry.options["away_delay"], entry.options["auto_stop"]) == (20, 30)

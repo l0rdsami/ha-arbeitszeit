@@ -16,7 +16,7 @@ function figures(day: DayView, today: string): string {
   const empty = !credited && (day.date > today || !day.target_h);
   return day.date !== today && empty ? "–" : formatHours(day.worked_h);
 }
-function notes(day: DayView, breaks: boolean): string[] {
+function notes(day: DayView): string[] {
   const found: string[] = [];
   if (day.absence) found.push(ABSENCE[day.absence] ?? day.absence);
   if (day.holiday) found.push(day.holiday);
@@ -25,10 +25,10 @@ function notes(day: DayView, breaks: boolean): string[] {
       `${KIND[b.kind]} von ${weekdayName(b.date)}, ${b.start_time} Uhr`,
     );
   if (day.sessions.some((s) => !s.confirmed)) found.push("Einsatz unbestätigt");
-  if (breaks && day.sessions.some(openBreak)) found.push("Pause offen");
+  if (day.sessions.some(openBreak)) found.push("Pause offen");
   return found;
 }
-function track(day: DayView, axis: Span, breaks: boolean) {
+function track(day: DayView, axis: Span) {
   const blocks = [...day.blocks].sort((a, b) =>
     a.kind === b.kind ? 0 : a.kind === "work" ? -1 : 1,
   );
@@ -40,7 +40,7 @@ function track(day: DayView, axis: Span, breaks: boolean) {
             data-block=${block.session_id}
             style=${place(block, axis)}
           ></span
-          >${(breaks ? block.gaps : []).map(
+          >${block.gaps.map(
             (gap) =>
               html`<span
                 class="gap"
@@ -56,12 +56,11 @@ export function dayRow(
   week: WeekData,
   axis: Span,
   open: boolean,
-  breaks: boolean,
   toggle: () => void,
 ) {
   const index = weekdayIndex(day.date);
   const sum = figures(day, week.today);
-  const meta = notes(day, breaks);
+  const meta = notes(day);
   const compact =
     index >= 5 && !day.blocks.length && !meta.length && sum === "–";
   return html`<button
@@ -75,7 +74,7 @@ export function dayRow(
     <span class="name"
       >${weekdayShort(index)} ${Number(day.date.slice(8))}.</span
     >
-    ${compact ? html`<span></span>` : track(day, axis, breaks)}
+    ${compact ? html`<span></span>` : track(day, axis)}
     <span class="sr">
       ${day.blocks.map(
         (b) => `${KIND[b.kind]} ${clock(b.from)} bis ${clock(b.to)}, `,

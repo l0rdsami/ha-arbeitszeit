@@ -7,6 +7,7 @@ from custom_components.arbeitszeit.core.model import (
     AbsenceKind,
     BalanceBase,
     Booking,
+    Schedule,
 )
 
 from .test_ledger import (
@@ -409,3 +410,33 @@ def test_a_long_call_from_the_evening_before_leaves_no_entry_at_all():
     ]
 
     assert of_wednesday(sessions) == []
+
+
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        (4, [(FRI, FRI, "rest", 64)]),
+        (5, [(MON, MON, "full", 5), (FRI, FRI, "rest", 59)]),
+    ],
+)
+def test_a_target_under_five_minutes_is_no_full_day(target, expected):
+    plan = [Schedule(date(2000, 1, 1), (target, 0, 0, 0, 420, 0, 0))]
+
+    assert entries([minutes(MON, 60), minutes(FRI, 4)], schedules=plan) == expected
+
+
+def test_a_target_under_five_minutes_on_the_balance_day_leaves_the_hours():
+    plan = [Schedule(date(2000, 1, 1), (420, 0, 0, 0, 4, 0, 0))]
+
+    assert entries([minutes(FRI, 19)], schedules=plan) == [(FRI, FRI, "rest", 19)]
+    assert entries([minutes(FRI, 3)], schedules=plan) == []
+
+
+def test_work_before_a_call_is_entered_beside_a_target_under_five_minutes():
+    plan = [Schedule(date(2000, 1, 1), (4, 0, 0, 0, 420, 0, 0))]
+    sessions = [work(MON, 8, (8, 10)), einsatz(MON, 9, 10), minutes(FRI, 60)]
+
+    assert entries(sessions, schedules=plan) == [
+        (MON, MON, "call", 10),
+        (FRI, FRI, "rest", 60),
+    ]

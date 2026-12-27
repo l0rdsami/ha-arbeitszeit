@@ -117,24 +117,21 @@ def learned(hass_storage, calib: Calibration) -> None:
 
 
 @pytest.mark.parametrize(
-    ("calib", "pins", "sessions"),
+    ("calib", "sessions"),
     [
-        (Calibration(base_w=25.0, sleep_delta_w=20.0), {}, 1),
-        (Calibration(), {"base_w": 25, "sleep_delta_w": 20}, 1),
-        (Calibration(base_w=25.0), {}, 0),
-        (Calibration(), {"base_w": 25}, 0),
-        (Calibration(), {"sleep_delta_w": 20}, 0),
+        (Calibration(base_w=25.0, sleep_delta_w=20.0), 1),
+        (Calibration(base_w=25.0), 0),
     ],
-    ids=["learned", "fixed", "no-sleep", "fixed-base", "fixed-sleep"],
+    ids=["learned", "no-sleep"],
 )
 async def test_the_monitor_load_is_learned_once_base_and_sleep_load_are_known(
-    hass, hass_storage, freezer, calib, pins, sessions
+    hass, hass_storage, freezer, calib, sessions
 ):
     learned(hass_storage, calib)
     await setup_detection(
         hass,
         freezer,
-        options={**NO_AMP, **pins},
+        options=NO_AMP,
         presence="on",
         laptop="not_home",
         pc_agent="on",

@@ -3,6 +3,7 @@ import "../src/main";
 import type { Booking, Hass, WeekData } from "../src/types";
 import {
   WEEK,
+  coloured,
   day,
   fakeHass,
   press,
@@ -20,6 +21,8 @@ const LAST = "2026-11-30";
 const total = (over: Partial<Booking> = {}): Booking => ({
   week_start: THIS,
   recorded_h: 31 + 40 / 60,
+  entries: [],
+  open_h: (over.recorded_h ?? 31 + 40 / 60) - (over.booked_h ?? 0),
   booked_h: null,
   before: null,
   ...over,
@@ -27,10 +30,12 @@ const total = (over: Partial<Booking> = {}): Booking => ({
 const open_last = (booked: number | null = null) => ({
   week_start: LAST,
   recorded_h: 30,
+  entries: [],
+  open_h: 30 - (booked ?? 0),
   booked_h: booked,
 });
 function weekWith(
-  booking: Booking | undefined,
+  booking: Booking,
   days: Record<number, Record<string, unknown>> = {},
   over: Partial<WeekData> = {},
 ): WeekData {
@@ -103,10 +108,16 @@ describe("the booked line of the week", () => {
       );
     },
   );
-  it("is there for a week without hours", async () => {
-    const { el } = await mount(weekWith(total({ recorded_h: 0 })));
-    expect(t(line(el)).trim()).toBe("0:00 h gearbeitet · alles gebucht");
-  });
+  it.each([
+    [null, "Nichts zu buchen"],
+    [2, "0:00 h gearbeitet · gebucht 2:00 · 2:00 h zu viel"],
+  ])(
+    "says of a week without hours and %s h booked: %s",
+    async (booked_h, words) => {
+      const { el } = await mount(weekWith(total({ recorded_h: 0, booked_h })));
+      expect(t(line(el)).trim()).toBe(words);
+    },
+  );
 });
 describe("the week booking form", () => {
   it("is closed until the button is pressed", async () => {
@@ -279,6 +290,59 @@ describe("saving the week", () => {
     ]);
   });
 });
+describe("two totals changed elsewhere", () => {
+  const both = {
+    [TYPE]: {
+      conflicts: [
+        { date: THIS, stored: 450 },
+        { date: LAST, stored: 600 },
+      ],
+    },
+  };
+  async function clashes() {
+    const made = await open(total({ before: open_last() }), both);
+    await press(made.el, take(LAST));
+    await typeInto(made.el, THIS, "31:00");
+    await press(made.el, "[data-action=save]");
+    made.hass.callWS.mockClear();
+    return made;
+  }
+  const choose = (el: Panel, week: string, action: string) =>
+    press(el, `[data-conflict="${week}"] [data-action=${action}]`);
+  it.each([
+    [THIS, "keep-mine", LAST, "take-stored"],
+    [LAST, "take-stored", THIS, "keep-mine"],
+  ])(
+    "saves the kept one after %s %s and %s %s",
+    async (first, one, second, two) => {
+      const { el, hass } = await clashes();
+      await choose(el, first, one);
+      expect(sent(hass)).toEqual([]);
+      expect(
+        (el.shadowRoot!.activeElement as HTMLElement).dataset.conflict,
+      ).toBe(second);
+      await choose(el, second, two);
+      expect(sent(hass).map((m) => m.weeks)).toEqual([
+        [{ date: THIS, hours: "31:00", shown: 450 }],
+      ]);
+    },
+  );
+  it("saves nothing when both stored totals are taken", async () => {
+    const { el, hass } = await clashes();
+    await choose(el, THIS, "take-stored");
+    await choose(el, LAST, "take-stored");
+    expect(sent(hass)).toEqual([]);
+    expect((el.shadowRoot!.activeElement as HTMLElement).dataset.action).toBe(
+      "save",
+    );
+  });
+  it("has one coloured button, on the total answered next", async () => {
+    const { el } = await clashes();
+    expect(coloured(el).map(t)).toEqual([expect.stringContaining("(31:00)")]);
+    await choose(el, THIS, "keep-mine");
+    expect(coloured(el).map(t)).toEqual([expect.stringContaining("(30:00)")]);
+  });
+});
 describe("filling a field while another week is loading", () => {
   it("cancels the week change, as typing does", async () => {
     const { el, hass } = await open();
@@ -348,31 +412,16 @@ describe("a total changed elsewhere meanwhile", () => {
     ]);
   });
 });
-describe("an older backend before the restart", () => {
-  const old = () => {
-    const week = weekWith(undefined, {
-      0: { worked_h: 4, booked_h: 4, diff_h: 0, booked_note: "x" },
-    });
-    delete week.booking;
-    return { ...week, unbooked_before: [] } as WeekData;
-  };
-  it("shows the week without the weekly booking", async () => {
-    const { el } = await mount(old(), {}, "?book=1");
-    expect(q(el, '[data-day="2026-12-07"]')).not.toBeNull();
-    expect(q(el, "[data-action=book-week]")).toBeNull();
-    expect(q(el, "arbeitszeit-week-booking")).toBeNull();
-    expect(line(el)).toBeNull();
-    expect(text(el)).not.toContain("Gebucht");
-  });
-  it("offers no day booking", async () => {
-    const { el } = await mount(old());
-    await press(el, "[data-action=add]");
-    expect(q(el, "[data-action=add-booking]")).toBeNull();
-  });
-});
 describe("links with a query", () => {
+  it("ignores an old monthly report link", async () => {
+    const { el, hass } = await mount(weekWith(total()), {}, "?csv=2026-11");
+    expect(q(el, "arbeitszeit-week-menu")).toBeNull();
+    expect(hass.callWS).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "arbeitszeit/export" }),
+    );
+  });
   it("are handled once and removed from the address", async () => {
-    const { el } = await mount(weekWith(total()), {}, "?book=1&csv=2026-11");
+    const { el } = await mount(weekWith(total()), {}, "?book=1");
     expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
     expect(location.search).toBe("");
   });
@@ -466,14 +515,6 @@ describe("links with a query", () => {
     await refresh();
     expect(q(el, "arbeitszeit-week-booking")).toBeNull();
   });
-  it("do not reopen the menu after it was closed", async () => {
-    const { el } = await mount(weekWith(total()), {}, "?csv=2026-11");
-    expect(q(el, "arbeitszeit-week-menu")).not.toBeNull();
-    await press(el, "[data-action=menu]");
-    window.dispatchEvent(new CustomEvent("location-changed"));
-    await settle(el);
-    expect(q(el, "arbeitszeit-week-menu")).toBeNull();
-  });
 });
 describe("answering a break question", () => {
   it("moves the focus to the next open question", async () => {
@@ -493,6 +534,8 @@ describe("answering a break question", () => {
         einsatz_questions: [
           {
             kind: "unconfirmed",
+            shown: { no_credit: false, employer_minutes: null },
+            form_handed_in: null,
             session_id: "e1",
             date: "2026-12-08",
             start_time: "19:00",
@@ -545,10 +588,6 @@ describe("the entries to make", () => {
     expect(lines(el, `[data-booking="${THIS}"]`)).toEqual(LINES);
     expect(lines(el, `[data-booking="${LAST}"]`)).toEqual(EARLIER);
     expect(lines(el, "")).toEqual([...LINES, ...EARLIER]);
-  });
-  it("are left out on an older backend", async () => {
-    const { el } = await mount(weekWith(total()));
-    expect(q(el, "[data-entries]")).toBeNull();
   });
   it("leave nothing to book when the backend says so", async () => {
     const booking = total({ booked_h: 31.5, open_h: 0 });

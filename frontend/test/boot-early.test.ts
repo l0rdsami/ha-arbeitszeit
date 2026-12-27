@@ -22,17 +22,15 @@ describe("loading before Home Assistant has set up its element registry", () => 
         "arbeitszeit-day-entry",
         "arbeitszeit-week-booking",
         "arbeitszeit-week-menu",
+        "arbeitszeit-overview",
         "arbeitszeit-session-editor",
-        "arbeitszeit-summary",
-        "arbeitszeit-detection-editor",
       ]),
     );
-    expect(tags.length).toBe(16);
+    expect(tags.length).toBe(9);
   });
-  it("registers elements only through boot.ts or the card list", () => {
+  it("registers elements only through boot.ts", () => {
     for (const [file, code] of Object.entries(sources)) {
-      if (file.endsWith("/boot.ts") || file.endsWith("/cards/index.ts"))
-        continue;
+      if (file.endsWith("/boot.ts")) continue;
       expect(code, file).not.toContain("customElements.define(");
     }
   });
@@ -46,15 +44,5 @@ describe("loading before Home Assistant has set up its element registry", () => 
     customElements.define("ha-card", class extends HTMLElement {});
     await new Promise((r) => setTimeout(r, 0));
     expect(defined().sort()).toEqual([...tags].sort());
-    expect(
-      (
-        window as unknown as { customCards: { type: string }[] }
-      ).customCards.map((c) => c.type),
-    ).toEqual([
-      "arbeitszeit-summary",
-      "arbeitszeit-week",
-      "arbeitszeit-sessions",
-      "arbeitszeit-detection",
-    ]);
   });
 });

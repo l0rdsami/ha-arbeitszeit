@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../src/main";
 import type { Hass } from "../src/types";
 import {
-  SUMMARY,
   WEEK,
+  coloured,
   day,
   fakeHass,
   input,
@@ -22,12 +22,10 @@ import {
 
 type El = HTMLElement & {
   hass: Hass;
-  setConfig(config: Record<string, unknown>): void;
   updateComplete: Promise<boolean>;
 };
 async function mount(tag: string, hass: FakeHass) {
   const el = document.createElement(tag) as El;
-  if (tag !== "arbeitszeit-panel") el.setConfig({ type: `custom:${tag}` });
   el.hass = hass;
   document.body.appendChild(el);
   await settle(el);
@@ -51,6 +49,8 @@ const line = (el: El, selector: string) => t(q(el, selector)).trim();
 const booking = (recorded_h: number, booked_h: number | null) => ({
   week_start: "2026-12-07",
   recorded_h,
+  open_h: recorded_h - (booked_h ?? 0),
+  entries: [],
   booked_h,
   before: null,
 });
@@ -61,8 +61,17 @@ const totals = (over: Record<string, number> = {}) => ({
   target_h: 14,
   ...over,
 });
+const BEFORE = {
+  start: "2026-12-02 23:33:00",
+  end: "2026-12-03 00:05:00",
+  note: "",
+  no_credit: false,
+  employer_minutes: null,
+  form_handed_in: null,
+};
 const call = (over: Record<string, unknown> = {}) => ({
   kind: "open",
+  shown: BEFORE,
   session_id: "n1",
   date: "2026-12-02",
   start_time: "23:33",
@@ -91,7 +100,6 @@ describe("the hours worked at home", () => {
     const { el } = await panel({
       booking: booking(14 + 5 / 60, booked),
       totals: totals(),
-      total: undefined,
     });
     expect(line(el, "[data-booked]")).toBe(words);
   });
@@ -136,26 +144,6 @@ describe("the hours worked at home", () => {
       "23.–29. November · 1:11 h zu viel ›",
     ]);
   });
-  it.each(["arbeitszeit-summary", "arbeitszeit-week"])(
-    "lead %s too",
-    async (tag) => {
-      const figures = {
-        worked_h: 14 + 5 / 60,
-        credit_h: 0.75,
-        estimated_h: 0.75,
-        target_h: 14,
-      };
-      const hass = fakeHass({
-        "arbeitszeit/summary": { ...SUMMARY, week: figures },
-        "arbeitszeit/week": { ...WEEK, totals: figures },
-      });
-      const el = await mount(tag, hass);
-      expect(text(el)).toContain("14:05 h gearbeitet");
-      expect(text(el)).toContain(
-        "Mit Einsatz 14:50 von 14:00 h · davon 0:45 h geschätzt",
-      );
-    },
-  );
 });
 
 const CALLS = [
@@ -192,14 +180,6 @@ describe("open Einsätze", () => {
     expect(q(el, "[data-action=handed-in]")).not.toBeNull();
     expect(q(el, "[data-action=credit-none]")).not.toBeNull();
   });
-  it("offer no hand-in step on an older backend", async () => {
-    const old = call({ form_handed_in: undefined });
-    const { el } = await panel({ einsatz_questions: [old] });
-    expect(line(el, "[data-action=calls]")).toContain("1 Gutschrift offen");
-    await unfold(el);
-    await press(el, '[data-call="n1"] .head');
-    expect(q(el, "[data-action=handed-in]")).toBeNull();
-  });
   it("leave the unconfirmed ones among the questions", async () => {
     const late = call({ kind: "unconfirmed", session_id: "u1" });
     const { el } = await panel({ einsatz_questions: [...CALLS, late] });
@@ -208,14 +188,6 @@ describe("open Einsätze", () => {
   });
 });
 
-const BEFORE = {
-  start: "2026-12-02 23:33:00",
-  end: "2026-12-03 00:05:00",
-  note: "",
-  no_credit: false,
-  employer_minutes: null,
-  form_handed_in: null,
-};
 const SHOWN = CALLS.map((c) => ({
   ...c,
   shown: { ...BEFORE, form_handed_in: c.form_handed_in },
@@ -420,6 +392,38 @@ describe("an Einsatz over recorded work", () => {
       { type: "arbeitszeit/confirm_session", session_id: "u1" },
     ]);
   });
+  it.each([true, false])(
+    "colours only the button of the warning opened last, entry first: %s",
+    async (entryFirst) => {
+      const { el } = await panel(
+        { einsatz_questions: [unconfirmed] },
+        { "arbeitszeit/overlaps": OVERLAP },
+      );
+      const entry = "arbeitszeit-day-entry";
+      const question = "arbeitszeit-confirm-call";
+      const steps = [
+        () => addEntry(el, "einsatz", "10:00", "11:30"),
+        () => press(el, ".questions [data-action=confirm-einsatz]"),
+      ];
+      for (const step of entryFirst ? steps : steps.reverse()) await step();
+      const [last, first] = entryFirst ? [question, entry] : [entry, question];
+      const owners = () =>
+        coloured(el).map((b) => b.closest(`${entry}, ${question}`)!.localName);
+      expect(owners()).toEqual([last]);
+      await press(el, `${last} [data-action=keep-editing]`);
+      expect(owners()).toEqual([first]);
+    },
+  );
+  it("gives the colour back when the form with the last warning is closed", async () => {
+    const { el } = await panel(
+      { einsatz_questions: [unconfirmed] },
+      { "arbeitszeit/overlaps": OVERLAP },
+    );
+    await press(el, ".questions [data-action=confirm-einsatz]");
+    await addEntry(el, "einsatz", "10:00", "11:30");
+    await press(el, '[data-day="2026-12-09"]');
+    expect(coloured(el).map((b) => b.dataset.action)).toEqual(["save-anyway"]);
+  });
   it("is asked when confirming in the editor", async () => {
     const days = [...WEEK.days];
     days[0] = day(0, {
@@ -440,15 +444,6 @@ describe("an Einsatz over recorded work", () => {
     await press(el, "[data-action=keep-editing]");
     expect(hass.callService).not.toHaveBeenCalled();
     expect(q(el, "[data-overlap]")).toBeNull();
-  });
-  it("saves at once on an older backend", async () => {
-    const { el, hass } = await panel(
-      {},
-      {},
-      { "arbeitszeit/overlaps": { code: "unknown_command" } },
-    );
-    await addEntry(el, "einsatz", "10:00", "11:30");
-    expect(hass.callService).toHaveBeenCalled();
   });
   it("is asked when a session is changed too", async () => {
     const { el, hass } = await panel({}, { "arbeitszeit/overlaps": OVERLAP });
@@ -539,18 +534,6 @@ describe("small things", () => {
     expect(el.shadowRoot!.activeElement).toBe(
       q(el, "arbeitszeit-day-entry [data-action=save]"),
     );
-  });
-  it("show the week card's weekday above each figure", async () => {
-    const days = [...WEEK.days];
-    days[0] = day(0, { worked_h: 4, einsatz_credit_h: 1 });
-    const el = await mount(
-      "arbeitszeit-week",
-      fakeHass({ "arbeitszeit/week": { ...WEEK, days } }),
-    );
-    const column = q(el, '[data-day="2026-12-07"]')!;
-    expect(
-      [...column.children].map((c) => c.tagName + " " + c.className),
-    ).toEqual(["DIV bar", "SMALL ", "STRONG ", "SMALL einsatz-text"]);
   });
   it("show weekly booking fields an example of a week", async () => {
     const { el } = await panel();

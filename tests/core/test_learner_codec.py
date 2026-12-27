@@ -37,7 +37,6 @@ def full_state():
         provisional_base=41.0,
         provisional_off=(41.2, 41.4),
         step_total=20.5,
-        pinned_warned=True,
         off_samples=series(50),
         sleep_samples=series(40, 134.0),
         monitors=(115.0, 114.5),
@@ -89,6 +88,13 @@ def test_readings_are_kept_to_a_tenth_of_a_watt():
 
     assert back.off_samples == ((T0, 41.2),)
     assert back.monitors == (115.0,)
+
+
+def test_a_file_of_an_older_version_keeps_what_was_learned():
+    encoded = encode(*full_state())
+    encoded["learner"]["pinned_warned"] = True
+
+    assert decode(encoded) == full_state()
 
 
 def test_garbage_decodes_to_the_defaults():

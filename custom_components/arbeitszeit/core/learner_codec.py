@@ -68,7 +68,6 @@ def encode(calib: Calibration, learner: LearnerState) -> dict[str, Any]:
             "quiet_off": [int(x) for x in learner.quiet_off],
             "provisional_base": _scalar(learner.provisional_base),
             "step_total": _scalar(learner.step_total),
-            "pinned_warned": learner.pinned_warned,
             **{name: [_tenths(x) for x in getattr(learner, name)] for name in _SERIES},
             **{name: _encode_history(getattr(learner, name)) for name in _HISTORIES},
         },
@@ -104,7 +103,6 @@ def _decode(data: dict[str, Any]) -> tuple[Calibration, LearnerState]:
         quiet_off=tuple(bool(x) for x in held.get("quiet_off", ())),
         provisional_base=_float(held.get("provisional_base"), None),
         step_total=_float(held.get("step_total"), 0.0) or 0.0,
-        pinned_warned=bool(held.get("pinned_warned", False)),
         **{name: tuple(int(x) / 10 for x in held.get(name, ())) for name in _SERIES},
         **{name: _decode_history(held[name]) for name in _HISTORIES if name in held},
     )

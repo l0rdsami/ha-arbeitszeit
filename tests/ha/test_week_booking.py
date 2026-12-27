@@ -2,9 +2,8 @@ import pytest
 from homeassistant.exceptions import ServiceValidationError
 from pytest_homeassistant_custom_component.common import async_capture_events
 
-from ._helpers import call, move_to, setup, state
+from ._helpers import call, move_to, send, setup, state
 from ._store_data import KEY, file_of, stored
-from .test_cards import send
 from .test_notifications import ON, phone_of
 from .test_panel import non_admin_client, ok_week
 
@@ -379,7 +378,7 @@ async def test_week_booked_stores_the_hours_at_the_tap_for_both_weeks(
     assert cleared.data["data"]["tag"] == sent["data"]["tag"]
 
 
-async def test_a_message_sent_before_the_update_stores_the_hours_at_the_tap(
+async def test_a_message_sent_before_the_update_cannot_book_changed_hours(
     hass, hass_storage, freezer
 ):
     await remind(hass, freezer, hass_storage)
@@ -387,7 +386,7 @@ async def test_a_message_sent_before_the_update_stores_the_hours_at_the_tap(
 
     await tap(hass, f"ARBEITSZEIT_WEEK_{MON}/600/")
 
-    assert totals(hass_storage)[MON] == 840
+    assert MON not in totals(hass_storage)
 
 
 async def test_a_booked_week_with_an_open_form_is_reported_without_booking(
@@ -486,6 +485,38 @@ async def test_an_empty_reminder_comes_later_that_day_once_there_is_something(
     assert [c.data["message"].split(":")[0] for c in phone] == ["Diese Woche zu buchen"]
 
 
+async def test_a_week_booked_too_high_sends_no_reminder(hass, hass_storage, freezer):
+    phone = phone_of(hass)
+    await setup(hass, freezer, f"{WED} 17:00", options=ON)
+    await work(hass, MON)
+    await book(hass, MON, "5:00")
+    phone.clear()
+
+    await move_to(hass, freezer, f"{FRI} 10:00")
+
+    assert phone == []
+
+
+async def test_a_late_reminder_waits_until_the_hours_have_an_entry(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await setup(hass, freezer, f"{WED} 17:00", options=ON)
+    await move_to(hass, freezer, f"{FRI} 10:00")
+    await call(hass, "start")
+    phone.clear()
+
+    await move_to(hass, freezer, f"{FRI} 10:04")
+    assert [c.data["message"] for c in phone if "buchen" in c.data["message"]] == []
+    await move_to(hass, freezer, f"{FRI} 10:05")
+
+    (sent,) = [c for c in phone if "buchen" in c.data["message"]]
+    assert sent.data["message"].splitlines() == [
+        "Diese Woche zu buchen: 0:05 h (Stand 10:05)",
+        "Fr: Anteilige Mobilarbeit 0:05 h (Rest der Woche)",
+    ]
+
+
 @pytest.mark.parametrize("meanwhile", [None, "1:00"])
 async def test_an_older_reminder_leaves_the_newer_one_alone(
     hass, hass_storage, freezer, meanwhile
@@ -514,49 +545,6 @@ async def test_a_damaged_week_action_is_refused(hass, hass_storage, freezer):
     assert totals(hass_storage) == before
     (refused,) = phone
     assert refused.data["message"].startswith("Nicht übernommen:")
-
-
-async def test_done_from_an_older_message_only_clears_it(hass, hass_storage, freezer):
-    phone, _sent = await remind(hass, freezer, hass_storage)
-    before = totals(hass_storage)
-
-    await tap(hass, "ARBEITSZEIT_REMINDER_DONE")
-
-    assert totals(hass_storage) == before
-    (cleared,) = phone
-    assert cleared.data["message"] == "clear_notification"
-
-
-async def test_a_reply_for_a_day_from_an_older_message_is_refused(
-    hass, hass_storage, freezer
-):
-    phone = phone_of(hass)
-    await setup(hass, freezer, f"{MON} 17:00", options=ON)
-    phone.clear()
-
-    await tap(hass, f"ARBEITSZEIT_BOOKING_{MON}", reply_text="7:30")
-
-    assert stored(hass_storage, "bookings") == []
-    (refused,) = phone
-    assert "pro Woche" in refused.data["message"]
-    assert "actions" not in refused.data["data"]
-
-
-async def test_the_daily_report_has_no_buttons(hass, hass_storage, freezer):
-    phone = phone_of(hass)
-    await setup(hass, freezer, f"{MON} 08:00", options=ON)
-    await work_until(hass, freezer)
-    phone.clear()
-
-    await move_to(hass, freezer, f"{MON} 16:00")
-
-    (report,) = phone
-    assert "actions" not in report.data["data"]
-
-
-async def work_until(hass, freezer):
-    await move_to(hass, freezer, f"{MON} 15:00")
-    await work(hass, MON, "08:00", "14:00")
 
 
 async def test_the_event_carries_the_total_to_book(hass, hass_storage, freezer):

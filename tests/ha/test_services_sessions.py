@@ -1,11 +1,9 @@
 import pytest
 import voluptuous as vol
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from ._helpers import DOMAIN, call, hours, move_to, nothing_stored, setup, state
-from ._store_data import KEY, file_of, stored
+from ._helpers import call, hours, move_to, nothing_stored, setup, state
+from ._store_data import stored
 from .test_notifications import ON, phone_of
 
 
@@ -358,25 +356,6 @@ async def test_a_contradicting_or_empty_credit_edit_is_refused(
     assert hours(hass, entry, "today") == pytest.approx(7.5)
 
 
-async def test_the_session_select_is_gone_and_its_registry_entry_goes_at_the_next_start(
-    hass, hass_storage, freezer
-):
-    await hass.config.async_set_time_zone("Europe/Berlin")
-    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
-    entry.add_to_hass(hass)
-    registry = er.async_get(hass)
-    old = registry.async_get_or_create(
-        "select", DOMAIN, f"{entry.entry_id}_session", config_entry=entry
-    )
-    assert registry.async_get(old.entity_id)
-
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    assert registry.async_get(old.entity_id) is None
-    assert hass.states.async_entity_ids("select") == []
-
-
 @pytest.mark.parametrize(
     ("service", "data"),
     [
@@ -454,42 +433,6 @@ async def test_a_plain_edit_or_delete_sends_no_receipt(hass, hass_storage, freez
     await hass.async_block_till_done()
 
     assert phone == []
-
-
-def _work(sid: str, start: str, end: str) -> dict:
-    return {
-        "id": sid,
-        "kind": "work",
-        "start": start,
-        "end": end,
-        "source": "manual",
-        "note": "",
-        "breaks": [],
-        "confirmed": True,
-        "no_credit": False,
-        "employer_credit_minutes": None,
-        "credit_next_day": None,
-    }
-
-
-async def test_equal_labels_in_the_fall_back_hour_get_the_zone_name(
-    hass, hass_storage, freezer
-):
-    hass_storage[KEY] = file_of(
-        {
-            "sessions": [
-                _work("cest", "2026-10-25T00:10:00+00:00", "2026-10-25T00:40:00+00:00"),
-                _work("cet", "2026-10-25T01:10:00+00:00", "2026-10-25T01:40:00+00:00"),
-            ]
-        }
-    )
-    await setup(hass, freezer, "2026-10-26 10:00")
-
-    first = await call(hass, "delete_session", session_id="cest")
-    second = await call(hass, "delete_session", session_id="cet")
-
-    assert first == {"session": "So 25.10. 02:10–02:40 (Arbeit, CEST)"}
-    assert second == {"session": "So 25.10. 02:10–02:40 (Arbeit)"}
 
 
 @pytest.mark.parametrize(

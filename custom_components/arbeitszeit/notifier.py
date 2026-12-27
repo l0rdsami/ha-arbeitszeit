@@ -20,7 +20,7 @@ from .const import (
     SIGNAL_UPDATED,
     UNDO_KEPT,
 )
-from .core.model import TrackerState
+from .core.model import Gap, TrackerState
 from .core.tracker import ActionKind, stamp
 from .panel import PANEL_PATH
 from .texts import refusal
@@ -37,6 +37,8 @@ TAP_EVENT = "mobile_app_notification_action"
 LIVE_PREFIX = "ARBEITSZEIT_"
 SESSION_TAG = "arbeitszeit_session"
 QUESTION_TAG = "arbeitszeit_frage"
+GAP_TAG = "arbeitszeit_luecke"
+GAP_ACTIONS = {"GAP_WORK": True, "GAP_PAUSE": False}
 DISCARD_TAG = "arbeitszeit_verworfen"
 LIVE_ACTIONS = {
     "STOP_LEFT": ActionKind.STOP_LEFT,
@@ -53,13 +55,8 @@ BREAK_ACTIONS = {
 }
 LIVE_EVENTS = ("started", "left_desk", "resumed", "break_question", "check_question")
 EINSATZ_TAG = "arbeitszeit_einsatz"
-REPORT_TAG = "arbeitszeit_bericht"
-MONTHLY_TAG = "arbeitszeit_monatsbericht"
 REMINDER_TAG = "arbeitszeit_erinnerung"
-REPORT_EVENTS = ("report", "booking_reminder")
-BOOKING_PREFIX = "BOOKING_"
 UNDO = "UNDO"
-REMINDER_DONE = "REMINDER_DONE"
 WEEK_PREFIX = "WEEK_"
 TIMER_SLACK = timedelta(seconds=2)
 
@@ -77,13 +74,8 @@ def _week_part(week: dict[str, Any], sent: str) -> str:
     return f"{week['week_start']}/{sent}/{shown}"
 
 
-def _sent_week(parts: list[str]) -> str:
-    named = parts[0].split("/")[1]
-    if "W" in named:
-        return named
-    newest = max(date.fromisoformat(part.split("/")[0]) for part in parts)
-    year, week, _ = newest.isocalendar()
-    return f"{year}-W{week:02d}"
+def _monday(week: str) -> date:
+    return date.fromisoformat(f"{week}-1")
 
 
 def _week_item(part: str, ledger: Ledger) -> dict[str, Any]:
@@ -194,6 +186,7 @@ class Notifier:
         self._unsubs: list[Callable[[], None]] = []
         self._timer_from = dt_util.utcnow()
         self._discard_up = self._away_shown = False
+        self._gaps: set[str] = set()
         self._discard_expiry: Callable[[], None] | None = None
 
     @property
@@ -215,7 +208,7 @@ class Notifier:
                 for name in (
                     *LIVE_EVENTS,
                     "einsatz_check",
-                    *REPORT_EVENTS,
+                    "booking_reminder",
                 )
             ),
         ]
@@ -260,9 +253,7 @@ class Notifier:
     def _on_tap(self, event: Event) -> None:
         action = str(event.data.get("action", ""))
         if self.active and action.startswith(LIVE_PREFIX):
-            self._on_live_tap(
-                action.removeprefix(LIVE_PREFIX), str(event.data.get("reply_text", ""))
-            )
+            self._on_live_tap(action.removeprefix(LIVE_PREFIX))
 
     def _watch_discard(self) -> None:
         record = self.runtime.data.last_discard
@@ -305,6 +296,38 @@ class Notifier:
             self._push("refusal", f"Nicht rückgängig gemacht: {reason}")
         except HomeAssistantError:
             _LOGGER.warning("Could not save the restored session")
+
+    def _sync_gaps(self) -> None:
+        found = {g.new_id: g for g in self.runtime.open_gaps()}
+        for new_id in self._gaps - found.keys():
+            self._clear_tag(f"{GAP_TAG}_{new_id}")
+        for new_id, gap in found.items():
+            if new_id not in self._gaps:
+                self._ask_gap(gap)
+        self._gaps = set(found)
+
+    def _ask_gap(self, gap: Gap) -> None:
+        bound = (gap.old_id or "", gap.new_id)
+        self._push(
+            "gap",
+            f"{self._local(gap.left)}\N{EN DASH}{self._local(gap.back)}"
+            " nicht gezählt. War das Arbeit?",
+            f"{GAP_TAG}_{gap.new_id}",
+            [
+                _button(_bound("GAP_WORK", *bound), "War Arbeit"),
+                _button(_bound("GAP_PAUSE", *bound), "War Pause"),
+            ],
+            sticky=True,
+        )
+
+    async def _answer_gap(self, old_id: str, new_id: str, work: bool) -> None:
+        try:
+            await self.runtime.answer_gap(old_id or None, new_id, work)
+        except ServiceValidationError as err:
+            reason = await refusal(self.hass, err) or "Es hat sich etwas geändert."
+            self._push("refusal", f"Nicht übernommen: {reason}")
+        except HomeAssistantError:
+            _LOGGER.warning("Could not save the answer to the question")
 
     @staticmethod
     def _local(moment: datetime) -> str:
@@ -360,32 +383,8 @@ class Notifier:
                     ],
                     sticky=True,
                 )
-            case "report":
-                self._report(data)
             case "booking_reminder":
                 self._remind(data)
-
-    def _report(self, data: Any) -> None:
-        if data.get("type") == "monthly":
-            self._push(
-                "report monthly",
-                report_texts.monthly(data),
-                MONTHLY_TAG,
-                [
-                    _button(
-                        "URI",
-                        "CSV im Panel",
-                        uri=f"/{PANEL_PATH}?csv={data['month']}",
-                    )
-                ],
-            )
-            return
-        today = dt_util.now().date()
-        self._push(
-            "report daily",
-            report_texts.daily(data, today),
-            REPORT_TAG,
-        )
 
     def _remind(self, data: Any) -> None:
         weeks = ",".join(
@@ -409,8 +408,9 @@ class Notifier:
             parts = weeks.split(",")
             ledger = self.runtime.ledger(dt_util.now())
             items = [_week_item(part, ledger) for part in parts]
+            sent = _monday(parts[0].split("/")[1])
             newest = self.runtime.data.reports and self.runtime.data.reports.reminder
-            older = bool(newest) and _sent_week(parts) < newest
+            older = bool(newest) and sent < _monday(newest)
             tag = f"{REMINDER_TAG}_alt" if older else REMINDER_TAG
             clashes = await self.runtime.save_weeks(items)
         except ValueError, ServiceValidationError:
@@ -524,6 +524,7 @@ class Notifier:
         if self._engine is None or snap is None:
             return
         real = {s.id for s in self.runtime.data.sessions}
+        self._gaps = {g.new_id for g in snap.gaps if g.new_id}
         self._check_up = snap.einsatz.check_pending
         self._session_up = snap.open_session_id in real
         asking = snap.asked_at is not None and snap.open_session_id in real
@@ -576,6 +577,7 @@ class Notifier:
     @callback
     def _clear_settled(self) -> None:
         snap = self.runtime.data.snapshot
+        self._sync_gaps()
         if self._discard_up and self.runtime.data.last_discard is None:
             self._watch_discard()
             self._clear_tag(DISCARD_TAG)
@@ -608,18 +610,7 @@ class Notifier:
             self._question_shows = None
             self._clear_tag(QUESTION_TAG)
 
-    def _on_live_tap(self, action: str, reply: str) -> None:
-        if action == REMINDER_DONE:
-            self._clear_tag(REMINDER_TAG)
-            return
-        if action.startswith(BOOKING_PREFIX):
-            self._push(
-                "booking refused",
-                "Nicht übernommen: Gebucht wird jetzt pro Woche,"
-                " im Panel unter \u201eWoche buchen\u201c.",
-                REPORT_TAG,
-            )
-            return
+    def _on_live_tap(self, action: str) -> None:
         if action.startswith(WEEK_PREFIX):
             weeks = action.removeprefix(WEEK_PREFIX)
             self.entry.async_create_task(
@@ -632,17 +623,23 @@ class Notifier:
                 self.hass, self._undo(bound), "arbeitszeit undo discard"
             )
             return
+        if name in GAP_ACTIONS:
+            old_id, _, new_id = bound.partition(":")
+            self.entry.async_create_task(
+                self.hass,
+                self._answer_gap(old_id, new_id, GAP_ACTIONS[name]),
+                "arbeitszeit gap answer",
+            )
+            return
         kind, break_id = LIVE_ACTIONS.get(name), None
         for prefix, break_kind in BREAK_ACTIONS.items():
             if kind is None and name.startswith(prefix):
                 kind, break_id = break_kind, name.removeprefix(prefix)
-        if kind is None or self._engine is None:
-            return
         session_id, _, asked = bound.partition(":")
-        if break_id is None and not (
+        current = break_id or (
             session_id and asked.isdigit() == (name in ANSWER_ACTIONS)
-        ):
-            self._refuse()
+        )
+        if kind is None or self._engine is None or not current:
             return
         self.entry.async_create_task(
             self.hass,

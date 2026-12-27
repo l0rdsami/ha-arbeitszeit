@@ -1,5 +1,7 @@
 # 0013. Understanding the numbers
 
+[0024](0024-removals.md) supersedes the decision about dashboard cards and report messages.
+
 - Status: Accepted
 - Date: 2026-12-26
 

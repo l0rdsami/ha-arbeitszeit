@@ -17,7 +17,6 @@ REDACT = set(DETECTION_SOURCES) | {
     "einsatz_end",
     OPT_NOTIFY_PERSONS,
     OPT_NOTIFY_SCRIPT,
-    "correction_form",
 }
 LOG_ENTRIES = 50
 
@@ -56,8 +55,6 @@ async def async_get_config_entry_diagnostics(
         "pc_use_w": calib.pc_use_w,
         "pc_use_p1_w": calib.pc_use_p1_w,
         "laptop_sleep_max_w": calib.laptop_sleep_max_w,
-        "base_pinned": calib.base_pinned,
-        "sleep_delta_pinned": calib.sleep_delta_pinned,
         "learned_laptop_inputs": len(calib.laptop_inputs),
         "unusable_monitors": len(calib.unusable_monitors),
     }

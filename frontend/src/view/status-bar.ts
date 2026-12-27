@@ -31,9 +31,7 @@ export class StatusBar extends FormElement {
     current: { attribute: false },
     reload: { attribute: false },
     lock: { attribute: false },
-    showToday: { attribute: false },
   };
-  declare showToday?: boolean;
   declare current: Current;
   declare reload: () => void;
   declare lock: BarLock;
@@ -119,7 +117,6 @@ export class StatusBar extends FormElement {
 
   private _today() {
     const figures = this.current.today_figures;
-    if (!figures || this.showToday === false) return nothing;
     const { counted_h: counted, target_h: target, counting } = figures;
     if (!counted && !target) return nothing;
     const left = Math.round((target - counted) * 60);

@@ -17,13 +17,8 @@ from .test_einsatz_runtime import calls_of, working
 from .test_panel import NOW, non_admin_client, ok_week
 
 
-async def summary(client) -> dict:
-    await client.send_json_auto_id({"type": "arbeitszeit/summary"})
-    return (await client.receive_json())["result"]
-
-
 async def states(client) -> list[tuple]:
-    both = (await summary(client), await ok_week(client, week_start="2026-11-30"))
+    both = [await ok_week(client, week_start=w) for w in ("2026-12-07", "2026-11-30")]
     return [(r["status"], r["running"]) for r in both]
 
 
@@ -77,7 +72,7 @@ async def test_only_deducted_breaks_are_left_out(
     ]
     client = await non_admin_client(hass, hass_ws_client)
 
-    assert (await summary(client))["running"]["worked_h"] == worked
+    assert (await ok_week(client))["running"]["worked_h"] == worked
 
 
 async def test_a_running_call_is_reported(hass, hass_ws_client, freezer):
@@ -88,7 +83,7 @@ async def test_a_running_call_is_reported(hass, hass_ws_client, freezer):
     entry.runtime_data.refresh()
     client = await non_admin_client(hass, hass_ws_client)
 
-    result = await summary(client)
+    result = await ok_week(client)
 
     assert result["status"] == "einsatz"
     assert (result["running"]["start_time"], result["running"]["worked_h"]) == (
@@ -110,9 +105,7 @@ async def test_a_week_can_be_asked_for_relative_to_today(
 
 
 async def token(client) -> str:
-    both = (await summary(client), await ok_week(client))
-    assert both[0]["token"] == both[1]["token"]
-    return both[0]["token"]
+    return (await ok_week(client))["token"]
 
 
 async def press(client, action: str, shown: str) -> dict:
@@ -290,7 +283,7 @@ async def test_a_bar_read_during_a_save_cannot_stop_the_work_behind_an_einsatz(
     )
     await asyncio.wait_for(entered.wait(), 5)
 
-    shown = await summary(client)
+    shown = await ok_week(client)
     msg = await asyncio.wait_for(press(client, "stop", shown["token"]), 5)
     gate.set()
     await confirming

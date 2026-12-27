@@ -41,12 +41,9 @@
     }
   },
   "common": {
-    "event_work": "Arbeit",
-    "event_einsatz": "Einsatz",
     "holiday_note_friedensfest": "Gilt nur in der Stadt Augsburg",
     "holiday_note_mariae_himmelfahrt": "Gilt nur in Gemeinden mit überwiegend katholischer Bevölkerung",
     "holiday_note_buss_und_bettag": "Kein gesetzlicher Feiertag, nur schulfrei",
-    "event_einsatz_unconfirmed": "Einsatz (unbestätigt)",
     "mail_title": "Arbeitszeit: Urlaubsmail",
     "mail_invalid": "Die weitergeleitete Mail ist keine brauchbare Kalendereinladung. Es wurde nichts importiert.",
     "mail_ask_unknown_kind": "Die Einladung „{summary}“ wurde nicht importiert, weil die Art der Abwesenheit unklar ist. Es wurde nichts gespeichert. Trage sie selbst mit arbeitszeit.add_absence ein.",
@@ -56,6 +53,9 @@
     "mail_no_days_removed": "An keinem Tag der Urlaubsmail kann Urlaub gebucht werden: Es sind nur Wochenenden, Feiertage oder freie Tage. Frühere Tage dieser Einladung wurden entfernt."
   },
   "exceptions": {
+    "gap_gone": {
+      "message": "Die Frage ist nicht mehr offen."
+    },
     "newer_data": {
       "message": "Die gespeicherten Daten stammen von einer neueren Version von Arbeitszeit. Bitte die Integration aktualisieren; die Datei bleibt unverändert."
     },
@@ -477,7 +477,7 @@
     },
     "export": {
       "name": "CSV exportieren",
-      "description": "Schreibt eine CSV-Datei mit einer Zeile pro Tag in den Ordner „arbeitszeit“ des lokalen Medienordners und gibt den Pfad zurück. Der Zeitraum beginnt frühestens am Startdatum und endet spätestens heute.",
+      "description": "Schreibt auf Anforderung eine CSV-Datei mit einer Zeile pro Tag in den Ordner „arbeitszeit“ des lokalen Medienordners und gibt den Pfad zurück. Der Zeitraum beginnt frühestens am Startdatum und endet spätestens heute.",
       "fields": {
         "period": {
           "name": "Zeitraum",
@@ -582,19 +582,10 @@
       },
       "detection": {
         "title": "Erkennung",
-        "description": "Einstellungen der Erkennung, Neu einlernen und Laptop-Eingang.",
+        "description": "Neu einlernen und Laptop-Eingang.",
         "menu_options": {
-          "detection_settings": "Einstellungen",
           "relearn": "Neu einlernen",
           "learn_inputs": "Laptop-Eingang einlernen"
-        }
-      },
-      "detection_settings": {
-        "title": "Erkennung: Einstellungen",
-        "description": "Ein fixierter Grundwert wird nicht mehr gelernt; ein leeres Feld lässt die Erkennung ihn lernen.",
-        "data": {
-          "base_w": "Fixierte Grundlast (W)",
-          "sleep_delta_w": "Fixierte Schlaf-Last des PCs (W)"
         }
       },
       "relearn": {
@@ -610,21 +601,17 @@
       },
       "behaviour": {
         "title": "Verhalten",
-        "description": "Wie Einsatzzeit behandelt wird und ob die Kalenderansicht angezeigt wird.",
+        "description": "Wie Einsatzzeit behandelt wird und wann nachgefragt und erinnert wird.",
         "data": {
           "crediting": "Einsätze anrechnen",
-          "calendar_view": "Kalenderansicht",
           "away_delay": "Minuten weg bis zur Nachfrage",
           "auto_stop": "Minuten bis eine unbeantwortete Nachfrage die Sitzung beendet",
-          "daily_report_time": "Tagesbericht um",
           "reminder_time": "Buchungserinnerung um"
         },
         "data_description": {
           "away_delay": "Wie lange du vom Schreibtisch weg sein darfst, bevor nachgefragt wird.",
           "auto_stop": "Die Sitzung endet dann, als du gegangen bist.",
-          "daily_report_time": "Gesendet zu dieser Zeit, oder 30 Minuten nach dem letzten Stopp, falls später.",
-          "reminder_time": "Am letzten Arbeitstag der Woche. Der Monatsbericht kommt immer am 1. um 10:00.",
-          "calendar_view": "Zeigt die Sitzungen als Termine in einem Kalender. Ausgeschaltet verschwindet der Kalender, die Daten bleiben."
+          "reminder_time": "Am letzten Arbeitstag der Woche."
         }
       },
       "holidays": {
@@ -642,7 +629,7 @@
       },
       "start_date": {
         "title": "Startdatum",
-        "description": "Wochen, offene Fragen, Berichte und CSV beginnen an diesem Tag.",
+        "description": "Wochen, offene Fragen und CSV beginnen an diesem Tag.",
         "data": {
           "start_date": "Startdatum"
         }

@@ -1,10 +1,19 @@
 import "./view/confirm-call";
 import { css, html, nothing } from "lit";
-import { formatDay, weekdayShort, weekdayIndex } from "./logic/format";
-import { daysBetween } from "./logic/week";
+import {
+  formatDay,
+  rangeLabel,
+  weekdayShort,
+  weekdayIndex,
+} from "./logic/format";
+import { nextOpen } from "./logic/overview";
+import { addDays, daysBetween, isCurrentWeek } from "./logic/week";
 import type {
   EinsatzQuestion,
+  OpenGap,
   OpenQuestion,
+  OverviewData,
+  OverviewWeek,
   PendingBreak,
   Planned,
   WeekData,
@@ -14,20 +23,133 @@ import { ABSENCE } from "./view/labels";
 import "./view/open-calls";
 import "./view/status-bar";
 import { barStyles } from "./view/status-bar";
+import type { ArbeitszeitOverview } from "./view/overview";
 import { ArbeitszeitView } from "./view/week-view";
+type Screen = "week" | "overview" | "detail";
+
+function ancestors(node: Node): Element[] {
+  const parent = node.parentNode ?? (node as ShadowRoot).host;
+  const above = parent ? ancestors(parent) : [];
+  return node instanceof Element ? [node, ...above] : above;
+}
+
 export class ArbeitszeitPanel extends ArbeitszeitView {
   static properties = {
     ...ArbeitszeitView.properties,
     narrow: { type: Boolean, reflect: true },
     _deleting: { state: true },
+    _screen: { state: true },
+    _list: { state: true },
   };
+  declare private _screen: Screen;
+  declare private _list?: OverviewData;
+  private _home?: string;
+  private _tapped?: string;
+  private _scrolled: [Element, number][] = [];
   declare narrow: boolean;
   declare private _deleting?: string;
   protected readonly defaultTitle = "Arbeitszeit";
   constructor() {
     super();
     this.narrow = false;
-    this._config = { type: "panel" };
+    this._screen = "week";
+  }
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("popstate", this._sync);
+    window.addEventListener("location-changed", this._sync);
+    if (history.state?.arbeitszeit === "detail" && !this._list)
+      history.replaceState({ ...history.state, arbeitszeit: "week" }, "");
+    this._sync();
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener("popstate", this._sync);
+    window.removeEventListener("location-changed", this._sync);
+  }
+  private _sync = () => {
+    const screen: Screen = history.state?.arbeitszeit ?? "week";
+    const from = this._screen;
+    if (screen === from) return;
+    this._screen = screen;
+    if (screen === "overview") void this._returnToTile();
+    if (screen === "week") this._returnHome();
+  };
+  private _step(screen: Screen) {
+    history.pushState({ ...history.state, arbeitszeit: screen }, "");
+    this._screen = screen;
+  }
+  private _toTop() {
+    for (const element of ancestors(this)) element.scrollTop = 0;
+  }
+  private _openOverview() {
+    const week = this._data!;
+    this._home = isCurrentWeek(week.week_start, week.today)
+      ? undefined
+      : week.week_start;
+    this._step("overview");
+    this._toTop();
+    this._focusHeading();
+  }
+  private _focusHeading() {
+    void this.updateComplete.then(() =>
+      this.renderRoot.querySelector("h1")?.focus({ preventScroll: true }),
+    );
+  }
+  private async _openTile(week: OverviewWeek) {
+    this._scrolled = ancestors(this).map((e) => [e, e.scrollTop]);
+    this._tapped = week.week_start;
+    this._step("detail");
+    this._toTop();
+    await this._visit(week);
+  }
+  private async _visit(week: OverviewWeek) {
+    if (this._typing() && week.week_start !== this._data!.week_start)
+      return this._notice("Erst speichern oder abbrechen.");
+    const book =
+      !isCurrentWeek(week.week_start, this._list!.today) && week.open_h !== 0;
+    await this._openWeek(week.week_start, book);
+    if (
+      this._screen === "detail" &&
+      !this.renderRoot.querySelector("arbeitszeit-week-booking")
+    )
+      this._focusHeading();
+  }
+  private async _returnToTile() {
+    await this.updateComplete;
+    const view = this.renderRoot.querySelector<ArbeitszeitOverview>(
+      "arbeitszeit-overview",
+    );
+    await view?.updateComplete;
+    for (const [element, top] of this._scrolled) element.scrollTop = top;
+    if (this._tapped) view?.focusWeek(this._tapped);
+  }
+  private _returnHome() {
+    const week = this._data;
+    if (!week || this._typing()) return;
+    if (this._atWeek(this._home)) return;
+    void (this._home ? this._openDate(this._home) : this._openCurrent());
+  }
+  protected _navExtra() {
+    return this._screen === "week"
+      ? button("lookback", "Rückblick", () => this._openOverview())
+      : nothing;
+  }
+  private _renderSteps(week: WeekData) {
+    if (this._screen !== "detail") return nothing;
+    const next = this._list && nextOpen(this._list, week.week_start);
+    return html`<div class="az steps">
+      ${button("to-overview", "Zurück zum Rückblick", () => history.back())}
+      ${
+        next
+          ? button(
+              "next-open",
+              `Nächste offene: ${rangeLabel(next.week_start, addDays(next.week_start, 6), week.today)}`,
+              () => this._visit(next),
+            )
+          : nothing
+      }
+    </div>`;
   }
   protected body(): never {
     throw new Error("the panel renders itself");
@@ -59,6 +181,27 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     );
     await this.updateComplete;
     this.renderRoot.querySelector<HTMLElement>("[data-status]")?.focus();
+  }
+  private async _fill(gap: OpenGap, work: boolean) {
+    await this._act(() =>
+      this.hass!.callWS({
+        type: "arbeitszeit/answer_gap",
+        session_id: gap.session_id,
+        previous_id: gap.previous_id,
+        work,
+      }),
+    );
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLElement>("[data-status]")?.focus();
+  }
+  private _renderGap(gap: OpenGap) {
+    return html`<div class="line" data-gap=${gap.session_id}>
+      <span>${gap.from}–${gap.to} nicht gezählt. War das Arbeit?</span>
+      <span class="actions end">
+        ${button("war-arbeit", "War Arbeit", () => this._fill(gap, true), "primary")}
+        ${button("war-pause", "War Pause", () => this._fill(gap, false))}
+      </span>
+    </div>`;
   }
   private _renderQuestion(q: OpenQuestion) {
     const away = q.kind === "away";
@@ -143,11 +286,18 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     const calls = week.einsatz_questions.filter(
       (q) => q.kind === "unconfirmed",
     );
-    if (!week.pending_breaks.length && !week.question && !calls.length)
+    const gaps = week.gaps;
+    if (
+      !week.pending_breaks.length &&
+      !week.question &&
+      !gaps.length &&
+      !calls.length
+    )
       return nothing;
     return html`<section class="box questions az">
       <h2>Offene Fragen</h2>
       ${week.question ? this._renderQuestion(week.question) : nothing}
+      ${gaps.map((gap) => this._renderGap(gap))}
       ${calls.map((q) => this._renderEinsatzQuestion(q, week))}
       ${week.pending_breaks.map(
         (b) =>
@@ -165,7 +315,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     </section>`;
   }
   private _renderPlanned({ planned, today }: WeekData) {
-    if (!planned?.length) return nothing;
+    if (!planned.length) return nothing;
     const line = ({ kind, first, last, days }: Planned) => {
       const until = last === first ? "" : `–${formatDay(last, today)}`;
       return html`<button
@@ -186,37 +336,67 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     const week = this._data;
     return html`
       <div class="topbar">
-        <ha-menu-button
-          .hass=${this.hass}
-          .narrow=${this.narrow}
-        ></ha-menu-button>
-        <h1>Arbeitszeit</h1>
+        ${
+          this._screen === "overview"
+            ? html`<button
+                type="button"
+                class="back"
+                data-action="close-overview"
+                aria-label="Zurück"
+                @click=${() => history.back()}
+              >
+                ‹
+              </button>`
+            : html`<ha-menu-button
+                .hass=${this.hass}
+                .narrow=${this.narrow}
+              ></ha-menu-button>`
+        }
+        <h1 tabindex="-1">
+          ${this._screen === "overview" ? "Rückblick" : "Arbeitszeit"}
+        </h1>
       </div>
       <main>
-        ${errorBox(this._actionError || this._error)}
         ${
-          week
-            ? html`<section class="box current">
-                  <arbeitszeit-status-bar
-                    .hass=${this.hass}
-                    .current=${week}
-                    .reload=${this._reload}
-                    .lock=${this._barLock}
-                  ></arbeitszeit-status-bar>
-                </section>
-                ${this._renderQuestions(week)}
-                <arbeitszeit-open-calls
-                  .hass=${this.hass}
-                  .calls=${week.einsatz_questions.filter((q) => q.kind === "open")}
-                  .today=${week.today}
-                  .reload=${() => this._load()}
-                ></arbeitszeit-open-calls>
-                <section class="box">${this.view(week)}</section>
-                ${this._renderPlanned(week)}`
-            : this._error
-              ? nothing
-              : html`<p class="meta">Lädt …</p>`
+          this._screen !== "week" || this._list
+            ? html`<arbeitszeit-overview
+                class="box"
+                ?hidden=${this._screen !== "overview"}
+                .hass=${this.hass}
+                @az-overview=${(e: CustomEvent<OverviewData>) =>
+                  (this._list = e.detail)}
+                @az-open=${(e: CustomEvent<OverviewWeek>) =>
+                  this._openTile(e.detail)}
+              ></arbeitszeit-overview>`
+            : nothing
         }
+        <div ?hidden=${this._screen === "overview"}>
+          ${week ? this._renderSteps(week) : nothing}
+          ${errorBox(this._actionError || this._error)}
+          ${
+            week
+              ? html`<section class="box current">
+                    <arbeitszeit-status-bar
+                      .hass=${this.hass}
+                      .current=${week}
+                      .reload=${this._reload}
+                      .lock=${this._barLock}
+                    ></arbeitszeit-status-bar>
+                  </section>
+                  ${this._renderQuestions(week)}
+                  <arbeitszeit-open-calls
+                    .hass=${this.hass}
+                    .calls=${week.einsatz_questions.filter((q) => q.kind === "open")}
+                    .today=${week.today}
+                    .reload=${() => this._load()}
+                  ></arbeitszeit-open-calls>
+                  <section class="box">${this.view(week)}</section>
+                  ${this._renderPlanned(week)}`
+              : this._error
+                ? nothing
+                : html`<p class="meta">Lädt …</p>`
+          }
+        </div>
       </main>
     `;
   }
@@ -237,6 +417,15 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
         padding: 0 12px;
         background: var(--app-header-background-color, var(--primary-color));
         color: var(--app-header-text-color, #fff);
+      }
+      .back {
+        width: 44px;
+        height: 44px;
+        border: 0;
+        background: none;
+        color: inherit;
+        font-size: 28px;
+        cursor: pointer;
       }
       h1 {
         font-size: 20px;
@@ -266,6 +455,15 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       }
       arbeitszeit-open-calls {
         display: block;
+      }
+      arbeitszeit-overview.box {
+        padding: 12px 8px;
+      }
+      .steps {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
       }
       .calls .fold,
       .calls .head {

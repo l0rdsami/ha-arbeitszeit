@@ -139,6 +139,14 @@ class OfficeZoneSnapshot:
 
 
 @dataclass(frozen=True)
+class Gap:
+    left: datetime
+    old_id: str | None = None
+    back: datetime | None = None
+    new_id: str | None = None
+
+
+@dataclass(frozen=True)
 class TrackerSnapshot:
     state: TrackerState = TrackerState.IDLE
     open_session_id: str | None = None
@@ -148,7 +156,6 @@ class TrackerSnapshot:
     rearm_required: bool = False
     einsatz: EinsatzSnapshot = field(default_factory=EinsatzSnapshot)
     timers: dict[str, datetime] = field(default_factory=dict)
-    reminder_sent_week: str | None = None
     pending_breaks: tuple[str, ...] = ()
     calls: tuple[EinsatzCall, ...] = ()
     zone: OfficeZoneSnapshot = field(default_factory=OfficeZoneSnapshot)
@@ -162,6 +169,11 @@ class TrackerSnapshot:
     desk_due: datetime | None = field(default=None, compare=False)
     open_session_source: SessionSource | None = None
     last_at_desk: bool | None = None
+    gaps: tuple[Gap, ...] = ()
+    desk_seen: bool = False
+    desk_left: datetime | None = None
+    laptop_off: bool = False
+    laptop_on: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -173,8 +185,6 @@ class DetectionLogEntry:
 
 @dataclass(frozen=True)
 class ReportsSent:
-    daily: date | None = None
-    monthly: str | None = None
     reminder: str | None = None
 
 

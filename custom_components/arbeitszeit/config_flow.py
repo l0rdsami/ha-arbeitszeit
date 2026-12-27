@@ -30,13 +30,11 @@ from homeassistant.helpers.selector import (
 from .const import (
     DEFAULT_AUTO_STOP,
     DEFAULT_AWAY_DELAY,
-    DEFAULT_DAILY_REPORT_TIME,
     DEFAULT_NOTIFY_SCRIPT,
     DEFAULT_REMINDER_TIME,
     DOMAIN,
     OPT_AUTO_STOP,
     OPT_AWAY_DELAY,
-    OPT_DAILY_REPORT_TIME,
     OPT_NOTIFY,
     OPT_NOTIFY_PERSONS,
     OPT_NOTIFY_SCRIPT,
@@ -69,7 +67,6 @@ SENSORS = {
     "person": "person",
     "office_zone": "zone",
 }
-PIN_OPTIONS = ("base_w", "sleep_delta_w")
 NOTIFY_OPTIONS = (OPT_NOTIFY_SCRIPT, OPT_NOTIFY_PERSONS, OPT_NOTIFY)
 HOLIDAY_LABELS = {
     "Augsburger Friedensfest": "holiday_note_friedensfest",
@@ -219,9 +216,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
     async_step_schedule = _menu(
         "schedule", "schedule_add", "schedule_edit", "schedule_delete"
     )
-    async_step_detection = _menu(
-        "detection", "detection_settings", "relearn", "learn_inputs"
-    )
+    async_step_detection = _menu("detection", "relearn", "learn_inputs")
 
     async def _version(
         self, step_id: str, user_input, shown: Schedule, replacing: date | None = None
@@ -284,14 +279,6 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         if not await self._saved({}, self.runtime.set_schedules(remaining)):
             return self._picker("schedule_delete")
         return self._done()
-
-    async def async_step_detection_settings(self, user_input=None) -> ConfigFlowResult:
-        if user_input is not None:
-            pins = {k: float(user_input[k]) for k in PIN_OPTIONS if k in user_input}
-            return self._done(PIN_OPTIONS, **pins)
-        watts = _number(1, 2000, 0.1, "W")
-        fields = {vol.Optional(k): watts for k in PIN_OPTIONS}
-        return self._form("detection_settings", fields, suggested=self._current)
 
     async def async_step_relearn(self, user_input=None) -> ConfigFlowResult:
         engine = self.runtime.engine
@@ -365,10 +352,8 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             vol.Required(key, default=self._current.get(key, default)): selector
             for key, default, selector in (
                 ("crediting", True, BooleanSelector()),
-                ("calendar_view", True, BooleanSelector()),
                 (OPT_AWAY_DELAY, DEFAULT_AWAY_DELAY, _number(1, 120, 1, "min")),
                 (OPT_AUTO_STOP, DEFAULT_AUTO_STOP, _number(1, 480, 1, "min")),
-                (OPT_DAILY_REPORT_TIME, DEFAULT_DAILY_REPORT_TIME, TimeSelector()),
                 (OPT_REMINDER_TIME, DEFAULT_REMINDER_TIME, TimeSelector()),
             )
         }
