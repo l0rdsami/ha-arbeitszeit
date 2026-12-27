@@ -467,6 +467,44 @@ async def test_a_total_stored_or_changed_meanwhile_is_kept_and_named(
     assert [a["title"] for a in answer.data["data"]["actions"]] == ["Öffnen"]
 
 
+async def test_an_empty_reminder_comes_later_that_day_once_there_is_something(
+    hass, hass_storage, freezer
+):
+    seen = async_capture_events(hass, "arbeitszeit_booking_reminder")
+    phone = phone_of(hass)
+    await setup(hass, freezer, f"{WED} 17:00", options=ON)
+    await move_to(hass, freezer, f"{FRI} 10:00")
+    assert seen == []
+    phone.clear()
+
+    await move_to(hass, freezer, f"{FRI} 12:00")
+    await work(hass, FRI, "08:00", "11:00")
+    await move_to(hass, freezer, f"{FRI} 13:00")
+    await work(hass, FRI, "11:00", "12:00")
+
+    assert len(seen) == 1
+    assert [c.data["message"].split(":")[0] for c in phone] == ["Diese Woche zu buchen"]
+
+
+@pytest.mark.parametrize("meanwhile", [None, "1:00"])
+async def test_an_older_reminder_leaves_the_newer_one_alone(
+    hass, hass_storage, freezer, meanwhile
+):
+    phone, old = await remind(hass, freezer, hass_storage)
+    await move_to(hass, freezer, "2026-12-16 10:00")
+    await work(hass, "2026-12-16", "08:00", "09:00")
+    await move_to(hass, freezer, "2026-12-18 10:00")
+    assert [c.data["data"]["tag"] for c in phone] == [old["data"]["tag"]]
+    phone.clear()
+    if meanwhile:
+        await book(hass, MON, meanwhile)
+
+    await tap(hass, button(old, "Woche gebucht")["action"])
+
+    assert all(c.data["data"]["tag"] != old["data"]["tag"] for c in phone)
+    assert len(phone) == (1 if meanwhile else 0)
+
+
 async def test_done_from_an_older_message_only_clears_it(hass, hass_storage, freezer):
     phone, _sent = await remind(hass, freezer, hass_storage)
     before = totals(hass_storage)

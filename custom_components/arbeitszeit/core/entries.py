@@ -3,6 +3,7 @@ from datetime import date, timedelta
 
 TOLERANCE = 15
 LONG_CALL = 5 * 60
+SHORTEST = 5
 
 
 @dataclass(frozen=True)
@@ -13,8 +14,9 @@ class Workday:
     normal: int
     free: bool
     office: bool
-    called: int
-    before: int
+    called: float
+    before: float
+    evening: float
 
 
 @dataclass(frozen=True)
@@ -36,10 +38,16 @@ def day_entries(days: list[Workday], total: int) -> dict[date, tuple[str, int]]:
         if d is balance or d.free or d.office:
             continue
         if d.before:
-            found[d.day] = "call", d.before
+            before = d.before
+            if d.evening:
+                before = min(before, d.target - d.evening)
+            if d.target and abs(before - d.normal) <= TOLERANCE:
+                found[d.day] = "full", d.normal
+            elif round(before) >= SHORTEST:
+                found[d.day] = "call", round(before)
         elif d.called:
-            after = min(d.target - d.called, d.work)
-            if d.called <= LONG_CALL and after > 0:
+            after = round(min(d.target - d.called, d.work))
+            if d.called <= LONG_CALL and after >= SHORTEST:
                 found[d.day] = "after", after
         elif d.work and d.target:
             found[d.day] = "full", d.normal
@@ -52,7 +60,7 @@ def day_entries(days: list[Workday], total: int) -> dict[date, tuple[str, int]]:
     rest = total - sum(m for _, m in found.values())
     if balance.normal and abs(rest - balance.normal) <= TOLERANCE:
         found[balance.day] = "full", balance.normal
-    elif rest > 0:
+    elif rest >= SHORTEST:
         found[balance.day] = "rest", rest
     return found
 

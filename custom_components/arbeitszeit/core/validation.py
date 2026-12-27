@@ -178,17 +178,25 @@ def _dates(days: Iterable[date]) -> str:
 
 
 def overlapping(
-    sessions: Iterable[Session], entered: Session, ignore_id: str | None = None
+    sessions: Iterable[Session],
+    entered: Session,
+    ignore_id: str | None,
+    now: datetime,
 ) -> list[Session]:
     other = (
         SessionKind.EINSATZ if entered.kind is SessionKind.WORK else SessionKind.WORK
     )
-    end = entered.end or _FOREVER
+
+    def span(s: Session) -> timedelta:
+        start = max(entered.start.astimezone(UTC), s.start.astimezone(UTC))
+        end = min((x.end or now).astimezone(UTC) for x in (entered, s))
+        return end - start
+
     return [
         s
         for s in sessions
         if s.kind is other
         and s.id != ignore_id
         and (s.kind is SessionKind.WORK or s.confirmed)
-        and min(end, s.end or _FOREVER) - max(entered.start, s.start) >= _MINUTE
+        and span(s) >= _MINUTE
     ]

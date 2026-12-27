@@ -849,7 +849,9 @@ class Runtime:
         found = (
             []
             if einsatz and not entered.confirmed
-            else check.overlapping(self.data.sessions, entered, session_id)
+            else check.overlapping(
+                self.data.sessions, entered, session_id, dt_util.utcnow()
+            )
         )
         return {
             "sessions": [

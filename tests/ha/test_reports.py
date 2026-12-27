@@ -374,9 +374,14 @@ async def test_updating_sends_no_report_for_past_days_or_months(
 FRIDAY = "2026-12-11"
 
 
+async def monday_work(hass):
+    await call(hass, "add_session", date=MONDAY, start="08:00", end="09:00")
+
+
 async def test_a_normal_week_reminds_on_friday_at_10_00(hass, hass_storage, freezer):
     seen = reminders(hass)
     await setup(hass, freezer, "2026-12-10 09:00")
+    await monday_work(hass)
 
     await move_to(hass, freezer, "2026-12-10 10:00")
     assert seen == []
@@ -394,6 +399,7 @@ async def test_a_holiday_on_friday_moves_it_to_thursday(hass, hass_storage, free
         holidays={"2026": {"Testtag": {"datum": FRIDAY, "hinweis": ""}}},
     )
     await setup(hass, freezer, "2026-12-09 09:00")
+    await monday_work(hass)
 
     await move_to(hass, freezer, "2026-12-10 10:00")
 
@@ -405,6 +411,7 @@ async def test_thursday_and_friday_off_moves_it_to_wednesday(
 ):
     seen = reminders(hass)
     await setup(hass, freezer, "2026-12-07 09:00")
+    await monday_work(hass)
     await call(
         hass, "add_absence", start_date="2026-12-10", end_date=FRIDAY, kind="urlaub"
     )
@@ -416,7 +423,7 @@ async def test_thursday_and_friday_off_moves_it_to_wednesday(
     assert len(seen) == 1
 
 
-async def test_a_four_day_schedule_reminds_on_thursday(hass, hass_storage, freezer):
+async def test_a_four_day_schedule_reminds_on_friday_too(hass, hass_storage, freezer):
     seen = reminders(hass)
     seed(
         hass_storage,
@@ -425,8 +432,11 @@ async def test_a_four_day_schedule_reminds_on_thursday(hass, hass_storage, freez
         ],
     )
     await setup(hass, freezer, "2026-12-09 09:00")
+    await monday_work(hass)
 
     await move_to(hass, freezer, "2026-12-10 10:00")
+    assert seen == []
+    await move_to(hass, freezer, f"{FRIDAY} 10:00")
 
     assert len(seen) == 1
 
@@ -436,6 +446,7 @@ async def test_a_day_off_entered_too_late_falls_back_to_friday(
 ):
     seen = reminders(hass)
     await setup(hass, freezer, "2026-12-09 09:00")
+    await monday_work(hass)
     await move_to(hass, freezer, "2026-12-09 10:00")
     await move_to(hass, freezer, "2026-12-10 14:00")
     await call(
@@ -455,6 +466,7 @@ async def test_a_friday_off_entered_on_friday_morning_still_reminds_that_morning
 ):
     seen = reminders(hass)
     await setup(hass, freezer, "2026-12-10 09:00")
+    await monday_work(hass)
     await move_to(hass, freezer, "2026-12-10 10:00")
     await move_to(hass, freezer, f"{FRIDAY} 07:00")
     await call(hass, "add_absence", start_date=FRIDAY, end_date=FRIDAY, kind="urlaub")
@@ -481,6 +493,7 @@ async def test_the_reminder_comes_once_a_week_also_across_a_restart(
 ):
     seen = reminders(hass)
     entry = await setup(hass, freezer, "2026-12-10 09:00")
+    await monday_work(hass)
     await move_to(hass, freezer, f"{FRIDAY} 10:00")
     assert len(seen) == 1
 
@@ -496,6 +509,7 @@ async def test_a_reminder_missed_while_ha_was_down_is_sent_on_the_same_day(
 ):
     seen = reminders(hass)
     entry = await setup(hass, freezer, "2026-12-10 09:00")
+    await monday_work(hass)
 
     await restart_at(hass, freezer, entry, f"{FRIDAY} 14:00")
 
@@ -505,6 +519,7 @@ async def test_a_reminder_missed_while_ha_was_down_is_sent_on_the_same_day(
 async def test_a_reminder_missed_over_the_day_is_skipped(hass, hass_storage, freezer):
     seen = reminders(hass)
     entry = await setup(hass, freezer, "2026-12-10 09:00")
+    await monday_work(hass)
 
     await restart_at(hass, freezer, entry, "2026-12-12 09:00")
     assert seen == []
@@ -743,6 +758,7 @@ async def test_a_credited_call_out_is_never_in_the_hours_to_book(
     seen = reminders(hass)
     seed(hass_storage, **base_from(MONDAY))
     await setup(hass, freezer, "2026-12-11 09:00")
+    await monday_work(hass)
     await call(
         hass,
         "add_absence",
@@ -768,8 +784,8 @@ async def test_a_credited_call_out_is_never_in_the_hours_to_book(
     await move_to(hass, freezer, f"{FRIDAY} 10:00")
 
     (reminder,) = seen
-    assert [d["datum"] for d in reminder.data["days"]] == []
-    assert reminder.data["recorded_h"] == 0.0
+    assert [d["datum"] for d in reminder.data["days"]] == [MONDAY]
+    assert reminder.data["recorded_h"] == 1.0
 
 
 async def test_work_on_a_day_with_no_target_is_in_the_total_to_book(
@@ -911,6 +927,7 @@ async def test_a_flex_friday_moves_the_reminder_to_thursday(
 ):
     seen = reminders(hass)
     await setup(hass, freezer, "2026-12-09 09:00")
+    await monday_work(hass)
     await call(hass, "add_absence", start_date=FRIDAY, end_date=FRIDAY, kind="gleittag")
 
     await move_to(hass, freezer, "2026-12-10 10:00")
@@ -925,6 +942,7 @@ async def test_an_unused_flex_day_has_no_report_no_row_and_no_missing_booking(
     seen = reminders(hass)
     seed(hass_storage, **base_from(MONDAY))
     await setup(hass, freezer, "2026-12-09 09:00")
+    await monday_work(hass)
     await call(
         hass,
         "add_absence",

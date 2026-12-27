@@ -1,4 +1,5 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -12,6 +13,7 @@ from custom_components.arbeitszeit.core.validation import (
     ValidationError,
     check_no_overlap,
     check_times,
+    overlapping,
     parse_hours,
     split_absence_days,
 )
@@ -190,3 +192,25 @@ def test_other_kinds_still_skip_free_days_when_the_kind_is_given():
     )
     assert bookable == [date(2027, 1, 11)]
     assert skipped == [date(2027, 1, 8), date(2027, 1, 9), date(2027, 1, 10)]
+
+
+@pytest.mark.parametrize(("seconds", "found"), [(15, 0), (60, 1)])
+def test_two_running_sessions_overlap_from_one_minute_on(seconds, found):
+    started = datetime(2026, 12, 7, 10, tzinfo=UTC)
+    running = Session("e", SessionKind.EINSATZ, started)
+    entered = Session("w", SessionKind.WORK, started - timedelta(hours=1))
+    now = started + timedelta(seconds=seconds)
+
+    assert len(overlapping([running], entered, "w", now)) == found
+
+
+def test_an_overlap_across_the_spring_clock_change_is_measured_in_real_time():
+    berlin = ZoneInfo("Europe/Berlin")
+
+    def at(hour, minute, second=0):
+        return datetime(2026, 3, 29, hour, minute, second, tzinfo=berlin)
+
+    other = Session("w", SessionKind.WORK, at(1, 0), at(3, 0, 20))
+    entered = Session("e", SessionKind.EINSATZ, at(1, 59, 50), at(3, 30))
+
+    assert overlapping([other], entered, None, at(4, 0)) == []

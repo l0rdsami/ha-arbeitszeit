@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 _EINSATZ_CUTOFF = time(22, 0)
 ZERO = timedelta(0)
+_MINUTE = timedelta(minutes=1)
 _WORKING_ABSENCES = (AbsenceKind.BUEROTAG, AbsenceKind.GLEITTAG)
 
 
@@ -64,7 +65,7 @@ def _overlap(
 
 
 def _minutes(span: timedelta) -> int:
-    return int(span / timedelta(minutes=1) + 0.5)
+    return int(span / _MINUTE + 0.5)
 
 
 class Ledger:
@@ -256,6 +257,8 @@ class Ledger:
         office = absence is AbsenceKind.BUEROTAG
         calls = self._counted_calls(day)
         alarms = [s.start for s, _ in calls if self._local_date(s.start) == day]
+        evening = [d for s, d in calls if self._local_date(s.start) < day]
+        before = self._work(day, min(alarms))[0] if alarms else ZERO
         return Workday(
             day=day,
             work=_minutes(self._work(day)[0]),
@@ -263,8 +266,9 @@ class Ledger:
             normal=target_minutes(day, self._schedules, frozenset(), None),
             free=day in self._holidays or (absence is not None and not office),
             office=office,
-            called=_minutes(sum((d for _, d in calls), ZERO)),
-            before=_minutes(self._work(day, min(alarms))[0]) if alarms else 0,
+            called=sum((d for _, d in calls), ZERO) / _MINUTE,
+            before=before / _MINUTE,
+            evening=sum(evening, ZERO) / _MINUTE,
         )
 
     def _workdays(self, monday: date) -> list[Workday]:
@@ -280,8 +284,12 @@ class Ledger:
     def entries(self, monday: date) -> list[Entry]:
         return joined(self._day_entries(monday))
 
+    def booking_day(self, monday: date) -> date | None:
+        day = balance_day(self._workdays(monday))
+        return None if day.free else day.day
+
     def shown_entries(self, monday: date) -> list[Entry]:
-        counted = monday >= week_start(self.start_date) and self.left(monday) > ZERO
+        counted = monday >= week_start(self.start_date) and self.left(monday) != ZERO
         if not counted or self.today < balance_day(self._workdays(monday)).day:
             return []
         return self.entries(monday)

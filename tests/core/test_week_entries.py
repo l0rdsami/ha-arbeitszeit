@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -19,6 +20,7 @@ from .test_ledger import (
     absence,
     einsatz,
     ledger,
+    local,
     work,
 )
 
@@ -34,6 +36,10 @@ def entries(sessions, **kw):
         (e.first, e.last, e.kind, e.minutes)
         for e in ledger(sessions, **kw).entries(MON)
     ]
+
+
+def of_wednesday(sessions):
+    return [e for e in entries(sessions) if e[0] == WED]
 
 
 def week(fri, *days):
@@ -153,8 +159,7 @@ def test_a_call_over_the_cut_off_belongs_to_both_days():
     sessions = [*week(420), einsatz(TUE, (21, 30), 23)]
 
     assert entries(sessions) == [
-        (MON, MON, "full", 420),
-        (TUE, TUE, "call", 420),
+        (MON, TUE, "full", 840),
         (WED, WED, "after", 360),
         (THU, THU, "full", 420),
         (FRI, FRI, "rest", 480),
@@ -290,3 +295,97 @@ def test_the_balance_entered_on_the_balance_day_takes_the_room():
     sessions = [*week(360), call]
 
     assert ledger(sessions).credited(call) == timedelta(hours=1)
+
+
+@pytest.mark.parametrize(
+    ("alarm", "wednesday"),
+    [
+        ((1, 0, 0, 6, 0, 0), 120),
+        ((1, 0, 0, 6, 0, 29), None),
+    ],
+)
+def test_the_five_hours_are_compared_exactly(alarm, wednesday):
+    call = replace(
+        einsatz(WED, 1, 6), end=local(WED, alarm[3]) + timedelta(seconds=alarm[5])
+    )
+
+    assert of_wednesday([minutes(WED, 430), call]) == (
+        [(WED, WED, "after", wednesday)] if wednesday else []
+    )
+
+
+def test_seconds_of_work_before_an_alarm_are_still_before_the_call():
+    early = replace(work(WED, 2, 3), end=local(WED, 2) + timedelta(seconds=20))
+    sessions = [early, einsatz(WED, 3, 4), work(WED, 8, 15)]
+
+    assert of_wednesday(sessions) == []
+
+
+@pytest.mark.parametrize(
+    ("before", "entered"), [(170, ("call", 170)), (360, ("call", 170))]
+)
+def test_a_night_call_caps_the_work_before_a_later_call(before, entered):
+    sessions = [
+        einsatz(TUE, (23, 50), 4, end_day=WED),
+        work(WED, 8, divmod(8 * 60 + before, 60)),
+        einsatz(WED, 14, 15),
+    ]
+
+    assert of_wednesday(sessions) == [(WED, WED, *entered)]
+
+
+@pytest.mark.parametrize(
+    ("before", "entered"),
+    [
+        (404, ("call", 404)),
+        (405, ("full", 420)),
+        (435, ("full", 420)),
+        (436, ("call", 436)),
+    ],
+)
+def test_work_before_a_call_close_to_the_target_is_a_full_day(before, entered):
+    sessions = [minutes(WED, before), einsatz(WED, (20, 30), (21, 30))]
+
+    assert of_wednesday(sessions) == [(WED, WED, *entered)]
+
+
+def test_a_full_day_before_an_evening_call_joins_the_others():
+    sessions = [*week(355, (THU, 425)), einsatz(THU, (20, 30), (23, 30))]
+
+    assert entries(sessions)[0][:3] == (MON, THU, "full")
+
+
+@pytest.mark.parametrize(("before", "shown"), [(4, False), (5, True)])
+def test_nothing_under_five_minutes_is_suggested_for_a_day(before, shown):
+    sessions = [minutes(WED, before), einsatz(WED, 14, 15)]
+
+    assert bool(of_wednesday(sessions)) is shown
+
+
+@pytest.mark.parametrize(("friday", "shown"), [(4, False), (5, True)])
+def test_nothing_under_five_minutes_is_listed_for_the_balance(friday, shown):
+    sessions = [minutes(MON, 420), minutes(FRI, friday)]
+
+    assert ((FRI, FRI, "rest", friday) in entries(sessions)) is shown
+
+
+def test_the_entries_stay_for_a_week_booked_too_high():
+    figures = ledger(week(420), bookings=[Booking(date=MON, minutes=2200)])
+
+    assert figures.shown_entries(MON)
+
+
+@pytest.mark.parametrize(
+    ("absences", "day"),
+    [
+        ([], FRI),
+        ([(FRI, AbsenceKind.BUEROTAG)], FRI),
+        ([(FRI, AbsenceKind.GLEITTAG)], THU),
+        ([(d, AbsenceKind.BUEROTAG) for d in (MON, TUE, WED, THU, FRI)], FRI),
+        ([(d, AbsenceKind.URLAUB) for d in (MON, TUE, WED, THU, FRI)], None),
+    ],
+)
+def test_the_day_to_book_on_is_the_balance_day(absences, day):
+    figures = ledger([], absences=[absence(d, k) for d, k in absences])
+
+    assert figures.booking_day(MON) == day

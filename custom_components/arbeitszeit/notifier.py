@@ -71,10 +71,19 @@ def _open_week_button() -> dict[str, str]:
     return _button("URI", "Öffnen", uri=BOOKING_URI)
 
 
-def _week_part(week: dict[str, Any]) -> str:
+def _week_part(week: dict[str, Any], sent: str) -> str:
     booked = week["booked_h"]
     shown = "" if booked is None else round(booked * 60)
-    return f"{week['week_start']}/{round(week['recorded_h'] * 60)}/{shown}"
+    return f"{week['week_start']}/{sent}/{shown}"
+
+
+def _sent_week(parts: list[str]) -> str:
+    named = parts[0].split("/")[1]
+    if "W" in named:
+        return named
+    newest = max(date.fromisoformat(part.split("/")[0]) for part in parts)
+    year, week, _ = newest.isocalendar()
+    return f"{year}-W{week:02d}"
 
 
 def _week_item(part: str, ledger: Ledger) -> dict[str, Any]:
@@ -380,10 +389,10 @@ class Notifier:
 
     def _remind(self, data: Any) -> None:
         weeks = ",".join(
-            _week_part(w) for w in (data, data["before"]) if w and w["open_h"] > 0
+            _week_part(w, data["week"])
+            for w in (data, data["before"])
+            if w and w["open_h"] > 0
         )
-        if not (weeks or data["forms"] or data["credits"]):
-            return
         booked = _button(f"{LIVE_PREFIX}{WEEK_PREFIX}{weeks}", "Woche gebucht")
         self._push(
             "reminder",
@@ -397,8 +406,12 @@ class Notifier:
 
     async def _book_weeks(self, weeks: str) -> None:
         try:
+            parts = weeks.split(",")
+            newest = self.runtime.data.reports and self.runtime.data.reports.reminder
+            older = bool(newest) and _sent_week(parts) < newest
+            tag = f"{REMINDER_TAG}_alt" if older else REMINDER_TAG
             ledger = self.runtime.ledger(dt_util.now())
-            items = [_week_item(part, ledger) for part in weeks.split(",")]
+            items = [_week_item(part, ledger) for part in parts]
             clashes = await self.runtime.save_weeks(items)
         except ValueError, ServiceValidationError:
             self._refuse()
@@ -407,12 +420,13 @@ class Notifier:
             _LOGGER.warning("Could not save the booked week")
             return
         if not clashes:
-            self._clear_tag(REMINDER_TAG)
+            if not older:
+                self._clear_tag(REMINDER_TAG)
             return
         self._push(
             "week refused",
             "Nicht übernommen: " + " ".join(map(report_texts.clash, clashes)),
-            REMINDER_TAG,
+            tag,
             [_open_week_button()],
         )
 
