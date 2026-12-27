@@ -591,6 +591,7 @@ class Engine:
         for effect in held:
             self._emit(effect)
         self.runtime.refresh()
+        self._evaluate(dt_util.utcnow())
 
     def checkpoint(self) -> StoreData:
         return replace(self.data)

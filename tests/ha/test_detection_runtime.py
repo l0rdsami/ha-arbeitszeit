@@ -11,7 +11,7 @@ from ._detect import (
     span,
     utc,
 )
-from ._helpers import state
+from ._helpers import call, state
 from ._store_data import stored
 
 
@@ -158,3 +158,38 @@ async def test_a_short_desk_dropout_recomputes_and_saves_nothing(
 
     assert figures == []
     assert hass_storage["arbeitszeit.data"] is before
+
+
+async def test_a_break_right_after_a_start_by_hand_begins_with_the_start(
+    hass, hass_storage, freezer
+):
+    await setup_detection(hass, freezer, now="2026-12-07 07:50:00", presence="on")
+    await run_to(hass, freezer, "2026-12-07 07:56:02", step=2)
+    await call(hass, "start")
+
+    await at(hass, freezer, "08:30", power="160.0")
+    await run_to(hass, freezer, "08:40")
+
+    (session,) = stored(hass_storage)
+    (pause,) = session["breaks"]
+    assert pause["start"] == utc("2026-12-07 07:56:02")
+
+
+async def test_the_private_pc_ends_a_session_from_the_moment_of_the_start_by_hand(
+    hass, hass_storage, freezer
+):
+    await setup_detection(
+        hass,
+        freezer,
+        now="2026-12-07 07:50:00",
+        presence="on",
+        pc_online="on",
+        pc_agent="on",
+        power="300.0",
+    )
+    await run_to(hass, freezer, "2026-12-07 07:56:02", step=2)
+    await call(hass, "start", start_time="2026-12-07T07:50:00+01:00")
+    await run_to(hass, freezer, "2026-12-07 07:58:00", step=2)
+
+    (session,) = stored(hass_storage)
+    assert session["end"] == utc("2026-12-07 07:56:02")
