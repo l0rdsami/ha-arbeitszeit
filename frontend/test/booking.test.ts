@@ -327,6 +327,17 @@ describe("two totals changed elsewhere", () => {
       ]);
     },
   );
+  it("stays open when both stored totals are taken after another try", async () => {
+    const { el } = await clashes();
+    await choose(el, THIS, "keep-mine");
+    await press(el, "[data-action=save]");
+    await choose(el, THIS, "take-stored");
+    await choose(el, LAST, "take-stored");
+    expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
+    expect((el.shadowRoot!.activeElement as HTMLElement).dataset.action).toBe(
+      "save",
+    );
+  });
   it("saves nothing when both stored totals are taken", async () => {
     const { el, hass } = await clashes();
     await choose(el, THIS, "take-stored");

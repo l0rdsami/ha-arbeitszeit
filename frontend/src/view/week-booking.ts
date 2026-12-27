@@ -81,6 +81,7 @@ export class WeekBooking extends FormElement {
         weeks,
       });
     });
+    this._keep = false;
     if (!saved) return this.emit("az-changed");
     if (answer.conflicts?.length) this._clashes = answer.conflicts;
     else this.emit("az-done", "Gespeichert");

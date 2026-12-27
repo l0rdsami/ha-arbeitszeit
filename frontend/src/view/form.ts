@@ -201,7 +201,7 @@ export abstract class FormElement extends LitElement {
   @state() protected _question?: Question;
   protected backTo = "[data-action=save]";
   private _sending = false;
-  private _keep = false;
+  protected _keep = false;
   createRenderRoot() {
     this.addEventListener("input", this._edited);
     this.addEventListener("change", this._edited);
