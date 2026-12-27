@@ -104,6 +104,53 @@ export const checkField = (
     />
     ${label}</label
   >`;
+export const selectField = (
+  name: string,
+  label: string,
+  options: Record<string, string>,
+  chosen: string,
+  set: (value: string) => void,
+) =>
+  html`<label class="field"
+    >${label}
+    <select
+      data-field=${name}
+      @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}
+    >
+      ${Object.entries(options).map(
+        ([value, text]) =>
+          html`<option value=${value} ?selected=${value === chosen}>
+            ${text}
+          </option>`,
+      )}
+    </select></label
+  >`;
+export const confirmButtons = (
+  action: string,
+  label: string,
+  act: () => unknown,
+  cancel: () => unknown,
+) =>
+  html`${button(`confirm-${action}`, label, act, "danger")}
+  ${button(`cancel-${action}`, "Nein", cancel)}`;
+export const clashBox = (
+  key: string,
+  words: unknown,
+  mine: string,
+  stored: string,
+  resolve: (mine: boolean) => unknown,
+) =>
+  html`<div class="conflict" role="alert" tabindex="-1" data-conflict=${key}>
+    <p>${words}</p>
+    <div class="actions">
+      ${button("keep-mine", `Meinen Wert speichern (${mine})`, () => resolve(true), "primary")}
+      ${button("take-stored", `${stored} übernehmen`, () => resolve(false))}
+    </div>
+  </div>`;
+export const durationLine = (hours: string | null) =>
+  hours === null
+    ? nothing
+    : html`<p class="meta" data-duration>Dauer ${hours} h</p>`;
 export const errorBox = (message?: string) =>
   message
     ? html`<div class="error" data-error role="alert">${message}</div>`
@@ -140,6 +187,7 @@ export abstract class FormElement extends LitElement {
   @state() protected _question?: Question;
   protected backTo = "[data-action=save]";
   private _sending = false;
+  private _keep = false;
   createRenderRoot() {
     this.addEventListener("input", this._edited);
     this.addEventListener("change", this._edited);
@@ -230,6 +278,41 @@ export abstract class FormElement extends LitElement {
         ${cancel}
       </div>
     </div>`;
+  }
+  protected renderForm(
+    save: () => unknown,
+    cancel: () => unknown,
+    fields: unknown,
+    { label = "", clashes = nothing as unknown, end = nothing as unknown } = {},
+  ) {
+    return html`<form
+      class="editor"
+      aria-label=${label || nothing}
+      @submit=${(e: Event) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      ${fields} ${errorBox(this._error)} ${this.renderQuestion()} ${clashes}
+      <div class="actions" ?hidden=${!!this._question}>
+        <button type="submit" class="primary" data-action="save">
+          Speichern
+        </button>
+        ${button("cancel", "Abbrechen", cancel)} ${end}
+      </div>
+    </form>`;
+  }
+  protected async settle(
+    mine: boolean,
+    next: string | undefined,
+    save: () => unknown,
+  ) {
+    if (!mine) this.emit("az-changed");
+    this._keep ||= mine;
+    if (next) return this.focusOn(`[data-conflict="${next}"]`);
+    if (!this._keep) return this.focusOn("[data-action=save]");
+    this._keep = false;
+    await save();
   }
   get dirty(): boolean {
     return false;

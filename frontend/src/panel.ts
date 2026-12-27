@@ -19,7 +19,7 @@ import type {
   Planned,
   WeekData,
 } from "./types";
-import { button, errorBox } from "./view/form";
+import { button, confirmButtons, errorBox } from "./view/form";
 import { ABSENCE } from "./view/labels";
 import "./view/open-calls";
 import "./view/status-bar";
@@ -256,8 +256,12 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
         ></arbeitszeit-confirm-call>
         ${
           this._deleting === q.session_id
-            ? html`${button("confirm-delete", "Wirklich löschen", () => this._deleteCall(q), "danger")}
-              ${button("cancel-delete", "Nein", () => this._askDelete(q.session_id, false))}`
+            ? confirmButtons(
+                "delete",
+                "Wirklich löschen",
+                () => this._deleteCall(q),
+                () => this._askDelete(q.session_id, false),
+              )
             : button(
                 "delete-einsatz",
                 "Löschen",
