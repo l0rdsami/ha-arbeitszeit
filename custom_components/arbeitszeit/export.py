@@ -2,7 +2,6 @@ import csv
 import io
 import re
 import uuid
-from calendar import monthrange
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -13,7 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .core.schedule import week_start
+from .core.schedule import month_span, week_start
 from .core.validation import ValidationError
 from .texts import ABSENCE_LABELS, WEEKDAYS
 
@@ -53,21 +52,14 @@ HEADER = (
 
 
 def period_range(period: str, today: date) -> tuple[date, date]:
-    week = week_start(today)
-    month = today.replace(day=1)
-    last_month = month - timedelta(days=1)
-    match period:
-        case "this_week":
-            return week, week + timedelta(days=6)
-        case "last_week":
-            return week - timedelta(days=7), week - timedelta(days=1)
-        case "this_month":
-            return month, month.replace(day=monthrange(month.year, month.month)[1])
-        case "last_month":
-            return last_month.replace(day=1), last_month
-        case "this_year":
-            return date(today.year, 1, 1), date(today.year, 12, 31)
-    return date(today.year - 1, 1, 1), date(today.year - 1, 12, 31)
+    back = int(period.startswith("last_"))
+    if period.endswith("_week"):
+        monday = week_start(today) - timedelta(weeks=back)
+        return monday, monday + timedelta(days=6)
+    if period.endswith("_month"):
+        return month_span(today.replace(day=1) - timedelta(days=back))
+    year = today.year - back
+    return date(year, 1, 1), date(year, 12, 31)
 
 
 def _hours(value: timedelta | None) -> str:
