@@ -120,6 +120,16 @@ export const longTime = (hours: string | null) =>
 type Question = { next: () => unknown } & (
   { long: string } | { sessions: Overlap[] }
 );
+const opened = new WeakMap<Element, number>();
+let rendered = 0;
+export function markNext(root: Node) {
+  const open = [...(root as ParentNode).querySelectorAll(".conflict")];
+  rendered++;
+  for (const c of open) if (!opened.has(c)) opened.set(c, rendered);
+  const last = Math.max(...open.map((c) => opened.get(c)!));
+  const next = open.find((c) => opened.get(c) === last);
+  for (const c of open) c.toggleAttribute("data-next", c === next);
+}
 const named = (s: Overlap) =>
   `${KIND[s.kind]} ${s.start_time}–${s.end_time ?? "läuft"}`;
 export abstract class FormElement extends LitElement {
@@ -138,6 +148,9 @@ export abstract class FormElement extends LitElement {
     this.addEventListener("input", this._edited);
     this.addEventListener("change", this._edited);
     return this;
+  }
+  updated() {
+    markNext(this.getRootNode());
   }
   private _edited = () => {
     this._error = undefined;

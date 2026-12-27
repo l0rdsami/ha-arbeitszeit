@@ -3,6 +3,7 @@ import "../src/main";
 import type { Booking, Hass, WeekData } from "../src/types";
 import {
   WEEK,
+  coloured,
   day,
   fakeHass,
   press,
@@ -103,10 +104,16 @@ describe("the booked line of the week", () => {
       );
     },
   );
-  it("is there for a week without hours", async () => {
-    const { el } = await mount(weekWith(total({ recorded_h: 0 })));
-    expect(t(line(el)).trim()).toBe("0:00 h gearbeitet · alles gebucht");
-  });
+  it.each([
+    [null, "Nichts zu buchen"],
+    [2, "0:00 h gearbeitet · gebucht 2:00 · 2:00 h zu viel"],
+  ])(
+    "says of a week without hours and %s h booked: %s",
+    async (booked_h, words) => {
+      const { el } = await mount(weekWith(total({ recorded_h: 0, booked_h })));
+      expect(t(line(el)).trim()).toBe(words);
+    },
+  );
 });
 describe("the week booking form", () => {
   it("is closed until the button is pressed", async () => {
@@ -277,6 +284,59 @@ describe("saving the week", () => {
     expect(sent(hass)[0].weeks).toEqual([
       { date: THIS, hours: "31:40", shown: null },
     ]);
+  });
+});
+describe("two totals changed elsewhere", () => {
+  const both = {
+    [TYPE]: {
+      conflicts: [
+        { date: THIS, stored: 450 },
+        { date: LAST, stored: 600 },
+      ],
+    },
+  };
+  async function clashes() {
+    const made = await open(total({ before: open_last() }), both);
+    await press(made.el, take(LAST));
+    await typeInto(made.el, THIS, "31:00");
+    await press(made.el, "[data-action=save]");
+    made.hass.callWS.mockClear();
+    return made;
+  }
+  const choose = (el: Panel, week: string, action: string) =>
+    press(el, `[data-conflict="${week}"] [data-action=${action}]`);
+  it.each([
+    [THIS, "keep-mine", LAST, "take-stored"],
+    [LAST, "take-stored", THIS, "keep-mine"],
+  ])(
+    "saves the kept one after %s %s and %s %s",
+    async (first, one, second, two) => {
+      const { el, hass } = await clashes();
+      await choose(el, first, one);
+      expect(sent(hass)).toEqual([]);
+      expect(
+        (el.shadowRoot!.activeElement as HTMLElement).dataset.conflict,
+      ).toBe(second);
+      await choose(el, second, two);
+      expect(sent(hass).map((m) => m.weeks)).toEqual([
+        [{ date: THIS, hours: "31:00", shown: 450 }],
+      ]);
+    },
+  );
+  it("saves nothing when both stored totals are taken", async () => {
+    const { el, hass } = await clashes();
+    await choose(el, THIS, "take-stored");
+    await choose(el, LAST, "take-stored");
+    expect(sent(hass)).toEqual([]);
+    expect((el.shadowRoot!.activeElement as HTMLElement).dataset.action).toBe(
+      "save",
+    );
+  });
+  it("has one coloured button, on the total answered next", async () => {
+    const { el } = await clashes();
+    expect(coloured(el).map(t)).toEqual([expect.stringContaining("(31:00)")]);
+    await choose(el, THIS, "keep-mine");
+    expect(coloured(el).map(t)).toEqual([expect.stringContaining("(30:00)")]);
   });
 });
 describe("filling a field while another week is loading", () => {

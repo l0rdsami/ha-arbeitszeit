@@ -42,6 +42,7 @@ export class WeekBooking extends FormElement {
   declare private _fields: Field[];
   declare private _clashes: Clash[];
   private _typed = false;
+  private _keep = false;
   constructor() {
     super();
     this._fields = [];
@@ -91,6 +92,7 @@ export class WeekBooking extends FormElement {
         weeks,
       });
     });
+    this._keep = false;
     if (!saved) return this.emit("az-changed");
     if (answer.conflicts?.length) this._clashes = answer.conflicts;
     else this.emit("az-done", "Gespeichert");
@@ -103,13 +105,22 @@ export class WeekBooking extends FormElement {
     );
     this._clashes = this._clashes.filter((c) => c !== clash);
     if (!mine) this.emit("az-changed");
-    else if (!this._clashes.length) await this._save();
+    this._keep ||= mine;
+    if (this._clashes.length)
+      return this.focusOn(`[data-conflict="${this._clashes[0].date}"]`);
+    if (!this._keep) return this.focusOn("[data-action=save]");
+    await this._save();
   }
   private _renderClash(clash: Clash) {
     const typed = this._fields.find((f) => f.week === clash.date)!.value.trim();
     const mine = typed === "" ? null : hourMinutes(typed);
     const stored = named(clash.stored);
-    return html`<div class="conflict" role="alert" data-conflict=${clash.date}>
+    return html`<div
+      class="conflict"
+      role="alert"
+      tabindex="-1"
+      data-conflict=${clash.date}
+    >
       <p>
         Die Buchung der Woche ab ${formatDay(clash.date)} wurde inzwischen auf
         ${stored} geändert.

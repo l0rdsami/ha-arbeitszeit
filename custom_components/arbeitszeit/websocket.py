@@ -85,6 +85,11 @@ async def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     return {**runtime.week_view(day), **_state(runtime)}
 
 
+@_command({vol.Required("type"): "arbeitszeit/overview"})
+async def ws_overview(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+    return runtime.overview()
+
+
 @_command(
     {
         vol.Required("type"): "arbeitszeit/overlaps",
@@ -155,6 +160,19 @@ async def ws_answer_question(hass: HomeAssistant, runtime: Runtime, msg: dict) -
         return ("save_failed", "Die Antwort konnte nicht gespeichert werden.")
     if not answered:
         return ("not_found", "Diese Frage ist nicht mehr offen.")
+    return {}
+
+
+@_command(
+    {
+        vol.Required("type"): "arbeitszeit/answer_gap",
+        vol.Required("session_id"): cv.string,
+        vol.Required("previous_id"): vol.Any(None, cv.string),
+        vol.Required("work"): cv.boolean,
+    }
+)
+async def ws_answer_gap(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+    await runtime.answer_gap(msg["previous_id"], msg["session_id"], msg["work"])
     return {}
 
 
@@ -267,10 +285,12 @@ def ws_subscribe(
 def async_register_commands(hass: HomeAssistant) -> None:
     for command in (
         ws_week,
+        ws_overview,
         ws_overlaps,
         ws_start_stop,
         ws_answer_break,
         ws_answer_question,
+        ws_answer_gap,
         ws_set_break,
         ws_save_session,
         ws_save_weeks,

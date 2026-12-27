@@ -53,6 +53,9 @@
     "mail_no_days_removed": "No day of this vacation mail can be booked: they are all weekends, holidays or free days. Earlier days of this invite were removed."
   },
   "exceptions": {
+    "gap_gone": {
+      "message": "The question is no longer open."
+    },
     "newer_data": {
       "message": "Stored data is from a newer version of Arbeitszeit. Update the integration; the file is left untouched."
     },

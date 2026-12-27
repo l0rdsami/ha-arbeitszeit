@@ -23,12 +23,14 @@ from .core.model import (
     Booking,
     Break,
     BreakStatus,
+    Gap,
     MailImport,
     ReportsSent,
     Schedule,
     Session,
     SessionKind,
     SessionSource,
+    StoreData,
     TrackerState,
 )
 from .core.schedule import holiday_names, scheduled_minutes, week_start
@@ -40,6 +42,7 @@ from .export import async_export
 from .holidays import async_fetch_year
 from .notifier import spawn_send
 from .report_texts import entry_line
+from .undo import undone
 from .texts import fill, translations
 
 if TYPE_CHECKING:
@@ -157,25 +160,34 @@ class Runtime:
         self.summary = self.summarise()
         async_dispatcher_send(self.hass, SIGNAL_UPDATED)
 
-    async def _commit(self, **changes: Any) -> None:
-        before = {name: getattr(self.data, name) for name in changes}
-        vars(self.data).update(changes)
+    async def _save(self, before: StoreData) -> None:
+        data, engine = self.data, self.engine
+        mine = replace(data)
         try:
             await self.store.async_save()
         except Exception as err:
-            vars(self.data).update(before)
-            raise _save_failed() from err
-        self.refresh()
-
-    async def _persist(self, mark: tuple[Any, ...]) -> None:
-        engine = self.engine
-        try:
-            await self.store.async_save()
-        except Exception as err:
-            engine.rollback(mark)
+            changed = any(v is not vars(mine)[k] for k, v in vars(data).items())
+            if changed:
+                before = undone(before, mine, replace(data), engine is not None)
+            touched = before.snapshot is not data.snapshot
+            vars(data).update(vars(before))
+            if engine is not None and touched:
+                engine.resume()
+            if changed:
+                self.store.schedule_save()
             self.refresh()
             raise _save_failed() from err
-        engine.release()
+
+    async def _commit(self, **changes: Any) -> None:
+        before = replace(self.data)
+        vars(self.data).update(changes)
+        await self._save(before)
+        self.refresh()
+
+    async def _persist(self, mark: StoreData) -> None:
+        held = self.engine.take_held()
+        await self._save(mark)
+        self.engine.release(held)
 
     async def run_action(
         self, act: Callable[[Engine], Any], accepted: Callable[[Any], bool] = bool
@@ -186,7 +198,7 @@ class Runtime:
         if accepted(result):
             await self._persist(mark)
         else:
-            engine.release()
+            engine.release(engine.take_held())
         return result
 
     def _created(self) -> date:
@@ -349,6 +361,57 @@ class Runtime:
             "since": self._clock(since),
         }
 
+    def open_gaps(self) -> list[Gap]:
+        snap = self.data.snapshot
+        if self.engine is None or snap is None:
+            return []
+        found = {s.id: s for s in self.data.sessions}
+        today = self.today.isoformat()
+        return [
+            g
+            for g in snap.gaps
+            if (new := found.get(g.new_id))
+            and new.start == g.back
+            and self._day_of(g.left) == today
+            and (
+                g.old_id is None
+                or (g.old_id in found and found[g.old_id].end == g.left)
+            )
+        ]
+
+    def gap_views(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "session_id": g.new_id,
+                "previous_id": g.old_id,
+                "from": self._clock(g.left),
+                "to": self._clock(g.back),
+            }
+            for g in self.open_gaps()
+        ]
+
+    @_translated
+    async def answer_gap(self, old_id: str | None, new_id: str, work: bool) -> None:
+        gap = next(
+            (g for g in self.open_gaps() if (g.old_id, g.new_id) == (old_id, new_id)),
+            None,
+        )
+        if gap is None:
+            raise ValidationError("gap_gone")
+        current, edited = self._session(new_id), None
+        if work:
+            sessions = self.data.sessions
+            check.check_no_overlap(sessions, SessionKind.EINSATZ, gap.left, gap.back)
+            edited = self._retimed(current, gap.left, None, None)
+        engine = self.engine
+        mark = engine.checkpoint()
+        engine.drop_gap(gap)
+        if edited and self._tracker_runs(current):
+            engine.edit_open(edited)
+        elif edited:
+            engine.put_session(edited)
+        await self._persist(mark)
+
     def running(self) -> dict[str, Any] | None:
         if (session := self._running_session()) is None:
             return None
@@ -406,6 +469,27 @@ class Runtime:
         last = week(previous)
         open_ = previous >= week_start(ledger.start_date) and last["open_h"] > 0
         return {**week(monday), "before": last if open_ else None}
+
+    def overview(self) -> dict[str, Any]:
+        ledger = self.ledger(dt_util.now())
+        calls = ledger.missing_calls()
+
+        def week(monday: date) -> dict[str, Any]:
+            worked, booked = ledger.week_booking(monday)
+            return {
+                "week_start": monday.isoformat(),
+                "worked_h": hours(worked),
+                "booked_h": hours(booked),
+                "open_h": hours(ledger.left(monday)),
+                "calls": calls[monday],
+                "off": ledger.off(monday),
+            }
+
+        return {
+            "today": ledger.today.isoformat(),
+            "start_date": ledger.start_date.isoformat(),
+            "weeks": [week(monday) for monday in ledger.weeks()],
+        }
 
     def week_view(self, any_day: date) -> dict[str, Any]:
         monday = week_start(any_day)
@@ -466,6 +550,7 @@ class Runtime:
             "planned": self._planned(),
             "pending_breaks": self.pending_breaks(),
             "question": self.open_question(),
+            "gaps": self.gap_views(),
         }
 
     @staticmethod

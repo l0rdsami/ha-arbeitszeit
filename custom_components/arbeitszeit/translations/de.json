@@ -53,6 +53,9 @@
     "mail_no_days_removed": "An keinem Tag der Urlaubsmail kann Urlaub gebucht werden: Es sind nur Wochenenden, Feiertage oder freie Tage. Frühere Tage dieser Einladung wurden entfernt."
   },
   "exceptions": {
+    "gap_gone": {
+      "message": "Die Frage ist nicht mehr offen."
+    },
     "newer_data": {
       "message": "Die gespeicherten Daten stammen von einer neueren Version von Arbeitszeit. Bitte die Integration aktualisieren; die Datei bleibt unverändert."
     },

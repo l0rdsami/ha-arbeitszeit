@@ -10,6 +10,7 @@ from .model import (
     EinsatzCall,
     EinsatzPhase,
     EinsatzSnapshot,
+    Gap,
     SessionKind,
     SessionSource,
     TrackerSnapshot,
@@ -106,6 +107,7 @@ class TrackerConfig:
     desk_return_debounce: timedelta = timedelta(minutes=2)
     check_every: timedelta = timedelta(hours=2)
     check_wait: timedelta = timedelta(hours=1)
+    laptop_after_desk: timedelta = timedelta(minutes=2)
 
 
 @dataclass(frozen=True)
@@ -319,6 +321,11 @@ class _Run:
         self.desk_due = _utc(snap.desk_due)
         self.open_session_source = snap.open_session_source
         self.last_at_desk = snap.last_at_desk
+        self.gaps = snap.gaps
+        self.desk_seen = snap.desk_seen
+        self.desk_left = _utc(snap.desk_left)
+        self.laptop_off = snap.laptop_off
+        self.laptop_on = _utc(snap.laptop_on)
         self.einsatz = replace(
             snap.einsatz,
             alarm_at=_utc(snap.einsatz.alarm_at),
@@ -436,7 +443,7 @@ class _Run:
                 self._close_work(self.asked_at, CloseReason.AUTO)
         elif name == TimerName.PC_DEBOUNCE:
             if self.has_session:
-                self._close_work(origin or deadline - cfg.pc_debounce, CloseReason.PC)
+                self._pc_took_over(origin or deadline - cfg.pc_debounce)
         elif name == TimerName.EINSATZ_CONFIRM:
             if self.einsatz.phase is EinsatzPhase.PENDING and not self.einsatz.unseen:
                 self.einsatz = replace(self.einsatz, phase=EinsatzPhase.ACTIVE)
@@ -458,6 +465,8 @@ class _Run:
         self.open_session_source = source
         self.desk_floor = start
         self.state = TrackerState.WORKING
+        self.laptop_on = None
+        self._back_at(start, sid)
         self.cancel_timer(TimerName.START_DEBOUNCE)
         self.emit(EventName.STARTED, session_id=sid, start=start)
 
@@ -484,6 +493,7 @@ class _Run:
         self, end: datetime, reason: CloseReason, *, rearm: bool = False
     ) -> None:
         start = self.open_session_start
+        unanswered = reason is CloseReason.AUTO and self.state is TrackerState.ASKING
         if (
             reason in KEPT_SHORT
             and self._kept_short()
@@ -496,6 +506,35 @@ class _Run:
         self.emit(EventName.STOPPED, session_id=sid, end=end, reason=reason.value)
         if rearm:
             self.rearm_required = True
+        if unanswered:
+            self._note_gap(sid, start, end)
+
+    def _note_gap(self, sid: str, start: datetime | None, end: datetime) -> None:
+        if start is None or end > start:
+            self.gaps = (*self.gaps, Gap(end, sid))
+        elif any(g.new_id == sid for g in self.gaps):
+            self.gaps = tuple(
+                Gap(g.left, g.old_id) if g.new_id == sid else g for g in self.gaps
+            )
+        else:
+            self.gaps = (*self.gaps, Gap(start))
+
+    def _back_at(self, start: datetime, sid: str) -> None:
+        today = self._local_day(start)
+        kept = []
+        for gap in self.gaps:
+            if self._local_day(gap.left) < today:
+                continue
+            if gap.back is not None:
+                kept.append(gap)
+            elif start - gap.left >= MIN_KEPT:
+                kept.append(replace(gap, back=start, new_id=sid))
+        self.gaps = tuple(kept)
+
+    def _pc_took_over(self, since: datetime) -> None:
+        if self.state is TrackerState.ASKING and since >= self.asked_at:
+            self._ask_about(self.away_since, since)
+        self._close_work(since, CloseReason.PC)
 
     def _go_away(
         self, cause: AwayCause, since: datetime, earliest: datetime | None = None
@@ -515,10 +554,37 @@ class _Run:
         self.last_at_desk = sig.at_desk
         self._end_due_hold(sig.at, absent_since=sig.desk_free_since)
         self.last_laptop_in_use = sig.laptop_in_use
+        self._watch_arrivals(sig)
         self._einsatz_signals(sig)
         self._zone_signals(sig)
         self._pc_signals(sig)
         self._session_signals(sig)
+
+    def _watch_arrivals(self, sig: Signals) -> None:
+        if sig.at_desk is not False:
+            self.desk_left = None
+        elif self.desk_seen:
+            self.desk_left = sig.desk_free_since or sig.at
+        if sig.desk_due is None:
+            self.desk_seen = sig.at_desk is True
+        if sig.laptop_in_use is not True:
+            self.laptop_on = None
+        elif self.laptop_off and self.state is TrackerState.IDLE:
+            self.laptop_on = sig.at
+        self.laptop_off = sig.laptop_in_use is False
+
+    def _walked_off(self, sig: Signals) -> datetime | None:
+        left, on = self.desk_left, self.laptop_on
+        if (
+            left is None
+            or on is None
+            or not left <= on <= sig.at <= left + self.cfg.laptop_after_desk
+            or sig.pc_active is not False
+            or self.rearm_required
+            or self.einsatz.phase is not EinsatzPhase.NONE
+        ):
+            return None
+        return on
 
     def _ripe(
         self,
@@ -672,9 +738,16 @@ class _Run:
         self.away_since = self.away_cause = self.asked_at = None
 
     def _return_during_question(self, at: datetime) -> None:
-        assert self.away_since is not None and self.open_session_id is not None
-        brk = Break(self.new_id(), self.away_since, at, BreakStatus.PENDING)
+        assert self.away_since is not None
         self.cancel_timer(TimerName.AUTO_STOP)
+        since = self.away_since
+        self._back_to_work()
+        self.emit(EventName.RESUMED)
+        self._ask_about(since, at)
+
+    def _ask_about(self, since: datetime, until: datetime) -> None:
+        assert self.open_session_id is not None
+        brk = Break(self.new_id(), since, until, BreakStatus.PENDING)
         for older in self.pending_breaks:
             self.effects.append(SetBreakStatus(older, BreakStatus.KEPT))
             self.emit(
@@ -685,8 +758,6 @@ class _Run:
         self.effects.append(AddBreak(self.open_session_id, brk))
         self.pending_breaks.append(brk.id)
         self.break_sessions[brk.id] = self.open_session_id
-        self._back_to_work()
-        self.emit(EventName.RESUMED)
         self.emit(
             EventName.BREAK_QUESTION, break_id=brk.id, start=brk.start, end=brk.end
         )
@@ -708,6 +779,10 @@ class _Run:
             self.set_timer(
                 TimerName.START_DEBOUNCE, sig.at + self.cfg.start_debounce, sig.at
             )
+        if on := self._walked_off(sig):
+            self._open_work(on, SessionSource.DETECTED)
+            self._go_away(AwayCause.DESK, self.open_session_start)
+            self.fire_due(sig.at, skip=READING_TIMERS)
 
     def _stale(self, act: UserAction) -> bool:
         kind, sid = act.kind, act.session_id

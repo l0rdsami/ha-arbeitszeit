@@ -139,6 +139,14 @@ class OfficeZoneSnapshot:
 
 
 @dataclass(frozen=True)
+class Gap:
+    left: datetime
+    old_id: str | None = None
+    back: datetime | None = None
+    new_id: str | None = None
+
+
+@dataclass(frozen=True)
 class TrackerSnapshot:
     state: TrackerState = TrackerState.IDLE
     open_session_id: str | None = None
@@ -161,6 +169,11 @@ class TrackerSnapshot:
     desk_due: datetime | None = None
     open_session_source: SessionSource | None = None
     last_at_desk: bool | None = None
+    gaps: tuple[Gap, ...] = ()
+    desk_seen: bool = False
+    desk_left: datetime | None = None
+    laptop_off: bool = False
+    laptop_on: datetime | None = None
 
 
 @dataclass(frozen=True)

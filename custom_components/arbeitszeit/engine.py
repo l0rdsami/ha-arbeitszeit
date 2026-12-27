@@ -48,9 +48,11 @@ from .core.model import (
     DetectionLogEntry,
     Discarded,
     EinsatzPhase,
+    Gap,
     Session,
     SessionKind,
     SessionSource,
+    StoreData,
     TrackerSnapshot,
     TrackerState,
 )
@@ -242,7 +244,13 @@ class Engine:
     async def async_start(self) -> None:
         self.calib, self.learner = await self._learner_store.async_load()
         now = dt_util.utcnow()
-        self.snapshot = self.data.snapshot or TrackerSnapshot()
+        self.snapshot = replace(
+            self.data.snapshot or TrackerSnapshot(),
+            desk_seen=False,
+            desk_left=None,
+            laptop_off=False,
+            laptop_on=None,
+        )
         self._reconcile()
         result = tracker.restore(
             self.snapshot,
@@ -547,6 +555,10 @@ class Engine:
         self._action(kind, break_id=break_id)
         return True
 
+    def drop_gap(self, gap: Gap) -> None:
+        gaps = tuple(g for g in self.snapshot.gaps if g != gap)
+        self.snapshot = self.data.snapshot = replace(self.snapshot, gaps=gaps)
+
     def edit_open(self, edited: Session) -> None:
         sessions = [edited if s.id == edited.id else s for s in self.data.sessions]
         self.data.sessions = sessions
@@ -570,21 +582,25 @@ class Engine:
             einsatz = replace(snap.einsatz, cut_at=cut)
             self.snapshot = self.data.snapshot = replace(snap, einsatz=einsatz)
 
-    def release(self) -> None:
+    def take_held(self) -> list[tracker.Emit]:
         held, self._held = self._held, []
+        return held
+
+    def release(self, held: list[tracker.Emit]) -> None:
         for effect in held:
             self._emit(effect)
         self.runtime.refresh()
 
-    MARKED = ("sessions", "detection_log", "absences", "last_discard")
+    def checkpoint(self) -> StoreData:
+        return replace(self.data)
 
-    def checkpoint(self) -> tuple[Any, ...]:
-        return (self.snapshot, *(getattr(self.data, n) for n in self.MARKED))
+    def rollback(self, mark: StoreData) -> None:
+        vars(self.data).update(vars(mark))
+        self.take_held()
+        self.resume()
 
-    def rollback(self, mark: tuple[Any, ...]) -> None:
-        self.snapshot = self.data.snapshot = mark[0]
-        vars(self.data).update(zip(self.MARKED, mark[1:], strict=True))
-        self._held.clear()
+    def resume(self) -> None:
+        self.snapshot = self.data.snapshot or TrackerSnapshot()
         self._clear_timers()
         for name, deadline in self.snapshot.timers.items():
             self._set_timer(name, deadline)
