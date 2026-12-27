@@ -1,3 +1,4 @@
+import { property, state } from "lit/decorators.js";
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import {
@@ -35,30 +36,15 @@ import "./confirm-call";
 import { DELETED } from "./labels";
 const alarmEnds = (s: SessionView) => s.ends_with_alarm && !s.alarm_unanswered;
 export class SessionEditor extends FormElement {
-  static properties = {
-    ...FormElement.properties,
-    session: { attribute: false },
-    crediting: { attribute: false },
-    today: { attribute: false },
-    _draft: { state: true },
-    _confirming: { state: true },
-    _clashes: { state: true },
-  };
-  declare session: SessionView;
-  declare crediting: boolean;
-  declare today: string;
-  declare private _draft: Draft;
-  declare private _confirming: boolean;
-  declare private _clashes: Clash[];
+  @property({ attribute: false }) session!: SessionView;
+  @property({ attribute: false }) crediting!: boolean;
+  @property({ attribute: false }) today!: string;
+  @state() private _draft: Draft = {};
+  @state() private _confirming = false;
+  @state() private _clashes: Clash[] = [];
   private _opened?: SessionView;
   private _rebased: Record<string, unknown> = {};
   private _keep = false;
-  constructor() {
-    super();
-    this._draft = {};
-    this._confirming = false;
-    this._clashes = [];
-  }
   willUpdate() {
     if (this.dirty || this._clashes.length) return;
     this._opened = this.session;

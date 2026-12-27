@@ -1,3 +1,4 @@
+import { property, state } from "lit/decorators.js";
 import { LitElement, css } from "lit";
 import { errorMessage } from "../logic/edit";
 import type { Hass } from "../types";
@@ -44,16 +45,10 @@ export const pageStyles = css`
   }
 `;
 export abstract class ArbeitszeitPage<Data> extends LitElement {
-  static properties = {
-    hass: { attribute: false },
-    _data: { state: true },
-    _error: { state: true },
-    _actionError: { state: true },
-  };
-  declare hass?: Hass;
-  declare protected _data?: Data;
-  declare protected _error?: string;
-  declare protected _actionError?: string;
+  @property({ attribute: false }) hass?: Hass;
+  @state() protected _data?: Data;
+  @state() protected _error?: string;
+  @state() protected _actionError?: string;
   private _unsubscribe?: () => void;
   private _subscribing = false;
   private _timer?: ReturnType<typeof setInterval>;

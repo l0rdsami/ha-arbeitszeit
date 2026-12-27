@@ -1,3 +1,4 @@
+import { property, state } from "lit/decorators.js";
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import { endDate, parseTime, duration } from "../logic/edit";
@@ -29,33 +30,14 @@ interface Entry {
   force?: boolean;
 }
 export class DayEntry extends FormElement {
-  static properties = {
-    ...FormElement.properties,
-    day: { attribute: false },
-    today: { attribute: false },
-    _open: { state: true },
-    _kind: { state: true },
-    _entry: { state: true },
-    _removing: { state: true },
-    _ranging: { state: true },
-    _conflicted: { state: true },
-  };
-  declare day: DayView;
-  declare today: string;
-  declare private _open: boolean;
-  declare private _kind?: Kind;
-  declare private _entry: Entry;
-  declare private _removing: boolean;
-  declare private _ranging: boolean;
-  declare private _conflicted: boolean;
-  constructor() {
-    super();
-    this._open = false;
-    this._entry = {};
-    this._removing = false;
-    this._ranging = false;
-    this._conflicted = false;
-  }
+  @property({ attribute: false }) day!: DayView;
+  @property({ attribute: false }) today!: string;
+  @state() private _open = false;
+  @state() private _kind?: Kind;
+  @state() private _entry: Entry = {};
+  @state() private _removing = false;
+  @state() private _ranging = false;
+  @state() private _conflicted = false;
   get dirty() {
     return Object.keys(this._entry).length > 0;
   }

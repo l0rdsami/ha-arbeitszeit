@@ -1,17 +1,12 @@
+import { property } from "lit/decorators.js";
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import { FormElement, button, errorBox } from "./form";
 
 export class ConfirmCall extends FormElement {
-  static properties = {
-    ...FormElement.properties,
-    session: { attribute: false },
-    label: {},
-    cls: {},
-  };
-  declare session: string;
-  declare label: string;
-  declare cls?: string;
+  @property({ attribute: false }) session!: string;
+  @property() label!: string;
+  @property() cls?: string;
   protected backTo = "[data-action=confirm-einsatz]";
   private _confirm() {
     const query = { session_id: this.session, confirm: true };

@@ -1,3 +1,4 @@
+import { property, state } from "lit/decorators.js";
 import { LitElement, html, nothing } from "lit";
 import {
   errorMessage,
@@ -133,15 +134,10 @@ export function markNext(root: Node) {
 const named = (s: Overlap) =>
   `${KIND[s.kind]} ${s.start_time}–${s.end_time ?? "läuft"}`;
 export abstract class FormElement extends LitElement {
-  static properties = {
-    hass: { attribute: false },
-    _error: { state: true },
-    _question: { state: true },
-  };
-  declare hass?: Hass;
-  declare protected _error?: string;
-  declare protected _errorKey?: string;
-  declare protected _question?: Question;
+  @property({ attribute: false }) hass?: Hass;
+  @state() protected _error?: string;
+  protected _errorKey?: string;
+  @state() protected _question?: Question;
   protected backTo = "[data-action=save]";
   private _sending = false;
   createRenderRoot() {

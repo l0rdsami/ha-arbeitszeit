@@ -1,3 +1,4 @@
+import { state } from "lit/decorators.js";
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import { FormElement, button, errorBox, textField } from "./form";
@@ -16,15 +17,7 @@ interface Fields {
   to?: string;
 }
 export class WeekMenu extends FormElement {
-  static properties = {
-    ...FormElement.properties,
-    _fields: { state: true },
-  };
-  declare private _fields: Fields;
-  constructor() {
-    super();
-    this._fields = {};
-  }
+  @state() private _fields: Fields = {};
   private _set(change: Fields) {
     this._fields = { ...this._fields, ...change };
   }

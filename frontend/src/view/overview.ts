@@ -1,3 +1,4 @@
+import { state } from "lit/decorators.js";
 import { css, html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ArbeitszeitPage, pageStyles } from "./base";
@@ -29,15 +30,7 @@ function grouped<T>(items: T[], key: (item: T) => string): [string, T[]][] {
 }
 
 export class ArbeitszeitOverview extends ArbeitszeitPage<OverviewData> {
-  static properties = {
-    ...ArbeitszeitPage.properties,
-    _older: { state: true },
-  };
-  declare private _older: boolean;
-  constructor() {
-    super();
-    this._older = false;
-  }
+  @state() private _older = false;
   protected message() {
     return { type: "arbeitszeit/overview" };
   }

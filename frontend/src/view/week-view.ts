@@ -1,3 +1,4 @@
+import { state } from "lit/decorators.js";
 import { html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ArbeitszeitPage, pageStyles } from "./base";
@@ -21,25 +22,14 @@ import { viewStyles } from "./styles";
 import "./week-booking";
 import "./week-menu";
 export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
-  static properties = {
-    ...ArbeitszeitPage.properties,
-    _openDay: { state: true },
-    _openSession: { state: true },
-    _menu: { state: true },
-    _message: { state: true },
-    _where: { state: true },
-    _gone: { state: true },
-    _booking: { state: true },
-    _allWeeks: { state: true },
-  };
-  declare private _openDay?: string | null;
-  declare private _openSession?: string;
-  declare private _menu: boolean;
-  declare private _message: string;
-  declare private _where: "top" | "day";
-  declare private _gone: boolean;
-  declare private _booking: boolean;
-  declare private _allWeeks: boolean;
+  @state() private _openDay?: string | null;
+  @state() private _openSession?: string;
+  @state() private _menu = false;
+  @state() private _message = "";
+  @state() private _where: "top" | "day" = "day";
+  @state() private _gone = false;
+  @state() private _booking = false;
+  @state() private _allWeeks = false;
   private _weekStart?: string;
   private _target?: { start: string; day?: string } | { offset: number };
   private _wanted?: string;
@@ -47,12 +37,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
   private _reveal = false;
   constructor() {
     super();
-    this._message = "";
-    this._where = "day";
-    this._gone = false;
-    this._menu = false;
-    this._booking = false;
-    this._allWeeks = false;
     this._readLinks();
   }
   connectedCallback() {

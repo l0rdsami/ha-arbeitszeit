@@ -1,3 +1,4 @@
+import { property, state } from "lit/decorators.js";
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import { hourMinutes } from "../logic/edit";
@@ -32,22 +33,11 @@ const field = (name: string, total: WeekTotal): Field => ({
   entries: total.entries,
 });
 export class WeekBooking extends FormElement {
-  static properties = {
-    ...FormElement.properties,
-    booking: { attribute: false },
-    _fields: { state: true },
-    _clashes: { state: true },
-  };
-  declare booking: Booking;
-  declare private _fields: Field[];
-  declare private _clashes: Clash[];
+  @property({ attribute: false }) booking!: Booking;
+  @state() private _fields: Field[] = [];
+  @state() private _clashes: Clash[] = [];
   private _typed = false;
   private _keep = false;
-  constructor() {
-    super();
-    this._fields = [];
-    this._clashes = [];
-  }
   get dirty() {
     return this._typed;
   }

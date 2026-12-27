@@ -1,3 +1,4 @@
+import { property, state } from "lit/decorators.js";
 import "./view/confirm-call";
 import { css, html, nothing } from "lit";
 import {
@@ -34,26 +35,14 @@ function ancestors(node: Node): Element[] {
 }
 
 export class ArbeitszeitPanel extends ArbeitszeitView {
-  static properties = {
-    ...ArbeitszeitView.properties,
-    narrow: { type: Boolean, reflect: true },
-    _deleting: { state: true },
-    _screen: { state: true },
-    _list: { state: true },
-  };
-  declare private _screen: Screen;
-  declare private _list?: OverviewData;
+  @state() private _screen: Screen = "week";
+  @state() private _list?: OverviewData;
   private _home?: string;
   private _tapped?: string;
   private _scrolled: [Element, number][] = [];
-  declare narrow: boolean;
-  declare private _deleting?: string;
+  @property({ type: Boolean, reflect: true }) narrow = false;
+  @state() private _deleting?: string;
   private _barLock: BarLock = { until: 0 };
-  constructor() {
-    super();
-    this.narrow = false;
-    this._screen = "week";
-  }
   connectedCallback() {
     super.connectedCallback();
     window.addEventListener("popstate", this._sync);
