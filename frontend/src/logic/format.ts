@@ -34,24 +34,13 @@ export function formatHours(hours: number): string {
 }
 export const hoursUnit = (hours: number): string =>
   `${formatHours(hours)}\u00a0h`;
-export function weekdayShort(index: number): string {
-  return WEEKDAYS[index] ?? "";
+export function weekdayShort(iso: string): string {
+  return WEEKDAYS[weekdayIndex(iso)];
 }
 export function formatDay(iso: string, today?: string): string {
   const [year, month, day] = iso.split("-");
   const shown = today === undefined || year === today.slice(0, 4) ? "" : year;
   return `${day}.${month}.${shown}`;
-}
-function isoWeek(iso: string): number {
-  const [y, m, d] = iso.split("-").map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d));
-  const weekday = date.getUTCDay() || 7;
-  date.setUTCDate(date.getUTCDate() + 4 - weekday);
-  const yearStart = Date.UTC(date.getUTCFullYear(), 0, 1);
-  return Math.ceil(((date.getTime() - yearStart) / 86400000 + 1) / 7);
-}
-export function weekLabel(start: string, end: string): string {
-  return `KW ${isoWeek(start)} · ${formatDay(start)}–${formatDay(end)}${end.slice(0, 4)}`;
 }
 export function einsatzLine(figures: Figures): string {
   const { worked_h, credit_h, estimated_h, target_h } = figures;
@@ -66,8 +55,7 @@ export function einsatzLine(figures: Figures): string {
   return `Mit Einsatz ${all}${guess}`;
 }
 export function weekdayIndex(iso: string): number {
-  const [y, m, d] = iso.split("-").map(Number);
-  return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
+  return (new Date(iso).getUTCDay() + 6) % 7;
 }
 export function weekdayName(iso: string): string {
   return WEEKDAY_NAMES[weekdayIndex(iso)];

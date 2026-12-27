@@ -7,7 +7,6 @@ import {
   formatDay,
   formatHours,
   hoursUnit,
-  weekdayIndex,
   weekdayShort,
 } from "../logic/format";
 import type { EinsatzQuestion } from "../types";
@@ -129,7 +128,7 @@ export class OpenCalls extends FormElement {
     return `Gutschrift offen seit ${formatDay(call.form_handed_in, this.today)}`;
   }
   private _span(q: EinsatzQuestion) {
-    return `${weekdayShort(weekdayIndex(q.date))} ${formatDay(q.date, this.today)} ${q.start_time}–${q.end_time}`;
+    return `${weekdayShort(q.date)} ${formatDay(q.date, this.today)} ${q.start_time}–${q.end_time}`;
   }
   private _renderForm(call: EinsatzQuestion) {
     const id = call.session_id;

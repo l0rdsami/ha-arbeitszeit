@@ -12,7 +12,7 @@ import { viewStyles } from "./styles";
 const MONTHS = "Jan Feb Mär Apr Mai Jun Jul Aug Sep Okt Nov Dez".split(" ");
 
 const longDate = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("de-DE", {
+  new Date(iso).toLocaleDateString("de-DE", {
     day: "numeric",
     month: "long",
     year: "numeric",

@@ -1,12 +1,7 @@
 import { property, state } from "lit/decorators.js";
 import "./view/confirm-call";
 import { css, html, nothing } from "lit";
-import {
-  formatDay,
-  rangeLabel,
-  weekdayShort,
-  weekdayIndex,
-} from "./logic/format";
+import { formatDay, rangeLabel, weekdayShort } from "./logic/format";
 import { nextOpen } from "./logic/overview";
 import { addDays, daysBetween, isCurrentWeek } from "./logic/week";
 import type {
@@ -222,7 +217,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
   private _renderEinsatzQuestion(q: EinsatzQuestion, week: WeekData) {
     const old = daysBetween(q.date, week.today) > 6;
     const date = old ? ` ${formatDay(q.date, week.today)}` : "";
-    const span = `${weekdayShort(weekdayIndex(q.date))}${date} ${q.start_time}–${q.end_time}`;
+    const span = `${weekdayShort(q.date)}${date} ${q.start_time}–${q.end_time}`;
     return html`<div class="line" data-einsatz-question=${q.session_id}>
       <span>Einsatz ${span} ist unbestätigt und zählt noch nicht.</span>
       <span class="actions end">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDay, formatHours, weekLabel } from "../src/logic/format";
+import { formatDay, formatHours } from "../src/logic/format";
 describe("formatHours", () => {
   it.each([
     [7.25, "7:15"],
@@ -14,14 +14,5 @@ describe("formatHours", () => {
 describe("dates", () => {
   it("formats a day as DD.MM.", () => {
     expect(formatDay("2026-12-07")).toBe("07.12.");
-  });
-  it("labels a week with its ISO week number and range", () => {
-    expect(weekLabel("2026-12-07", "2026-12-13")).toBe(
-      "KW 50 · 07.12.–13.12.2026",
-    );
-  });
-  it("uses the ISO week number across the new year", () => {
-    expect(weekLabel("2026-12-28", "2027-01-03")).toContain("KW 53");
-    expect(weekLabel("2027-01-04", "2027-01-10")).toContain("KW 1 ");
   });
 });
