@@ -8,13 +8,27 @@ import {
 } from "../logic/edit";
 import type { Hass, Overlap } from "../types";
 import { KIND } from "./labels";
+interface Aria {
+  aria?: string;
+  expanded?: boolean;
+  pressed?: boolean;
+}
 export const button = (
   action: string,
   label: unknown,
   click: () => unknown,
   cls = "",
+  { aria, expanded, pressed }: Aria = {},
 ) =>
-  html`<button type="button" class=${cls} data-action=${action} @click=${click}>
+  html`<button
+    type="button"
+    class=${cls}
+    data-action=${action}
+    aria-label=${aria ?? nothing}
+    aria-expanded=${expanded ?? nothing}
+    aria-pressed=${pressed ?? nothing}
+    @click=${click}
+  >
     ${label}
   </button>`;
 export function textField(

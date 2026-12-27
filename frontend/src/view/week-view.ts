@@ -21,6 +21,7 @@ import "./session-editor";
 import { viewStyles } from "./styles";
 import "./week-booking";
 import "./week-menu";
+type Target = { start: string; day?: string } | { offset: number };
 export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
   @state() private _openDay?: string | null;
   @state() private _openSession?: string;
@@ -31,7 +32,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
   @state() private _booking = false;
   @state() private _allWeeks = false;
   private _weekStart?: string;
-  private _target?: { start: string; day?: string } | { offset: number };
+  private _target?: Target;
   private _wanted?: string;
   private _wantsBooking = false;
   private _reveal = false;
@@ -126,7 +127,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
       const wanted = has(this._wanted) ? this._wanted : undefined;
       this._wanted = undefined;
       this._openDay = wanted ?? (has(week.today) ? week.today : null);
-      if (wanted) void this._focusDay(wanted);
+      if (wanted) void this._focus(`[data-day="${wanted}"]`);
     }
     if (changed.has("_data") && week && this._openSession) {
       const day = week.days.find((d) => d.date === this._openDay);
@@ -136,12 +137,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
           ?.contains((this.renderRoot as ShadowRoot).activeElement);
         this._openSession = undefined;
         this._gone = true;
-        if (typing)
-          void this.updateComplete.then(() =>
-            this.renderRoot
-              .querySelector<HTMLElement>(`[data-day="${this._openDay}"]`)
-              ?.focus(),
-          );
+        if (typing) void this._focus(`[data-day="${this._openDay}"]`);
       }
     }
   }
@@ -164,7 +160,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
     void this._load();
   };
 
-  private _next(weeks: number | "today") {
+  private _next(weeks: number | "today"): Target {
     if (weeks === "today") return { offset: 0 };
     const target = this._target;
     if (target && "offset" in target) return { offset: target.offset + weeks };
@@ -177,11 +173,14 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
     this._message = "";
     this._gone = false;
   }
-  private async _go(weeks: number | "today") {
-    this._target = this._next(weeks);
+  protected _open(target: Target) {
+    this._target = target;
     this._openDay = undefined;
     this._show();
-    await this._load();
+    return this._load();
+  }
+  protected _go(weeks: number | "today") {
+    return this._open(this._next(weeks));
   }
   protected _atWeek(start?: string) {
     const week = this._data!;
@@ -192,21 +191,9 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
         : isCurrentWeek(week.week_start, week.today))
     );
   }
-  protected _openCurrent() {
-    return this._go("today");
-  }
-  protected _openDate(date: string) {
-    this._target = { start: date, day: date };
-    this._openDay = undefined;
-    this._show();
-    return this._load();
-  }
   protected async _openWeek(monday: string, book = true) {
     if (monday !== this._data!.week_start) {
-      this._target = { start: monday };
-      this._openDay = undefined;
-      this._show();
-      await this._load();
+      await this._open({ start: monday });
       await this.updateComplete;
     }
     if (book && this._data!.week_start === monday)
@@ -218,10 +205,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
   }
   protected _navExtra(): unknown {
     return nothing;
-  }
-  private async _focusDay(date: string) {
-    await this.updateComplete;
-    this.renderRoot.querySelector<HTMLElement>(`[data-day="${date}"]`)?.focus();
   }
   private _toggleDay(date: string) {
     this._openDay = this._openDay === date ? null : date;
@@ -236,44 +219,23 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
     void this._load();
   };
   private async _closeSession(e: CustomEvent<string>, id: string) {
+    const row = e.detail === DELETED ? [] : [`[data-session="${id}"]`];
+    const back = () => this._focus(...row, `[data-day="${this._openDay}"]`);
     this._openSession = undefined;
     this._message = e.detail;
     this._where = "day";
-    await this.updateComplete;
-    this._focusRow(id, e.detail !== DELETED);
+    await back();
     await this._load();
     this._gone = false;
-    await this.updateComplete;
-    this._focusRow(id, e.detail !== DELETED);
-  }
-  private _focusRow(id: string, session: boolean) {
-    const row =
-      session &&
-      this.renderRoot.querySelector<HTMLElement>(`[data-session="${id}"]`);
-    const day = `[data-day="${this._openDay}"]`;
-    (row || this.renderRoot.querySelector<HTMLElement>(day))?.focus();
+    await back();
   }
   private _renderNav(week: WeekData) {
     return html`<nav class="weeknav">
-        <button
-          type="button"
-          data-action="prev-week"
-          aria-label="Vorige Woche"
-          @click=${() => this._go(-1)}
-        >
-          ‹
-        </button>
+        ${button("prev-week", "‹", () => this._go(-1), "", { aria: "Vorige Woche" })}
         <span class="label"
           >${rangeLabel(week.week_start, week.week_end, week.today)}</span
         >
-        <button
-          type="button"
-          data-action="next-week"
-          aria-label="Nächste Woche"
-          @click=${() => this._go(1)}
-        >
-          ›
-        </button>
+        ${button("next-week", "›", () => this._go(1), "", { aria: "Nächste Woche" })}
         ${
           isCurrentWeek(week.week_start, week.today)
             ? nothing
@@ -282,15 +244,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
         <span class="end tools">
           ${this._navExtra()}
           ${button("book-week", "Woche buchen", () => this._toggleBooking())}
-          <button
-            type="button"
-            data-action="menu"
-            aria-label="CSV"
-            aria-expanded=${this._menu}
-            @click=${() => (this._menu = !this._menu)}
-          >
-            ⋯
-          </button>
+          ${button("menu", "⋯", () => (this._menu = !this._menu), "", { aria: "CSV", expanded: this._menu })}
         </span>
       </nav>
       ${
@@ -304,14 +258,10 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
   private async _toggleBooking(open = !this._booking) {
     this._booking = open;
     this._wantsBooking = false;
-    await this.updateComplete;
-    this.renderRoot
-      .querySelector<HTMLElement>(
-        this._booking
-          ? "arbeitszeit-week-booking input"
-          : "[data-action=book-week]",
-      )
-      ?.focus();
+    await this._focus(
+      "arbeitszeit-week-booking input",
+      "[data-action=book-week]",
+    );
   }
   private _renderBooking(week: WeekData) {
     if (!this._booking) return nothing;

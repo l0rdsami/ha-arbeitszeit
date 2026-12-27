@@ -117,6 +117,13 @@ export abstract class ArbeitszeitPage<Data> extends LitElement {
     void this._load();
   };
 
+  protected async _focus(...selectors: string[]) {
+    await this.updateComplete;
+    const found = selectors.map((s) =>
+      this.renderRoot.querySelector<HTMLElement>(s),
+    );
+    found.find(Boolean)?.focus();
+  }
   protected async _act(call: () => Promise<unknown>) {
     this._actionError = undefined;
     try {

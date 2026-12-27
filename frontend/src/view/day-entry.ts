@@ -214,16 +214,14 @@ export class DayEntry extends FormElement {
       ${
         this._open
           ? html`<div class="actions">
-              ${Object.entries(KINDS).map(
-                ([kind, label]) =>
-                  html`<button
-                    type="button"
-                    data-action="add-${kind}"
-                    aria-pressed=${this._kind === kind}
-                    @click=${() => this._choose(kind as Kind)}
-                  >
-                    ${label}
-                  </button>`,
+              ${Object.entries(KINDS).map(([kind, label]) =>
+                button(
+                  `add-${kind}`,
+                  label,
+                  () => this._choose(kind as Kind),
+                  "",
+                  { pressed: this._kind === kind },
+                ),
               )}
             </div>`
           : nothing

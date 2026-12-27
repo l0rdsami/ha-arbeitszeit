@@ -117,7 +117,9 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     const week = this._data;
     if (!week || this._typing()) return;
     if (this._atWeek(this._home)) return;
-    void (this._home ? this._openDate(this._home) : this._openCurrent());
+    void (this._home
+      ? this._open({ start: this._home, day: this._home })
+      : this._go("today"));
   }
   protected _navExtra() {
     return this._screen === "week"
@@ -140,45 +142,25 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       }
     </div>`;
   }
+  private async _send(message: Record<string, unknown>) {
+    await this._act(() => this.hass!.callWS(message));
+    await this.updateComplete;
+  }
   private async _answer(brk: PendingBreak, deduct: boolean) {
-    await this._act(() =>
-      this.hass!.callWS({
-        type: "arbeitszeit/answer_break",
-        break_id: brk.id,
-        deduct,
-      }),
-    );
-    await this.updateComplete;
-    const root = this.renderRoot;
-    if (root.querySelector(`[data-break="${brk.id}"]`)) return;
-    (
-      root.querySelector<HTMLElement>(".questions button") ??
-      root.querySelector<HTMLElement>("[data-status]")
-    )?.focus();
+    const type = "arbeitszeit/answer_break";
+    await this._send({ type, break_id: brk.id, deduct });
+    if (!this.renderRoot.querySelector(`[data-break="${brk.id}"]`))
+      await this._focus(".questions button", "[data-status]");
   }
-  private async _reply(question: OpenQuestion, answer: string) {
-    await this._act(() =>
-      this.hass!.callWS({
-        type: "arbeitszeit/answer_question",
-        answer,
-        session_id: question.session_id,
-        asked: question.asked,
-      }),
-    );
-    await this.updateComplete;
-    this.renderRoot.querySelector<HTMLElement>("[data-status]")?.focus();
+  private async _reply({ session_id, asked }: OpenQuestion, answer: string) {
+    const type = "arbeitszeit/answer_question";
+    await this._send({ type, answer, session_id, asked });
+    await this._focus("[data-status]");
   }
-  private async _fill(gap: OpenGap, work: boolean) {
-    await this._act(() =>
-      this.hass!.callWS({
-        type: "arbeitszeit/answer_gap",
-        session_id: gap.session_id,
-        previous_id: gap.previous_id,
-        work,
-      }),
-    );
-    await this.updateComplete;
-    this.renderRoot.querySelector<HTMLElement>("[data-status]")?.focus();
+  private async _fill({ session_id, previous_id }: OpenGap, work: boolean) {
+    const type = "arbeitszeit/answer_gap";
+    await this._send({ type, session_id, previous_id, work });
+    await this._focus("[data-status]");
   }
   private _renderGap(gap: OpenGap) {
     return html`<div class="line" data-gap=${gap.session_id}>
@@ -210,23 +192,20 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
   private async _decide(q: EinsatzQuestion, call: () => Promise<unknown>) {
     await this._act(call);
     await this.updateComplete;
-    const root = this.renderRoot;
-    if (root.querySelector(`[data-einsatz-question="${q.session_id}"]`)) return;
-    const next =
-      root.querySelector<HTMLElement>("[data-einsatz-question] button") ??
-      root.querySelector<HTMLElement>(`[data-day="${q.date}"]`) ??
-      root.querySelector<HTMLElement>("[data-action=menu]");
-    next?.focus();
+    const row = `[data-einsatz-question="${q.session_id}"]`;
+    if (this.renderRoot.querySelector(row)) return;
+    await this._focus(
+      "[data-einsatz-question] button",
+      `[data-day="${q.date}"]`,
+      "[data-action=menu]",
+    );
   }
   private async _askDelete(id: string, asking: boolean) {
     this._deleting = asking ? id : undefined;
-    await this.updateComplete;
     const wanted = asking ? "cancel-delete" : "delete-einsatz";
-    this.renderRoot
-      .querySelector<HTMLElement>(
-        `[data-einsatz-question="${id}"] [data-action=${wanted}]`,
-      )
-      ?.focus();
+    await this._focus(
+      `[data-einsatz-question="${id}"] [data-action=${wanted}]`,
+    );
   }
   private async _deleteCall(q: EinsatzQuestion) {
     this._deleting = undefined;
@@ -311,7 +290,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       return html`<button
         type="button"
         data-planned=${first}
-        @click=${() => this._openDate(first)}
+        @click=${() => this._open({ start: first, day: first })}
       >
         ${ABSENCE[kind] ?? kind} ${formatDay(first, today)}${until} · ${days}
         ${days === 1 ? "Tag" : "Tage"}
@@ -328,15 +307,9 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       <div class="topbar">
         ${
           this._screen === "overview"
-            ? html`<button
-                type="button"
-                class="back"
-                data-action="close-overview"
-                aria-label="Zurück"
-                @click=${() => history.back()}
-              >
-                ‹
-              </button>`
+            ? button("close-overview", "‹", () => history.back(), "back", {
+                aria: "Zurück",
+              })
             : html`<ha-menu-button
                 .hass=${this.hass}
                 .narrow=${this.narrow}

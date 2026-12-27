@@ -277,14 +277,9 @@ export class SessionEditor extends FormElement {
       deduct: boolean,
       describe: string,
     ) =>
-      html`<button
-        type="button"
-        data-action=${action}
-        aria-label="${times}: ${describe}"
-        @click=${() => this._setBreak(brk, deduct)}
-      >
-        ${label}
-      </button>`;
+      button(action, label, () => this._setBreak(brk, deduct), "", {
+        aria: `${times}: ${describe}`,
+      });
     const state = brk.status === "deducted" ? "Abgezogen" : "Zählt als Arbeit";
     return html`<div class="line" data-pause=${brk.id}>
       ${
