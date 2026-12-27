@@ -2,11 +2,8 @@ import asyncio
 from unittest.mock import patch
 
 import pytest
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from pytest_homeassistant_custom_component.common import async_capture_events
-
-from custom_components.arbeitszeit.core.tracker import ActionKind
 
 from ._detect import ENTITY, at, run_to, span, utc
 from ._helpers import call, move_to, setup
@@ -37,9 +34,7 @@ def fail_during(hass):
             for _ in range(20):
                 await asyncio.sleep(0)
             gate.set()
-            with pytest.raises(HomeAssistantError) as err:
-                await first
-            assert err.value.translation_key == "save_failed"
+            await first
             await second
             await hass.async_block_till_done()
 
@@ -59,99 +54,88 @@ def add(hass, day, start="08:00", end="12:00", **more):
     return call(hass, "add_session", date=day, start=start, end=end, **more)
 
 
-async def test_an_entry_made_while_another_one_fails_stays(
+async def test_both_entries_stay_when_only_the_first_save_fails(
     hass, hass_storage, freezer, fail_during
 ):
-    entry = await setup(hass, freezer, NOW)
+    await setup(hass, freezer, NOW)
 
     await fail_during(add(hass, MON), add(hass, TUE, "09:00", "10:00"))
 
-    kept = [(utc(f"{TUE} 09:00"), utc(f"{TUE} 10:00"))]
-    data = entry.runtime_data.data
-    assert [s.start.isoformat()[:10] for s in data.sessions] == [TUE]
     await settle(hass, freezer, f"{TUE} 16:01")
-    assert [span(s) for s in stored(hass_storage)] == kept
+    assert [span(s) for s in stored(hass_storage)] == [
+        (utc(f"{MON} 08:00"), utc(f"{MON} 12:00")),
+        (utc(f"{TUE} 09:00"), utc(f"{TUE} 10:00")),
+    ]
 
 
-async def test_a_deleted_entry_comes_back_beside_a_changed_note(
-    hass, hass_storage, freezer, fail_during
+@pytest.mark.parametrize("kind", ["work", "einsatz"])
+async def test_an_entry_replacing_a_deleted_one_never_counts_time_twice(
+    hass, hass_storage, freezer, fail_during, kind
 ):
     await setup(hass, freezer, NOW)
-    gone = (await add(hass, MON))["session_id"]
-    noted = (await add(hass, TUE))["session_id"]
+    old = (await add(hass, MON, kind=kind))["session_id"]
 
     await fail_during(
-        call(hass, "delete_session", session_id=gone),
-        call(hass, "edit_session", session_id=noted, note="Projekt"),
+        call(hass, "delete_session", session_id=old),
+        add(hass, MON, "09:00", "11:00", kind=kind),
     )
 
     await settle(hass, freezer, f"{TUE} 16:01")
-    assert {s["id"]: s["note"] for s in stored(hass_storage)} == {
-        gone: "",
-        noted: "Projekt",
-    }
+    assert [span(s) for s in stored(hass_storage)] == [
+        (utc(f"{MON} 09:00"), utc(f"{MON} 11:00"))
+    ]
 
 
-@pytest.mark.parametrize(
-    ("second", "kept"),
-    [
-        (("2026-11-30", "5:00"), {"2026-11-30": 300, MON: 60}),
-        ((MON, "2:00"), {MON: 120}),
-        ((MON, "3:00"), {MON: 180}),
-    ],
-)
-async def test_a_week_booked_while_another_booking_fails_stays(
-    hass, hass_storage, freezer, fail_during, second, kept
+async def test_two_edits_of_one_entry_leave_a_valid_time(
+    hass, hass_storage, freezer, fail_during
 ):
     await setup(hass, freezer, NOW)
-    await call(hass, "book_week", date=MON, hours="1:00")
+    old = (await add(hass, MON, "08:00", "10:00"))["session_id"]
+
+    def edit(**times):
+        return call(hass, "edit_session", session_id=old, **times)
+
+    await fail_during(edit(end=f"{MON} 12:00"), edit(start=f"{MON} 10:00"))
+
+    await settle(hass, freezer, f"{TUE} 16:01")
+    assert [span(s) for s in stored(hass_storage)] == [
+        (utc(f"{MON} 10:00"), utc(f"{MON} 12:00"))
+    ]
+
+
+async def test_the_last_total_booked_for_a_week_counts(
+    hass, hass_storage, freezer, fail_during
+):
+    await setup(hass, freezer, NOW)
 
     await fail_during(
         call(hass, "book_week", date=MON, hours="2:00"),
-        call(hass, "book_week", date=second[0], hours=second[1]),
+        call(hass, "book_week", date=MON, hours="3:00"),
     )
 
     await settle(hass, freezer, f"{TUE} 16:01")
-    assert {b["date"]: b["minutes"] for b in stored(hass_storage, "bookings")} == kept
+    assert [b["minutes"] for b in stored(hass_storage, "bookings")] == [180]
 
 
-async def test_an_alarm_during_a_failed_stop_is_kept_and_the_work_runs_on(
+async def test_an_alarm_during_a_failed_stop_keeps_both(
     hass, hass_storage, freezer, fail_during
 ):
     entry = await working(hass, freezer)
     await run_to(hass, freezer, "08:30")
+    stops = async_capture_events(hass, "arbeitszeit_stopped")
 
     await fail_during(call(hass, "stop"), alarm(hass))
 
-    assert status(hass, entry) == "arbeitet"
+    assert status(hass, entry) != "arbeitet"
+    assert len(stops) == 1
     await run_to(hass, freezer, "08:31")
     assert [(s["kind"], *span(s)) for s in stored(hass_storage)] == [
-        ("work", utc("08:02"), None),
+        ("work", utc("08:02"), utc("08:30")),
         ("einsatz", utc("08:30"), None),
     ]
-    await call(hass, "stop")
-    assert span(stored(hass_storage)[0]) == (utc("08:02"), utc("08:31"))
 
 
-async def test_a_note_typed_during_a_failed_stop_is_kept_and_the_work_runs_on(
-    hass, hass_storage, freezer, fail_during
-):
-    entry = await working(hass, freezer)
-    await run_to(hass, freezer, "08:30")
-    (work,) = entry.runtime_data.data.sessions
-
-    await fail_during(
-        call(hass, "stop"),
-        call(hass, "edit_session", session_id=work.id, note="Projekt"),
-    )
-
-    assert status(hass, entry) == "arbeitet"
-    await run_to(hass, freezer, "08:31")
-    (kept,) = stored(hass_storage)
-    assert (kept["note"], kept["end"]) == ("Projekt", None)
-
-
-async def test_work_started_during_a_failed_stop_keeps_the_stop(
+async def test_work_started_during_a_failed_stop_is_a_second_session(
     hass, hass_storage, freezer, fail_during
 ):
     entry = await working(hass, freezer)
@@ -167,27 +151,23 @@ async def test_work_started_during_a_failed_stop_keeps_the_stop(
     ]
 
 
-async def test_a_stop_during_a_failed_break_answer_is_kept_and_reported(
+async def test_deleting_the_session_during_a_failed_break_answer_ends_its_question(
     hass, hass_storage, freezer, fail_during
 ):
     entry = await break_asked(hass, freezer)
+    await call(hass, "stop")
     await hass.async_block_till_done()
-    (work,) = entry.runtime_data.data.sessions
-    (brk,) = work.breaks
-    stops = async_capture_events(hass, "arbeitszeit_stopped")
     runtime = entry.runtime_data
+    (work,) = runtime.data.sessions
 
     await fail_during(
-        runtime.run_action(lambda e: e.answer_break(brk.id, True)), call(hass, "stop")
+        runtime.run_action(lambda e: e.answer_break(work.breaks[0].id, True)),
+        call(hass, "delete_session", session_id=work.id),
     )
 
-    assert status(hass, entry) == "inaktiv"
-    assert len(stops) == 1
-    assert [b["id"] for b in runtime.pending_breaks()] == [brk.id]
+    assert runtime.pending_breaks() == []
     await run_to(hass, freezer, "09:40")
-    (kept,) = stored(hass_storage)
-    assert kept["end"] is not None
-    assert [b["status"] for b in kept["breaks"]] == ["pending"]
+    assert stored(hass_storage) == []
 
 
 async def test_leaving_during_a_failed_edit_is_noticed(
@@ -209,83 +189,4 @@ async def test_leaving_during_a_failed_edit_is_noticed(
 
     assert status(hass, entry) == "inaktiv"
     (kept,) = stored(hass_storage)
-    assert span(kept) == (utc("08:02"), utc("08:30"))
-
-
-async def test_a_late_tap_during_a_failed_discard_leaves_the_work_running(
-    hass, hass_storage, freezer, fail_during
-):
-    entry = await working(hass, freezer)
-    runtime = entry.runtime_data
-    await run_to(hass, freezer, "08:30")
-
-    await fail_during(
-        call(hass, "discard_current"),
-        runtime.run_action(lambda e: e.user_action(ActionKind.CONTINUE)),
-    )
-
-    assert status(hass, entry) == "arbeitet"
-    await run_to(hass, freezer, "08:31")
-    assert [span(s) for s in stored(hass_storage)] == [(utc("08:02"), None)]
-
-
-@pytest.mark.parametrize(
-    ("failing", "change", "kept"),
-    [
-        (("delete_session", {}), ("08:00", "12:30"), [("08:00", "12:30")]),
-        (
-            ("edit_session", {"end": f"{MON} 10:00"}),
-            ("11:00", "12:00"),
-            [("08:00", "10:00"), ("11:00", "12:00")],
-        ),
-    ],
-)
-async def test_taking_back_a_failed_change_never_counts_time_twice(
-    hass, hass_storage, freezer, fail_during, failing, change, kept
-):
-    entry = await setup(hass, freezer, NOW)
-    await add(hass, MON)
-    (old,) = entry.runtime_data.data.sessions
-    service, fields = failing
-
-    await fail_during(
-        call(hass, service, session_id=old.id, **fields), add(hass, MON, *change)
-    )
-
-    await settle(hass, freezer, f"{TUE} 16:01")
-    assert sorted(span(s) for s in stored(hass_storage)) == [
-        (utc(f"{MON} {a}"), utc(f"{MON} {b}")) for a, b in kept
-    ]
-
-
-async def test_a_failed_move_never_leaves_an_end_before_the_start(
-    hass, hass_storage, freezer, fail_during
-):
-    entry = await setup(hass, freezer, NOW)
-    await add(hass, MON, "13:00", "15:00")
-    (old,) = entry.runtime_data.data.sessions
-
-    def edit(**fields):
-        times = {k: f"{MON} {v}" for k, v in fields.items()}
-        return call(hass, "edit_session", session_id=old.id, **times)
-
-    await fail_during(edit(start="08:00", end="12:00"), edit(end="11:00"))
-
-    await settle(hass, freezer, f"{TUE} 16:01")
-    assert [span(s) for s in stored(hass_storage)] == [
-        (utc(f"{MON} 08:00"), utc(f"{MON} 11:00"))
-    ]
-
-
-async def test_a_failed_removal_never_leaves_two_absences_on_one_day(
-    hass, freezer, fail_during
-):
-    entry = await setup(hass, freezer, NOW)
-    await call(hass, "add_absence", start_date=MON, end_date=MON, kind="urlaub")
-
-    await fail_during(
-        call(hass, "delete_absence", date=MON),
-        call(hass, "add_absence", start_date=MON, end_date=MON, kind="gleittag"),
-    )
-
-    assert [a.kind.value for a in entry.runtime_data.data.absences] == ["gleittag"]
+    assert span(kept) == (utc("07:00"), utc("08:30"))

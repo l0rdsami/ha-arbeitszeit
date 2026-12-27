@@ -202,6 +202,15 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
     this._show();
     await this._load();
   }
+  protected _atWeek(start?: string) {
+    const week = this._data!;
+    return (
+      !this._target &&
+      (start
+        ? week.week_start === start
+        : isCurrentWeek(week.week_start, week.today))
+    );
+  }
   protected _openCurrent() {
     return this._go("today");
   }
@@ -334,6 +343,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
       @az-done=${(e: CustomEvent<string>) => {
         void this._toggleBooking(false);
         if (e.detail) this._changed(e, "top");
+        else this._message = "";
       }}
     ></arbeitszeit-week-booking>`;
   }

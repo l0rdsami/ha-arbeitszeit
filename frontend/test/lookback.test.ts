@@ -123,6 +123,59 @@ beforeEach(() => {
 });
 
 describe("the look back", () => {
+  it("returns home before the week arrives", async () => {
+    const hass = panelHass();
+    const el = await mount(hass);
+    await open(el);
+    let resolve!: (week: WeekData) => void;
+    const pending = new Promise<WeekData>((done) => (resolve = done));
+    hass.callWS.mockReturnValueOnce(pending);
+    tile(el, "2026-11-09")!.click();
+    history.back();
+    history.back();
+    resolve(weekOf("2026-11-09"));
+    await settle(el);
+    expect(shownWeek(el)).toContain("7.–13. Dezember");
+    expect(q(el, "arbeitszeit-week-booking")).toBeNull();
+  });
+
+  it("starts on the normal week after reload", async () => {
+    history.replaceState({ arbeitszeit: "detail" }, "");
+    const el = await mount(panelHass());
+    expect(q(el, "[data-action=to-overview]")).toBeNull();
+    expect(q(el, "[data-action=lookback]")).toBeTruthy();
+  });
+
+  it("focuses the overview and finished week headings", async () => {
+    const el = await mount(panelHass());
+    await open(el);
+    expect(el.shadowRoot!.activeElement?.textContent?.trim()).toBe("Rückblick");
+    await tap(el, tile(el, "2026-10-12"));
+    expect(el.shadowRoot!.activeElement?.textContent?.trim()).toBe(
+      "Arbeitszeit",
+    );
+  });
+
+  it.each(["session-editor", "day-entry"])("protects %s input", async (tag) => {
+    const el = await mount(panelHass(OVERVIEW, WEEK));
+    const action = (name: string) => tap(el, q(el, `[data-action="${name}"]`));
+    if (tag === "session-editor") {
+      await tap(el, q(el, "[data-day='2026-12-08']"));
+      await tap(el, q(el, "[data-session=s3]"));
+    } else {
+      await action("add");
+      await action("add-work");
+    }
+    const field = q(el, `arbeitszeit-${tag} input`) as HTMLInputElement;
+    field.value = "07:13";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await open(el);
+    await tap(el, tile(el, "2026-11-09"));
+    expect(text(el)).toContain("Erst speichern oder abbrechen");
+    expect(q(el, `arbeitszeit-${tag} input`)).toBe(field);
+    expect(field.value).toBe("07:13");
+  });
+
   it("says in the heading how much is open", async () => {
     const el = await mount(panelHass());
     await open(el);
@@ -304,6 +357,8 @@ describe("typed input in an opened week", () => {
     expect(shownWeek(el)).toContain("9.–15. November");
     expect(field().value).toBe("7:00");
     expect(text(el)).toContain("Erst speichern oder abbrechen");
+    await tap(el, q(el, "arbeitszeit-week-booking [data-action=cancel]"));
+    expect(text(el)).not.toContain("Erst speichern oder abbrechen");
   });
 });
 

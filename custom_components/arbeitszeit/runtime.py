@@ -43,7 +43,6 @@ from .holidays import async_fetch_year
 from .notifier import spawn_send
 from .report_texts import entry_line
 from .texts import fill, translations
-from .undo import undone
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -166,15 +165,14 @@ class Runtime:
         try:
             await self.store.async_save()
         except Exception as err:
-            changed = any(v is not vars(mine)[k] for k, v in vars(data).items())
-            if changed:
-                before = undone(before, mine, replace(data), engine is not None)
+            if any(v is not vars(mine)[k] for k, v in vars(data).items()):
+                _LOGGER.warning("Could not save, trying again", exc_info=err)
+                self.store.schedule_save()
+                return
             touched = before.snapshot is not data.snapshot
             vars(data).update(vars(before))
             if engine is not None and touched:
                 engine.resume()
-            if changed:
-                self.store.schedule_save()
             self.refresh()
             raise _save_failed() from err
 
@@ -361,7 +359,7 @@ class Runtime:
             "since": self._clock(since),
         }
 
-    def open_gaps(self) -> list[Gap]:
+    def open_gaps(self, *, include_filled: bool = False) -> list[Gap]:
         snap = self.data.snapshot
         if self.engine is None or snap is None:
             return []
@@ -373,6 +371,13 @@ class Runtime:
             if (new := found.get(g.new_id))
             and new.start == g.back
             and self._day_of(g.left) == today
+            and (
+                include_filled
+                or not any(
+                    s.start < new.start and (s.end is None or s.end > g.left)
+                    for s in found.values()
+                )
+            )
             and (
                 g.old_id is None
                 or (g.old_id in found and found[g.old_id].end == g.left)
@@ -393,7 +398,11 @@ class Runtime:
     @_translated
     async def answer_gap(self, old_id: str | None, new_id: str, work: bool) -> None:
         gap = next(
-            (g for g in self.open_gaps() if (g.old_id, g.new_id) == (old_id, new_id)),
+            (
+                g
+                for g in self.open_gaps(include_filled=work)
+                if (g.old_id, g.new_id) == (old_id, new_id)
+            ),
             None,
         )
         if gap is None:
