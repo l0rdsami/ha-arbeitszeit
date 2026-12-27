@@ -172,9 +172,9 @@ class Runtime:
         try:
             await self.store.async_save()
         except Exception as err:
+            self.store.schedule_save()
             if any(v is not vars(mine)[k] for k, v in vars(data).items()):
                 _LOGGER.warning("Could not save, trying again", exc_info=err)
-                self.store.schedule_save()
                 return
             touched = before.snapshot is not data.snapshot
             vars(data).update(vars(before))
