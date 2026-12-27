@@ -1,5 +1,4 @@
 import base64
-import binascii
 import quopri
 import re
 from dataclasses import dataclass
@@ -36,50 +35,62 @@ class Ask:
 Decision = Import | Remove | Ignore | Ask
 
 
+type Property = tuple[dict[str, str], str]
+
+
 @dataclass(frozen=True)
 class Event:
     method: str
     uid: str
     sequence: int
     summary: str
-    start: tuple[dict[str, str], str] | None
-    end: tuple[dict[str, str], str] | None
+    start: Property | None
+    end: Property | None
 
 
 def read(payload: str, encoding: str = "") -> Event:
     if encoding.strip().lower() == "quoted-printable":
-        payload = quopri.decodestring(payload.encode()).decode(
-            "utf-8", errors="replace"
-        )
-    return _read(_decode(payload))
+        payload = quopri.decodestring(payload.encode()).decode(errors="replace")
+    method, props = _parse(_decode(payload))
+
+    def text(name: str) -> str:
+        return props[name][1].strip() if name in props else ""
+
+    uid, sequence = text("UID"), text("SEQUENCE") or "0"
+    if not uid:
+        raise MailError("no_uid")
+    if not sequence.isdigit():
+        raise MailError("bad_sequence")
+    return Event(
+        method=method,
+        uid=uid,
+        sequence=int(sequence),
+        summary=_clean(text("SUMMARY")),
+        start=props.get("DTSTART"),
+        end=props.get("DTEND"),
+    )
 
 
 def evaluate(event: Event, known_sequence: int | None) -> Decision:
     if event.method not in ("REQUEST", "CANCEL"):
         raise MailError("unsupported_method")
-    if known_sequence is not None and (
-        event.sequence < known_sequence
-        or (event.method == "REQUEST" and event.sequence == known_sequence)
-    ):
+    cancelled = event.method == "CANCEL"
+    seen = -1 if known_sequence is None else known_sequence
+    if event.sequence < seen or (event.sequence == seen and not cancelled):
         return Ignore()
-    if event.method == "CANCEL":
-        return Remove()
-    return _request(event)
+    return Remove() if cancelled else _request(event)
 
 
 def _request(event: Event) -> Decision:
     if event.start is None:
         raise MailError("no_start")
-    params, value = event.start
-    if not _is_date(params, value):
+    if not _is_date(*event.start):
         return Ask("timed")
-    first = _day(value)
-    last = first
+    first = last = _day(event.start[1])
     if event.end is not None:
-        end_params, end_value = event.end
-        if not _is_date(end_params, end_value):
+        if not _is_date(*event.end):
             raise MailError("bad_date")
-        last = _day(end_value) - timedelta(days=1)
+        last = _day(event.end[1]) - timedelta(days=1)
         if last < first:
             raise MailError("bad_range")
     if event.summary.casefold() != "urlaub":
@@ -93,26 +104,20 @@ def _decode(payload: str) -> str:
         return text
     try:
         raw = base64.b64decode("".join(text.split()), validate=True)
-        return raw.decode("utf-8", errors="replace")
-    except (binascii.Error, ValueError) as err:
+    except ValueError as err:
         raise MailError("not_calendar") from err
+    return raw.decode(errors="replace")
 
 
-def _read(text: str) -> Event:
-    lines: list[str] = []
-    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        if line[:1] in (" ", "\t") and lines:
-            lines[-1] += line[1:]
-        else:
-            lines.append(line)
+def _parse(text: str) -> tuple[str, dict[str, Property]]:
+    unfolded = re.sub(r"\n[ \t]", "", re.sub(r"\r\n?", "\n", text))
     method = ""
-    props: dict[str, tuple[dict[str, str], str]] = {}
+    props: dict[str, Property] | None = None
     inside = False
-    seen_event = False
-    for line in lines:
+    for line in unfolded.split("\n"):
         upper = line.strip().upper()
-        if upper == "BEGIN:VEVENT" and not seen_event:
-            inside = seen_event = True
+        if upper == "BEGIN:VEVENT" and props is None:
+            inside, props = True, {}
         elif upper == "END:VEVENT":
             inside = False
         elif ":" in line:
@@ -121,31 +126,16 @@ def _read(text: str) -> Event:
                 props.setdefault(name, (params, value))
             elif name == "METHOD":
                 method = value.strip().upper()
-    if not seen_event:
+    if props is None:
         raise MailError("no_event")
-    uid = props.get("UID", ({}, ""))[1].strip()
-    if not uid:
-        raise MailError("no_uid")
-    raw_sequence = props.get("SEQUENCE", ({}, "0"))[1].strip() or "0"
-    if not raw_sequence.isdigit():
-        raise MailError("bad_sequence")
-    return Event(
-        method=method,
-        uid=uid,
-        sequence=int(raw_sequence),
-        summary=_clean(props.get("SUMMARY", ({}, ""))[1]),
-        start=props.get("DTSTART"),
-        end=props.get("DTEND"),
-    )
+    return method, props
 
 
 def _split(line: str) -> tuple[str, dict[str, str], str]:
     head, _, value = line.partition(":")
     name, *rest = head.split(";")
-    params = {}
-    for item in rest:
-        key, _, val = item.partition("=")
-        params[key.strip().upper()] = val.strip().strip('"').upper()
+    pairs = (item.partition("=") for item in rest)
+    params = {k.strip().upper(): v.strip().strip('"').upper() for k, _, v in pairs}
     return name.strip().upper(), params, value
 
 
@@ -164,5 +154,4 @@ def _day(value: str) -> date:
 
 def _clean(summary: str) -> str:
     text = re.sub(r"\\([,;\\])", r"\1", summary)
-    text = re.sub(r"[\x00-\x1f\x7f]", " ", text)
-    return " ".join(text.split())[:SUMMARY_LIMIT]
+    return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", text).split())[:SUMMARY_LIMIT]
