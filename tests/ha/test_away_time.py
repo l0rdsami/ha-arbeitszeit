@@ -1,6 +1,8 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
+
+from custom_components.arbeitszeit.core.model import Gap, Session, SessionKind
 
 from ._detect import at, exactly, put, run_to, setup_detection, span, utc
 from ._helpers import call, local
@@ -307,6 +309,38 @@ async def test_an_alarm_in_between_does_not_hide_the_question(
     assert gap_texts(phone) == [
         "09:00\N{EN DASH}10:12, 10:16\N{EN DASH}10:30 nicht gezählt. War das Arbeit?"
     ]
+
+
+async def test_the_message_follows_the_uncounted_times(hass, hass_storage, freezer):
+    phone = phone_of(hass)
+    await back(hass, freezer)
+    await call(hass, "add_session", date=D, start="09:20", end="10:20")
+    await hass.async_block_till_done()
+    added = next(s for s in sessions(hass_storage) if s["start"] == utc("09:20"))
+    await call(hass, "delete_session", session_id=added["id"])
+    await hass.async_block_till_done()
+
+    whole = "09:00\N{EN DASH}10:30 nicht gezählt. War das Arbeit?"
+    parts = (
+        "09:00\N{EN DASH}09:20, 10:20\N{EN DASH}10:30 nicht gezählt. War das Arbeit?"
+    )
+    assert gap_texts(phone) == [whole, parts, whole]
+    assert len({v(c)["data"]["tag"] for c in gap_notes(phone)}) == 1
+
+
+async def test_the_repeated_hour_in_autumn_is_asked_in_full(hass, freezer):
+    entry = await setup_detection(hass, freezer, now="2026-10-25 08:00", options=LIVE)
+    runtime = entry.runtime_data
+    tz = runtime.tz
+    first = datetime(2026, 10, 25, 2, tzinfo=tz)
+    runtime.data.sessions = [
+        Session("a", SessionKind.WORK, first, first.replace(minute=50))
+    ]
+    gap = Gap(first, None, first.replace(minute=20, fold=1), "b")
+
+    ((start, end),) = runtime.uncounted(gap)
+
+    assert end - start == timedelta(minutes=30)
 
 
 async def test_an_edited_old_session_makes_the_question_old(
@@ -774,7 +808,7 @@ async def test_an_undo_after_a_new_start_keeps_asking_about_the_rest(hass, freez
     (gap,) = entry.runtime_data.gap_views()
     assert gap["times"].startswith("09:00\N{EN DASH}10:30, 10:")
     assert gap["times"].endswith("\N{EN DASH}11:00")
-    assert len(gap_texts(phone)) == 2
+    assert gap_texts(phone)[-1].startswith(gap["times"])
 
 
 async def test_undo_during_the_pc_delay_never_leaves_work_without_an_end(
