@@ -256,3 +256,36 @@ async def test_taking_back_a_failed_change_never_counts_time_twice(
     assert sorted(span(s) for s in stored(hass_storage)) == [
         (utc(f"{MON} {a}"), utc(f"{MON} {b}")) for a, b in kept
     ]
+
+
+async def test_a_failed_move_never_leaves_an_end_before_the_start(
+    hass, hass_storage, freezer, fail_during
+):
+    entry = await setup(hass, freezer, NOW)
+    await add(hass, MON, "13:00", "15:00")
+    (old,) = entry.runtime_data.data.sessions
+
+    def edit(**fields):
+        times = {k: f"{MON} {v}" for k, v in fields.items()}
+        return call(hass, "edit_session", session_id=old.id, **times)
+
+    await fail_during(edit(start="08:00", end="12:00"), edit(end="11:00"))
+
+    await settle(hass, freezer, f"{TUE} 16:01")
+    assert [span(s) for s in stored(hass_storage)] == [
+        (utc(f"{MON} 08:00"), utc(f"{MON} 11:00"))
+    ]
+
+
+async def test_a_failed_removal_never_leaves_two_absences_on_one_day(
+    hass, freezer, fail_during
+):
+    entry = await setup(hass, freezer, NOW)
+    await call(hass, "add_absence", start_date=MON, end_date=MON, kind="urlaub")
+
+    await fail_during(
+        call(hass, "delete_absence", date=MON),
+        call(hass, "add_absence", start_date=MON, end_date=MON, kind="gleittag"),
+    )
+
+    assert [a.kind.value for a in entry.runtime_data.data.absences] == ["gleittag"]
