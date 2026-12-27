@@ -5,6 +5,7 @@ import pytest
 from ._detect import at, exactly, put, run_to, setup_detection, span, utc
 from ._helpers import call, local
 from ._store_data import stored
+from .test_detection_options import full_learner, learned_file
 from .test_detection_restart import restart
 from .test_live_mode import (
     LIVE,
@@ -611,14 +612,15 @@ async def test_an_einsatz_starts_no_work(hass, hass_storage, freezer):
     assert [s["kind"] for s in sessions(hass_storage)] == ["einsatz"]
 
 
+@pytest.mark.parametrize("off", [f"{D} 08:37:20", "08:45"])
 async def test_a_pc_switched_off_later_does_not_back_date_a_start(
-    hass, hass_storage, freezer
+    hass, hass_storage, freezer, off
 ):
     await laptop_desk(hass, freezer)
     put(hass, pc_online="on", monitors='{"kvm": "pc"}')
     await at(hass, freezer, f"{D} 08:36:00", presence="off")
     await at(hass, freezer, f"{D} 08:36:20", laptop="home")
-    await at(hass, freezer, "08:45", pc_online="off", monitors='{"kvm": "laptop"}')
+    await at(hass, freezer, off, pc_online="off", monitors='{"kvm": "laptop"}')
     await run_to(hass, freezer, "08:50")
 
     assert sessions(hass_storage) == []
@@ -635,3 +637,94 @@ async def test_an_older_version_stored_mid_question_leads_to_the_gap_question(
     await run_to(hass, freezer, "10:35")
 
     assert gap_texts(phone) == ["09:00\N{EN DASH}10:32 nicht gezählt. War das Arbeit?"]
+
+
+async def test_restart_due_start(hass, hass_storage, freezer):
+    phone = phone_of(hass)
+    learned_file(hass_storage, *full_learner())
+    entry = await setup_detection(
+        hass, freezer, options=LIVE, pc_agent="on", monitors='{"SN-A":"0x11"}'
+    )
+    await at(hass, freezer, "08:00", presence="on", laptop="home")
+    await at(hass, freezer, "09:00", presence="off")
+    await run_to(hass, freezer, "10:10")
+    await at(hass, freezer, "10:30", presence="on")
+    await run_to(hass, freezer, "10:31")
+    await restart(hass, entry, freezer, "10:34")
+    assert gap_texts(phone) == ["09:00\N{EN DASH}10:30 nicht gezählt. War das Arbeit?"]
+    await restart(hass, entry, freezer, "10:36")
+    assert gap_texts(phone) == ["09:00\N{EN DASH}10:30 nicht gezählt. War das Arbeit?"]
+
+
+async def test_restart_due_pc(hass, freezer):
+    phone = phone_of(hass)
+    entry = await asked(hass, freezer)
+    await at(hass, freezer, "09:20", **PC_ON)
+    await restart(hass, entry, freezer, "09:22")
+    assert questions(phone) == ["Pause 09:00\N{EN DASH}09:20 (20 min) abziehen?"]
+    assert v(of_tag(phone, QUESTION_TAG)[-1])["message"] == questions(phone)[0]
+
+
+@pytest.mark.parametrize("kind", ["work", "einsatz"])
+async def test_gap_filled(hass, freezer, kind):
+    phone = phone_of(hass)
+    await back(hass, freezer)
+    await call(hass, "add_session", date=D, start="09:15", end="09:45", kind=kind)
+    await hass.async_block_till_done()
+    assert gap_cleared(phone) == 1
+
+
+@pytest.mark.parametrize("undo", [True, False])
+async def test_gap_discard(hass, hass_storage, freezer, undo):
+    phone = phone_of(hass)
+    await back(hass, freezer)
+    await press(hass, "DISCARD")
+    if undo:
+        await press(hass, "UNDO")
+        await press(hass, "GAP_WORK")
+        assert sessions(hass_storage)[-1]["start"] == utc("09:00")
+        assert gap_cleared(phone) == 2
+    else:
+        await at(hass, freezer, "10:40", presence="off")
+        await at(hass, freezer, "11:00", presence="on")
+        await run_to(hass, freezer, "11:05")
+        assert (
+            gap_texts(phone)[-1]
+            == "09:00\N{EN DASH}11:00 nicht gezählt. War das Arbeit?"
+        )
+
+
+async def test_leaving_rearms_a_laptop_start_after_discard(hass, hass_storage, freezer):
+    phone_of(hass)
+    await laptop_desk(hass, freezer)
+    await call(hass, "start")
+    await hass.async_block_till_done()
+    await press(hass, "DISCARD")
+    await at(hass, freezer, f"{D} 08:36:00", presence="off")
+    await at(hass, freezer, f"{D} 08:36:20", laptop="home")
+    await run_to(hass, freezer, "08:42")
+    assert [span(s) for s in sessions(hass_storage)] == [(utc(f"{D} 08:36:20"), None)]
+
+
+async def test_a_pc_just_before_the_unanswered_end_still_decides(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await asked(hass, freezer)
+    await at(hass, freezer, f"{D} 10:04:50", **PC_ON)
+    await run_to(hass, freezer, "10:07")
+
+    (work,) = sessions(hass_storage)
+    assert span(work) == (utc("08:02"), utc(f"{D} 10:04:50"))
+    assert len(questions(phone)) == 1
+
+
+async def test_a_pc_gone_again_leaves_the_unanswered_end(hass, hass_storage, freezer):
+    phone_of(hass)
+    await asked(hass, freezer)
+    await at(hass, freezer, f"{D} 10:04:50", **PC_ON)
+    await at(hass, freezer, f"{D} 10:05:10", pc_agent="off", pc_online="off")
+    await run_to(hass, freezer, "10:07")
+
+    (work,) = sessions(hass_storage)
+    assert span(work) == (utc("08:02"), utc("09:00"))

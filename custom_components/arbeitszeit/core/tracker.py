@@ -436,7 +436,7 @@ class _Run:
                 )
                 self.set_timer(TimerName.AUTO_STOP, deadline + cfg.check_wait)
         elif name == TimerName.AUTO_STOP:
-            if TimerName.DESK_RETURN in self.timers:
+            if self.timers.keys() & {TimerName.DESK_RETURN, TimerName.PC_DEBOUNCE}:
                 return
             if self.state is TrackerState.ASKING:
                 self._close_work(self.away_since or deadline, CloseReason.AUTO)
@@ -513,12 +513,16 @@ class _Run:
     def _note_gap(self, sid: str, start: datetime | None, end: datetime) -> None:
         if start is None or end > start:
             self.gaps = (*self.gaps, Gap(end, sid))
-        elif any(g.new_id == sid for g in self.gaps):
-            self.gaps = tuple(
-                Gap(g.left, g.old_id) if g.new_id == sid else g for g in self.gaps
-            )
-        else:
+        elif not self._reopen_gap(sid):
             self.gaps = (*self.gaps, Gap(start))
+
+    def _reopen_gap(self, sid: str) -> bool:
+        if not any(g.new_id == sid for g in self.gaps):
+            return False
+        self.gaps = tuple(
+            Gap(g.left, g.old_id) if g.new_id == sid else g for g in self.gaps
+        )
+        return True
 
     def _back_at(self, start: datetime, sid: str) -> None:
         today = self._local_day(start)
@@ -568,7 +572,7 @@ class _Run:
             self.desk_left = sig.desk_free_since or sig.at
         if sig.desk_due is None:
             self.desk_seen = sig.at_desk is True
-        if sig.laptop_in_use is not True:
+        if sig.laptop_in_use is not True or sig.pc_active is not False:
             self.laptop_on = None
         elif self.laptop_off and self.state is TrackerState.IDLE:
             self.laptop_on = sig.at
@@ -580,8 +584,6 @@ class _Run:
             left is None
             or on is None
             or not left <= on <= sig.at <= left + self.cfg.laptop_after_desk
-            or sig.pc_active is not False
-            or self.rearm_required
             or self.einsatz.phase is not EinsatzPhase.NONE
         ):
             return None
@@ -637,8 +639,10 @@ class _Run:
                 self.set_timer(
                     TimerName.PC_DEBOUNCE, sig.at + self.cfg.pc_debounce, sig.at
                 )
-        else:
+        elif TimerName.PC_DEBOUNCE in self.timers:
             self.cancel_timer(TimerName.PC_DEBOUNCE)
+            if TimerName.DESK_RETURN not in self.timers:
+                self._rearm_deferred(sig.at)
 
     def _session_signals(self, sig: Signals) -> None:
         if self.state is TrackerState.IDLE:
@@ -827,7 +831,9 @@ class _Run:
         elif kind in (ActionKind.STOP, ActionKind.MANUAL_STOP) and self.has_session:
             self._close_work(act.moment or act.at, CloseReason.MANUAL, rearm=True)
         elif kind is ActionKind.DISCARD and self.has_session:
-            self.log("false_positive", session_id=self._discard_work("false_positive"))
+            sid = self._discard_work("false_positive")
+            self._reopen_gap(sid)
+            self.log("false_positive", session_id=sid)
             self.rearm_required = True
         elif kind is ActionKind.DELETE and self._is_open_call(act.session_id):
             self._delete_call()
