@@ -360,13 +360,16 @@ class Runtime:
         }
 
     def uncounted(self, gap: Gap) -> list[tuple[datetime, datetime]]:
-        free, since = [], gap.left
-        for s in sorted(self.data.sessions, key=lambda s: s.start):
-            if s.start >= gap.back:
-                break
-            free.append((since, s.start))
-            since = max(since, s.end or gap.back)
-        free.append((since, gap.back))
+        left, back = gap.left.astimezone(UTC), gap.back.astimezone(UTC)
+        spans = sorted(
+            (s.start.astimezone(UTC), (s.end or gap.back).astimezone(UTC))
+            for s in self.data.sessions
+            if s.start.astimezone(UTC) < back
+        )
+        free = []
+        for start, end in [*spans, (back, back)]:
+            free.append((left, start))
+            left = max(left, end)
         return [(a, b) for a, b in free if b - a >= MIN_KEPT]
 
     def open_gaps(self) -> list[Gap]:
@@ -414,7 +417,9 @@ class Runtime:
             raise ValidationError("gap_gone")
         current = self._session(new_id)
         free = self.uncounted(gap) if work else []
-        joined = free.pop()[0] if free and free[-1][1] == gap.back else None
+        edited = None
+        if free and free[-1][1] == gap.back:
+            edited = self._retimed(current, free.pop()[0], None, None)
         engine = self.engine
         mark = engine.checkpoint()
         engine.drop_gap(gap)
@@ -422,12 +427,10 @@ class Runtime:
             *self.data.sessions,
             *(Session(uuid.uuid4().hex, SessionKind.WORK, a, b) for a, b in free),
         ]
-        if joined:
-            edited = self._retimed(current, joined, None, None)
-            if self._tracker_runs(current):
-                engine.edit_open(edited)
-            else:
-                engine.put_session(edited)
+        if edited and self._tracker_runs(current):
+            engine.edit_open(edited)
+        elif edited:
+            engine.put_session(edited)
         await self._persist(mark)
 
     def running(self) -> dict[str, Any] | None:

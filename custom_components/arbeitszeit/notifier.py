@@ -186,7 +186,7 @@ class Notifier:
         self._unsubs: list[Callable[[], None]] = []
         self._timer_from = dt_util.utcnow()
         self._discard_up = self._away_shown = False
-        self._gaps: set[str] = set()
+        self._gaps: dict[str, str] = {}
         self._discard_expiry: Callable[[], None] | None = None
 
     @property
@@ -299,12 +299,13 @@ class Notifier:
 
     def _sync_gaps(self) -> None:
         found = {g.new_id: g for g in self.runtime.open_gaps()}
-        for new_id in self._gaps - found.keys():
+        texts = {i: self.runtime.gap_text(g) for i, g in found.items()}
+        for new_id in self._gaps.keys() - found.keys():
             self._clear_tag(f"{GAP_TAG}_{new_id}")
         for new_id, gap in found.items():
-            if new_id not in self._gaps:
+            if texts[new_id] != self._gaps.get(new_id):
                 self._ask_gap(gap)
-        self._gaps = set(found)
+        self._gaps = texts
 
     def _ask_gap(self, gap: Gap) -> None:
         bound = (gap.old_id or "", gap.new_id)
@@ -317,6 +318,7 @@ class Notifier:
                 _button(_bound("GAP_PAUSE", *bound), "War Pause"),
             ],
             sticky=True,
+            alert_once=True,
         )
 
     async def _answer_gap(self, old_id: str, new_id: str, work: bool) -> None:
@@ -523,7 +525,7 @@ class Notifier:
         if self._engine is None or snap is None:
             return
         real = {s.id for s in self.runtime.data.sessions}
-        self._gaps = {g.new_id for g in snap.gaps if g.new_id}
+        self._gaps = {g.new_id: self.runtime.gap_text(g) for g in snap.gaps if g.new_id}
         self._check_up = snap.einsatz.check_pending
         self._session_up = snap.open_session_id in real
         asking = snap.asked_at is not None and snap.open_session_id in real
