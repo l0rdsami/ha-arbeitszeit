@@ -5,9 +5,10 @@ from typing import TYPE_CHECKING
 
 from .model import AbsenceKind, SessionKind
 from .schedule import scheduled_minutes
+from .timeline import cut, day_span, length, utc
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
     from datetime import date
     from zoneinfo import ZoneInfo
 
@@ -75,38 +76,37 @@ def check_no_overlap(
     end: datetime | None,
     ignore_id: str | None = None,
 ) -> None:
-    new_end = end if end is not None else _FOREVER
-    for other in sessions:
-        if other.kind is not kind or other.id == ignore_id:
-            continue
-        other_end = other.end if other.end is not None else _FOREVER
-        if start < other_end and other.start < new_end:
-            raise ValidationError("session_overlap")
+    if any(
+        s.kind is kind
+        and s.id != ignore_id
+        and start < (s.end or _FOREVER)
+        and s.start < (end or _FOREVER)
+        for s in sessions
+    ):
+        raise ValidationError("session_overlap")
 
 
 def split_absence_days(
     first: date,
     last: date,
-    schedules: Iterable[Schedule],
+    schedules: Sequence[Schedule],
     holidays: frozenset[date],
     kind: AbsenceKind | None = None,
 ) -> tuple[list[date], list[date]]:
     if last < first:
         raise ValidationError("range_end_before_start")
-    schedules = list(schedules)
     bookable: list[date] = []
     skipped: list[date] = []
-    day = first
-    while day <= last:
+    for i in range((last - first).days + 1):
+        day = first + timedelta(days=i)
         free = skippable(day, schedules, holidays, kind)
         (skipped if free else bookable).append(day)
-        day += timedelta(days=1)
     return bookable, skipped
 
 
 def skippable(
     day: date,
-    schedules: Iterable[Schedule],
+    schedules: Sequence[Schedule],
     holidays: frozenset[date],
     kind: AbsenceKind | None,
 ) -> bool:
@@ -118,32 +118,31 @@ def skippable(
 def absence_run(
     absences: Iterable[Absence],
     day: date,
-    schedules: Iterable[Schedule],
+    schedules: Sequence[Schedule],
     holidays: frozenset[date],
 ) -> list[Absence]:
     found = {a.date: a for a in absences}
     start = found.get(day)
     if start is None:
         return []
-    schedules = list(schedules)
     run = [start]
-    for step in (1, -1):
-        probe = day
-        while min(found) <= probe + timedelta(days=step) <= max(found):
-            probe += timedelta(days=step)
+    first, last = min(found), max(found)
+    for step in (timedelta(days=1), timedelta(days=-1)):
+        probe = day + step
+        while first <= probe <= last:
             other = found.get(probe)
-            if other is None and skippable(probe, schedules, holidays, start.kind):
-                continue
-            if other is None or (other.kind, other.note) != (start.kind, start.note):
+            if other and (other.kind, other.note) == (start.kind, start.note):
+                run.append(other)
+            elif other or not skippable(probe, schedules, holidays, start.kind):
                 break
-            run.append(other)
+            probe += step
     return sorted(run, key=lambda a: a.date)
 
 
 def check_absence(
     days: Iterable[date],
     kind: AbsenceKind,
-    sessions: Iterable[Session],
+    sessions: Sequence[Session],
     absences: Iterable[Absence],
     tz: ZoneInfo,
     now: datetime,
@@ -156,21 +155,13 @@ def check_absence(
     taken = sorted({a.date for a in absences} & set(days))
     if taken:
         raise ValidationError("absence_exists", days=_dates(taken))
-    if kind is AbsenceKind.BUEROTAG:
-        return
-    busy = [d for d in days if _has_session(sessions, d, tz, now)]
-    if busy:
-        raise ValidationError("absence_session_conflict", days=_dates(busy))
 
+    def busy(day: date) -> bool:
+        first, last = day_span(day, tz)
+        return any(s.start < last and (s.end or now) > first for s in sessions)
 
-def _has_session(
-    sessions: Iterable[Session], day: date, tz: ZoneInfo, now: datetime
-) -> bool:
-    lo = datetime.combine(day, datetime.min.time(), tzinfo=tz)
-    hi = datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=tz)
-    return any(
-        s.start < hi and (s.end if s.end is not None else now) > lo for s in sessions
-    )
+    if kind is not AbsenceKind.BUEROTAG and (clash := list(filter(busy, days))):
+        raise ValidationError("absence_session_conflict", days=_dates(clash))
 
 
 def _dates(days: Iterable[date]) -> str:
@@ -183,20 +174,12 @@ def overlapping(
     ignore_id: str | None,
     now: datetime,
 ) -> list[Session]:
-    other = (
-        SessionKind.EINSATZ if entered.kind is SessionKind.WORK else SessionKind.WORK
-    )
-
-    def span(s: Session) -> timedelta:
-        start = max(entered.start.astimezone(UTC), s.start.astimezone(UTC))
-        end = min((x.end or now).astimezone(UTC) for x in (entered, s))
-        return end - start
-
+    span = utc(entered.start, entered.end or now)
     return [
         s
         for s in sessions
-        if s.kind is other
+        if s.kind is not entered.kind
         and s.id != ignore_id
         and (s.kind is SessionKind.WORK or s.confirmed)
-        and span(s) >= _MINUTE
+        and length(cut(span, utc(s.start, s.end or now))) >= _MINUTE
     ]
