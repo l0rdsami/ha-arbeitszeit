@@ -13,6 +13,8 @@ if TYPE_CHECKING:
 
 DAY_MINUTES = 24 * 60
 
+type Span = tuple[datetime, datetime]
+
 
 @dataclass(frozen=True)
 class Gap:
@@ -29,33 +31,46 @@ class Block:
     gaps: list[Gap]
 
 
+def utc(start: datetime, end: datetime) -> Span:
+    return start.astimezone(UTC), end.astimezone(UTC)
+
+
+def cut(a: Span, b: Span) -> Span:
+    return max(a[0], b[0]), min(a[1], b[1])
+
+
+def length(span: Span) -> timedelta:
+    return max(span[1] - span[0], timedelta(0))
+
+
+def day_span(day: date, tz: ZoneInfo) -> Span:
+    following = day + timedelta(days=1)
+    return utc(
+        datetime.combine(day, time(0), tzinfo=tz),
+        datetime.combine(following, time(0), tzinfo=tz),
+    )
+
+
 def day_blocks(
     sessions: Iterable[Session], day: date, tz: ZoneInfo, now: datetime
 ) -> list[Block]:
-    lo = datetime.combine(day, time(0), tzinfo=tz).astimezone(UTC)
-    hi = datetime.combine(day + timedelta(days=1), time(0), tzinfo=tz).astimezone(UTC)
+    window = day_span(day, tz)
 
     def minute(moment: datetime) -> int:
-        if moment == hi:
-            return DAY_MINUTES
         local = moment.astimezone(tz)
-        return local.hour * 60 + local.minute
-
-    def clip(first: datetime, last: datetime, low: datetime, high: datetime):
-        start = max(first.astimezone(UTC), low)
-        end = min(last.astimezone(UTC), high)
-        return (start, end) if start < end else None
+        return DAY_MINUTES if moment == window[1] else local.hour * 60 + local.minute
 
     found = []
     for s in sessions:
-        span = clip(s.start, s.end or now, lo, hi)
-        if span is None:
+        span = cut(utc(s.start, s.end or now), window)
+        if not length(span):
             continue
         gaps = [
-            Gap(b.id, minute(cut[0]), minute(cut[1]))
+            Gap(b.id, *map(minute, gap))
             for b in s.breaks
-            if b.status is BreakStatus.DEDUCTED and (cut := clip(b.start, b.end, *span))
+            if b.status is BreakStatus.DEDUCTED
+            and length(gap := cut(utc(b.start, b.end), span))
         ]
-        start = minute(span[0])
-        found.append(Block(s, start, max(start, minute(span[1])), gaps))
+        start, end = map(minute, span)
+        found.append(Block(s, start, max(start, end), gaps))
     return found
