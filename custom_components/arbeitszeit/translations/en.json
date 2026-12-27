@@ -477,7 +477,7 @@
     },
     "export": {
       "name": "Export CSV",
-      "description": "Writes a CSV file with one row per day into the folder “arbeitszeit” of the local media directory and returns the path. The range starts at the start date at the earliest and ends today at the latest.",
+      "description": "On request, writes a CSV file with one row per day into the folder “arbeitszeit” of the local media directory and returns the path. The range starts at the start date at the earliest and ends today at the latest.",
       "fields": {
         "period": {
           "name": "Period",

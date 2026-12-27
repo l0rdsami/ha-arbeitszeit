@@ -8,10 +8,8 @@ In Entwicklung. Den Stand zeigen die Pull Requests des Repositorys.
 - [Installation](#installation)
 - [Einrichtung](#einrichtung)
 - [Wenn etwas nicht klappt](#wenn-etwas-nicht-klappt)
-- [Täglicher Gebrauch](#täglicher-gebrauch): [Seitenleiste](#seitenleiste), [Nachfragen am Handy](#nachfragen-am-handy), [Einsätze und Bürotage](#einsätze-und-bürotage), [Berichte](#berichte-und-buchungserinnerung)
-- [Karten](#karten)
+- [Täglicher Gebrauch](#täglicher-gebrauch): [Seitenleiste](#seitenleiste), [Nachfragen am Handy](#nachfragen-am-handy), [Einsätze und Bürotage](#einsätze-und-bürotage), [Buchungserinnerung](#buchungserinnerung)
 - [Urlaub per Mail](#urlaub-per-mail)
-- [Kalender](#kalender)
 - [CSV-Export](#csv-export)
 - [Referenz](#referenz): [Entitäten](#entitäten), [Dienste](#dienste), [Ereignisse](#ereignisse)
 - [Entwicklung](#entwicklung)
@@ -110,11 +108,7 @@ Die Felder aus [Schritt 2](#2-sensoren).
 #### Erkennung
 
 **Einstellungen**, beide optional (1 bis 2000 W). Ein leeres Feld wird gelernt, ein ausgefülltes fest verwendet.
-
-| Feld | Startwert beim Lernen |
-| --- | --- |
-| Fixierte Grundlast (W) | 41 |
-| Fixierte Schlaf-Last des PCs (W) | 93 (Aufschlag auf die Grundlast) |
+Die Erkennung lernt die Grundlast (anfangs 41 W) und die zusätzliche Schlaf-Last des PCs (anfangs 93 W).
 
 **Laptop-Eingang einlernen** (braucht den Monitor-Sensor):
 
@@ -128,7 +122,7 @@ Gespeichert wird jeder geänderte Eingang der Monitore, die der Sensor schon bei
 
 Die **Grundlast** wird nur gelernt, wenn zugleich gilt: Schreibtisch seit 10 Minuten leer, Verstärker `off`, `standby` oder keiner gewählt, PC aus oder im Ruhezustand, Laptop offline oder Uhrzeit zwischen 01:00 und 05:00, Person zu Hause (falls gewählt).
 
-Solange die Schlaf-Last weder gelernt noch fixiert ist, wird die Grundlast nur bei ausgeschaltetem PC gelernt. Ist nur die Schlaf-Last fixiert und der PC selten lange aus, auch die Grundlast fixieren. Die Last der Monitore wird erst gelernt, wenn Grundlast und Schlaf-Last gelernt oder fixiert sind.
+Bis die Schlaf-Last gelernt ist, lernt die Erkennung die Grundlast nur bei ausgeschaltetem PC. Für die Monitore müssen beide Werte bekannt sein.
 
 #### Benachrichtigungen
 
@@ -145,11 +139,9 @@ Solange die Schlaf-Last weder gelernt noch fixiert ist, wird die Grundlast nur b
 | Feld | Standard | Wirkung |
 | --- | --- | --- |
 | Einsätze anrechnen | an | aus: Einsätze zählen nicht zum Ist und werden nicht als offen geführt |
-| Kalenderansicht | an | zeigt den [Kalender](#kalender); aus: Kalender weg, Daten bleiben |
 | Minuten weg bis zur Nachfrage | 5 (1 bis 120) | Wartezeit, bevor gefragt wird |
 | Minuten bis eine unbeantwortete Nachfrage die Sitzung beendet | 60 (1 bis 480) | Ende ist der Zeitpunkt des Weggehens |
-| Tagesbericht um | 16:00 | siehe [Berichte](#berichte-und-buchungserinnerung) |
-| Buchungserinnerung um | 10:00 | siehe [Berichte](#berichte-und-buchungserinnerung) |
+| Buchungserinnerung um | 10:00 | siehe [Buchungserinnerung](#buchungserinnerung) |
 
 #### Feiertage
 
@@ -157,7 +149,7 @@ Ein Schalter je regional geltendem Feiertag. Augsburger Friedensfest und Buß- u
 
 #### Startdatum
 
-Standard ist der Tag der Einrichtung. Ab diesem Datum beginnen die Wochen, offenen Fragen, Berichte und die CSV.
+Standard ist der Tag der Einrichtung. Ab diesem Datum beginnen die Wochen, offenen Fragen und die CSV.
 
 ### Benachrichtigungs-Skript
 
@@ -216,7 +208,7 @@ Der Sensor „Status“ zeigt dann „Arbeitet“.
 
 ### Keine Erkennung
 
-Den Sensor „Erkennung“ (Attribut `gruende`) oder die [Erkennungs-Karte](#arbeitszeit-erkennung) ansehen. Fehlt der Sensor, sind keine [Erkennungs-Sensoren](#2-sensoren) gewählt.
+Den Sensor „Erkennung“ (Attribut `gruende`) ansehen. Fehlt der Sensor, sind keine [Erkennungs-Sensoren](#2-sensoren) gewählt.
 
 | Grund | Nachsehen |
 | --- | --- |
@@ -270,7 +262,7 @@ Der Eintrag „Arbeitszeit“ ist für alle Benutzer sichtbar, auch in der Compa
 
 ### Start-Stopp-Leiste
 
-Status, bei laufender Sitzung „seit 09:00 · 0:45 h“ (abgezogene Pausen zählen nicht; bei einem Beginn vor heute mit Wochentag) und ein Knopf: „Starten“ oder „Stoppen“, auch während du weg bist oder eine Frage offen ist. Während eines bestätigten Einsatzes gibt es keinen Knopf. Der Knopf macht dasselbe wie `arbeitszeit.start` und `arbeitszeit.stop`, aber nur, wenn der angezeigte Stand noch stimmt; sonst kommt „Der Stand hat sich inzwischen geändert.“ und die Leiste lädt neu. Nach einem Tipp nimmt er erst wieder etwas an, wenn der neue Stand da ist und dann eine Sekunde vergangen ist, sonst nach etwa zehn Sekunden; ebenso eine Sekunde lang nach jedem Wechsel zwischen „Starten“ und „Stoppen“. Läuft ein bestätigter Einsatz, startet und stoppt die Leiste nichts; ein unbestätigter Alarm ändert an der Arbeitssitzung und am Knopf nichts. Die Leiste steht in der Seitenleiste und in der Karte „Übersicht“.
+Status, bei laufender Sitzung „seit 09:00 · 0:45 h“ (abgezogene Pausen zählen nicht; bei einem Beginn vor heute mit Wochentag) und ein Knopf: „Starten“ oder „Stoppen“, auch während du weg bist oder eine Frage offen ist. Während eines bestätigten Einsatzes gibt es keinen Knopf. Der Knopf macht dasselbe wie `arbeitszeit.start` und `arbeitszeit.stop`, aber nur, wenn der angezeigte Stand noch stimmt; sonst kommt „Der Stand hat sich inzwischen geändert.“ und die Leiste lädt neu. Nach einem Tipp nimmt er erst wieder etwas an, wenn der neue Stand da ist und dann eine Sekunde vergangen ist, sonst nach etwa zehn Sekunden; ebenso eine Sekunde lang nach jedem Wechsel zwischen „Starten“ und „Stoppen“. Läuft ein bestätigter Einsatz, startet und stoppt die Leiste nichts; ein unbestätigter Alarm ändert an der Arbeitssitzung und am Knopf nichts. Die Leiste steht in der Seitenleiste.
 
 Darunter steht, auch wenn eine andere Woche angezeigt wird, „Heute 5:20 h · noch 1:40 h“: gearbeitete Zeit samt Einsatz und was zum Soll fehlt, ab erreichtem Soll nur noch „Heute 7:12 h“. An einem Bürotag, Gleittag oder anderen Abwesenheitstag stehen nur die Stunden. Bei Soll 0 und nichts Angerechnetem fehlt die Zeile.
 
@@ -286,7 +278,7 @@ Eine erkannte Sitzung zählt sofort. Ein Tipp auf eine Benachrichtigung öffnet 
 - **Weg vom Schreibtisch und Rückkehr:** „nicht am Schreibtisch“ zählt erst, wenn der Sensor eine Minute lang ohne Unterbrechung nichts sieht; dann gilt es ab dem ersten Moment, die Fünf-Minuten-Frist läuft also vom Weggehen. Kürzere Aussetzer (der Radarsensor verliert still Sitzende oft für ein paar Sekunden) gelten als Anwesenheit. Die Rückkehr zählt nach zwei Minuten am Schreibtisch, Aussetzer eingerechnet; die Pause endet beim ersten Signal der Rückkehr. Mehrere kurze Besuche mit Lücken unter einer Minute zählen zusammen, ein einzelner kurzer Besuch nicht: Läuft die Frist für Start oder Rückkehr gerade ab, während der Sensor schon wieder nichts sieht, wartet sie, bis das entschieden ist. Bei einem Start von Hand (oder einer übernommenen Sitzung) bei leerem Schreibtisch gibt es keine Nachfrage nach fünf Minuten: Zwei Stunden nach dem Start fragt das Handy „Arbeitszeit läuft seit 18:00. Noch dabei?“ mit „Weiterarbeiten“ und „Jetzt beenden“, nach „Weiterarbeiten“ zwei Stunden später wieder. Ohne Antwort innerhalb einer Stunde endet die Sitzung zum Zeitpunkt der Frage. Saßt du zwischendurch am Schreibtisch, gelten die normalen Regeln; PC-Nutzung und ein bestätigter Einsatz beenden sie wie sonst. Ist der Schreibtisch beim Start unbekannt, ändert sich nichts. Laptop, PC, Einsatz und Bürozone werden nicht verzögert.
 - Erledigte Fragen verschwinden vom Handy. Jeder Knopf gilt nur für die Sitzung, den Einsatz und die Frage, zu der seine Meldung gehört: „Stoppen“, „Sitzung verwerfen“, „Rückgängig“, die Antworten auf „Arbeitszeit beenden?“ und „Beendet (jetzt)“ ändern nichts, wenn diese Sitzung nicht mehr läuft, ein anderer Einsatz läuft oder die Frage von einer früheren Abwesenheit stammt. Dasselbe gilt für Meldungen, die eine ältere Version geschickt hat. Eine zu späte Antwort meldet „Nicht übernommen: …“.
 
-Außerdem kommen Meldungen zur Erkennung (z. B. „Grundlast geändert“), zu Bürotagen, die Rückfrage „Einsatz läuft noch?“ nach einem Neustart, Urlaubsmails und die Berichte.
+Außerdem kommen Meldungen zur Erkennung (z. B. „Grundlast geändert“), zu Bürotagen, die Rückfrage „Einsatz läuft noch?“ nach einem Neustart, Urlaubsmails und die Buchungserinnerung.
 
 ### Offene Einsätze
 
@@ -302,13 +294,12 @@ Unter den Fragen steht eine Zeile wie „2 Formulare offen · 1 Gutschrift offen
 - **Bürotag:** Ist die Person an einem Tag zusammen eine Stunde in der Büro-Zone, wird ein Bürotag eingetragen und gemeldet, mit „Rückgängig“. Ein Bürotag hat kein Soll; Homeoffice-Arbeit daran zählt wie an jedem Tag. Dafür muss außer Person und Büro-Zone mindestens ein Erkennungs- oder Einsatz-Sensor gewählt sein. Die Zone überschreibt keine vorhandene Abwesenheit; eintragen und entfernen lässt er sich in der Seitenleiste unter „Abwesenheit oder Bürotag“ (oder mit `arbeitszeit.add_absence` / `arbeitszeit.delete_absence`).
 - **Abwesenheiten:** Urlaub, Krank, Sonstiges, Gleittag und Bürotag setzen das Soll auf 0. Ein Gleittag ist für Einsätze nie frei.
 
-### Berichte und Buchungserinnerung
+### Buchungserinnerung
 
-Alle Zahlen stammen aus der Abrechnung. Zu jedem Bericht gibt es ein [Ereignis](#ereignisse); ohne Skript oder bei ausgeschalteten Benachrichtigungen gibt es nur das Ereignis. Die Texte sind fest eingebaut.
+Alle Zahlen stammen aus der Abrechnung. Zur Erinnerung gibt es ein [Ereignis](#ereignisse); ohne Skript oder bei ausgeschalteten Benachrichtigungen gibt es nur das Ereignis. Die Texte sind fest eingebaut.
 
-- **Tagesbericht** zur eingestellten Zeit oder 30 Minuten nach dem letzten Stopp, falls später: „Heute 7:12 h · Woche 28:15 von 35:00 h“. Eine laufende Arbeitssitzung oder ein bestätigter Einsatz verschiebt ihn; ein laufender unbestätigter Einsatz hält nur den Bericht seines Starttags an. Nach Mitternacht gehört er noch zum Tag der Sitzung. Kein Bericht an einem Tag mit Soll 0 und ohne Arbeit oder an einem Gleittag ohne Arbeit; Einsatzzeit zählt hier mit.
 - **Buchungserinnerung** am [Ausgleichstag](#einzutragen), also Freitag (auch als Bürotag) oder dem letzten Tag davor, der nicht abwesend oder Feiertag ist (wird er erst nachträglich frei, trotzdem am Freitag), einmal je Woche. Ist die ganze Woche abwesend, kommt keine. Sie darf liegen bleiben, bis du Feierabend machst: „Diese Woche zu buchen: 28:15 h (Stand 10:00)“, darunter die [Einträge](#einzutragen), „1 Einsatz-Formular offen (Mi 16.12.)“, „1 Gutschrift offen (Fr 18.12.)“ und gegebenenfalls „Vorwoche: noch 3:25 h“. „Woche gebucht“ speichert für die genannten Wochen die Stunden zum Zeitpunkt des Tipps (beide in einem Schritt). Wurde eine Buchung inzwischen eingetragen oder geändert, wird nichts überschrieben und eine Meldung nennt den gespeicherten Wert. Ein Tipp auf die Nachricht oder auf „Öffnen“ zeigt das Formular „Woche buchen“. Ist nichts zu buchen, aber ein Formular oder eine Gutschrift offen, kommt sie ohne „Woche gebucht“; ist auch nichts offen, kommt sie erst, sobald es an diesem Tag etwas zu melden gibt, bei offenen Stunden ab 5 Minuten, damit sie gleich die Einträge nennt. Einmal gesendet, wird sie nicht erneut gesendet oder nachgeführt. „Woche gebucht“ aus einer älteren Erinnerung lässt eine neuere stehen. Einen Wochenbericht gibt es nicht.
-- **Wochenbuchung:** Gebucht wird eine Summe je Woche (Montag bis Sonntag, höchstens 168:00). Zu buchen sind die gearbeiteten Stunden der Woche, ohne Einsätze. Die Woche in der Seitenleiste zeigt „30:10 h gearbeitet · gebucht 28:15 · noch 1:55 h zu buchen“. Weicht eine gebuchte Woche höchstens 15 Minuten ab, gilt sie überall als vollständig gebucht (Wochenzeile, offene und zu viel gebuchte Wochen, „Vorwoche“, Monatsbericht, Erinnerung); ohne Buchung bleibt sie offen, und „x von y“ zeigt weiter die genauen Werte. „Woche buchen“ öffnet ein Feld für die Woche und eines für die Vorwoche, solange dort Stunden offen sind. Ein Feld zeigt die gespeicherte Summe oder ist leer; „30:10 übernehmen“ daneben trägt die gearbeiteten Stunden ein. „Speichern“ speichert nur die geänderten Felder, beides oder nichts, und fragt nach, wenn sich ein Wert inzwischen geändert hat; ein geleertes Feld entfernt die Buchung samt den Notizen älterer Buchungen. Ältere Buchungen je Tag werden beim Laden je Woche addiert, ihre Notizen bleiben gespeichert.
+- **Wochenbuchung:** Gebucht wird eine Summe je Woche (Montag bis Sonntag, höchstens 168:00). Zu buchen sind die gearbeiteten Stunden der Woche, ohne Einsätze. Die Woche in der Seitenleiste zeigt „30:10 h gearbeitet · gebucht 28:15 · noch 1:55 h zu buchen“. Weicht eine gebuchte Woche höchstens 15 Minuten ab, gilt sie überall als vollständig gebucht (Wochenzeile, offene und zu viel gebuchte Wochen, „Vorwoche“, Erinnerung); ohne Buchung bleibt sie offen, und „x von y“ zeigt weiter die genauen Werte. „Woche buchen“ öffnet ein Feld für die Woche und eines für die Vorwoche, solange dort Stunden offen sind. Ein Feld zeigt die gespeicherte Summe oder ist leer; „30:10 übernehmen“ daneben trägt die gearbeiteten Stunden ein. „Speichern“ speichert nur die geänderten Felder, beides oder nichts, und fragt nach, wenn sich ein Wert inzwischen geändert hat; ein geleertes Feld entfernt die Buchung samt den Notizen älterer Buchungen. Ältere Buchungen je Tag werden beim Laden je Woche addiert, ihre Notizen bleiben gespeichert.
 
 #### Einzutragen
 
@@ -326,8 +317,6 @@ Ab dem Ausgleichstag der laufenden Woche und für vergangene Wochen nennt die Wo
 - **Ausgleich:** die Stunden der Woche abzüglich der übrigen Einträge; bis 15 Minuten um das Tagessoll ganztägig, sonst anteilig und auf die Minute.
 - Arbeit am Bürotag, Wochenende, Feiertag oder bei Abwesenheit zählt nur im Ausgleich.
 - Unter 5 Minuten wird kein Eintrag vorgeschlagen, auch kein ganzer Tag bei einem so kleinen Tagessoll.
-- **Monatsbericht** am 1. um 10:00 (fest) für den Vormonat: gearbeitete Stunden, getrennt davon die Einsatzstunden (der geschätzte Teil ist genannt), Abwesenheiten, die abgeschlossenen, nicht vollständig gebuchten Wochen ab dem Startdatum, die den Monat berühren („Noch zu buchen: ab 07.12. 12:00 h“), und die offenen Einsätze des Monats, getrennt nach „Formular noch abzugeben: …“ und „Gutschrift offen: Di 24.11. 21:30–23:20“. Er schreibt auch die [CSV-Datei](#csv-export) des Vormonats; die Aktion „CSV im Panel“ öffnet die Seitenleiste mit dem Export des berichteten Monats.
-- **Neustart:** Jeder Bericht kommt höchstens einmal. War Home Assistant zur Fälligkeit aus, wird er nur am selben Kalendertag nachgeholt.
 
 Sitzungen ändern, löschen und Einsätze bearbeiten gehen im Panel: Tag antippen, Sitzung antippen, ändern und „Speichern“, oder „Löschen“. Hat jemand denselben Wert inzwischen anders gespeichert, speichert das Panel nichts und fragt mit beiden Werten, welcher gelten soll (etwa „Das Ende wurde inzwischen auf 15:00 geändert.“ mit „Meinen Wert speichern (14:50)“ und „15:00 übernehmen“). Das Ende eines seit Tagen offenen Einsatzes lässt sich auf jeden Tag bis heute setzen. Automatisierungen rufen die Dienste `edit_session`, `delete_session` und `edit_einsatz` auf; sie prüfen nicht auf inzwischen geänderte Werte.
 
@@ -335,67 +324,7 @@ Beim Update: die Skripte aus den entfernten Blueprints „Abwesenheit eintragen�
 
 Update auf 1.3.0: Saldo, Bürozeit und die Frage nach dem Anrechnungstag entfallen. Gespeicherte Bürozeiten, Saldo-Korrekturen, ein Anfangssaldo, eine offene Bürozeit-Nachfrage und ein gewählter Anrechnungstag werden ignoriert und beim nächsten Speichern verworfen. Sitzungen, Pausen, Abwesenheiten, Wochenbuchungen, Stunden laut Arbeitgeber, „nicht angerechnet“ und das Startdatum bleiben unverändert; beendete Einsätze ohne Stunden laut Arbeitgeber erscheinen als offen. Bis 1.1.1 gebuchte Wochen wurden mit Arbeit plus Einsatz verglichen, jetzt nur noch mit der Arbeit: Eine ältere Woche kann deshalb „zu viel gebucht“ zeigen; die gespeicherte Summe bleibt unverändert. Eigene Dashboards und Automatisierungen anpassen, die Saldo-Sensoren, entfernte Attribute oder Ereignisfelder, `credit_next_day` oder die Büro-Dienste (`adjust_balance`, `delete_adjustment`, `set_office_hours`, `delete_office_hours`) verwenden.
 
-## Karten
-
-Die Karten kommen mit der Integration und brauchen keine eigene Ressource. Hinzufügen: Dashboard bearbeiten → Karte hinzufügen → nach „Arbeitszeit“ suchen. Im Editor lassen sich Titel und Schalter ändern.
-
-Jede Karte hat diese Optionen:
-
-| Option | Typ | Standard | Wirkung |
-| --- | --- | --- | --- |
-| `type` | Text | – | Kartentyp |
-| `title` | Text | je Karte | Überschrift; `""` blendet sie aus (nur in YAML) |
-
-Die Karten laden bei Änderungen der Daten und alle 60 Sekunden neu. Ein Tipp auf „Übersicht“ oder „Woche“ (oder Enter auf ihrem Inhalt) öffnet die Seitenleiste.
-
-### Arbeitszeit: Übersicht
-
-Oben die [Start-Stopp-Leiste](#start-stopp-leiste) mit der Zeile zu heute, darunter die Woche („30:10 h gearbeitet“, „Mit Einsatz 31:40 von 35:00 h“). Standard-Titel „Arbeitszeit“.
-
-```yaml
-type: custom:arbeitszeit-summary
-```
-
-| Option | Typ | Standard | Wirkung |
-| --- | --- | --- | --- |
-| `show_today` | Bool | `true` | Zeile „Heute …“ |
-| `show_week` | Bool | `true` | Kachel „Woche“ |
-
-### Arbeitszeit: Woche
-
-Die laufende Woche als Balken je Tag mit Einsatz, darüber die gearbeiteten Stunden und gegebenenfalls „Mit Einsatz …“. Standard-Titel „Woche“.
-
-```yaml
-type: custom:arbeitszeit-week
-```
-
-| Option | Typ | Standard | Wirkung |
-| --- | --- | --- | --- |
-| `show_einsatz` | Bool | `true` | Einsatz-Anrechnung als eigener Balkenteil; die Zahl je Tag ist immer die gearbeitete Zeit |
-
-### Arbeitszeit: Sitzungen
-
-Dieselbe Wochenansicht wie in der [Seitenleiste](#seitenleiste), ohne die offenen Fragen; passt auch in eine schmale Spalte. Standard-Titel „Sitzungen“.
-
-```yaml
-type: custom:arbeitszeit-sessions
-```
-
-| Option | Typ | Standard | Wirkung |
-| --- | --- | --- | --- |
-| `show_breaks` | Bool | `true` | Pausen in Zeitleiste und Sitzungen anzeigen und umschalten |
-
-### Arbeitszeit: Erkennung
-
-Urteil, Gründe, Signale und Leistung der Erkennung. Braucht eine eingerichtete Erkennung. Standard-Titel „Erkennung“.
-
-```yaml
-type: custom:arbeitszeit-detection
-```
-
-| Option | Typ | Standard | Wirkung |
-| --- | --- | --- | --- |
-| `show_signals` | Bool | `true` | Signale und Leistung anzeigen |
+Update auf 1.4.0: Entferne die vier Arbeitszeit-Karten aus deinen Dashboards und verwende die Seitenleiste. Die Kalenderansicht und die Buchungserinnerung am Nachmittag und zum Monatswechsel entfallen. Für den CSV-Export öffne „⋯“ oder nutze die Aktion `arbeitszeit.export`. Die Erkennung lernt mBeim Update: die Skripte aus den entfernten Blueprints „Abwesenheit eintragen“, „Sitzung nachtragen“, „Saldo-Korrektur“, „Gebuchte Stunden“, „Sitzung korrigieren“ und „Einsatz bearbeiten“ samt diesen Blueprints und eigene Dashboard-Karten dafür oder mit „Sitzung auswählen“ entfernen; Automatisierungen mit `set_booking`, `delete_booking` oder `receipt` anpassen. Nach dem Neustart eine noch offene Seite neu laden.
 
 ## Urlaub per Mail
 
@@ -407,12 +336,6 @@ Eine ganztägige Einladung mit dem Titel „Urlaub“ an ein eigenes Postfach we
 - Unklare Art (anderer Titel, Termin mit Uhrzeit), Kollision mit Abwesenheit oder Sitzung, oder unbrauchbare Mail: Die Mail bleibt ungelesen, nichts wird gespeichert, eine Benachrichtigung sagt, was zu tun ist (nur mit Skript und eingeschalteten Benachrichtigungen).
 - Daten der Teilnehmer werden nie gespeichert.
 
-## Kalender
-
-Mit der Option „Kalenderansicht“ erscheinen die Sitzungen im Kalender der Integration. Er ist nur zum Ansehen; Sitzungen ändert man in der Seitenleiste.
-
-Der Kalender-Trigger `end` erkennt das Ende der Arbeit nicht; baue darauf keine Automatisierungen. Nimm das Ereignis `arbeitszeit_stopped`. Ohne Erkennung löst ein Stopp kein Ereignis aus.
-
 ## CSV-Export
 
 `arbeitszeit.export` und „CSV herunterladen“ in der Seitenleiste schreiben eine Zeile je Kalendertag. Der Zeitraum beginnt frühestens am Startdatum und endet spätestens heute; bleibt nichts übrig, kommt eine Fehlermeldung.
@@ -423,7 +346,6 @@ Der Kalender-Trigger `end` erkennt das Ende der Arbeit nicht; baue darauf keine 
 - **Inhalt:** Art ist „Feiertag“ oder die Abwesenheit. Beginn und Ende sind erster Start und letztes Ende der Arbeit an dem Tag (über Mitternacht: `24:00`); Ende ist leer, solange heute eine Sitzung läuft. Pausen sind die abgezogenen.
 - **Herunterladen:** Die Mediensuche von Home Assistant öffnet keine CSV. Die Seitenleiste lädt sie über eine signierte, kurz gültige Adresse.
 - Die Dateien bleiben liegen, auch wenn die Integration entfernt wird.
-- Schlägt das Schreiben beim Monatsbericht fehl, steht eine Warnung im Protokoll, und der Bericht kommt ohne `csv_path`.
 
 ## Referenz
 
@@ -437,7 +359,7 @@ Die Entitäts-IDs hängen von der Sprache des Systems ab.
 | --- | --- | --- |
 | Status | `sensor` | Inaktiv, Arbeitet, Weg, Nachfrage, Einsatz; Attribute `sitzung_beginn`, `weg_seit` |
 | Heute, Woche | `sensor` | Ist in Stunden (Arbeit und Einsatz); Attribute `worked`, `credit`, `estimated` (geschätzter Teil), `target` |
-| Monat | `sensor` | gearbeitete Stunden ab dem Startdatum, wie im Monatsbericht; Attribute `worked`, `credit`, `estimated`, `abwesenheiten`, `offene_wochen` |
+| Monat | `sensor` | gearbeitete Stunden ab dem Startdatum; Attribute `worked`, `credit`, `estimated`, `abwesenheiten`, `offene_wochen` |
 | Soll heute | `sensor` | Sollstunden heute |
 | Einsatz heute | `sensor` | Einsatzstunden heute |
 | Einsatz angerechnet heute | `sensor` | angerechnete oder geschätzte Stunden; Attribut `gutschrift_offen` (`id`, `start`, `end`) |
@@ -446,9 +368,8 @@ Die Entitäts-IDs hängen von der Sprache des Systems ab.
 | Abweichung gesamt | `sensor` | gebucht minus gearbeitet aller abgeschlossenen Wochen seit dem Startdatum (eine Woche ohne Summe zählt voll), die laufende erst mit Summe; Attribut `offene_wochen` |
 | Tracking | `switch` | an, solange eine Arbeitssitzung läuft; schaltet Start und Stopp |
 | Jetzt stoppen | `button` | beendet die laufende Arbeitssitzung |
-| Arbeitszeit | `calendar` | nur mit [Kalenderansicht](#kalender) |
 | Erkennung | `sensor` (Diagnose) | Arbeit, PC aktiv, Unbekannt, Keine Arbeit; Attribute `gruende`, `signale`, `leistung_w`, `grundlast_w` |
-| Grundlast, Schlaf-Last des PCs | `sensor` (Diagnose) | gelernte oder fixierte Werte in Watt |
+| Grundlast, Schlaf-Last des PCs | `sensor` (Diagnose) | gelernte Werte in Watt |
 | Laptop-Arbeit erkannt, Startbedingung erfüllt | `binary_sensor` (Diagnose) | Signale der Erkennung; „Startbedingung erfüllt“ kann schon während der Wartezeit oder bei gesperrtem Start an sein |
 
 Die Diagnose-Entitäten gibt es nur mit Erkennung.
@@ -505,8 +426,6 @@ Die Sitzungs-, Einsatz- und Bürotag-Ereignisse gibt es nur mit Erkennung. Zeitp
 | `arbeitszeit_einsatz_ended` | `session_id`, `end` |
 | `arbeitszeit_einsatz_check` | `alarm_at`, `session_id` |
 | `arbeitszeit_buerotag_detected` | `day` |
-| `arbeitszeit_report` (`type: daily`) | `type`, `date`, `tracked_h`, `target_h`, `week_h`, `week_target_h` |
-| `arbeitszeit_report` (`type: monthly`) | `type`, `month`, `worked_h`, `einsatz_h`, `einsatz_estimated_h`, `absences`, `open_weeks` (`week_start`, `open_h`), `open_calls` (`date`, `start`, `end`), `csv_path` (falls geschrieben) |
 | `arbeitszeit_booking_reminder` | `week`, `week_start`, `recorded_h` (zu buchen), `booked_h`, `open_h` (nach der 15-Minuten-Regel), `entries` (Einträge als Text), `before` (Vorwoche, wenn dort Stunden offen sind: dieselben Felder), `forms`, `credits` (Tage der offenen Einsätze), `stand` (Uhrzeit), `days` (`datum`, `erfasst_h`, `buerotag`, `laeuft`), `week_h`, `week_target_h` |
 
 ## Entwicklung

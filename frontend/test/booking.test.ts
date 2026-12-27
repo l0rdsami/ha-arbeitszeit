@@ -21,6 +21,8 @@ const LAST = "2026-11-30";
 const total = (over: Partial<Booking> = {}): Booking => ({
   week_start: THIS,
   recorded_h: 31 + 40 / 60,
+  entries: [],
+  open_h: (over.recorded_h ?? 31 + 40 / 60) - (over.booked_h ?? 0),
   booked_h: null,
   before: null,
   ...over,
@@ -28,10 +30,12 @@ const total = (over: Partial<Booking> = {}): Booking => ({
 const open_last = (booked: number | null = null) => ({
   week_start: LAST,
   recorded_h: 30,
+  entries: [],
+  open_h: 30 - (booked ?? 0),
   booked_h: booked,
 });
 function weekWith(
-  booking: Booking | undefined,
+  booking: Booking,
   days: Record<number, Record<string, unknown>> = {},
   over: Partial<WeekData> = {},
 ): WeekData {
@@ -408,31 +412,9 @@ describe("a total changed elsewhere meanwhile", () => {
     ]);
   });
 });
-describe("an older backend before the restart", () => {
-  const old = () => {
-    const week = weekWith(undefined, {
-      0: { worked_h: 4, booked_h: 4, diff_h: 0, booked_note: "x" },
-    });
-    delete week.booking;
-    return { ...week, unbooked_before: [] } as WeekData;
-  };
-  it("shows the week without the weekly booking", async () => {
-    const { el } = await mount(old(), {}, "?book=1");
-    expect(q(el, '[data-day="2026-12-07"]')).not.toBeNull();
-    expect(q(el, "[data-action=book-week]")).toBeNull();
-    expect(q(el, "arbeitszeit-week-booking")).toBeNull();
-    expect(line(el)).toBeNull();
-    expect(text(el)).not.toContain("Gebucht");
-  });
-  it("offers no day booking", async () => {
-    const { el } = await mount(old());
-    await press(el, "[data-action=add]");
-    expect(q(el, "[data-action=add-booking]")).toBeNull();
-  });
-});
 describe("links with a query", () => {
   it("are handled once and removed from the address", async () => {
-    const { el } = await mount(weekWith(total()), {}, "?book=1&csv=2026-11");
+    const { el } = await mount(weekWith(total()), {}, "?book=1");
     expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
     expect(location.search).toBe("");
   });
@@ -526,14 +508,6 @@ describe("links with a query", () => {
     await refresh();
     expect(q(el, "arbeitszeit-week-booking")).toBeNull();
   });
-  it("do not reopen the menu after it was closed", async () => {
-    const { el } = await mount(weekWith(total()), {}, "?csv=2026-11");
-    expect(q(el, "arbeitszeit-week-menu")).not.toBeNull();
-    await press(el, "[data-action=menu]");
-    window.dispatchEvent(new CustomEvent("location-changed"));
-    await settle(el);
-    expect(q(el, "arbeitszeit-week-menu")).toBeNull();
-  });
 });
 describe("answering a break question", () => {
   it("moves the focus to the next open question", async () => {
@@ -553,6 +527,8 @@ describe("answering a break question", () => {
         einsatz_questions: [
           {
             kind: "unconfirmed",
+            shown: { no_credit: false, employer_minutes: null },
+            form_handed_in: null,
             session_id: "e1",
             date: "2026-12-08",
             start_time: "19:00",
@@ -605,10 +581,6 @@ describe("the entries to make", () => {
     expect(lines(el, `[data-booking="${THIS}"]`)).toEqual(LINES);
     expect(lines(el, `[data-booking="${LAST}"]`)).toEqual(EARLIER);
     expect(lines(el, "")).toEqual([...LINES, ...EARLIER]);
-  });
-  it("are left out on an older backend", async () => {
-    const { el } = await mount(weekWith(total()));
-    expect(q(el, "[data-entries]")).toBeNull();
   });
   it("leave nothing to book when the backend says so", async () => {
     const booking = total({ booked_h: 31.5, open_h: 0 });

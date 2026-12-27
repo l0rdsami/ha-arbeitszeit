@@ -18,26 +18,12 @@ interface Fields {
 export class WeekMenu extends FormElement {
   static properties = {
     ...FormElement.properties,
-    csv: { attribute: false },
     _fields: { state: true },
   };
-  declare csv?: string;
   declare private _fields: Fields;
   constructor() {
     super();
     this._fields = {};
-  }
-  willUpdate(changed: Map<string, unknown>) {
-    const [year, month] = (this.csv ?? "").split("-").map(Number);
-    if (!changed.has("csv") || !month) return;
-    const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const from = `${year}-${pad(month)}-01`;
-    this._set({
-      period: "custom",
-      from,
-      to: `${year}-${pad(month)}-${pad(last)}`,
-    });
   }
   private _set(change: Fields) {
     this._fields = { ...this._fields, ...change };

@@ -25,3 +25,4 @@ Decisions a future reader would otherwise undo. Code comments are not used for t
 - [0021. Time away from the desk](0021-time-away-from-the-desk.md)
 - [0022. Look back: a year at a glance](0022-look-back.md)
 - [0023. Leftovers of the reviews: failed saves, late reminder, one coloured button](0023-review-leftovers.md)
+- [0024. One panel and one booking reminder](0024-removals.md)

@@ -1,36 +1,11 @@
 import { expect, vi } from "vitest";
-import type { DetectionData, Hass, SummaryData, WeekData } from "../src/types";
+import type { Hass, WeekData } from "../src/types";
 export const RUNNING = {
   id: "r1",
   date: "2026-12-09",
   start_time: "08:30",
   started_today: true,
   worked_h: 0.75,
-};
-export const SUMMARY: SummaryData = {
-  status: "arbeitet",
-  running: RUNNING,
-  token: "t1",
-  away_since: null,
-  paused: false,
-  running_since: "2026-12-09T07:30:00+00:00",
-  today: { worked_h: 4, credit_h: 0, target_h: 7 },
-  week: { worked_h: 7.5, credit_h: 0.75, target_h: 35 },
-  today_figures: { counted_h: 4, target_h: 7, counting: true },
-};
-export const DETECTION: DetectionData = {
-  verdict: "arbeit",
-  reasons: ["Laptop in Benutzung", "Anwesend am Schreibtisch"],
-  signals: {
-    at_desk: true,
-    laptop_online: true,
-    laptop_in_use: true,
-    pc_active: false,
-    start_ok: null,
-  },
-  power_w: 160,
-  baseline_w: 41,
-  paused: false,
 };
 export const day = (i: number, over: Record<string, unknown> = {}) => ({
   date: `2026-12-${String(7 + i).padStart(2, "0")}`,
@@ -82,8 +57,15 @@ export const WEEK: WeekData = {
   question: null,
   today_figures: { counted_h: 0, target_h: 7, counting: true },
   planned: [],
+  gaps: [],
   einsatz_questions: [],
-  total: { booked_h: 9, worked_h: 12 + 25 / 60, open_weeks: [] },
+  total: {
+    until: null,
+    over_weeks: [],
+    booked_h: 9,
+    worked_h: 12 + 25 / 60,
+    open_weeks: [],
+  },
   totals: { worked_h: 7.5, credit_h: 0.75, target_h: 35 },
   days: [
     day(0, {
@@ -128,6 +110,8 @@ export const WEEK: WeekData = {
   booking: {
     week_start: "2026-12-07",
     recorded_h: 8.25,
+    entries: [],
+    open_h: 8.25,
     booked_h: null,
     before: null,
   },
@@ -156,8 +140,6 @@ export function fakeHass(
 ): FakeHass {
   const data: Record<string, unknown> = {
     "arbeitszeit/week": WEEK,
-    "arbeitszeit/summary": SUMMARY,
-    "arbeitszeit/detection": DETECTION,
     ...answers,
   };
   const callWS = vi.fn(async (msg: Record<string, unknown>) => {

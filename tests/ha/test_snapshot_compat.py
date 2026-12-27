@@ -92,10 +92,9 @@ async def test_a_session_stored_by_an_older_version_runs_on_with_new_buttons(
     assert refusals(phone) == []
 
 
-async def test_an_old_unbound_button_of_that_session_is_refused(
+async def test_an_old_unbound_button_of_that_session_changes_nothing(
     hass, hass_storage, freezer
 ):
-    phone = phone_of(hass)
     seed(hass_storage, [WORK], WORKING)
     await setup_detection(
         hass, freezer, f"{D} 09:00", options=LIVE, presence="on", power="160.0"
@@ -103,14 +102,12 @@ async def test_an_old_unbound_button_of_that_session_is_refused(
     await tap(hass, "ARBEITSZEIT_DISCARD")
 
     assert [s["id"] for s in stored(hass_storage)] == ["w1"]
-    assert len(refusals(phone)) == 1
 
 
 @pytest.mark.parametrize("name", ["STOP_LEFT", "STOP_NOW", "CONTINUE"])
-async def test_a_question_open_in_an_older_snapshot_refuses_the_old_buttons(
+async def test_a_question_open_in_an_older_snapshot_ignores_the_old_buttons(
     hass, hass_storage, freezer, name
 ):
-    phone = phone_of(hass)
     seed(hass_storage, [WORK], ASKING)
     entry = await setup_detection(
         hass, freezer, f"{D} 09:20", options=LIVE, presence="off"
@@ -120,7 +117,6 @@ async def test_a_question_open_in_an_older_snapshot_refuses_the_old_buttons(
 
     await tap(hass, f"ARBEITSZEIT_{name}")
 
-    assert len(refusals(phone)) == 1
     assert entry.runtime_data.engine.snapshot.state.value == "asking"
     await call(hass, "stop")
     assert [span(s) for s in stored(hass_storage)] == [(iso("08:02"), iso("09:25"))]

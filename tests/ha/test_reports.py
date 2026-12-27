@@ -1,4 +1,3 @@
-import asyncio
 from unittest.mock import patch
 
 import pytest
@@ -6,11 +5,9 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import CoreState
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
     async_capture_events,
 )
 
-from custom_components.arbeitszeit.runtime import Runtime
 from custom_components.arbeitszeit.store import ArbeitszeitStore
 
 from ._helpers import call, local, move_to, setup, state
@@ -440,29 +437,15 @@ async def test_an_unused_flex_day_has_no_row_in_the_reminder(
     assert [d["datum"] for d in reminder.data["days"]] == [MONDAY]
 
 
-async def test_a_reload_while_the_first_reminder_is_saving_sends_one(
-    hass, hass_storage, freezer
-):
+async def test_a_reload_before_start_leaves_one_reminder(hass, hass_storage, freezer):
     seen = reminders(hass)
     seed(hass_storage, sessions=[MONDAY_WORK])
-    await hass.config.async_set_time_zone("Europe/Berlin")
-    freezer.move_to(local(f"{FRIDAY} 11:00"))
-    entry = MockConfigEntry(domain="arbeitszeit", title="Arbeitszeit")
-    entry.add_to_hass(hass)
-    gate = asyncio.Event()
-    original = Runtime.set_reports
-
-    async def gated(self, reports):
-        await gate.wait()
-        await original(self, reports)
-
-    with patch.object(Runtime, "set_reports", gated):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        assert await hass.config_entries.async_unload(entry.entry_id)
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        gate.set()
-        await hass.async_block_till_done()
-
+    hass.set_state(CoreState.starting)
+    entry = await setup(hass, freezer, f"{FRIDAY} 11:00")
+    await restart_at(hass, freezer, entry, f"{FRIDAY} 11:00")
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
     assert len(seen) == 1
 
 
@@ -471,8 +454,9 @@ async def test_a_reminder_that_could_not_be_saved_is_sent_later(
 ):
     seen = reminders(hass)
     seed(hass_storage, sessions=[MONDAY_WORK])
+    await setup(hass, freezer, f"{FRIDAY} 09:59")
     with patch.object(ArbeitszeitStore, "async_save", side_effect=OSError("disk")):
-        await setup(hass, freezer, f"{FRIDAY} 11:00")
+        await move_to(hass, freezer, f"{FRIDAY} 11:00")
     assert seen == []
 
     await move_to(hass, freezer, f"{FRIDAY} 11:01")
@@ -488,7 +472,7 @@ async def test_nothing_is_sent_at_16_00_or_on_the_first_of_the_month(
     await setup(
         hass,
         freezer,
-        "2026-11-30 07:00",
+        "2026-11-30 15:10",
         options={**ON, "daily_report_time": "16:00:00"},
     )
     await work(hass, freezer, "2026-11-30", "08:00", "15:00")

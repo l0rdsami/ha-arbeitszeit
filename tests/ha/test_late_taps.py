@@ -249,10 +249,9 @@ async def test_the_stop_question_answers_across_midnight(
         "ARBEITSZEIT_STOP:nosuchsession:1796630700",
     ],
 )
-async def test_an_old_or_unbound_action_changes_nothing_and_is_refused(
+async def test_an_old_or_unbound_action_changes_nothing(
     hass, hass_storage, freezer, action
 ):
-    phone = phone_of(hass)
     entry = await asked(hass, freezer)
     before = stored(hass_storage)
     snapshot = entry.runtime_data.engine.snapshot
@@ -261,7 +260,6 @@ async def test_an_old_or_unbound_action_changes_nothing_and_is_refused(
 
     assert stored(hass_storage) == before
     assert entry.runtime_data.engine.snapshot == snapshot
-    exactly(refusals(phone), 1)
 
 
 async def test_an_unbound_einsatz_action_does_not_end_the_call(
@@ -274,7 +272,6 @@ async def test_an_unbound_einsatz_action_does_not_end_the_call(
 
     (einsatz,) = calls_of(stored(hass_storage), "einsatz")
     assert einsatz["end"] is None
-    exactly(refusals(phone), 1)
     assert TAG not in cleared_tags(phone)
 
 

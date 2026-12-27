@@ -477,7 +477,7 @@
     },
     "export": {
       "name": "CSV exportieren",
-      "description": "Schreibt eine CSV-Datei mit einer Zeile pro Tag in den Ordner „arbeitszeit“ des lokalen Medienordners und gibt den Pfad zurück. Der Zeitraum beginnt frühestens am Startdatum und endet spätestens heute.",
+      "description": "Schreibt auf Anforderung eine CSV-Datei mit einer Zeile pro Tag in den Ordner „arbeitszeit“ des lokalen Medienordners und gibt den Pfad zurück. Der Zeitraum beginnt frühestens am Startdatum und endet spätestens heute.",
       "fields": {
         "period": {
           "name": "Zeitraum",

@@ -1,5 +1,7 @@
 # 0009. CSV export
 
+[0024](0024-removals.md) supersedes the decision about automatic monthly file and report link.
+
 - Status: Accepted
 - Date: 2026-12-16
 

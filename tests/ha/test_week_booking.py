@@ -378,7 +378,7 @@ async def test_week_booked_stores_the_hours_at_the_tap_for_both_weeks(
     assert cleared.data["data"]["tag"] == sent["data"]["tag"]
 
 
-async def test_a_message_sent_before_the_update_stores_the_hours_at_the_tap(
+async def test_a_message_sent_before_the_update_cannot_book_changed_hours(
     hass, hass_storage, freezer
 ):
     await remind(hass, freezer, hass_storage)
@@ -386,7 +386,7 @@ async def test_a_message_sent_before_the_update_stores_the_hours_at_the_tap(
 
     await tap(hass, f"ARBEITSZEIT_WEEK_{MON}/600/")
 
-    assert totals(hass_storage)[MON] == 840
+    assert MON not in totals(hass_storage)
 
 
 async def test_a_booked_week_with_an_open_form_is_reported_without_booking(

@@ -1,6 +1,6 @@
 import { html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import { ArbeitszeitCard, cardStyles } from "../cards/base";
+import { ArbeitszeitPage, pageStyles } from "./base";
 import {
   einsatzLine,
   formatDay,
@@ -20,9 +20,9 @@ import "./session-editor";
 import { viewStyles } from "./styles";
 import "./week-booking";
 import "./week-menu";
-export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
+export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
   static properties = {
-    ...ArbeitszeitCard.properties,
+    ...ArbeitszeitPage.properties,
     _openDay: { state: true },
     _openSession: { state: true },
     _menu: { state: true },
@@ -40,7 +40,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   declare private _gone: boolean;
   declare private _booking: boolean;
   declare private _allWeeks: boolean;
-  private _csv?: string;
   protected readonly keepsData = true;
   private _weekStart?: string;
   private _target?: { start: string; day?: string } | { offset: number };
@@ -68,16 +67,9 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   private _readLinks = () => {
     if (this.localName !== "arbeitszeit-panel") return;
     const params = new URLSearchParams(location.search);
-    const csv = params.get("csv") ?? "";
     const book = params.get("book") === "1";
-    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(csv);
-    if (month) {
-      this._csv = csv;
-      this._menu = true;
-    }
     if (book) this._openBooking();
-    if (!month && !book) return;
-    params.delete("csv");
+    if (!book) return;
     params.delete("book");
     const query = params.toString();
     history.replaceState(
@@ -299,11 +291,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
         }
         <span class="end tools">
           ${this._navExtra()}
-          ${
-            week.booking
-              ? button("book-week", "Woche buchen", () => this._toggleBooking())
-              : nothing
-          }
+          ${button("book-week", "Woche buchen", () => this._toggleBooking())}
           <button
             type="button"
             data-action="menu"
@@ -319,7 +307,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
         this._menu
           ? html`<arbeitszeit-week-menu
               .hass=${this.hass}
-              .csv=${this._csv}
             ></arbeitszeit-week-menu>`
           : nothing
       }`;
@@ -337,7 +324,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       ?.focus();
   }
   private _renderBooking(week: WeekData) {
-    if (!this._booking || !week.booking) return nothing;
+    if (!this._booking) return nothing;
     return html`<arbeitszeit-week-booking
       .hass=${this.hass}
       .booking=${week.booking}
@@ -350,33 +337,31 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       }}
     ></arbeitszeit-week-booking>`;
   }
-  private _renderBooked({ booking, totals, week_end, today }: WeekData) {
-    const recorded = booking?.recorded_h ?? totals.worked_h;
-    if (booking && !recorded && booking.booked_h === null)
+  private _renderBooked({ booking, week_end, today }: WeekData) {
+    const recorded = booking.recorded_h;
+    if (!recorded && booking.booked_h === null)
       return html`<div data-booked>Nichts zu buchen</div>`;
-    let rest: unknown = "";
-    if (booking) {
-      const booked = booking.booked_h ?? 0;
-      const open = Math.round((booking.open_h ?? recorded - booked) * 60);
-      const left =
-        open > 0
-          ? `noch ${hoursUnit(open / 60)} zu buchen`
-          : `${hoursUnit(-open / 60)} zu viel`;
-      if (open)
-        rest = html` · gebucht ${formatHours(booked)} ·
-          <span class="whole">${left}</span>`;
-      else if (week_end < today && booking.booked_h !== null)
-        rest = html` · gebucht ${formatHours(booked)}
-          <span role="img" aria-label="vollständig">✓</span>`;
-      else rest = " · alles gebucht";
-    }
-    return html`<div ?data-booked=${booking !== undefined}>
+    let rest: unknown;
+    const booked = booking.booked_h ?? 0;
+    const open = Math.round(booking.open_h * 60);
+    const left =
+      open > 0
+        ? `noch ${hoursUnit(open / 60)} zu buchen`
+        : `${hoursUnit(-open / 60)} zu viel`;
+    if (open)
+      rest = html` · gebucht ${formatHours(booked)} ·
+        <span class="whole">${left}</span>`;
+    else if (week_end < today && booking.booked_h !== null)
+      rest = html` · gebucht ${formatHours(booked)}
+        <span role="img" aria-label="vollständig">✓</span>`;
+    else rest = " · alles gebucht";
+    return html`<div data-booked>
       <strong>${formatHours(recorded)}</strong>&nbsp;h gearbeitet${rest}
-      ${this._booking ? nothing : entryList(booking?.entries)}
+      ${this._booking ? nothing : entryList(booking.entries)}
     </div>`;
   }
   private _renderTotal({ week_start, today, total }: WeekData) {
-    if (!total || !isCurrentWeek(week_start, today)) return nothing;
+    if (!isCurrentWeek(week_start, today)) return nothing;
     const { booked_h: booked, worked_h: worked, until } = total;
     if (!booked && !worked) return nothing;
     const weeks = [
@@ -384,7 +369,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
         monday: w.week_start,
         words: `noch ${hoursUnit(w.open_h)}`,
       })),
-      ...(total.over_weeks ?? []).map((w) => ({
+      ...total.over_weeks.map((w) => ({
         monday: w.week_start,
         words: `${hoursUnit(w.over_h)} zu viel`,
       })),
@@ -467,7 +452,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   private _renderSession(s: SessionView) {
     const open = this._openSession === s.id;
     const days = s.end_date ? daysBetween(s.date, s.end_date) : 0;
-    const breaks = this._flag("show_breaks") ? s.breaks.length : 0;
+    const breaks = s.breaks.length;
     const unanswered = openBreak(s) ? " (offen)" : "";
     const meta = [
       `${KIND[s.kind]}${s.confirmed ? "" : " (unbestätigt)"}`,
@@ -496,7 +481,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
               data-editor=${s.id}
               .hass=${this.hass}
               .session=${s}
-              .showBreaks=${this._flag("show_breaks")}
               .crediting=${this._data!.crediting}
               .today=${this._data!.today}
               @az-changed=${this._changed}
@@ -542,7 +526,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   }
   protected view(week: WeekData) {
     const axis = axisFor(week.days.flatMap((d) => d.blocks));
-    const breaks = this._flag("show_breaks");
     const top =
       this._where === "top" || !week.days.some((d) => d.date === this._openDay);
     return html`<div class="az">
@@ -552,7 +535,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
         week.days,
         (d) => d.date,
         (d) =>
-          html`${dayRow(d, week, axis, this._openDay === d.date, breaks, () => this._toggleDay(d.date))}
+          html`${dayRow(d, week, axis, this._openDay === d.date, () => this._toggleDay(d.date))}
           ${this._openDay === d.date ? this._renderDetail(d, top) : nothing}`,
       )}
       <div class="legend">
@@ -563,5 +546,5 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       </div>
     </div>`;
   }
-  static styles = [cardStyles, viewStyles];
+  static styles = [pageStyles, viewStyles];
 }

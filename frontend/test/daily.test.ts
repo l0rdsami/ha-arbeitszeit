@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import "../src/main";
 import type { Hass, WeekData } from "../src/types";
 import {
-  SUMMARY,
   WEEK,
   day,
   fakeHass,
@@ -16,16 +15,10 @@ import {
 } from "./fixtures";
 type El = HTMLElement & {
   hass?: Hass;
-  setConfig?(config: Record<string, unknown>): void;
   updateComplete: Promise<boolean>;
 };
-async function mount(
-  tag: string,
-  hass: FakeHass,
-  config: Record<string, unknown> = {},
-) {
+async function mount(tag: string, hass: FakeHass) {
   const el = document.createElement(tag) as El;
-  el.setConfig?.({ type: `custom:${tag}`, ...config });
   el.hass = hass;
   document.body.appendChild(el);
   await settle(el);
@@ -37,7 +30,6 @@ const figures = (counted_h: number, target_h: number, counting = true) => ({
 const answering = (more: Record<string, unknown>) =>
   fakeHass({
     "arbeitszeit/week": { ...WEEK, pending_breaks: [], ...more },
-    "arbeitszeit/summary": { ...SUMMARY, ...more },
   });
 const today = (el: El) => {
   const line = q(el, "[data-today]");
@@ -46,26 +38,23 @@ const today = (el: El) => {
 beforeEach(() => {
   document.body.innerHTML = "";
 });
-describe.each(["arbeitszeit-panel", "arbeitszeit-summary"])(
-  "today in %s",
-  (tag) => {
-    it.each([
-      [figures(5 + 20 / 60, 7), "Heute 5:20 h · noch 1:40 h"],
-      [figures(0, 7), "Heute 0:00 h · noch 7:00 h"],
-      [figures(7.2, 7), "Heute 7:12 h"],
-      [figures(7, 7), "Heute 7:00 h"],
-      [figures(2, 0), "Heute 2:00 h"],
-      [figures(1.5, 0, false), "Heute 1:30 h"],
-    ])("reads %o as %s", async (data, line) => {
-      const el = await mount(tag, answering(data));
-      expect(today(el)).toBe(line);
-    });
-    it("has no line on a free day without anything counted", async () => {
-      const el = await mount(tag, answering(figures(0, 0)));
-      expect(today(el)).toBeNull();
-    });
-  },
-);
+describe.each(["arbeitszeit-panel"])("today in %s", (tag) => {
+  it.each([
+    [figures(5 + 20 / 60, 7), "Heute 5:20 h · noch 1:40 h"],
+    [figures(0, 7), "Heute 0:00 h · noch 7:00 h"],
+    [figures(7.2, 7), "Heute 7:12 h"],
+    [figures(7, 7), "Heute 7:00 h"],
+    [figures(2, 0), "Heute 2:00 h"],
+    [figures(1.5, 0, false), "Heute 1:30 h"],
+  ])("reads %o as %s", async (data, line) => {
+    const el = await mount(tag, answering(data));
+    expect(today(el)).toBe(line);
+  });
+  it("has no line on a free day without anything counted", async () => {
+    const el = await mount(tag, answering(figures(0, 0)));
+    expect(today(el)).toBeNull();
+  });
+});
 describe("today in the panel", () => {
   it("stays on today while another week is shown", async () => {
     const el = await mount(
@@ -77,20 +66,6 @@ describe("today in the panel", () => {
       }),
     );
     expect(today(el)).toBe("Heute 5:00 h · noch 2:00 h");
-  });
-});
-describe("the overview card", () => {
-  it("has no tile for today any more", async () => {
-    const el = await mount("arbeitszeit-summary", fakeHass());
-    expect(q(el, "[data-tile=today]")).toBeNull();
-    expect(q(el, "[data-tile=week]")).not.toBeNull();
-    expect(today(el)).toBe("Heute 4:00 h · noch 3:00 h");
-  });
-  it("switches the line off with show_today", async () => {
-    const el = await mount("arbeitszeit-summary", fakeHass(), {
-      show_today: false,
-    });
-    expect(today(el)).toBeNull();
   });
 });
 
@@ -142,29 +117,6 @@ describe("Geplant", () => {
   });
 });
 
-describe("against the backend of v1.1.1", () => {
-  const strip = ({
-    today_figures: _a,
-    planned: _b,
-    booking: _c,
-    ...rest
-  }: Record<string, unknown>) => rest;
-  it.each(["arbeitszeit-panel", "arbeitszeit-summary"])(
-    "keeps the start button in %s",
-    async (tag) => {
-      const hass = fakeHass({
-        "arbeitszeit/week": strip(WEEK as never),
-        "arbeitszeit/summary": strip(SUMMARY as never),
-      });
-      const el = await mount(tag, hass);
-      expect(q(el, "[data-action=start], [data-action=stop]")).not.toBeNull();
-      expect(today(el)).toBeNull();
-      expect(q(el, "[data-section=planned]")).toBeNull();
-      expect(q(el, "[data-action=book-week]")).toBeNull();
-      expect(q(el, "[data-booked]")).toBeNull();
-    },
-  );
-});
 describe("a refresh while a planned range opens", () => {
   it("still opens the day of its beginning", async () => {
     const later: WeekData = {

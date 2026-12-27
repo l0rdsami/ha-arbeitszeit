@@ -5,13 +5,7 @@ describe("loading after Home Assistant is up", () => {
     document.body.innerHTML = "<home-assistant></home-assistant>";
     customElements.define("ha-card", class extends HTMLElement {});
     await import("../src/main");
-    for (const tag of [
-      "arbeitszeit-panel",
-      "arbeitszeit-summary",
-      "arbeitszeit-week",
-      "arbeitszeit-sessions",
-      "arbeitszeit-detection",
-    ])
+    for (const tag of ["arbeitszeit-panel"])
       expect(customElements.get(tag), tag).toBeDefined();
   });
 });

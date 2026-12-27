@@ -42,8 +42,8 @@ from .export import async_export
 from .holidays import async_fetch_year
 from .notifier import spawn_send
 from .report_texts import entry_line
-from .undo import undone
 from .texts import fill, translations
+from .undo import undone
 
 if TYPE_CHECKING:
     from collections.abc import Callable

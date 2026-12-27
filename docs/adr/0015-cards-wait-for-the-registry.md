@@ -1,5 +1,7 @@
 # 0015. Cards wait for Home Assistant's element registry
 
+[0024](0024-removals.md) supersedes the decision about dashboard registration and early script injection.
+
 - Status: Accepted
 - Date: 2026-12-26
 

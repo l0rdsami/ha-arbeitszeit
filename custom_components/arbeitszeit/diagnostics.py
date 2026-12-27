@@ -17,7 +17,6 @@ REDACT = set(DETECTION_SOURCES) | {
     "einsatz_end",
     OPT_NOTIFY_PERSONS,
     OPT_NOTIFY_SCRIPT,
-    "correction_form",
 }
 LOG_ENTRIES = 50
 

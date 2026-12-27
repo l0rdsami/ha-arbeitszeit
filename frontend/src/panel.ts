@@ -52,7 +52,6 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
   constructor() {
     super();
     this.narrow = false;
-    this._config = { type: "panel" };
     this._screen = "week";
   }
   connectedCallback() {
@@ -274,7 +273,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     const calls = week.einsatz_questions.filter(
       (q) => q.kind === "unconfirmed",
     );
-    const gaps = week.gaps ?? [];
+    const gaps = week.gaps;
     if (
       !week.pending_breaks.length &&
       !week.question &&
@@ -303,7 +302,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     </section>`;
   }
   private _renderPlanned({ planned, today }: WeekData) {
-    if (!planned?.length) return nothing;
+    if (!planned.length) return nothing;
     const line = ({ kind, first, last, days }: Planned) => {
       const until = last === first ? "" : `–${formatDay(last, today)}`;
       return html`<button

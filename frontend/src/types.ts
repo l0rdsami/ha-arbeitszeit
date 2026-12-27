@@ -69,8 +69,8 @@ export interface WeekTotal {
   week_start: string;
   recorded_h: number;
   booked_h: number | null;
-  open_h?: number;
-  entries?: string[];
+  open_h: number;
+  entries: string[];
 }
 export interface Booking extends WeekTotal {
   before: WeekTotal | null;
@@ -83,10 +83,10 @@ export interface PendingBreak {
   end_time: string;
 }
 export interface EinsatzQuestion {
-  kind: "open" | "unconfirmed" | "credit_day";
+  kind: "open" | "unconfirmed";
   estimate_h?: number;
-  form_handed_in?: string | null;
-  shown?: Record<string, unknown>;
+  form_handed_in: string | null;
+  shown: Record<string, unknown>;
   session_id: string;
   date: string;
   start_time: string;
@@ -106,7 +106,7 @@ export interface Current {
   token: string;
   away_since: string | null;
   paused: boolean;
-  today_figures?: { counted_h: number; target_h: number; counting: boolean };
+  today_figures: { counted_h: number; target_h: number; counting: boolean };
 }
 export interface Planned extends AbsenceRange {
   kind: string;
@@ -141,21 +141,21 @@ export interface WeekData extends Current {
   week_end: string;
   today: string;
   crediting: boolean;
-  total?: {
+  total: {
     booked_h: number;
     worked_h: number;
     open_weeks: { week_start: string; open_h: number }[];
-    until?: string | null;
-    over_weeks?: { week_start: string; over_h: number }[];
+    until: string | null;
+    over_weeks: { week_start: string; over_h: number }[];
   };
   einsatz_questions: EinsatzQuestion[];
   totals: Figures;
   days: DayView[];
-  planned?: Planned[];
-  booking?: Booking;
+  planned: Planned[];
+  booking: Booking;
   pending_breaks: PendingBreak[];
   question: OpenQuestion | null;
-  gaps?: OpenGap[];
+  gaps: OpenGap[];
 }
 export interface Overlap {
   kind: "work" | "einsatz";
@@ -190,17 +190,4 @@ export interface Figures {
   credit_h: number;
   estimated_h?: number;
   target_h: number;
-}
-export interface SummaryData extends Current {
-  running_since: string | null;
-  today: Figures;
-  week: Figures;
-}
-export interface DetectionData {
-  verdict: "arbeit" | "pc_aktiv" | "unbekannt" | "keine_arbeit";
-  reasons: string[];
-  signals: Record<string, boolean | null>;
-  power_w: number | null;
-  baseline_w: number | null;
-  paused: boolean;
 }

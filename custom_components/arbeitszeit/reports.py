@@ -60,10 +60,11 @@ class Reporter:
         if (week := self._reminder_week(now, ledger)) is None:
             return
         data = self._reminder(week, ledger)
-        if data["open_h"] > 0 or data["before"] or data["forms"] or data["credits"]:
+        to_book = data["open_h"] > 0 and data["entries"]
+        if to_book or data["before"] or data["forms"] or data["credits"]:
             self._busy = True
             self.entry.async_create_task(
-                self.runtime.hass, self._deliver(week, data), "arbeitszeit report"
+                self.runtime.hass, self._deliver(week, data), "arbeitszeit reminder"
             )
 
     def _reminder_week(self, now: datetime, ledger) -> str | None:
@@ -125,6 +126,6 @@ class Reporter:
             await self.runtime.set_reports(ReportsSent(week))
             self.runtime.hass.bus.async_fire("arbeitszeit_booking_reminder", data)
         except HomeAssistantError:
-            _LOGGER.warning("Could not save that a report was sent")
+            _LOGGER.warning("Could not save the booking reminder")
         finally:
             self._busy = False
