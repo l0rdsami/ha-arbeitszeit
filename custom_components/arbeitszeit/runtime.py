@@ -39,6 +39,7 @@ from .engine import Engine, detection_signature, engine_wanted
 from .export import async_export
 from .holidays import async_fetch_year
 from .notifier import spawn_send
+from .report_texts import entry_line
 from .texts import WEEKDAYS, fill, translations
 
 if TYPE_CHECKING:
@@ -404,13 +405,13 @@ class Runtime:
                 "week_start": start.isoformat(),
                 "recorded_h": hours(recorded),
                 "booked_h": hours(booked),
+                "open_h": hours(ledger.left(start)),
+                "entries": [entry_line(e) for e in ledger.shown_entries(start)],
             }
 
         previous = monday - timedelta(days=7)
         last = week(previous)
-        open_ = previous >= week_start(ledger.start_date) and round(
-            last["recorded_h"] * 60
-        ) > round((last["booked_h"] or 0) * 60)
+        open_ = previous >= week_start(ledger.start_date) and last["open_h"] > 0
         return {**week(monday), "before": last if open_ else None}
 
     def week_view(self, any_day: date) -> dict[str, Any]:

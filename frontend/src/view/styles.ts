@@ -242,6 +242,11 @@ export const viewStyles = css`
   .booked {
     margin: -4px 12px 8px;
   }
+  .entries {
+    flex-basis: 100%;
+    margin: 4px 0;
+    padding-left: 18px;
+  }
   .az .short button {
     display: flex;
     justify-content: space-between;

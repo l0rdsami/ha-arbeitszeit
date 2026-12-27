@@ -107,6 +107,12 @@ export const errorBox = (message?: string) =>
   message
     ? html`<div class="error" data-error role="alert">${message}</div>`
     : nothing;
+export const entryList = (entries?: string[]) =>
+  entries?.length
+    ? html`<ul class="entries" data-entries>
+        ${entries.map((line) => html`<li>${line}</li>`)}
+      </ul>`
+    : nothing;
 export const BAD_TIME = "Bitte die Uhrzeit als HH:MM eingeben.";
 const LONG_MINUTES = 12 * 60;
 export const longTime = (hours: string | null) =>

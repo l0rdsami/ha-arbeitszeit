@@ -1,5 +1,6 @@
 from datetime import date, datetime
 
+from .core.entries import Entry
 from .texts import ABSENCE_LABELS, WEEKDAYS
 
 DOT = " \N{MIDDLE DOT} "
@@ -26,6 +27,17 @@ def clock(value: float) -> str:
 
 def day_label(day: date) -> str:
     return f"{WEEKDAYS[day.weekday()]} {day:%d.%m.}"
+
+
+def entry_line(entry: Entry) -> str:
+    days = WEEKDAYS[entry.first.weekday()]
+    if entry.last != entry.first:
+        days += f"\N{EN DASH}{WEEKDAYS[entry.last.weekday()]}"
+    hours = f"{clock(entry.minutes / 60)} h"
+    if entry.kind == "full":
+        return f"{days}: Ganztägige Mobilarbeit ({hours})"
+    why = "bis zum Einsatz" if entry.kind == "call" else "Rest der Woche"
+    return f"{days}: Anteilige Mobilarbeit {hours} ({why})"
 
 
 def daily(data: dict, today: date) -> str:

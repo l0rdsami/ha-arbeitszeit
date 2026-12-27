@@ -3,13 +3,14 @@ import { html, nothing } from "lit";
 import { hourMinutes } from "../logic/edit";
 import { formatDay, formatHours } from "../logic/format";
 import type { Booking, WeekTotal } from "../types";
-import { FormElement, button, errorBox, hoursField } from "./form";
+import { FormElement, button, entryList, errorBox, hoursField } from "./form";
 interface Field {
   week: string;
   name: string;
   recorded: number;
   booked: number | null;
   value: string;
+  entries?: string[];
 }
 interface Clash {
   date: string;
@@ -27,6 +28,7 @@ const field = (name: string, total: WeekTotal): Field => ({
   recorded: total.recorded_h,
   booked: total.booked_h,
   value: textOf(total.booked_h),
+  entries: total.entries,
 });
 export class WeekBooking extends FormElement {
   static properties = {
@@ -147,6 +149,7 @@ export class WeekBooking extends FormElement {
           placeholder: "z. B. 28:15",
         },
       )}
+      ${entryList(f.entries)}
     </div>`;
   }
   render() {

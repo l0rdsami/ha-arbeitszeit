@@ -69,6 +69,8 @@ export interface WeekTotal {
   week_start: string;
   recorded_h: number;
   booked_h: number | null;
+  open_h?: number;
+  entries?: string[];
 }
 export interface Booking extends WeekTotal {
   before: WeekTotal | null;

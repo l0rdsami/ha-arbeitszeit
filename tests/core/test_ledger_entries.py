@@ -46,7 +46,7 @@ def test_a_call_on_a_gleittag_is_credited_up_to_the_normal_target():
         now=SAT_NOON,
     )
 
-    assert led.day(WED).credit == h(5)
+    assert led.day(WED).credit == h(7)
 
 
 def test_work_on_a_buerotag_counts_everywhere_and_has_no_target():

@@ -525,3 +525,34 @@ describe("focus", () => {
     expect(focused(el)).toBe("book-week");
   });
 });
+
+describe("the entries to make", () => {
+  const LINES = [
+    "Mo–Di: Ganztägige Mobilarbeit (14:00 h)",
+    "Fr: Anteilige Mobilarbeit 8:35 h (Rest der Woche)",
+  ];
+  const EARLIER = ["Fr: Anteilige Mobilarbeit 2:00 h (Rest der Woche)"];
+  const lines = (el: Panel, within: string) =>
+    qa(el, `${within} [data-entries] li`).map((li) => t(li).trim());
+  it("are listed below the week line and in the booking form", async () => {
+    const booking = total({
+      entries: LINES,
+      before: { ...open_last(), entries: EARLIER },
+    });
+    const { el } = await mount(weekWith(booking));
+    expect(lines(el, "")).toEqual(LINES);
+    await press(el, "[data-action=book-week]");
+    expect(lines(el, `[data-booking="${THIS}"]`)).toEqual(LINES);
+    expect(lines(el, `[data-booking="${LAST}"]`)).toEqual(EARLIER);
+    expect(lines(el, "")).toEqual([...LINES, ...EARLIER]);
+  });
+  it("are left out on an older backend", async () => {
+    const { el } = await mount(weekWith(total()));
+    expect(q(el, "[data-entries]")).toBeNull();
+  });
+  it("leave nothing to book when the backend says so", async () => {
+    const booking = total({ booked_h: 31.5, open_h: 0 });
+    const { el } = await mount(weekWith(booking));
+    expect(t(line(el)).trim()).toMatch(/gearbeitet · alles gebucht$/);
+  });
+});

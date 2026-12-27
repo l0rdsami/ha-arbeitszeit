@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING
 
+from .entries import TOLERANCE, Workday, balance_day, day_entries, joined
 from .model import AbsenceKind, BreakStatus, SessionKind
 from .schedule import target_minutes, week_start
 
@@ -11,6 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
     from zoneinfo import ZoneInfo
 
+    from .entries import Entry
     from .model import (
         Absence,
         BalanceBase,
@@ -61,6 +63,10 @@ def _overlap(
     return max(end - start, ZERO)
 
 
+def _minutes(span: timedelta) -> int:
+    return int(span / timedelta(minutes=1) + 0.5)
+
+
 class Ledger:
     def __init__(
         self,
@@ -91,6 +97,7 @@ class Ledger:
                 (self._work_days if s.kind is SessionKind.WORK else self._call_days)[
                     day
                 ].append(s)
+        self._entered: dict[date, dict[date, tuple[str, int]]] = {}
 
     def _local_date(self, moment: datetime) -> date:
         return moment.astimezone(self._tz).date()
@@ -128,9 +135,10 @@ class Ledger:
         )
 
     def _work(
-        self, day: date
+        self, day: date, until: datetime | None = None
     ) -> tuple[timedelta, datetime | None, datetime | None, timedelta]:
         lo, hi = self._at(day), self._at(day + timedelta(days=1))
+        hi = min(hi, until or hi)
         total = breaks = ZERO
         begin = end = None
         running = False
@@ -198,7 +206,7 @@ class Ledger:
     def carried(self, day: date) -> list[tuple[Session, timedelta]]:
         return [
             (s, part)
-            for s, part in self._shares(day, self._work(day)[0])
+            for s, part in self._shares(day)
             if part > ZERO and self._local_date(s.start) != day
         ]
 
@@ -225,7 +233,7 @@ class Ledger:
             (
                 part
                 for day in self._touched(s)
-                for other, part in self._shares(day, self._work(day)[0])
+                for other, part in self._shares(day)
                 if other is s
             ),
             ZERO,
@@ -238,16 +246,55 @@ class Ledger:
             for s in sorted(self._call_days.get(day, ()), key=lambda s: s.start)
         ]
 
-    def _shares(self, day: date, worked: timedelta) -> list[tuple[Session, timedelta]]:
+    def _counted_calls(self, day: date) -> list[tuple[Session, timedelta]]:
         if not self._crediting:
             return []
-        calls = [(s, d) for s, d in self._calls(day) if s.confirmed and not s.no_credit]
+        return [(s, d) for s, d in self._calls(day) if s.confirmed and not s.no_credit]
+
+    def _workday(self, day: date) -> Workday:
+        absence = self._absences.get(day)
+        office = absence is AbsenceKind.BUEROTAG
+        calls = self._counted_calls(day)
+        first = min((s.start for s, _ in calls), default=None)
+        return Workday(
+            day=day,
+            work=_minutes(self._work(day)[0]),
+            target=self._target(day),
+            normal=target_minutes(day, self._schedules, frozenset(), None),
+            free=day in self._holidays or (absence is not None and not office),
+            office=office,
+            before_call=first and _minutes(self._work(day, first)[0]),
+        )
+
+    def _workdays(self, monday: date) -> list[Workday]:
+        return [self._workday(monday + timedelta(days=i)) for i in range(5)]
+
+    def _day_entries(self, monday: date) -> dict[date, tuple[str, int]]:
+        if monday not in self._entered:
+            days = self._workdays(monday)
+            total = _minutes(self.week_booking(monday)[0])
+            self._entered[monday] = day_entries(days, total)
+        return self._entered[monday]
+
+    def entries(self, monday: date) -> list[Entry]:
+        return joined(self._day_entries(monday))
+
+    def shown_entries(self, monday: date) -> list[Entry]:
+        counted = monday >= week_start(self.start_date) and self.left(monday) > ZERO
+        if not counted or self.today < balance_day(self._workdays(monday)).day:
+            return []
+        return self.entries(monday)
+
+    def _shares(self, day: date) -> list[tuple[Session, timedelta]]:
+        calls = self._counted_calls(day)
+        entered = self._day_entries(week_start(day)).get(day) if calls else None
         stated = {
             s.id: timedelta(minutes=s.employer_credit_minutes)
             for s, _ in calls
             if s.employer_credit_minutes is not None and self.einsatz_date(s) == day
         }
-        room = max(ZERO, self._room(day) - worked - sum(stated.values(), ZERO))
+        used = timedelta(minutes=entered[1] if entered else 0)
+        room = max(ZERO, self._room(day) - used - sum(stated.values(), ZERO))
         office = self._absences.get(day) is AbsenceKind.BUEROTAG
         shares = []
         for s, duration in calls:
@@ -263,7 +310,7 @@ class Ledger:
 
     def day(self, day: date) -> DayFigures:
         worked = self._work(day)[0]
-        shares = self._shares(day, worked)
+        shares = self._shares(day)
         return DayFigures(
             day=day,
             target=timedelta(minutes=self._target(day)),
@@ -320,17 +367,21 @@ class Ledger:
         return rows
 
     def week_booking(self, monday: date) -> tuple[timedelta, timedelta | None]:
-        recorded = self.period(self.week_days(monday)).worked
-        minutes = int(recorded / timedelta(minutes=1) + 0.5)
-        return timedelta(minutes=minutes), self._bookings.get(monday)
+        recorded = sum(
+            (self._work(monday + timedelta(days=i))[0] for i in range(7)), ZERO
+        )
+        return timedelta(minutes=_minutes(recorded)), self._bookings.get(monday)
 
     def booked_diff(self, monday: date) -> timedelta | None:
         recorded, booked = self.week_booking(monday)
         return None if booked is None else booked - recorded
 
-    def _open(self, monday: date) -> timedelta:
+    def left(self, monday: date) -> timedelta:
         recorded, booked = self.week_booking(monday)
-        return recorded - (booked or ZERO)
+        if booked is None:
+            return recorded
+        open_ = recorded - booked
+        return ZERO if abs(open_) <= timedelta(minutes=TOLERANCE) else open_
 
     def _finished_weeks(self, first: date, last: date) -> Iterator[date]:
         monday = week_start(max(first, self._base.start_date))
@@ -346,7 +397,7 @@ class Ledger:
         return weeks
 
     def over(self, weeks: Iterable[date]) -> list[tuple[date, timedelta]]:
-        return [(m, -left) for m in weeks if (left := self._open(m)) < ZERO]
+        return [(m, -left) for m in weeks if (left := self.left(m)) < ZERO]
 
     def totals(
         self, weeks: list[date] | None = None
@@ -361,7 +412,7 @@ class Ledger:
         return booked - worked
 
     def _under(self, weeks: Iterable[date]) -> list[tuple[date, timedelta]]:
-        return [(m, short) for m in weeks if (short := self._open(m)) > ZERO]
+        return [(m, short) for m in weeks if (short := self.left(m)) > ZERO]
 
     def open_weeks(self, month: date) -> list[tuple[date, timedelta]]:
         first = month.replace(day=1)
