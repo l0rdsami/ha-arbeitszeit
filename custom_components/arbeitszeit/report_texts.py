@@ -93,20 +93,23 @@ def monthly(data: dict) -> str:
     return text
 
 
-def _day(entry: dict) -> str:
-    name = WEEKDAYS[date.fromisoformat(entry["datum"]).weekday()]
-    home = " (Bürotag) HO" if entry["buerotag"] else ""
-    running = " (läuft)" if entry["laeuft"] else ""
-    return f"{name}{home} {clock(entry['erfasst_h'])}{running}"
+def _calls(days: list[str], one: str, many: str) -> list[str]:
+    if not days:
+        return []
+    named = ", ".join(day_label(date.fromisoformat(d)) for d in days)
+    return [f"{len(days)} {one if len(days) == 1 else many} ({named})"]
 
 
 def reminder(data: dict) -> str:
-    lines = [f"Diese Woche zu buchen: {clock(data['recorded_h'])} h"]
-    if data["days"]:
-        lines.append(DOT.join(_day(d) for d in data["days"]))
+    lines = []
+    if data["open_h"] > 0:
+        total = clock(data["recorded_h"])
+        lines.append(f"Diese Woche zu buchen: {total} h (Stand {data['stand']})")
+        lines += data["entries"]
+    lines += _calls(data["forms"], "Einsatz-Formular offen", "Einsatz-Formulare offen")
+    lines += _calls(data["credits"], "Gutschrift offen", "Gutschriften offen")
     if last := data["before"]:
-        open_h = last["recorded_h"] - (last["booked_h"] or 0)
-        lines.append(f"Vorwoche: noch {clock(open_h)} h")
+        lines.append(f"Vorwoche: noch {clock(last['open_h'])} h")
     return "\n".join(lines)
 
 

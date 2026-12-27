@@ -27,6 +27,7 @@ from .texts import refusal
 
 if TYPE_CHECKING:
     from . import ArbeitszeitConfigEntry
+    from .core.ledger import Ledger
     from .runtime import Runtime
 
 _LOGGER = logging.getLogger(__name__)
@@ -63,8 +64,11 @@ WEEK_PREFIX = "WEEK_"
 TIMER_SLACK = timedelta(seconds=2)
 
 
+BOOKING_URI = f"/{PANEL_PATH}?book=1"
+
+
 def _open_week_button() -> dict[str, str]:
-    return _button("URI", "Öffnen", uri=f"/{PANEL_PATH}?book=1")
+    return _button("URI", "Öffnen", uri=BOOKING_URI)
 
 
 def _week_part(week: dict[str, Any]) -> str:
@@ -73,12 +77,14 @@ def _week_part(week: dict[str, Any]) -> str:
     return f"{week['week_start']}/{round(week['recorded_h'] * 60)}/{shown}"
 
 
-def _week_item(part: str) -> dict[str, Any]:
-    day, minutes, shown = part.split("/")
-    total = int(minutes)
+def _week_item(part: str, ledger: Ledger) -> dict[str, Any]:
+    day, _, shown = part.split("/")
+    monday = date.fromisoformat(day)
     return {
-        "date": date.fromisoformat(day),
-        "hours": f"{total // 60}:{total % 60:02d}",
+        "date": monday,
+        "hours": report_texts.clock(
+            ledger.week_booking(monday)[0].total_seconds() / 3600
+        ),
         "shown": int(shown) if shown else None,
     }
 
@@ -119,7 +125,7 @@ async def async_send(
         return False
     if message != "clear_notification":
         panel = f"/{PANEL_PATH}"
-        data = {**(data or {}), "clickAction": panel, "url": panel}
+        data = {"clickAction": panel, "url": panel, **(data or {})}
     lock = hass.data.setdefault(_LOCK, asyncio.Lock())
     try:
         async with lock, asyncio.timeout(SEND_TIMEOUT):
@@ -373,21 +379,26 @@ class Notifier:
         )
 
     def _remind(self, data: Any) -> None:
-        weeks = ",".join(_week_part(w) for w in (data, data["before"]) if w is not None)
+        weeks = ",".join(
+            _week_part(w) for w in (data, data["before"]) if w and w["open_h"] > 0
+        )
+        if not (weeks or data["forms"] or data["credits"]):
+            return
+        booked = _button(f"{LIVE_PREFIX}{WEEK_PREFIX}{weeks}", "Woche gebucht")
         self._push(
             "reminder",
             report_texts.reminder(data),
             REMINDER_TAG,
-            [
-                _button(f"{LIVE_PREFIX}{WEEK_PREFIX}{weeks}", "Woche gebucht"),
-                _open_week_button(),
-            ],
+            [*([booked] if weeks else []), _open_week_button()],
             sticky=True,
+            clickAction=BOOKING_URI,
+            url=BOOKING_URI,
         )
 
     async def _book_weeks(self, weeks: str) -> None:
         try:
-            items = [_week_item(part) for part in weeks.split(",")]
+            ledger = self.runtime.ledger(dt_util.now())
+            items = [_week_item(part, ledger) for part in weeks.split(",")]
             clashes = await self.runtime.save_weeks(items)
         except ValueError, ServiceValidationError:
             self._refuse()

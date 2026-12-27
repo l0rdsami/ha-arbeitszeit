@@ -6,43 +6,43 @@ def data(**more):
         "week_start": "2026-12-07",
         "recorded_h": 28.25,
         "booked_h": None,
+        "open_h": 28.25,
+        "entries": [],
         "before": None,
-        "days": [],
+        "forms": [],
+        "credits": [],
+        "stand": "10:00",
         **more,
     }
 
 
-def day(datum, hours, **more):
-    return {
-        "datum": datum,
-        "erfasst_h": hours,
-        "buerotag": False,
-        "laeuft": False,
-        **more,
-    }
+BEFORE = {"week_start": "2026-11-30", "recorded_h": 31.0, "open_h": 31.0}
+FRIDAY = "Fr: Anteilige Mobilarbeit 8:35 h (Rest der Woche)"
 
 
-def test_a_week_without_days_is_the_total_alone():
-    assert reminder(data()) == "Diese Woche zu buchen: 28:15 h"
+def test_a_week_is_named_with_the_time_of_the_figure():
+    assert reminder(data()) == "Diese Woche zu buchen: 28:15 h (Stand 10:00)"
 
 
-def test_the_days_are_a_guide_below_the_total():
+def test_entries_open_calls_and_last_week_follow_in_that_order():
     text = reminder(
         data(
-            days=[
-                day("2026-12-07", 7.0),
-                day("2026-12-08", 2.0, buerotag=True),
-                day("2026-12-09", 0.5, laeuft=True),
-            ]
+            entries=[FRIDAY],
+            forms=["2026-12-09"],
+            credits=["2026-12-04", "2026-12-08"],
+            before=BEFORE,
         )
     )
 
-    assert text.splitlines()[1] == (
-        "Mo 7:00 \u00b7 Di (Bürotag) HO 2:00 \u00b7 Mi 0:30 (läuft)"
-    )
+    assert text.splitlines()[1:] == [
+        FRIDAY,
+        "1 Einsatz-Formular offen (Mi 09.12.)",
+        "2 Gutschriften offen (Fr 04.12., Di 08.12.)",
+        "Vorwoche: noch 31:00 h",
+    ]
 
 
-def test_last_week_is_named_with_the_hours_still_open():
-    before = {"week_start": "2026-11-30", "recorded_h": 31.0, "booked_h": None}
+def test_a_booked_week_is_left_out():
+    text = reminder(data(open_h=0.0, forms=["2026-12-08", "2026-12-09"]))
 
-    assert "Vorwoche: noch 31:00 h" in reminder(data(before=before))
+    assert text == "2 Einsatz-Formulare offen (Di 08.12., Mi 09.12.)"

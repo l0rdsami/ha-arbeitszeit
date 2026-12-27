@@ -210,8 +210,20 @@ class Reporter:
         running = self.runtime.open_work() is not None
         days = ledger.week_days(ledger.today)
         total = ledger.period(days)
+        calls = sorted(ledger.open_calls(), key=lambda c: c.start)
+        forms, credits_ = (
+            [
+                c.start.astimezone(self.runtime.tz).date().isoformat()
+                for c in calls
+                if bool(c.form_handed_in) is handed_in
+            ]
+            for handed_in in (False, True)
+        )
         return {
             "week": week,
+            "stand": dt_util.now().strftime("%H:%M"),
+            "forms": forms,
+            "credits": credits_,
             "days": [
                 {
                     "datum": f.day.isoformat(),

@@ -113,7 +113,9 @@ async def test_reports_reminder_and_refused_booking_open_the_panel(
         "arbeitszeit_monatsbericht",
         "arbeitszeit_erinnerung",
     }
-    opens_the_panel(phone)
+    reminders = [c for c in phone if v(c)["data"]["tag"] == "arbeitszeit_erinnerung"]
+    opens_the_panel([c for c in phone if c not in reminders])
+    assert {v(c)["data"]["clickAction"] for c in reminders} == {"/arbeitszeit?book=1"}
 
 
 async def test_a_mail_message_opens_the_panel_and_its_clear_does_not(
