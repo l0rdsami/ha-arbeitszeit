@@ -84,7 +84,7 @@ class Evaluation:
     baseline_w: float
     adjusted_w: float | None
     state: DetectionState
-    desk_due: datetime | None = None
+    next_at: datetime | None = None
 
 
 LAPTOP_THRESHOLD_FACTOR = 0.7
@@ -117,15 +117,11 @@ def _push_power(
     watts: float | None,
     window: timedelta,
 ) -> tuple[tuple[datetime, float | None], ...]:
-    if samples and samples[-1][0] == at:
-        samples = samples[:-1]
-    samples = (*samples, (at, watts))
-    start = at - window
-    first = 0
-    for i, (t, _) in enumerate(samples):
-        if t <= start:
-            first = i
-    return samples[first:]
+    samples = tuple(sample for sample in samples if sample[0] < at)
+    if not samples or samples[-1][1] != watts:
+        samples = (*samples, (at, watts))
+    expired = sum(t <= at - window for t, _ in samples)
+    return samples[max(expired - 1, 0) :]
 
 
 def _window_min(
@@ -289,6 +285,8 @@ def evaluate(
         einsatz_end=raw.einsatz_end,
         in_office_zone=raw.in_office_zone,
     )
+    waits = [desk_due, kvm_since and kvm_since + cfg.kvm_debounce]
+    waits += [moment + cfg.power_window for moment, _ in power]
     return Evaluation(
         signals=signals,
         reasons=tuple(reasons),
@@ -297,7 +295,7 @@ def evaluate(
         baseline_w=calib.sleep_w if alive else base,
         adjusted_w=adjusted,
         state=new_state,
-        desk_due=desk_due,
+        next_at=min((m for m in waits if m is not None and m > at), default=None),
     )
 
 

@@ -51,7 +51,7 @@ class CloseReason(StrEnum):
     EINSATZ = "einsatz"
 
 
-KEPT_SHORT = (CloseReason.AUTO, CloseReason.LEFT)
+KEPT_SHORT = (CloseReason.AUTO, CloseReason.LEFT, CloseReason.PC)
 
 
 def stamp(moment: datetime | None) -> int | None:
@@ -502,7 +502,8 @@ class _Run:
             and start is not None
             and end <= start
         ):
-            end = start + MIN_KEPT
+            shortest = self.cfg.pc_debounce if reason is CloseReason.PC else MIN_KEPT
+            end = start + shortest
         sid = self._end_work()
         self.effects.append(CloseSession(sid, end, reason))
         self.emit(EventName.STOPPED, session_id=sid, end=end, reason=reason.value)

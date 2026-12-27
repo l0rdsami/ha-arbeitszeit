@@ -1,3 +1,4 @@
+import { property, state } from "lit/decorators.js";
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
@@ -6,7 +7,6 @@ import {
   formatDay,
   formatHours,
   hoursUnit,
-  weekdayIndex,
   weekdayShort,
 } from "../logic/format";
 import type { EinsatzQuestion } from "../types";
@@ -25,31 +25,15 @@ const counted = (n: number, one: string, many: string) =>
   n ? [`${n} ${n === 1 ? one : many}`] : [];
 
 export class OpenCalls extends FormElement {
-  static properties = {
-    ...FormElement.properties,
-    calls: { attribute: false },
-    today: { attribute: false },
-    reload: { attribute: false },
-    _unfolded: { state: true },
-    _row: { state: true },
-    _done: { state: true },
-    _hours: { state: true },
-  };
-  declare calls: EinsatzQuestion[];
-  declare today: string;
-  declare reload: () => Promise<void>;
-  declare private _unfolded: boolean;
-  declare private _row?: string;
-  declare private _done: Record<string, Done>;
-  declare private _hours: Record<string, string>;
+  @property({ attribute: false }) calls!: EinsatzQuestion[];
+  @property({ attribute: false }) today!: string;
+  @property({ attribute: false }) reload!: () => Promise<void>;
+  @state() private _unfolded = false;
+  @state() private _row?: string;
+  @state() private _done: Record<string, Done> = {};
+  @state() private _hours: Record<string, string> = {};
   private _order: string[] = [];
   private _answered = 0;
-  constructor() {
-    super();
-    this._unfolded = false;
-    this._done = {};
-    this._hours = {};
-  }
   disconnectedCallback() {
     super.disconnectedCallback();
     this._fold(false);
@@ -144,7 +128,7 @@ export class OpenCalls extends FormElement {
     return `Gutschrift offen seit ${formatDay(call.form_handed_in, this.today)}`;
   }
   private _span(q: EinsatzQuestion) {
-    return `${weekdayShort(weekdayIndex(q.date))} ${formatDay(q.date, this.today)} ${q.start_time}–${q.end_time}`;
+    return `${weekdayShort(q.date)} ${formatDay(q.date, this.today)} ${q.start_time}–${q.end_time}`;
   }
   private _renderForm(call: EinsatzQuestion) {
     const id = call.session_id;

@@ -1,9 +1,9 @@
+import { property, state } from "lit/decorators.js";
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import {
-  buildEditSession,
-  buildEinsatz,
   buildShown,
+  changes,
   chosenDays,
   conflictText,
   draftKeys,
@@ -25,7 +25,9 @@ import {
   FormElement,
   button,
   checkField,
-  errorBox,
+  clashBox,
+  confirmButtons,
+  durationLine,
   hoursField,
   textField,
   timeField,
@@ -35,30 +37,14 @@ import "./confirm-call";
 import { DELETED } from "./labels";
 const alarmEnds = (s: SessionView) => s.ends_with_alarm && !s.alarm_unanswered;
 export class SessionEditor extends FormElement {
-  static properties = {
-    ...FormElement.properties,
-    session: { attribute: false },
-    crediting: { attribute: false },
-    today: { attribute: false },
-    _draft: { state: true },
-    _confirming: { state: true },
-    _clashes: { state: true },
-  };
-  declare session: SessionView;
-  declare crediting: boolean;
-  declare today: string;
-  declare private _draft: Draft;
-  declare private _confirming: boolean;
-  declare private _clashes: Clash[];
+  @property({ attribute: false }) session!: SessionView;
+  @property({ attribute: false }) crediting!: boolean;
+  @property({ attribute: false }) today!: string;
+  @state() private _draft: Draft = {};
+  @state() private _confirming = false;
+  @state() private _clashes: Clash[] = [];
   private _opened?: SessionView;
   private _rebased: Record<string, unknown> = {};
-  private _keep = false;
-  constructor() {
-    super();
-    this._draft = {};
-    this._confirming = false;
-    this._clashes = [];
-  }
   willUpdate() {
     if (this.dirty || this._clashes.length) return;
     this._opened = this.session;
@@ -81,11 +67,8 @@ export class SessionEditor extends FormElement {
       return (this._error = BAD_TIME);
     if (end === "" && !session.running)
       return (this._error = "Bitte ein Ende eingeben.");
-    const data = {
-      ...buildEditSession(session, draft),
-      ...(session.kind === "einsatz" && buildEinsatz(session, draft)),
-    };
-    if (!("session_id" in data)) return (this._error = "Nichts geändert.");
+    const data = changes(session, draft);
+    if (!Object.keys(data).length) return (this._error = "Nichts geändert.");
     const times = "start" in data || "end" in data;
     const days = chosenDays(session, draft);
     const now = new Date().toTimeString().slice(0, 5);
@@ -101,14 +84,13 @@ export class SessionEditor extends FormElement {
               : duration(days.end - days.start, start, end),
           )
         : null;
-    const { session_id, start: from, end: to } = data as Record<string, string>;
     const confirms = !session.confirmed && "employer_credit_hours" in data;
     const query =
       times || confirms
         ? {
-            session_id,
-            start: from,
-            end: to,
+            session_id: session.id,
+            start: data.start,
+            end: data.end,
             ...(confirms && { confirm: true }),
           }
         : null;
@@ -116,7 +98,12 @@ export class SessionEditor extends FormElement {
   }
   private async _store(data: Record<string, unknown>) {
     const shown = buildShown(this._opened ?? this.session, data, this._rebased);
-    const message = { type: "arbeitszeit/save_session", ...data, shown };
+    const message = {
+      type: "arbeitszeit/save_session",
+      session_id: this.session.id,
+      ...data,
+      shown,
+    };
     let answer: { conflicts?: Conflict[] } | undefined;
     const saved = await this.send(async () => {
       answer = await this.hass!.callWS(message);
@@ -136,37 +123,21 @@ export class SessionEditor extends FormElement {
       const draft = { ...this._draft };
       for (const key of draftKeys(clash.field)) delete draft[key];
       this._draft = draft;
-      this.emit("az-changed");
     }
-    this._keep ||= mine;
-    if (this._clashes.length)
-      return this.focusOn(`[data-conflict=${this._clashes[0].field}]`);
-    if (!this._keep) return this.focusOn("[data-action=save]");
-    this._keep = false;
-    await this._save();
+    await this.settle(mine, this._clashes[0]?.field, () => this._save());
   }
   private _renderClashes() {
     const session = this._opened ?? this.session;
-    const data = {
-      ...buildEditSession(this.session, this._draft),
-      ...(session.kind === "einsatz" &&
-        buildEinsatz(this.session, this._draft)),
-    };
+    const data = changes(this.session, this._draft);
     return this._clashes.map((c) => {
       const own = mineOf(c.field, data);
-      const mine = own === undefined ? c.mine : own;
-      return html`<div
-        class="conflict"
-        role="alert"
-        tabindex="-1"
-        data-conflict=${c.field}
-      >
-        <p>${conflictText(session, c)}</p>
-        <div class="actions">
-          ${button("keep-mine", `Meinen Wert speichern (${showValue(session, c.field, mine)})`, () => this._resolve(c, true), "primary")}
-          ${button("take-stored", `${showValue(session, c.field, c.stored)} übernehmen`, () => this._resolve(c, false))}
-        </div>
-      </div>`;
+      return clashBox(
+        c.field,
+        conflictText(session, c),
+        showValue(session, c.field, own === undefined ? c.mine : own),
+        showValue(session, c.field, c.stored),
+        (mine) => this._resolve(c, mine),
+      );
     });
   }
   private async _ask(confirming: boolean) {
@@ -257,9 +228,7 @@ export class SessionEditor extends FormElement {
       draft.start ?? session.start_time,
       end,
     );
-    return hours === null
-      ? nothing
-      : html`<p class="meta" data-duration>Dauer ${hours} h</p>`;
+    return durationLine(hours);
   }
   private _renderCredit() {
     const { confirmed, credit_date } = this.session;
@@ -308,14 +277,9 @@ export class SessionEditor extends FormElement {
       deduct: boolean,
       describe: string,
     ) =>
-      html`<button
-        type="button"
-        data-action=${action}
-        aria-label="${times}: ${describe}"
-        @click=${() => this._setBreak(brk, deduct)}
-      >
-        ${label}
-      </button>`;
+      button(action, label, () => this._setBreak(brk, deduct), "", {
+        aria: `${times}: ${describe}`,
+      });
     const state = brk.status === "deducted" ? "Abgezogen" : "Zählt als Arbeit";
     return html`<div class="line" data-pause=${brk.id}>
       ${
@@ -330,31 +294,27 @@ export class SessionEditor extends FormElement {
   }
   render() {
     const session = this.session;
-    const draft = this._draft;
-    return html`<form
-      class="editor"
-      @submit=${(e: Event) => {
-        e.preventDefault();
-        void this._save();
-      }}
-    >
-      ${this._renderTimes()} ${this._renderDuration()}
-      <div class="fields">
-        ${textField("note", "Notiz", draft.note ?? session.note, (note) => this._set({ note }), { cls: "grow" })}
-      </div>
-      ${session.kind === "einsatz" ? this._renderEinsatz() : nothing}
-      ${session.breaks.map((b) => this._renderBreak(b))}
-      ${errorBox(this._error)} ${this.renderQuestion()} ${this._renderClashes()}
-      <div class="actions" ?hidden=${!!this._question}>
-        <button type="submit" class="primary" data-action="save">
-          Speichern
-        </button>
-        ${button("cancel", "Abbrechen", () => this.emit("az-done"))}
-        <span class="end">
+    const note = this._draft.note ?? session.note;
+    return this.renderForm(
+      () => this._save(),
+      () => this.emit("az-done"),
+      html`${this._renderTimes()} ${this._renderDuration()}
+        <div class="fields">
+          ${textField("note", "Notiz", note, (note) => this._set({ note }), { cls: "grow" })}
+        </div>
+        ${session.kind === "einsatz" ? this._renderEinsatz() : nothing}
+        ${session.breaks.map((b) => this._renderBreak(b))}`,
+      {
+        clashes: this._renderClashes(),
+        end: html`<span class="end">
           ${
             this._confirming
-              ? html`${button("confirm-delete", "Wirklich löschen", () => this._delete(), "danger")}
-                ${button("cancel-delete", "Nein", () => this._ask(false))}`
+              ? confirmButtons(
+                  "delete",
+                  "Wirklich löschen",
+                  () => this._delete(),
+                  () => this._ask(false),
+                )
               : button(
                   "delete",
                   "Löschen",
@@ -362,9 +322,9 @@ export class SessionEditor extends FormElement {
                   "danger-text",
                 )
           }
-        </span>
-      </div>
-    </form>`;
+        </span>`,
+      },
+    );
   }
 }
 defineElement("arbeitszeit-session-editor", SessionEditor);

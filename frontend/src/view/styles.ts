@@ -31,8 +31,7 @@ export const viewStyles = css`
     outline: 2px solid var(--primary-color);
     outline-offset: -2px;
   }
-  .az input[type="checkbox"],
-  .az input[type="radio"] {
+  .az input[type="checkbox"] {
     min-height: 0;
     min-width: 0;
     width: 20px;
@@ -51,8 +50,7 @@ export const viewStyles = css`
   .editor:has(arbeitszeit-confirm-call .conflict) > .actions {
     display: none;
   }
-  :is(main, .card):has(.conflict)
-    button.primary:not(.conflict[data-next] button) {
+  main:has(.conflict) button.primary:not(.conflict[data-next] button) {
     background: var(--card-background-color, #fff);
     border-color: var(--divider-color);
     color: var(--primary-text-color);
@@ -289,15 +287,6 @@ export const viewStyles = css`
     gap: 8px;
     min-height: 44px;
     margin-right: 16px;
-  }
-  fieldset {
-    border: 0;
-    margin: 0 0 8px;
-    padding: 0;
-  }
-  legend {
-    font-size: 12px;
-    color: var(--secondary-text-color);
   }
   .line {
     margin-bottom: 12px;

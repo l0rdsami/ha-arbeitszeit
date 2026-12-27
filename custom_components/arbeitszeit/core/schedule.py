@@ -1,3 +1,4 @@
+from calendar import monthrange
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
@@ -11,6 +12,11 @@ _DEFAULT_OFF = frozenset({"Augsburger Friedensfest", "Buß- und Bettag"})
 
 def week_start(day: date) -> date:
     return day - timedelta(days=day.weekday())
+
+
+def month_span(day: date) -> tuple[date, date]:
+    last = monthrange(day.year, day.month)[1]
+    return day.replace(day=1), day.replace(day=last)
 
 
 def holiday_default(name: str) -> bool:

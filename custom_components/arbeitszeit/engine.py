@@ -283,9 +283,7 @@ class Engine:
             unsub()
         self._unsubs.clear()
         self._clear_timers()
-        if self._due is not None:
-            self._due()
-            self._due = None
+        self._plan_next(None)
         await self.runtime.store.async_save()
         await self._save_learner()
 
@@ -391,26 +389,15 @@ class Engine:
         if (paused := self.start_paused) != self._paused:
             self._paused = paused
             self.runtime.refresh()
-        self._plan_next(at, ev)
+        self._plan_next(ev.next_at)
         async_dispatcher_send(self.hass, SIGNAL_DETECTION)
 
-    def _plan_next(self, at: datetime, ev: Evaluation) -> None:
-        cfg, due = self.det_cfg, []
-        if samples := ev.state.power:
-            if samples[0][0] > at - cfg.power_window:
-                due.append(samples[0][0] + cfg.power_window)
-            elif len(samples) > 1:
-                due.append(samples[1][0] + cfg.power_window)
-        since = ev.state.kvm_laptop_since
-        if since is not None and at - since < cfg.kvm_debounce:
-            due.append(since + cfg.kvm_debounce)
-        if ev.desk_due is not None:
-            due.append(ev.desk_due)
+    def _plan_next(self, when: datetime | None) -> None:
         if self._due is not None:
             self._due()
-            self._due = None
-        if due and (when := min(due)) > at:
-            self._due = async_track_point_in_utc_time(self.hass, self._on_due, when)
+        self._due = when and async_track_point_in_utc_time(
+            self.hass, self._on_due, when
+        )
 
     @callback
     def _on_due(self, when: datetime) -> None:
@@ -604,6 +591,7 @@ class Engine:
         for effect in held:
             self._emit(effect)
         self.runtime.refresh()
+        self._evaluate(dt_util.utcnow())
 
     def checkpoint(self) -> StoreData:
         return replace(self.data)

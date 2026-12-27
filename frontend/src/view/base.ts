@@ -1,15 +1,7 @@
-import {
-  LitElement,
-  css,
-  html,
-  nothing,
-  type CSSResultGroup,
-  type TemplateResult,
-} from "lit";
+import { property, state } from "lit/decorators.js";
+import { LitElement, css } from "lit";
 import { errorMessage } from "../logic/edit";
 import type { Hass } from "../types";
-import { errorBox } from "./form";
-import type { BarLock } from "./status-bar";
 const REFRESH_MS = 60000;
 export const pageStyles = css`
   :host {
@@ -20,37 +12,16 @@ export const pageStyles = css`
   :host([hidden]) {
     display: none;
   }
-  .card {
-    background: var(--ha-card-background, var(--card-background-color, #fff));
-    border-radius: var(--ha-card-border-radius, 12px);
-    box-shadow: var(--ha-card-box-shadow, none);
-    border: var(--ha-card-border-width, 1px) solid
-      var(--ha-card-border-color, var(--divider-color));
-    padding: 12px 16px 16px;
-    box-sizing: border-box;
-  }
-  .title {
-    font-size: 16px;
-    font-weight: 500;
-    margin: 0 0 8px;
-  }
   .meta {
     color: var(--secondary-text-color);
     font-size: 13px;
   }
-  .error,
-  .unavailable {
+  .error {
     border-radius: 8px;
     padding: 8px 12px;
     margin: 8px 0;
-  }
-  .error {
     background: var(--error-color, #db4437);
     color: #fff;
-  }
-  .unavailable {
-    background: var(--secondary-background-color);
-    color: var(--secondary-text-color);
   }
   button {
     font: inherit;
@@ -72,36 +43,22 @@ export const pageStyles = css`
     border-color: var(--error-color, #db4437);
     color: #fff;
   }
-  @container (max-width: 400px) {
-    .card {
-      padding: 8px 10px 12px;
-    }
-  }
 `;
 export abstract class ArbeitszeitPage<Data> extends LitElement {
-  static properties = {
-    hass: { attribute: false },
-    _data: { state: true },
-    _error: { state: true },
-    _actionError: { state: true },
-  };
-  declare hass?: Hass;
-  declare protected _data?: Data;
-  declare protected _error?: string;
-  declare protected _actionError?: string;
+  @property({ attribute: false }) hass?: Hass;
+  @state() protected _data?: Data;
+  @state() protected _error?: string;
+  @state() protected _actionError?: string;
   private _unsubscribe?: () => void;
   private _subscribing = false;
   private _timer?: ReturnType<typeof setInterval>;
   private _started = false;
   private _request = 0;
-  protected abstract readonly defaultTitle: string;
-  protected readonly keepsData: boolean = false;
   protected abstract message(): Record<string, unknown>;
   protected accepts(_data: Data): boolean {
     return true;
   }
   protected failed() {}
-  protected abstract body(data: Data): TemplateResult | typeof nothing;
   connectedCallback() {
     super.connectedCallback();
     this._timer = setInterval(this._reload, REFRESH_MS);
@@ -156,11 +113,17 @@ export abstract class ArbeitszeitPage<Data> extends LitElement {
     }
   }
 
-  protected _barLock: BarLock = { until: 0 };
   protected _reload = () => {
     void this._load();
   };
 
+  protected async _focus(...selectors: string[]) {
+    await this.updateComplete;
+    const found = selectors.map((s) =>
+      this.renderRoot.querySelector<HTMLElement>(s),
+    );
+    found.find(Boolean)?.focus();
+  }
   protected async _act(call: () => Promise<unknown>) {
     this._actionError = undefined;
     try {
@@ -173,22 +136,4 @@ export abstract class ArbeitszeitPage<Data> extends LitElement {
     }
     await this._load();
   }
-  render(): TemplateResult | typeof nothing {
-    const title = this.defaultTitle;
-    let content;
-    const stale = this.keepsData && this._data !== undefined;
-    if (!this.hass || (this._error && !stale)) {
-      content = html`<div class="unavailable" data-unavailable>
-        ${this._error || "Warte auf Home Assistant …"}
-      </div>`;
-    } else if (!this._data) {
-      content = html`<p class="meta">Lädt …</p>`;
-    } else {
-      content = html`${errorBox(this._actionError || this._error)}${this.body(this._data)}`;
-    }
-    return html`<div class="card">
-      ${title ? html`<h2 class="title">${title}</h2>` : nothing}${content}
-    </div>`;
-  }
-  static styles: CSSResultGroup = pageStyles;
 }

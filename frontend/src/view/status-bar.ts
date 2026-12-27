@@ -1,3 +1,4 @@
+import { property } from "lit/decorators.js";
 import { defineElement } from "../boot";
 import { css, html, nothing } from "lit";
 import { formatHours, hoursUnit, weekdayName } from "../logic/format";
@@ -26,15 +27,9 @@ const STATUS: Record<Status, string> = {
 };
 
 export class StatusBar extends FormElement {
-  static properties = {
-    ...FormElement.properties,
-    current: { attribute: false },
-    reload: { attribute: false },
-    lock: { attribute: false },
-  };
-  declare current: Current;
-  declare reload: () => void;
-  declare lock: BarLock;
+  @property({ attribute: false }) current!: Current;
+  @property({ attribute: false }) reload!: () => void;
+  @property({ attribute: false }) lock!: BarLock;
 
   willUpdate(changed: Map<string, unknown>) {
     if (!changed.has("current")) return;

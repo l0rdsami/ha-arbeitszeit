@@ -1,6 +1,7 @@
+import { state } from "lit/decorators.js";
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
-import { FormElement, button, errorBox, textField } from "./form";
+import { FormElement, button, errorBox, selectField, textField } from "./form";
 const EXPORT_PERIODS: Record<string, string> = {
   this_week: "Diese Woche",
   last_week: "Letzte Woche",
@@ -16,15 +17,7 @@ interface Fields {
   to?: string;
 }
 export class WeekMenu extends FormElement {
-  static properties = {
-    ...FormElement.properties,
-    _fields: { state: true },
-  };
-  declare private _fields: Fields;
-  constructor() {
-    super();
-    this._fields = {};
-  }
+  @state() private _fields: Fields = {};
   private _set(change: Fields) {
     this._fields = { ...this._fields, ...change };
   }
@@ -51,21 +44,7 @@ export class WeekMenu extends FormElement {
       <section>
         <h3>CSV herunterladen</h3>
         <div class="fields">
-          <label class="field"
-            >Zeitraum
-            <select
-              data-field="export-period"
-              @change=${(e: Event) =>
-                this._set({ period: (e.target as HTMLSelectElement).value })}
-            >
-              ${Object.entries(EXPORT_PERIODS).map(
-                ([value, label]) =>
-                  html`<option value=${value} ?selected=${value === period}>
-                    ${label}
-                  </option>`,
-              )}
-            </select></label
-          >
+          ${selectField("export-period", "Zeitraum", EXPORT_PERIODS, period, (period) => this._set({ period }))}
           ${
             period === "custom"
               ? html`${textField("export-from", "Von", this._fields.from ?? "", (from) => this._set({ from }), { type: "date" })}

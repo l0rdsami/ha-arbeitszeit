@@ -58,11 +58,13 @@ export function dayRow(
   open: boolean,
   toggle: () => void,
 ) {
-  const index = weekdayIndex(day.date);
   const sum = figures(day, week.today);
   const meta = notes(day);
   const compact =
-    index >= 5 && !day.blocks.length && !meta.length && sum === "–";
+    weekdayIndex(day.date) >= 5 &&
+    !day.blocks.length &&
+    !meta.length &&
+    sum === "–";
   return html`<button
     type="button"
     class="day ${open ? "open" : ""} ${day.date === week.today ? "today" : ""} ${compact ? "compact" : ""}"
@@ -72,7 +74,7 @@ export function dayRow(
     @click=${toggle}
   >
     <span class="name"
-      >${weekdayShort(index)} ${Number(day.date.slice(8))}.</span
+      >${weekdayShort(day.date)} ${Number(day.date.slice(8))}.</span
     >
     ${compact ? html`<span></span>` : track(day, axis)}
     <span class="sr">

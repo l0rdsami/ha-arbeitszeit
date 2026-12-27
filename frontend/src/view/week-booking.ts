@@ -1,9 +1,10 @@
+import { property, state } from "lit/decorators.js";
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import { hourMinutes } from "../logic/edit";
 import { formatDay, formatHours } from "../logic/format";
 import type { Booking, WeekTotal } from "../types";
-import { FormElement, button, entryList, errorBox, hoursField } from "./form";
+import { FormElement, button, clashBox, entryList, hoursField } from "./form";
 interface Field {
   week: string;
   name: string;
@@ -32,22 +33,10 @@ const field = (name: string, total: WeekTotal): Field => ({
   entries: total.entries,
 });
 export class WeekBooking extends FormElement {
-  static properties = {
-    ...FormElement.properties,
-    booking: { attribute: false },
-    _fields: { state: true },
-    _clashes: { state: true },
-  };
-  declare booking: Booking;
-  declare private _fields: Field[];
-  declare private _clashes: Clash[];
+  @property({ attribute: false }) booking!: Booking;
+  @state() private _fields: Field[] = [];
+  @state() private _clashes: Clash[] = [];
   private _typed = false;
-  private _keep = false;
-  constructor() {
-    super();
-    this._fields = [];
-    this._clashes = [];
-  }
   get dirty() {
     return this._typed;
   }
@@ -104,32 +93,20 @@ export class WeekBooking extends FormElement {
       mine ? { booked } : { booked, value: textOf(booked) },
     );
     this._clashes = this._clashes.filter((c) => c !== clash);
-    if (!mine) this.emit("az-changed");
-    this._keep ||= mine;
-    if (this._clashes.length)
-      return this.focusOn(`[data-conflict="${this._clashes[0].date}"]`);
-    if (!this._keep) return this.focusOn("[data-action=save]");
-    await this._save();
+    await this.settle(mine, this._clashes[0]?.date, () => this._save());
   }
   private _renderClash(clash: Clash) {
     const typed = this._fields.find((f) => f.week === clash.date)!.value.trim();
     const mine = typed === "" ? null : hourMinutes(typed);
     const stored = named(clash.stored);
-    return html`<div
-      class="conflict"
-      role="alert"
-      tabindex="-1"
-      data-conflict=${clash.date}
-    >
-      <p>
-        Die Buchung der Woche ab ${formatDay(clash.date)} wurde inzwischen auf
-        ${stored} geändert.
-      </p>
-      <div class="actions">
-        ${button("keep-mine", `Meinen Wert speichern (${named(mine)})`, () => this._resolve(clash, true), "primary")}
-        ${button("take-stored", `${stored} übernehmen`, () => this._resolve(clash, false))}
-      </div>
-    </div>`;
+    return clashBox(
+      clash.date,
+      html`Die Buchung der Woche ab ${formatDay(clash.date)} wurde inzwischen
+      auf ${stored} geändert.`,
+      named(mine),
+      stored,
+      (mine) => this._resolve(clash, mine),
+    );
   }
   private _fill(f: Field) {
     this._typed = true;
@@ -173,23 +150,15 @@ export class WeekBooking extends FormElement {
     </div>`;
   }
   render() {
-    return html`<form
-      class="editor"
-      aria-label="Woche buchen"
-      @submit=${(e: Event) => {
-        e.preventDefault();
-        void this._save();
-      }}
-    >
-      ${this._fields.map((f) => this._renderField(f))} ${errorBox(this._error)}
-      ${this._clashes.map((c) => this._renderClash(c))}
-      <div class="actions">
-        <button type="submit" class="primary" data-action="save">
-          Speichern
-        </button>
-        ${button("cancel", "Abbrechen", () => this.emit("az-done"))}
-      </div>
-    </form>`;
+    return this.renderForm(
+      () => this._save(),
+      () => this.emit("az-done"),
+      this._fields.map((f) => this._renderField(f)),
+      {
+        label: "Woche buchen",
+        clashes: this._clashes.map((c) => this._renderClash(c)),
+      },
+    );
   }
 }
 defineElement("arbeitszeit-week-booking", WeekBooking);

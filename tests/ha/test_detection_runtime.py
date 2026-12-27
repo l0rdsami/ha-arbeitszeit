@@ -1,14 +1,21 @@
+from datetime import timedelta
+
+import pytest
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.util import dt as dt_util
+
 from ._detect import (
     at,
     exactly,
     monitors,
+    put,
     run_to,
     setup_detection,
     simulate_day,
     span,
     utc,
 )
-from ._helpers import state
+from ._helpers import call, state
 from ._store_data import stored
 
 
@@ -112,3 +119,108 @@ async def test_the_amplifier_offsets_are_subtracted_from_the_power(
     await at(hass, freezer, "09:15", amp="on", amp_music="playing", presence="on")
     await run_to(hass, freezer, "09:30")
     assert len(stored(hass_storage)) == 1
+
+
+def counted(hass, signal):
+    seen = []
+    async_dispatcher_connect(hass, signal, lambda: seen.append(1))
+    return seen
+
+
+async def test_a_reading_does_not_keep_the_detection_busy_for_ever(
+    hass, hass_storage, freezer
+):
+    await setup_detection(hass, freezer, now="2026-12-07 08:00:00")
+    runs = counted(hass, "arbeitszeit_detection_updated")
+    for i in range(1, 11):
+        await run_to(hass, freezer, f"2026-12-07 08:01:{5 * i:02d}", step=5)
+        put(hass, power=f"{40 + i % 2}.0")
+    await hass.async_block_till_done()
+
+    await run_to(hass, freezer, "08:04", step=1)
+    runs.clear()
+    await run_to(hass, freezer, "08:14", step=1)
+
+    assert 10 <= len(runs) <= 11
+
+
+async def test_a_short_desk_dropout_recomputes_and_saves_nothing(
+    hass, hass_storage, freezer
+):
+    await setup_detection(hass, freezer, presence="on", power="160.0")
+    await run_to(hass, freezer, "08:10")
+    figures = counted(hass, "arbeitszeit_updated")
+    before = hass_storage["arbeitszeit.data"]
+
+    for second in range(5, 55, 10):
+        await run_to(hass, freezer, f"2026-12-07 08:10:{second:02d}", step=5)
+        put(hass, presence="off")
+        await hass.async_block_till_done()
+        await run_to(hass, freezer, f"2026-12-07 08:10:{second + 5:02d}", step=5)
+        put(hass, presence="on")
+        await hass.async_block_till_done()
+
+    assert figures == []
+    assert hass_storage["arbeitszeit.data"] is before
+
+
+async def test_a_break_right_after_a_start_by_hand_begins_with_the_start(
+    hass, hass_storage, freezer
+):
+    await setup_detection(hass, freezer, now="2026-12-07 07:50:00", presence="on")
+    await run_to(hass, freezer, "2026-12-07 07:56:02", step=2)
+    await call(hass, "start")
+
+    await at(hass, freezer, "08:30", power="160.0")
+    await run_to(hass, freezer, "08:40")
+
+    (session,) = stored(hass_storage)
+    (pause,) = session["breaks"]
+    assert pause["start"] == utc("2026-12-07 07:56:02")
+
+
+async def test_the_private_pc_ends_a_session_from_the_moment_of_the_start_by_hand(
+    hass, hass_storage, freezer
+):
+    await setup_detection(
+        hass,
+        freezer,
+        now="2026-12-07 07:50:00",
+        presence="on",
+        pc_online="on",
+        pc_agent="on",
+        power="300.0",
+    )
+    await run_to(hass, freezer, "2026-12-07 07:56:02", step=2)
+    await call(hass, "start", start_time="2026-12-07T07:50:00+01:00")
+    await run_to(hass, freezer, "2026-12-07 07:58:00", step=2)
+
+    (session,) = stored(hass_storage)
+    assert session["end"] == utc("2026-12-07 07:56:02")
+
+
+@pytest.mark.parametrize("second", ["02", "10", "30", "50"])
+async def test_a_start_by_hand_at_the_private_pc_stays_as_a_short_entry(
+    hass, hass_storage, freezer, second
+):
+    await setup_detection(
+        hass,
+        freezer,
+        now="2026-12-07 07:50:00",
+        presence="on",
+        pc_online="on",
+        pc_agent="on",
+        power="300.0",
+    )
+    begin = f"2026-12-07 07:56:{second}"
+    await run_to(hass, freezer, begin, step=2)
+    await call(hass, "start")
+    while stored(hass_storage)[0]["end"] is None:
+        await run_to(hass, freezer, dt_util.now() + timedelta(seconds=2), step=2)
+
+    (short,) = stored(hass_storage)
+    assert short["start"] == utc(begin)
+    assert short["start"] < short["end"] <= dt_util.utcnow().isoformat()
+
+    await call(hass, "start")
+    assert len(stored(hass_storage)) == 2

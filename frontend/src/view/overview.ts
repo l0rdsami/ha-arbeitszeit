@@ -1,3 +1,4 @@
+import { state } from "lit/decorators.js";
 import { css, html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ArbeitszeitPage, pageStyles } from "./base";
@@ -11,7 +12,7 @@ import { viewStyles } from "./styles";
 const MONTHS = "Jan Feb Mär Apr Mai Jun Jul Aug Sep Okt Nov Dez".split(" ");
 
 const longDate = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("de-DE", {
+  new Date(iso).toLocaleDateString("de-DE", {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -29,26 +30,13 @@ function grouped<T>(items: T[], key: (item: T) => string): [string, T[]][] {
 }
 
 export class ArbeitszeitOverview extends ArbeitszeitPage<OverviewData> {
-  static properties = {
-    ...ArbeitszeitPage.properties,
-    _older: { state: true },
-  };
-  declare private _older: boolean;
-  protected readonly defaultTitle = "Rückblick";
-  protected readonly keepsData = true;
-  constructor() {
-    super();
-    this._older = false;
-  }
+  @state() private _older = false;
   protected message() {
     return { type: "arbeitszeit/overview" };
   }
   protected accepts(data: OverviewData) {
     this._emit("az-overview", data);
     return true;
-  }
-  protected body(): never {
-    throw new Error("the overview renders itself");
   }
   private _emit(name: string, detail: unknown) {
     this.dispatchEvent(new CustomEvent(name, { detail }));

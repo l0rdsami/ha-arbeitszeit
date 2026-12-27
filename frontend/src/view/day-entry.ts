@@ -1,3 +1,4 @@
+import { property, state } from "lit/decorators.js";
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import { endDate, parseTime, duration } from "../logic/edit";
@@ -9,7 +10,9 @@ import {
   FormElement,
   button,
   checkField,
-  errorBox,
+  confirmButtons,
+  durationLine,
+  selectField,
   textField,
   timeField,
   longTime,
@@ -29,47 +32,19 @@ interface Entry {
   force?: boolean;
 }
 export class DayEntry extends FormElement {
-  static properties = {
-    ...FormElement.properties,
-    day: { attribute: false },
-    today: { attribute: false },
-    _open: { state: true },
-    _kind: { state: true },
-    _entry: { state: true },
-    _removing: { state: true },
-    _ranging: { state: true },
-    _conflicted: { state: true },
-  };
-  declare day: DayView;
-  declare today: string;
-  declare private _open: boolean;
-  declare private _kind?: Kind;
-  declare private _entry: Entry;
-  declare private _removing: boolean;
-  declare private _ranging: boolean;
-  declare private _conflicted: boolean;
-  constructor() {
-    super();
-    this._open = false;
-    this._entry = {};
-    this._removing = false;
-    this._ranging = false;
-    this._conflicted = false;
-  }
+  @property({ attribute: false }) day!: DayView;
+  @property({ attribute: false }) today!: string;
+  @state() private _open = false;
+  @state() private _kind?: Kind;
+  @state() private _entry: Entry = {};
+  @state() private _asking: { remove?: boolean; "remove-range"?: boolean } = {};
+  @state() private _conflicted = false;
   get dirty() {
     return Object.keys(this._entry).length > 0;
   }
-  private async _ask(removing: boolean) {
-    this._removing = removing;
-    await this.focusOn(
-      `[data-action=${removing ? "cancel-remove" : "remove"}]`,
-    );
-  }
-  private async _askRange(ranging: boolean) {
-    this._ranging = ranging;
-    await this.focusOn(
-      `[data-action=${ranging ? "cancel-remove-range" : "remove-range"}]`,
-    );
+  private async _ask(what: keyof typeof this._asking, asking: boolean) {
+    this._asking = { ...this._asking, [what]: asking };
+    await this.focusOn(`[data-action=${asking ? "cancel-" : ""}${what}]`);
   }
   private _set(change: Entry) {
     this._entry = { ...this._entry, ...change };
@@ -77,8 +52,7 @@ export class DayEntry extends FormElement {
   private _choose(kind?: Kind) {
     this._kind = kind;
     this._entry = {};
-    this._removing = false;
-    this._ranging = false;
+    this._asking = {};
     this._error = undefined;
     this._question = undefined;
     this._conflicted = false;
@@ -162,115 +136,66 @@ export class DayEntry extends FormElement {
           ? html`<p class="meta">Ende am Folgetag</p>`
           : nothing
       }
-      ${
-        hours === null
-          ? nothing
-          : html`<p class="meta" data-duration>Dauer ${hours} h</p>`
-      }`;
+      ${durationLine(hours)}`;
   }
-  private _renderRemove(
-    current: string,
-    service: string,
-    range?: AbsenceRange | null,
-  ) {
+  private _renderRemove(absence: string, range: AbsenceRange | null) {
     const data = { date: this.day.date };
-    const whole = { ...data, whole_range: true };
-    const single = this._removing
-      ? html`${button("confirm-remove", "Wirklich entfernen", () => this._submit(service, data, "Entfernt"), "danger")}
-        ${button("cancel-remove", "Nein", () => this._ask(false))}`
-      : button("remove", "Entfernen", () => this._ask(true), "danger-text");
+    const ask = (what: "remove" | "remove-range", label: string) =>
+      button(what, label, () => this._ask(what, true), "danger-text");
+    const sure = (what: "remove" | "remove-range", extra = {}) =>
+      confirmButtons(
+        what,
+        "Wirklich entfernen",
+        () => this._submit("delete_absence", { ...data, ...extra }, "Entfernt"),
+        () => this._ask(what, false),
+      );
+    const { remove, "remove-range": whole } = this._asking;
     return html`<div class="line">
-        <span>${current}</span>
+        <span>${`Eingetragen: ${ABSENCE[absence] ?? absence}`}</span>
         <span class="end">
-          ${single}
+          ${remove ? sure("remove") : ask("remove", "Entfernen")}
           ${
-            range && !this._removing && !this._ranging
-              ? button(
-                  "remove-range",
-                  "Ganzen Zeitraum entfernen",
-                  () => this._askRange(true),
-                  "danger-text",
-                )
+            range && !remove && !whole
+              ? ask("remove-range", "Ganzen Zeitraum entfernen")
               : nothing
           }
         </span>
       </div>
       ${
-        range && this._ranging
+        range && whole
           ? html`<div class="line" data-remove-range>
               <span
                 >${range.days} Tage vom ${formatDay(range.first)} bis
                 ${formatDay(range.last)} entfernen?</span
               >
               <span class="end">
-                ${button("confirm-remove-range", "Wirklich entfernen", () => this._submit(service, whole, "Entfernt"), "danger")}
-                ${button("cancel-remove-range", "Nein", () => this._askRange(false))}
+                ${sure("remove-range", { whole_range: true })}
               </span>
             </div>`
           : nothing
       }`;
   }
   private _renderAbsenceFields() {
-    const absence = this.day.absence;
-    return html`${
-        absence
-          ? this._renderRemove(
-              `Eingetragen: ${ABSENCE[absence] ?? absence}`,
-              "delete_absence",
-              this.day.absence_range,
-            )
-          : nothing
-      }
+    const { absence, absence_range } = this.day;
+    const kind = this._entry.kind ?? "urlaub";
+    return html`${absence ? this._renderRemove(absence, absence_range) : nothing}
       <div class="fields">
-        <label class="field"
-          >Art
-          <select
-            data-field="kind"
-            @change=${(e: Event) =>
-              this._set({ kind: (e.target as HTMLSelectElement).value })}
-          >
-            ${Object.entries(ABSENCE).map(
-              ([value, label]) =>
-                html`<option
-                  value=${value}
-                  ?selected=${value === (this._entry.kind ?? "urlaub")}
-                >
-                  ${label}
-                </option>`,
-            )}
-          </select></label
-        >
+        ${selectField("kind", "Art", ABSENCE, kind, (kind) => this._set({ kind }))}
         ${textField("until", "Bis", this._entry.until ?? this.day.date, (until) => this._set({ until }), { type: "date" })}
         ${textField("note", "Notiz", this._entry.note ?? "", (note) => this._set({ note }), { cls: "grow" })}
       </div>
       ${this._conflicted ? checkField("force", "Trotzdem eintragen", this._entry.force ?? false, (force) => this._set({ force })) : nothing}`;
   }
   private _renderForm(kind: Kind) {
-    const save = () => {
-      if (kind === "absence") return this._saveAbsence();
-      return this._saveSession(kind);
-    };
-    return html`<form
-      class="editor"
-      aria-label="${KINDS[kind]} für ${weekdayName(this.day.date)}"
-      @submit=${(e: Event) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      ${
-        kind === "absence"
-          ? this._renderAbsenceFields()
-          : this._renderSessionFields()
-      }
-      ${errorBox(this._error)} ${this.renderQuestion()}
-      <div class="actions" ?hidden=${!!this._question}>
-        <button type="submit" class="primary" data-action="save">
-          Speichern
-        </button>
-        ${button("cancel", "Abbrechen", () => this._leave())}
-      </div>
-    </form>`;
+    return this.renderForm(
+      () =>
+        kind === "absence" ? this._saveAbsence() : this._saveSession(kind),
+      () => this._leave(),
+      kind === "absence"
+        ? this._renderAbsenceFields()
+        : this._renderSessionFields(),
+      { label: `${KINDS[kind]} für ${weekdayName(this.day.date)}` },
+    );
   }
   render() {
     return html`<button
@@ -289,16 +214,14 @@ export class DayEntry extends FormElement {
       ${
         this._open
           ? html`<div class="actions">
-              ${Object.entries(KINDS).map(
-                ([kind, label]) =>
-                  html`<button
-                    type="button"
-                    data-action="add-${kind}"
-                    aria-pressed=${this._kind === kind}
-                    @click=${() => this._choose(kind as Kind)}
-                  >
-                    ${label}
-                  </button>`,
+              ${Object.entries(KINDS).map(([kind, label]) =>
+                button(
+                  `add-${kind}`,
+                  label,
+                  () => this._choose(kind as Kind),
+                  "",
+                  { pressed: this._kind === kind },
+                ),
               )}
             </div>`
           : nothing

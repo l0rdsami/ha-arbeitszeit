@@ -68,28 +68,11 @@ SENSORS = {
     "office_zone": "zone",
 }
 NOTIFY_OPTIONS = (OPT_NOTIFY_SCRIPT, OPT_NOTIFY_PERSONS, OPT_NOTIFY)
-MAIN_MENU = [
-    "schedule",
-    "sensors",
-    "detection",
-    "notifications",
-    "behaviour",
-    "holidays",
-    "start_date",
-]
-MENUS = {
-    "schedule": ["schedule_add", "schedule_edit", "schedule_delete"],
-    "detection": ["relearn", "learn_inputs"],
-}
 HOLIDAY_LABELS = {
     "Augsburger Friedensfest": "holiday_note_friedensfest",
     "Mariä Himmelfahrt": "holiday_note_mariae_himmelfahrt",
     "Buß- und Bettag": "holiday_note_buss_und_bettag",
 }
-
-
-def _suggested(key: str, value: Any, marker: type = vol.Optional) -> vol.Marker:
-    return marker(key, description={"suggested_value": value} if value else None)
 
 
 def _entity(domain: str, **extra: Any) -> EntitySelector:
@@ -132,24 +115,24 @@ def _read_week(user_input: dict[str, Any]) -> tuple[tuple[int, ...] | None, dict
     return (None if errors else minutes), errors
 
 
-def _sensor_fields(current: dict[str, Any]) -> dict:
-    return {_suggested(k, current.get(k)): _entity(d) for k, d in SENSORS.items()}
+def _sensor_fields() -> dict:
+    return {vol.Optional(k): _entity(domain) for k, domain in SENSORS.items()}
 
 
 def _chosen_sensors(user_input: dict[str, Any]) -> dict[str, str]:
     return {key: user_input[key] for key in SENSORS if user_input.get(key)}
 
 
-def _holiday_label(name: str, note: str, texts: dict[str, str]) -> str:
-    return texts.get(HOLIDAY_LABELS.get(name, "")) or note.strip()
+def _menu(step_id: str, *options: str):
+    async def show(self, user_input=None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id=step_id, menu_options=list(options))
+
+    return show
 
 
 class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
     MINOR_VERSION = 2
-
-    def __init__(self) -> None:
-        self._schedule: tuple[int, ...] | None = None
 
     @staticmethod
     @callback
@@ -167,25 +150,25 @@ class ArbeitszeitConfigFlow(ConfigFlow, domain=DOMAIN):
                 return await self.async_step_sensors()
         return self.async_show_form(
             step_id="schedule",
-            data_schema=vol.Schema(_week_fields(self._schedule or DEFAULT_MINUTES)),
+            data_schema=vol.Schema(_week_fields(DEFAULT_MINUTES)),
             errors=errors,
         )
 
     async def async_step_sensors(self, user_input=None) -> ConfigFlowResult:
         if user_input is None:
             return self.async_show_form(
-                step_id="sensors", data_schema=vol.Schema(_sensor_fields({}))
+                step_id="sensors", data_schema=vol.Schema(_sensor_fields())
             )
-        data = {} if self._schedule is None else {"schedule": list(self._schedule)}
         return self.async_create_entry(
-            title="Arbeitszeit", data=data, options=_chosen_sensors(user_input)
+            title="Arbeitszeit",
+            data={"schedule": list(self._schedule)},
+            options=_chosen_sensors(user_input),
         )
 
 
 class ArbeitszeitOptionsFlow(OptionsFlow):
-    def __init__(self) -> None:
-        self._editing: date | None = None
-        self._inputs_before: dict[str, str] = {}
+    _editing: date
+    _inputs_before: dict[str, str]
 
     @property
     def runtime(self) -> Runtime:
@@ -199,9 +182,13 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         kept = {k: v for k, v in self._current.items() if k not in dropped}
         return self.async_create_entry(data={**kept, **changes})
 
-    def _form(self, step_id: str, fields: dict, errors=None, **kw) -> ConfigFlowResult:
+    def _form(
+        self, step_id: str, fields: dict, errors=None, suggested=None, **more: Any
+    ) -> ConfigFlowResult:
+        shown = {k: v for k, v in (suggested or {}).items() if v}
+        schema = self.add_suggested_values_to_schema(vol.Schema(fields), shown)
         return self.async_show_form(
-            step_id=step_id, data_schema=vol.Schema(fields), errors=errors, **kw
+            step_id=step_id, data_schema=schema, errors=errors, **more
         )
 
     @staticmethod
@@ -210,86 +197,87 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             await action
         except HomeAssistantError:
             errors["base"] = "save_failed"
-            return False
-        return True
+        return not errors
 
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         if self.config_entry.state is not ConfigEntryState.LOADED:
             return self.async_abort(reason="not_loaded")
-        return self.async_show_menu(step_id="init", menu_options=MAIN_MENU)
+        sections = [
+            "schedule",
+            "sensors",
+            "detection",
+            "notifications",
+            "behaviour",
+            "holidays",
+            "start_date",
+        ]
+        return self.async_show_menu(step_id="init", menu_options=sections)
 
-    def _version_form(
-        self, step_id: str, valid_from: date, minutes: tuple[int, ...], errors: dict
-    ) -> ConfigFlowResult:
-        start = _suggested("valid_from", valid_from.isoformat(), vol.Required)
-        return self._form(
-            step_id, {start: DateSelector(), **_week_fields(minutes)}, errors
-        )
+    async_step_schedule = _menu(
+        "schedule", "schedule_add", "schedule_edit", "schedule_delete"
+    )
+    async_step_detection = _menu("detection", "relearn", "learn_inputs")
 
-    async def _save_version(
-        self, step_id: str, user_input: dict, replacing: date | None, fallback: tuple
+    async def _version(
+        self, step_id: str, user_input, shown: Schedule, replacing: date | None = None
     ) -> ConfigFlowResult:
-        valid_from = date.fromisoformat(user_input["valid_from"])
-        minutes, errors = _read_week(user_input)
-        if valid_from < week_start(self.runtime.today):
-            errors["valid_from"] = "valid_from_too_early"
-        if minutes is not None and not errors:
+        valid_from, minutes = shown.valid_from, shown.minutes
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            valid_from = date.fromisoformat(user_input["valid_from"])
+            entered, errors = _read_week(user_input)
+            minutes = entered or minutes
+            if valid_from < week_start(self.runtime.today):
+                errors["valid_from"] = "valid_from_too_early"
+        if user_input is not None and not errors:
             version = Schedule(valid_from, minutes)
             schedules = put_version(self.runtime.data.schedules, version, replacing)
             if await self._saved(errors, self.runtime.set_schedules(schedules)):
                 return self._done()
-        return self._version_form(step_id, valid_from, minutes or fallback, errors)
+        fields = {vol.Required("valid_from"): DateSelector(), **_week_fields(minutes)}
+        suggested = {"valid_from": valid_from.isoformat()}
+        return self._form(step_id, fields, errors, suggested)
 
     async def async_step_schedule_add(self, user_input=None) -> ConfigFlowResult:
-        minutes = tuple(self.runtime.current_minutes())
-        if user_input is None:
-            monday = week_start(self.runtime.today)
-            return self._version_form("schedule_add", monday, minutes, {})
-        return await self._save_version("schedule_add", user_input, None, minutes)
+        monday, minutes = week_start(self.runtime.today), self.runtime.current_minutes()
+        return await self._version(
+            "schedule_add", user_input, Schedule(monday, minutes)
+        )
 
-    def _version_picker(self, step_id: str) -> ConfigFlowResult:
+    def _picker(self, step_id: str) -> ConfigFlowResult:
         options = [
             SelectOptionDict(
-                value=s.valid_from.isoformat(),
-                label=s.valid_from.strftime("ab %d.%m.%Y"),
+                value=s.valid_from.isoformat(), label=f"ab {s.valid_from:%d.%m.%Y}"
             )
             for s in self.runtime.editable_schedules()
         ]
+        if not options:
+            return self.async_abort(reason="no_editable_versions")
         picker = SelectSelector(SelectSelectorConfig(options=options))
         return self._form(step_id, {vol.Required("version"): picker})
 
-    def _picked(self, step_id: str, user_input) -> date | ConfigFlowResult:
-        if not self.runtime.editable_schedules():
-            return self.async_abort(reason="no_editable_versions")
-        if user_input is None:
-            return self._version_picker(step_id)
-        return date.fromisoformat(user_input["version"])
-
     async def async_step_schedule_edit(self, user_input=None) -> ConfigFlowResult:
-        picked = self._picked("schedule_edit", user_input)
-        if isinstance(picked, dict):
-            return picked
-        self._editing = picked
+        if not (user_input and self.runtime.editable_schedules()):
+            return self._picker("schedule_edit")
+        self._editing = date.fromisoformat(user_input["version"])
         return await self.async_step_schedule_edit_values()
 
     async def async_step_schedule_edit_values(
         self, user_input=None
     ) -> ConfigFlowResult:
-        chosen = next(
-            s for s in self.runtime.data.schedules if s.valid_from == self._editing
+        schedules = self.runtime.data.schedules
+        chosen = next(s for s in schedules if s.valid_from == self._editing)
+        return await self._version(
+            "schedule_edit_values", user_input, chosen, self._editing
         )
-        step, minutes = "schedule_edit_values", tuple(chosen.minutes)
-        if user_input is None:
-            return self._version_form(step, chosen.valid_from, minutes, {})
-        return await self._save_version(step, user_input, self._editing, minutes)
 
     async def async_step_schedule_delete(self, user_input=None) -> ConfigFlowResult:
-        picked = self._picked("schedule_delete", user_input)
-        if isinstance(picked, dict):
-            return picked
+        if not (user_input and self.runtime.editable_schedules()):
+            return self._picker("schedule_delete")
+        picked = date.fromisoformat(user_input["version"])
         remaining = drop_version(self.runtime.data.schedules, picked)
         if not await self._saved({}, self.runtime.set_schedules(remaining)):
-            return self._version_picker("schedule_delete")
+            return self._picker("schedule_delete")
         return self._done()
 
     async def async_step_relearn(self, user_input=None) -> ConfigFlowResult:
@@ -329,43 +317,37 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
 
     async def async_step_sensors(self, user_input=None) -> ConfigFlowResult:
         if user_input is None:
-            return self._form("sensors", _sensor_fields(self._current))
+            return self._form("sensors", _sensor_fields(), suggested=self._current)
         return self._done(SENSORS, **_chosen_sensors(user_input))
 
     async def async_step_notifications(self, user_input=None) -> ConfigFlowResult:
         options = self._current
         person = [options["person"]] if options.get("person") else None
         if user_input is not None:
-            chosen = {
-                k: user_input[k]
-                for k in NOTIFY_OPTIONS
-                if user_input.get(k) not in (None, "", [])
-            }
+            chosen = {k: v for k, v in user_input.items() if v not in ("", [])}
             if chosen.get(OPT_NOTIFY_PERSONS) == person:
                 chosen.pop(OPT_NOTIFY_PERSONS, None)
             return self._done(NOTIFY_OPTIONS, **chosen)
-        found = self.hass.states.get(DEFAULT_NOTIFY_SCRIPT) is not None
-        script = options.get(
-            OPT_NOTIFY_SCRIPT, DEFAULT_NOTIFY_SCRIPT if found else None
-        )
-        persons = options.get(OPT_NOTIFY_PERSONS, person)
+        found = self.hass.states.get(DEFAULT_NOTIFY_SCRIPT)
+        suggested = {
+            OPT_NOTIFY_SCRIPT: options.get(
+                OPT_NOTIFY_SCRIPT, found and DEFAULT_NOTIFY_SCRIPT
+            ),
+            OPT_NOTIFY_PERSONS: options.get(OPT_NOTIFY_PERSONS, person),
+        }
         fields = {
-            _suggested(OPT_NOTIFY_SCRIPT, script): _entity("script"),
-            _suggested(OPT_NOTIFY_PERSONS, persons): _entity("person", multiple=True),
+            vol.Optional(OPT_NOTIFY_SCRIPT): _entity("script"),
+            vol.Optional(OPT_NOTIFY_PERSONS): _entity("person", multiple=True),
             vol.Required(OPT_NOTIFY, default=options.get(OPT_NOTIFY, True)): (
                 BooleanSelector()
             ),
         }
-        return self._form("notifications", fields)
+        return self._form("notifications", fields, suggested=suggested)
 
     async def async_step_behaviour(self, user_input=None) -> ConfigFlowResult:
         if user_input is not None:
-            return self._done(
-                crediting=user_input["crediting"],
-                away_delay=int(user_input[OPT_AWAY_DELAY]),
-                auto_stop=int(user_input[OPT_AUTO_STOP]),
-                reminder_time=user_input[OPT_REMINDER_TIME],
-            )
+            numbers = {k: int(user_input[k]) for k in (OPT_AWAY_DELAY, OPT_AUTO_STOP)}
+            return self._done(**{**user_input, **numbers})
         fields = {
             vol.Required(key, default=self._current.get(key, default)): selector
             for key, default, selector in (
@@ -392,7 +374,7 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
         saved = self._current.get("holidays", {})
         texts = await translations(self.hass, "common")
         notes = "\n".join(
-            f"{name}: {_holiday_label(name, note, texts)}"
+            f"{name}: {texts.get(HOLIDAY_LABELS.get(name, '')) or note.strip()}"
             for name, note in regional.items()
         )
         fields = {
@@ -410,17 +392,6 @@ class ArbeitszeitOptionsFlow(OptionsFlow):
             if await self._saved(errors, self.runtime.set_start(day)):
                 return self._done()
         base = self.runtime.data.balance_base or BalanceBase(self.runtime.today)
-        shown = user_input or {"start_date": base.start_date.isoformat()}
-        key = _suggested("start_date", shown["start_date"], vol.Required)
-        return self._form("start_date", {key: DateSelector()}, errors)
-
-
-def _menu(step_id: str, options: list[str]):
-    async def show(self, user_input=None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id=step_id, menu_options=options)
-
-    return show
-
-
-for _step_id, _options in MENUS.items():
-    setattr(ArbeitszeitOptionsFlow, f"async_step_{_step_id}", _menu(_step_id, _options))
+        suggested = user_input or {"start_date": base.start_date.isoformat()}
+        fields = {vol.Required("start_date"): DateSelector()}
+        return self._form("start_date", fields, errors, suggested)
