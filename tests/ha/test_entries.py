@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import (
@@ -266,3 +268,101 @@ async def test_the_reminder_has_no_saldo(hass, hass_storage, freezer):
 
     assert "Saldo" not in "".join(messages(phone))
     assert "balance_h" not in events[-1].data
+
+
+async def test_upgrade_from_1_1_1_preserves_records_and_cleans_the_registry(
+    hass, hass_storage, freezer
+):
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    freezer.move_to(local(NOW))
+    first = session("w1", "2026-12-07T07:00", "2026-12-07T15:00")
+    first["source"] = "imported"
+    first["breaks"][0].update(
+        start="2026-12-07T10:00:00+00:00",
+        end="2026-12-07T10:30:00+00:00",
+        status="deducted",
+    )
+    second = session("w2", "2026-12-14T08:00", "2026-12-14T10:00")
+    second["breaks"] = []
+    old = {
+        "sessions": [first, second],
+        "absences": [
+            absence("2026-12-09", "urlaub"),
+            absence("2026-12-16", "krank"),
+        ],
+        "bookings": [
+            {"date": "2026-12-07", "minutes": 450, "note": "a"},
+            {"date": "2026-12-08", "minutes": 60, "note": "b"},
+            {"date": "2026-12-14", "minutes": 120, "note": "c"},
+        ],
+        "reports": {
+            "daily": "2026-12-20",
+            "monthly": "2026-11",
+            "reminder": "2026-W51",
+        },
+        "balance_base": {"start_date": "2026-12-07", "start_minutes": 0},
+        "snapshot": {"reminder_sent_week": "2026-W51"},
+    }
+    hass_storage[KEY] = file_of(old)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Arbeitszeit",
+        options={
+            "calendar_view": True,
+            "daily_report_time": "16:00:00",
+            "base_w": 56,
+            "sleep_delta_w": 110,
+            "reminder_time": "11:00:00",
+        },
+    )
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    for platform, key in REMOVED:
+        registry.async_get_or_create(
+            platform, DOMAIN, f"{entry.entry_id}_{key}", config_entry=entry
+        )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await entry.runtime_data.store.async_save()
+    assert stored(hass_storage, "reports") == {"reminder": "2026-W51"}
+    assert "reminder_sent_week" not in stored(hass_storage, "snapshot")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    data = entry.runtime_data.data
+    assert [s.id for s in data.sessions] == ["w1", "w2"]
+    assert data.sessions[0].source.value == "imported"
+    assert [(s.start, s.end, s.note) for s in data.sessions] == [
+        (
+            datetime(2026, 12, 7, 7, tzinfo=UTC),
+            datetime(2026, 12, 7, 15, tzinfo=UTC),
+            "kept note",
+        ),
+        (
+            datetime(2026, 12, 14, 8, tzinfo=UTC),
+            datetime(2026, 12, 14, 10, tzinfo=UTC),
+            "kept note",
+        ),
+    ]
+    assert [
+        (b.id, b.start, b.end, b.status.value) for s in data.sessions for b in s.breaks
+    ] == [
+        (
+            "b-w1",
+            datetime(2026, 12, 7, 10, tzinfo=UTC),
+            datetime(2026, 12, 7, 10, 30, tzinfo=UTC),
+            "deducted",
+        )
+    ]
+    assert [(a.id, a.kind.value) for a in data.absences] == [
+        ("a-2026-12-09", "urlaub"),
+        ("a-2026-12-16", "krank"),
+    ]
+    assert [(b.date.isoformat(), b.minutes, b.note) for b in data.bookings] == [
+        ("2026-12-07", 510, "a; b"),
+        ("2026-12-14", 120, "c"),
+    ]
+    assert [entity_id(entry, hass, *one) for one in REMOVED] == [None] * 3
+    assert entity_id(entry, hass, "button", "stop_now")
+    assert entity_id(entry, hass, "switch", "tracking")
+    assert entry.options["reminder_time"] == "11:00:00"

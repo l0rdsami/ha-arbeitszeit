@@ -413,6 +413,13 @@ describe("a total changed elsewhere meanwhile", () => {
   });
 });
 describe("links with a query", () => {
+  it("ignores an old monthly report link", async () => {
+    const { el, hass } = await mount(weekWith(total()), {}, "?csv=2026-11");
+    expect(q(el, "arbeitszeit-week-menu")).toBeNull();
+    expect(hass.callWS).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "arbeitszeit/export" }),
+    );
+  });
   it("are handled once and removed from the address", async () => {
     const { el } = await mount(weekWith(total()), {}, "?book=1");
     expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
