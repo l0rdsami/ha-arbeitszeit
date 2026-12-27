@@ -48,6 +48,7 @@ from .core.model import (
     DetectionLogEntry,
     Discarded,
     EinsatzPhase,
+    Gap,
     Session,
     SessionKind,
     SessionSource,
@@ -252,7 +253,13 @@ class Engine:
                     self.calib, **{option: float(options[option]), flag: True}
                 )
         now = dt_util.utcnow()
-        self.snapshot = self.data.snapshot or TrackerSnapshot()
+        self.snapshot = replace(
+            self.data.snapshot or TrackerSnapshot(),
+            desk_seen=False,
+            desk_left=None,
+            laptop_off=False,
+            laptop_on=None,
+        )
         self._reconcile()
         result = tracker.restore(
             self.snapshot,
@@ -545,8 +552,22 @@ class Engine:
                 **dict.fromkeys(waiting, session.id),
             },
         )
-        if live and (old := self.data.last_discard.snapshot) is not None:
+        old = self.data.last_discard.snapshot
+        if old is not None:
+            for gap in old.gaps:
+                if gap.new_id == session.id:
+                    pending = Gap(gap.left, gap.old_id)
+                    gaps = tuple(gap if g == pending else g for g in snap.gaps)
+                    self.snapshot = self.data.snapshot = replace(
+                        self.snapshot, gaps=gaps
+                    )
+        if live and old is not None:
             timers = {n: d for n, d in old.timers.items() if n in SESSION_TIMERS}
+            if old.state is tracker.TrackerState.ASKING:
+                timers.setdefault(
+                    tracker.TimerName.AUTO_STOP,
+                    old.asked_at + self.tracker_cfg.auto_stop,
+                )
             origins = {n: d for n, d in old.timer_origins.items() if n in timers}
             self.snapshot = self.data.snapshot = replace(
                 self.snapshot,
@@ -566,6 +587,10 @@ class Engine:
         )
         self._action(kind, break_id=break_id)
         return True
+
+    def drop_gap(self, gap: Gap) -> None:
+        gaps = tuple(g for g in self.snapshot.gaps if g != gap)
+        self.snapshot = self.data.snapshot = replace(self.snapshot, gaps=gaps)
 
     def edit_open(self, edited: Session) -> None:
         sessions = [edited if s.id == edited.id else s for s in self.data.sessions]

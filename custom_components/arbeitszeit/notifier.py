@@ -20,7 +20,7 @@ from .const import (
     SIGNAL_UPDATED,
     UNDO_KEPT,
 )
-from .core.model import TrackerState
+from .core.model import Gap, TrackerState
 from .core.tracker import ActionKind, stamp
 from .panel import PANEL_PATH
 from .texts import refusal
@@ -37,6 +37,8 @@ TAP_EVENT = "mobile_app_notification_action"
 LIVE_PREFIX = "ARBEITSZEIT_"
 SESSION_TAG = "arbeitszeit_session"
 QUESTION_TAG = "arbeitszeit_frage"
+GAP_TAG = "arbeitszeit_luecke"
+GAP_ACTIONS = {"GAP_WORK": True, "GAP_PAUSE": False}
 DISCARD_TAG = "arbeitszeit_verworfen"
 LIVE_ACTIONS = {
     "STOP_LEFT": ActionKind.STOP_LEFT,
@@ -194,6 +196,7 @@ class Notifier:
         self._unsubs: list[Callable[[], None]] = []
         self._timer_from = dt_util.utcnow()
         self._discard_up = self._away_shown = False
+        self._gaps: dict[str, str] = {}
         self._discard_expiry: Callable[[], None] | None = None
 
     @property
@@ -305,6 +308,39 @@ class Notifier:
             self._push("refusal", f"Nicht rückgängig gemacht: {reason}")
         except HomeAssistantError:
             _LOGGER.warning("Could not save the restored session")
+
+    def _sync_gaps(self) -> None:
+        found = {g.new_id: g for g in self.runtime.open_gaps()}
+        texts = {i: self.runtime.gap_text(g) for i, g in found.items()}
+        for new_id in self._gaps.keys() - found.keys():
+            self._clear_tag(f"{GAP_TAG}_{new_id}")
+        for new_id, gap in found.items():
+            if texts[new_id] != self._gaps.get(new_id):
+                self._ask_gap(gap)
+        self._gaps = texts
+
+    def _ask_gap(self, gap: Gap) -> None:
+        bound = (gap.old_id or "", gap.new_id)
+        self._push(
+            "gap",
+            f"{self.runtime.gap_text(gap)} nicht gezählt. War das Arbeit?",
+            f"{GAP_TAG}_{gap.new_id}",
+            [
+                _button(_bound("GAP_WORK", *bound), "War Arbeit"),
+                _button(_bound("GAP_PAUSE", *bound), "War Pause"),
+            ],
+            sticky=True,
+            alert_once=True,
+        )
+
+    async def _answer_gap(self, old_id: str, new_id: str, work: bool) -> None:
+        try:
+            await self.runtime.answer_gap(old_id or None, new_id, work)
+        except ServiceValidationError as err:
+            reason = await refusal(self.hass, err) or "Es hat sich etwas geändert."
+            self._push("refusal", f"Nicht übernommen: {reason}")
+        except HomeAssistantError:
+            _LOGGER.warning("Could not save the answer to the question")
 
     @staticmethod
     def _local(moment: datetime) -> str:
@@ -524,6 +560,7 @@ class Notifier:
         if self._engine is None or snap is None:
             return
         real = {s.id for s in self.runtime.data.sessions}
+        self._gaps = {g.new_id: self.runtime.gap_text(g) for g in snap.gaps if g.new_id}
         self._check_up = snap.einsatz.check_pending
         self._session_up = snap.open_session_id in real
         asking = snap.asked_at is not None and snap.open_session_id in real
@@ -576,6 +613,7 @@ class Notifier:
     @callback
     def _clear_settled(self) -> None:
         snap = self.runtime.data.snapshot
+        self._sync_gaps()
         if self._discard_up and self.runtime.data.last_discard is None:
             self._watch_discard()
             self._clear_tag(DISCARD_TAG)
@@ -630,6 +668,14 @@ class Notifier:
         if name == UNDO:
             self.entry.async_create_task(
                 self.hass, self._undo(bound), "arbeitszeit undo discard"
+            )
+            return
+        if name in GAP_ACTIONS:
+            old_id, _, new_id = bound.partition(":")
+            self.entry.async_create_task(
+                self.hass,
+                self._answer_gap(old_id, new_id, GAP_ACTIONS[name]),
+                "arbeitszeit gap answer",
             )
             return
         kind, break_id = LIVE_ACTIONS.get(name), None

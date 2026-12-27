@@ -232,7 +232,13 @@ async def test_every_way_out_of_the_stop_question_clears_both_tags(
     if end is not None:
         assert first["end"] == utc(end)
         assert status(hass, entry) == "inaktiv"
-    assert sorted(cleared_tags(phone)) == [QUESTION_TAG, SESSION_TAG]
+    replaced = answer is pc_takes_over
+    assert sorted(cleared_tags(phone)) == [
+        *([] if replaced else [QUESTION_TAG]),
+        SESSION_TAG,
+    ]
+    if replaced:
+        assert v(of_tag(phone, QUESTION_TAG)[-1])["message"].startswith("Pause 09:00")
 
 
 async def test_weiterarbeiten_keeps_the_session_and_takes_the_question_away(
@@ -611,7 +617,7 @@ def last_question(phone):
 
 @pytest.mark.parametrize(
     "settle",
-    ["auto", "STOP_NOW", "STOP_LEFT", "CONTINUE", "service", "pc"],
+    ["auto", "STOP_NOW", "STOP_LEFT", "CONTINUE", "service"],
 )
 async def test_a_settled_stop_question_gives_the_phone_back_the_pending_break(
     hass, hass_storage, freezer, settle
@@ -624,9 +630,6 @@ async def test_a_settled_stop_question_gives_the_phone_back_the_pending_break(
         await run_to(hass, freezer, "12:10")
     elif settle == "service":
         await call(hass, "stop")
-    elif settle == "pc":
-        await at(hass, freezer, "11:10", power="400.0")
-        await run_to(hass, freezer, "11:20")
     else:
         await press(hass, settle)
 

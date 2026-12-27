@@ -117,6 +117,11 @@ export interface OpenQuestion {
   asked: number;
   since: string;
 }
+export interface OpenGap {
+  session_id: string;
+  previous_id: string | null;
+  times: string;
+}
 export interface WeekData extends Current {
   week_start: string;
   week_end: string;
@@ -136,6 +141,7 @@ export interface WeekData extends Current {
   booking?: Booking;
   pending_breaks: PendingBreak[];
   question: OpenQuestion | null;
+  gaps?: OpenGap[];
 }
 export interface Overlap {
   kind: "work" | "einsatz";
