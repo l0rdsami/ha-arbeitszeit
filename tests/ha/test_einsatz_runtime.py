@@ -393,7 +393,7 @@ async def test_edit_session_that_ends_a_free_day_call_reports_it_without_an_erro
     )
     await hass.async_block_till_done()
 
-    assert result == {}
+    assert result == {"session": "Sa 12.12. 10:00\N{EN DASH}10:20 (Einsatz)"}
     assert calls_of(stored(hass_storage), "einsatz") == []
     assert of_tag(phone[before:], "arbeitszeit_beleg") == []
 
