@@ -552,7 +552,16 @@ class Engine:
                 **dict.fromkeys(waiting, session.id),
             },
         )
-        if live and (old := self.data.last_discard.snapshot) is not None:
+        old = self.data.last_discard.snapshot
+        if old is not None:
+            for gap in old.gaps:
+                if gap.new_id == session.id:
+                    pending = Gap(gap.left, gap.old_id)
+                    gaps = tuple(gap if g == pending else g for g in snap.gaps)
+                    self.snapshot = self.data.snapshot = replace(
+                        self.snapshot, gaps=gaps
+                    )
+        if live and old is not None:
             timers = {n: d for n, d in old.timers.items() if n in SESSION_TIMERS}
             origins = {n: d for n, d in old.timer_origins.items() if n in timers}
             self.snapshot = self.data.snapshot = replace(
