@@ -22,7 +22,7 @@ The company system takes "Ganztägige Mobilarbeit" and, on the balance day, "Ant
 - Without crediting there are no days with a call.
 - A Gleittag is an absence like any other: its work goes into the balance, so a call there is estimated up to the full target. This raises the estimate compared with 0018.
 - The „Abweichung“ sensors keep the exact difference.
-- With nothing to say at the reminder time the week is not marked as sent; the message comes that day as soon as there is something (planner).
+- With nothing to say at the reminder time the week is not marked as sent; the message comes that day as soon as there is something (planner); open hours count from 5 minutes on (0023).
 - The reminder day is the balance day; a week with every day absent gets none (planner).
 - Work before an alarm within 15 minutes of the target is a full day; no entry under 5 minutes (planner).
 - A call that began the evening before caps the work before a later call at the target less the calls that began the evening before, also instead of a full day; if those last more than 5:00 h, the day has no entry (planner). Five hours and alarms are compared with exact durations.

@@ -14,7 +14,7 @@ import { addDays, daysBetween, isCurrentWeek, shiftWeek } from "../logic/week";
 import type { DayView, SessionView, WeekData } from "../types";
 import "./day-entry";
 import { dayRow, openBreak } from "./day-row";
-import { button, entryList, type FormElement } from "./form";
+import { button, entryList, markNext, type FormElement } from "./form";
 import { DELETED, KIND } from "./labels";
 import "./session-editor";
 import { viewStyles } from "./styles";
@@ -173,6 +173,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     }
   }
   updated() {
+    markNext(this.renderRoot);
     if (!this._reveal) return;
     const form = this._form("arbeitszeit-week-booking");
     if (!form) return;
@@ -361,6 +362,8 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   }
   private _renderBooked({ booking, totals, week_end, today }: WeekData) {
     const recorded = booking?.recorded_h ?? totals.worked_h;
+    if (booking && !recorded && booking.booked_h === null)
+      return html`<div data-booked>Nichts zu buchen</div>`;
     let rest: unknown = "";
     if (booking) {
       const booked = booking.booked_h ?? 0;

@@ -218,6 +218,10 @@ export const q = (el: HTMLElement, selector: string) =>
   el.shadowRoot!.querySelector(selector) as HTMLElement | null;
 export const qa = (el: HTMLElement, selector: string) =>
   [...el.shadowRoot!.querySelectorAll(selector)] as HTMLElement[];
+export const coloured = (el: HTMLElement) =>
+  qa(el, "button.primary")
+    .filter((b) => !b.closest("[hidden]"))
+    .filter((b) => !q(el, ".conflict") || b.closest(".conflict[data-next]"));
 export function click(el: HTMLElement, selector: string) {
   const node = q(el, selector);
   expect(node, `nothing matches ${selector}`).not.toBeNull();
