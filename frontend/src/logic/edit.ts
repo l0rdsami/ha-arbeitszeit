@@ -97,6 +97,7 @@ export function changes(
   }
   if (draft.note !== undefined && draft.note !== session.note)
     data.note = draft.note;
+  if (session.kind !== "einsatz") return data;
   if (draft.credit === session.no_credit) data.no_credit = !draft.credit;
   const hours = draft.hours?.trim();
   if (hours !== undefined && hours !== employerText(session.employer_minutes)) {
