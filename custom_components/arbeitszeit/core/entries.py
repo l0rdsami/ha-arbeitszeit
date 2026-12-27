@@ -37,11 +37,12 @@ def day_entries(days: list[Workday], total: int) -> dict[date, tuple[str, int]]:
     for d in days[:5]:
         if d is balance or d.free or d.office or d.evening > LONG_CALL:
             continue
+        whole = d.target >= SHORTEST
         if d.before:
             before = d.before
             if d.evening:
                 before = min(before, d.target - d.evening)
-            if d.target and not d.evening and abs(before - d.normal) <= TOLERANCE:
+            if whole and not d.evening and abs(before - d.normal) <= TOLERANCE:
                 found[d.day] = "full", d.normal
             elif round(before) >= SHORTEST:
                 found[d.day] = "call", round(before)
@@ -49,7 +50,7 @@ def day_entries(days: list[Workday], total: int) -> dict[date, tuple[str, int]]:
             after = round(min(d.target - d.called, d.work))
             if d.called <= LONG_CALL and after >= SHORTEST:
                 found[d.day] = "after", after
-        elif d.work and d.target:
+        elif d.work and whole:
             found[d.day] = "full", d.normal
     full = sorted(
         (d for d in days if found.get(d.day, ("",))[0] == "full"),
@@ -58,7 +59,7 @@ def day_entries(days: list[Workday], total: int) -> dict[date, tuple[str, int]]:
     while full and sum(m for _, m in found.values()) > total + TOLERANCE:
         del found[full.pop(0).day]
     rest = total - sum(m for _, m in found.values())
-    if balance.normal and abs(rest - balance.normal) <= TOLERANCE:
+    if balance.normal >= SHORTEST and abs(rest - balance.normal) <= TOLERANCE:
         found[balance.day] = "full", balance.normal
     elif rest >= SHORTEST:
         found[balance.day] = "rest", rest

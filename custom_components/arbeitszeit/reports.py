@@ -106,7 +106,8 @@ class Reporter:
             found.append(("daily", day, "arbeitszeit_report", self._daily(day, ledger)))
         if (week := self._reminder_week(now, sent, ledger)) is not None:
             data = self._reminder(week, ledger)
-            if data["open_h"] > 0 or data["before"] or data["forms"] or data["credits"]:
+            to_book = data["open_h"] > 0 and data["entries"]
+            if to_book or data["before"] or data["forms"] or data["credits"]:
                 found.append(("reminder", week, "arbeitszeit_booking_reminder", data))
         month = _month(_last_month(now.date()))
         if now.day == 1 and now.time() >= MONTHLY_AT and sent.monthly != month:

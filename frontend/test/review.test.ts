@@ -4,6 +4,7 @@ import type { Hass } from "../src/types";
 import {
   SUMMARY,
   WEEK,
+  coloured,
   day,
   fakeHass,
   input,
@@ -419,6 +420,38 @@ describe("an Einsatz over recorded work", () => {
     expect(socket(hass, "arbeitszeit/confirm_session")).toEqual([
       { type: "arbeitszeit/confirm_session", session_id: "u1" },
     ]);
+  });
+  it.each([true, false])(
+    "colours only the button of the warning opened last, entry first: %s",
+    async (entryFirst) => {
+      const { el } = await panel(
+        { einsatz_questions: [unconfirmed] },
+        { "arbeitszeit/overlaps": OVERLAP },
+      );
+      const entry = "arbeitszeit-day-entry";
+      const question = "arbeitszeit-confirm-call";
+      const steps = [
+        () => addEntry(el, "einsatz", "10:00", "11:30"),
+        () => press(el, ".questions [data-action=confirm-einsatz]"),
+      ];
+      for (const step of entryFirst ? steps : steps.reverse()) await step();
+      const [last, first] = entryFirst ? [question, entry] : [entry, question];
+      const owners = () =>
+        coloured(el).map((b) => b.closest(`${entry}, ${question}`)!.localName);
+      expect(owners()).toEqual([last]);
+      await press(el, `${last} [data-action=keep-editing]`);
+      expect(owners()).toEqual([first]);
+    },
+  );
+  it("gives the colour back when the form with the last warning is closed", async () => {
+    const { el } = await panel(
+      { einsatz_questions: [unconfirmed] },
+      { "arbeitszeit/overlaps": OVERLAP },
+    );
+    await press(el, ".questions [data-action=confirm-einsatz]");
+    await addEntry(el, "einsatz", "10:00", "11:30");
+    await press(el, '[data-day="2026-12-09"]');
+    expect(coloured(el).map((b) => b.dataset.action)).toEqual(["save-anyway"]);
   });
   it("is asked when confirming in the editor", async () => {
     const days = [...WEEK.days];

@@ -36,20 +36,20 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
     ${t}</label
   >`,G=e=>e?C`<div class="error" data-error role="alert">${e}</div>`:T,jt=e=>e?.length?C`<ul class="entries" data-entries>
         ${e.map(e=>C`<li>${e}</li>`)}
-      </ul>`:T,Mt=`Bitte die Uhrzeit als HH:MM eingeben.`,Nt=720,Pt=e=>e!==null&&z(e)>Nt?e:null,Ft=e=>`${Tt[e.kind]} ${e.start_time}–${e.end_time??`läuft`}`,K=class extends k{static properties={hass:{attribute:!1},_error:{state:!0},_question:{state:!0}};backTo=`[data-action=save]`;_sending=!1;createRenderRoot(){return this.addEventListener(`input`,this._edited),this.addEventListener(`change`,this._edited),this}_edited=()=>{this._error=void 0,this._question=void 0};refusal(e){return dt(e,(e,t)=>this.hass.localize(e,t))}async send(e){if(this._sending)return!1;this._sending=!0,this._error=this._errorKey=void 0;try{return await e(),!0}catch(e){return this._error=this.refusal(e),this._errorKey=e.translation_key,!1}finally{this._sending=!1}}service(e,t){return this.hass.callService(`arbeitszeit`,e,t,void 0,!1)}async _overlapping(e){try{return(await this.hass.callWS({type:`arbeitszeit/overlaps`,...e})).sessions??[]}catch(e){if(e.code===`unknown_command`)return[];this._error=this.refusal(e)}}async guard(e,t,n){if(this._question=void 0,e)this._question={long:e,next:()=>this.guard(null,t,n)};else{let e=t?await this._overlapping(t):[];if(!e)return;if(!e.length)return void await n();this._question={sessions:e,next:n}}await this.focusOn(`.conflict button`)}renderQuestion(){let e=this._question;if(!e)return T;let t=()=>(this._question=void 0,e.next()),n=`long`in e,r=U(`keep-editing`,`Abbrechen`,()=>{this._edited(),this.focusOn(this.backTo)});return C`<div
+      </ul>`:T,Mt=`Bitte die Uhrzeit als HH:MM eingeben.`,Nt=720,Pt=e=>e!==null&&z(e)>Nt?e:null,Ft=/* @__PURE__ */ new WeakMap,It=0;function Lt(e){let t=[...e.querySelectorAll(`.conflict`)];It++;for(let e of t)Ft.has(e)||Ft.set(e,It);let n=Math.max(...t.map(e=>Ft.get(e))),r=t.find(e=>Ft.get(e)===n);for(let e of t)e.toggleAttribute(`data-next`,e===r)}var Rt=e=>`${Tt[e.kind]} ${e.start_time}–${e.end_time??`läuft`}`,K=class extends k{static properties={hass:{attribute:!1},_error:{state:!0},_question:{state:!0}};backTo=`[data-action=save]`;_sending=!1;createRenderRoot(){return this.addEventListener(`input`,this._edited),this.addEventListener(`change`,this._edited),this}updated(){Lt(this.getRootNode())}_edited=()=>{this._error=void 0,this._question=void 0};refusal(e){return dt(e,(e,t)=>this.hass.localize(e,t))}async send(e){if(this._sending)return!1;this._sending=!0,this._error=this._errorKey=void 0;try{return await e(),!0}catch(e){return this._error=this.refusal(e),this._errorKey=e.translation_key,!1}finally{this._sending=!1}}service(e,t){return this.hass.callService(`arbeitszeit`,e,t,void 0,!1)}async _overlapping(e){try{return(await this.hass.callWS({type:`arbeitszeit/overlaps`,...e})).sessions??[]}catch(e){if(e.code===`unknown_command`)return[];this._error=this.refusal(e)}}async guard(e,t,n){if(this._question=void 0,e)this._question={long:e,next:()=>this.guard(null,t,n)};else{let e=t?await this._overlapping(t):[];if(!e)return;if(!e.length)return void await n();this._question={sessions:e,next:n}}await this.focusOn(`.conflict button`)}renderQuestion(){let e=this._question;if(!e)return T;let t=()=>(this._question=void 0,e.next()),n=`long`in e,r=U(`keep-editing`,`Abbrechen`,()=>{this._edited(),this.focusOn(this.backTo)});return C`<div
       class="conflict"
       role="alert"
       data-long=${n||T}
       data-overlap=${!n||T}
     >
       <p>
-        ${`long`in e?`Die Arbeit dauert ${e.long} h. So speichern?`:`Überschneidet sich mit ${e.sessions.map(Ft).join(`, `)}. Diese Zeit zählt doppelt. Trotzdem speichern?`}
+        ${`long`in e?`Die Arbeit dauert ${e.long} h. So speichern?`:`Überschneidet sich mit ${e.sessions.map(Rt).join(`, `)}. Diese Zeit zählt doppelt. Trotzdem speichern?`}
       </p>
       <div class="actions">
         ${U(n?`save-long`:`save-anyway`,n?`So speichern`:`Trotzdem speichern`,t,`primary`)}
         ${r}
       </div>
-    </div>`}get dirty(){return!1}async focusOn(e){await this.updateComplete,this.querySelector(e)?.focus()}emit(e,t=``){this.dispatchEvent(new CustomEvent(e,{detail:t}))}},It=6e4,q=l`
+    </div>`}get dirty(){return!1}async focusOn(e){await this.updateComplete,this.querySelector(e)?.focus()}emit(e,t=``){this.dispatchEvent(new CustomEvent(e,{detail:t}))}},zt=6e4,q=l`
   :host {
     display: block;
     container-type: inline-size;
@@ -123,25 +123,25 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       padding: 8px 10px 12px;
     }
   }
-`,J=class extends k{static properties={hass:{attribute:!1},_config:{state:!0},_data:{state:!0},_error:{state:!0},_actionError:{state:!0}};_unsubscribe;_subscribing=!1;_timer;_started=!1;_request=0;keepsData=!1;accepts(e){return!0}failed(){}opensPanel=!1;setConfig(e){this._config={...e},this._started=!1,this._load()}getCardSize(){return 3}getGridOptions(){return{columns:12,min_columns:4}}connectedCallback(){super.connectedCallback(),this._timer=setInterval(this._reload,It),this._subscribe()}disconnectedCallback(){super.disconnectedCallback(),clearInterval(this._timer),this._unsubscribe?.(),this._unsubscribe=void 0}async _subscribe(){let e=this.hass;if(!(!e?.connection||this._unsubscribe||this._subscribing)){this._subscribing=!0;try{let t=await e.connection.subscribeMessage(this._reload,{type:`arbeitszeit/subscribe`});this.isConnected?this._unsubscribe=t:t()}catch{}finally{this._subscribing=!1}}}willUpdate(e){e.has(`hass`)&&this.hass&&(this._subscribe(),this._started||this._load())}async _load(){if(!this.hass||!this._config)return;if(!this._started)try{await this.hass.loadBackendTranslation(`exceptions`,`arbeitszeit`)}catch{}this._started=!0;let e=++this._request;try{let t=await this.hass.callWS(this.message());if(e!==this._request||!this.accepts(t))return;this._data=t,this._error=void 0}catch(t){if(e!==this._request)return;this.failed(),this._error=dt(t)}}_link(e){return Ct(this.hass)?C`<a class="open" href="/arbeitszeit">${e}</a>`:e}_barLock={until:0};_reload=()=>{this._load()};async _act(e){this._actionError=void 0;try{await e()}catch(e){this._actionError=dt(e,(e,t)=>this.hass.localize(e,t));return}await this._load()}_flag(e){return this._config?.[e]!==!1}render(){let e=this._config?.title??this.defaultTitle,t,n=this.keepsData&&this._data!==void 0;t=!this.hass||this._error&&!n?C`<div class="unavailable" data-unavailable>
+`,J=class extends k{static properties={hass:{attribute:!1},_config:{state:!0},_data:{state:!0},_error:{state:!0},_actionError:{state:!0}};_unsubscribe;_subscribing=!1;_timer;_started=!1;_request=0;keepsData=!1;accepts(e){return!0}failed(){}opensPanel=!1;setConfig(e){this._config={...e},this._started=!1,this._load()}getCardSize(){return 3}getGridOptions(){return{columns:12,min_columns:4}}connectedCallback(){super.connectedCallback(),this._timer=setInterval(this._reload,zt),this._subscribe()}disconnectedCallback(){super.disconnectedCallback(),clearInterval(this._timer),this._unsubscribe?.(),this._unsubscribe=void 0}async _subscribe(){let e=this.hass;if(!(!e?.connection||this._unsubscribe||this._subscribing)){this._subscribing=!0;try{let t=await e.connection.subscribeMessage(this._reload,{type:`arbeitszeit/subscribe`});this.isConnected?this._unsubscribe=t:t()}catch{}finally{this._subscribing=!1}}}willUpdate(e){e.has(`hass`)&&this.hass&&(this._subscribe(),this._started||this._load())}async _load(){if(!this.hass||!this._config)return;if(!this._started)try{await this.hass.loadBackendTranslation(`exceptions`,`arbeitszeit`)}catch{}this._started=!0;let e=++this._request;try{let t=await this.hass.callWS(this.message());if(e!==this._request||!this.accepts(t))return;this._data=t,this._error=void 0}catch(t){if(e!==this._request)return;this.failed(),this._error=dt(t)}}_link(e){return Ct(this.hass)?C`<a class="open" href="/arbeitszeit">${e}</a>`:e}_barLock={until:0};_reload=()=>{this._load()};async _act(e){this._actionError=void 0;try{await e()}catch(e){this._actionError=dt(e,(e,t)=>this.hass.localize(e,t));return}await this._load()}_flag(e){return this._config?.[e]!==!1}render(){let e=this._config?.title??this.defaultTitle,t,n=this.keepsData&&this._data!==void 0;t=!this.hass||this._error&&!n?C`<div class="unavailable" data-unavailable>
         ${this._error||`Warte auf Home Assistant …`}
       </div>`:this._data?C`${G(this._actionError||this._error)}${this.body(this._data)}`:C`<p class="meta">Lädt …</p>`;let r=this.opensPanel&&this._data!==void 0&&Ct(this.hass);return C`<div
       class="card ${r?`linked`:``}"
       @click=${r?wt:T}
     >
       ${e?C`<h2 class="title">${e}</h2>`:T}${t}
-    </div>`}static styles=q},Lt={arbeit:`Arbeit`,pc_aktiv:`PC aktiv`,unbekannt:`Unbekannt`,keine_arbeit:`Keine Arbeit`},Rt={at_desk:`Am Schreibtisch`,laptop_online:`Laptop online`,laptop_in_use:`Laptop in Benutzung`,pc_active:`PC aktiv`,start_ok:`Start erlaubt`};function zt(e){return e===!0?`Ja`:e===!1?`Nein`:`Unbekannt`}var Bt=class extends J{defaultTitle=`Erkennung`;message(){return{type:`arbeitszeit/detection`}}body(e){return C`
+    </div>`}static styles=q},Bt={arbeit:`Arbeit`,pc_aktiv:`PC aktiv`,unbekannt:`Unbekannt`,keine_arbeit:`Keine Arbeit`},Vt={at_desk:`Am Schreibtisch`,laptop_online:`Laptop online`,laptop_in_use:`Laptop in Benutzung`,pc_active:`PC aktiv`,start_ok:`Start erlaubt`};function Ht(e){return e===!0?`Ja`:e===!1?`Nein`:`Unbekannt`}var Ut=class extends J{defaultTitle=`Erkennung`;message(){return{type:`arbeitszeit/detection`}}body(e){return C`
       <div class="verdict" data-verdict>
-        ${Lt[e.verdict]??e.verdict}
+        ${Bt[e.verdict]??e.verdict}
       </div>
       ${e.reasons.length?C`<ul class="reasons">
               ${e.reasons.map(e=>C`<li>${e}</li>`)}
             </ul>`:T}
       ${this._flag(`show_signals`)?C`<div class="signals">
-                ${Object.entries(Rt).map(([t,n])=>C`<div data-signal=${t}>
+                ${Object.entries(Vt).map(([t,n])=>C`<div data-signal=${t}>
                       <span class="meta">${n}</span>
                       <strong
-                        >${t===`start_ok`&&e.paused?`Pausiert`:zt(e.signals[t])}</strong
+                        >${t===`start_ok`&&e.paused?`Pausiert`:Ht(e.signals[t])}</strong
                       >
                     </div>`)}
               </div>
@@ -172,7 +172,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
         display: flex;
         flex-direction: column;
       }
-    `]},Vt=class extends k{static properties={_config:{state:!0}};switches={};setConfig(e){this._config={...e}}_emit(e){this._config=e,this.dispatchEvent(new CustomEvent(`config-changed`,{detail:{config:e},bubbles:!0,composed:!0}))}_title(e){let t={...this._config};e===``?delete t.title:t.title=e,this._emit(t)}_switch(e,t){this._emit({...this._config,[e]:t})}render(){let e=this._config;return e?C`<div class="editor">
+    `]},Wt=class extends k{static properties={_config:{state:!0}};switches={};setConfig(e){this._config={...e}}_emit(e){this._config=e,this.dispatchEvent(new CustomEvent(`config-changed`,{detail:{config:e},bubbles:!0,composed:!0}))}_title(e){let t={...this._config};e===``?delete t.title:t.title=e,this._emit(t)}_switch(e,t){this._emit({...this._config,[e]:t})}render(){let e=this._config;return e?C`<div class="editor">
       <label class="row"
         >Titel
         <input
@@ -215,7 +215,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       background: var(--card-background-color, #fff);
       color: var(--primary-text-color);
     }
-  `};function Ht(e){return class extends Vt{switches=e}}var Ut={ATTRIBUTE:1,CHILD:2,PROPERTY:3,BOOLEAN_ATTRIBUTE:4,EVENT:5,ELEMENT:6},Wt=e=>(...t)=>({_$litDirective$:e,values:t}),Gt=class{constructor(e){}get _$AU(){return this._$AM._$AU}_$AT(e,t,n){this._$Ct=e,this._$AM=t,this._$Ci=n}_$AS(e,t){return this.update(e,t)}update(e,t){return this.render(...t)}},{I:Kt}=Fe,qt=e=>e,Jt=()=>document.createComment(``),Y=(e,t,n)=>{let r=e._$AA.parentNode,i=t===void 0?e._$AB:t._$AA;if(n===void 0)n=new Kt(r.insertBefore(Jt(),i),r.insertBefore(Jt(),i),e,e.options);else{let t=n._$AB.nextSibling,a=n._$AM,o=a!==e;if(o){let t;n._$AQ?.(e),n._$AM=e,n._$AP!==void 0&&(t=e._$AU)!==a._$AU&&n._$AP(t)}if(t!==i||o){let e=n._$AA;for(;e!==t;){let t=qt(e).nextSibling;qt(r).insertBefore(e,i),e=t}}}return n},X=(e,t,n=e)=>(e._$AI(t,n),e),Yt={},Xt=(e,t=Yt)=>e._$AH=t,Zt=e=>e._$AH,Qt=e=>{e._$AR(),e._$AA.remove()},$t=(e,t,n)=>{let r=/* @__PURE__ */ new Map;for(let i=t;i<=n;i++)r.set(e[i],i);return r},Z=Wt(class extends Gt{constructor(e){if(super(e),e.type!==Ut.CHILD)throw Error(`repeat() can only be used in text expressions`)}dt(e,t,n){let r;n===void 0?n=t:t!==void 0&&(r=t);let i=[],a=[],o=0;for(let t of e)i[o]=r?r(t,o):o,a[o]=n(t,o),o++;return{values:a,keys:i}}render(e,t,n){return this.dt(e,t,n).values}update(e,[t,n,r]){let i=Zt(e),{values:a,keys:o}=this.dt(t,n,r);if(!Array.isArray(i))return this.ut=o,a;let s=this.ut??=[],c=[],l,u,d=0,f=i.length-1,p=0,m=a.length-1;for(;d<=f&&p<=m;)if(i[d]===null)d++;else if(i[f]===null)f--;else if(s[d]===o[p])c[p]=X(i[d],a[p]),d++,p++;else if(s[f]===o[m])c[m]=X(i[f],a[m]),f--,m--;else if(s[d]===o[m])c[m]=X(i[d],a[m]),Y(e,c[m+1],i[d]),d++,m--;else if(s[f]===o[p])c[p]=X(i[f],a[p]),Y(e,i[d],i[f]),f--,p++;else if(l===void 0&&(l=$t(o,p,m),u=$t(s,d,f)),l.has(s[d])){if(l.has(s[f])){let t=u.get(o[p]),n=t===void 0?null:i[t];if(n===null){let t=Y(e,i[d]);X(t,a[p]),c[p]=t}else c[p]=X(n,a[p]),Y(e,i[d],n),i[t]=null;p++}else Qt(i[f]),f--}else Qt(i[d]),d++;for(;p<=m;){let t=Y(e,c[m+1]);X(t,a[p]),c[p++]=t}for(;d<=f;){let e=i[d++];e!==null&&Qt(e)}return this.ut=o,Xt(e,c),w}}),en=1440;function tn(e){return{from:Math.min(360,...e.map(e=>Math.floor(e.from/60)*60)),to:en}}function nn(e,t){return(e-t.from)/(t.to-t.from)*100}function rn(e,t){let n=nn(e.from,t),r=Math.max(nn(e.to,t)-n,.8);return`left:${n.toFixed(2)}%;width:${r.toFixed(2)}%`}function an(e){let t=e=>String(e).padStart(2,`0`);return`${t(Math.floor(e/60))}:${t(e%60)}`}var on={work:`Arbeit`,einsatz:`Einsatz`,absence:`Abwesenheit oder Bürotag`};n(`arbeitszeit-day-entry`,class extends K{static properties={...K.properties,day:{attribute:!1},today:{attribute:!1},_open:{state:!0},_kind:{state:!0},_entry:{state:!0},_removing:{state:!0},_ranging:{state:!0},_conflicted:{state:!0}};constructor(){super(),this._open=!1,this._entry={},this._removing=!1,this._ranging=!1,this._conflicted=!1}get dirty(){return Object.keys(this._entry).length>0}async _ask(e){this._removing=e,await this.focusOn(`[data-action=${e?`cancel-remove`:`remove`}]`)}async _askRange(e){this._ranging=e,await this.focusOn(`[data-action=${e?`cancel-remove-range`:`remove-range`}]`)}_set(e){this._entry={...this._entry,...e}}_choose(e){this._kind=e,this._entry={},this._removing=!1,this._ranging=!1,this._error=void 0,this._question=void 0,this._conflicted=!1}async _submit(e,t,n){await this.send(()=>this.service(e,t))?(this._open=!1,this._leave(),this.emit(`az-done`,n)):this._conflicted||=/^absence_(exists|session_conflict)$/.test(this._errorKey??``)}async _leave(){this._choose(),await this.focusOn(`[data-action=add]`)}_saveSession(e){let t=R(this._entry.start??``),n=R(this._entry.end??``);if(!t||!n)return this._error=Mt;let r=this.day.date,i=rt(r,t,n),a=this._entry.note,o={date:r,start:t,end:n,kind:e,...i!==r&&{end_date:i},...a&&{note:a}},s=e===`work`?Pt(V(i===r?0:1,t,n)):null,c={kind:e,start:`${r} ${t}:00`,end:`${i} ${n}:00`};return this.guard(s,c,()=>this._submit(`add_session`,o,`Gespeichert`))}_saveAbsence(){let{kind:e=`urlaub`,until:t,note:n,force:r}=this._entry;return this._submit(`add_absence`,{start_date:this.day.date,end_date:t||this.day.date,kind:e,...n&&{note:n},...r&&{force:r}},`Gespeichert`)}_renderSessionFields(){let e=R(this._entry.start??``),t=R(this._entry.end??``),n=V(e&&t&&t<e?1:0,e??``,t??``);return C`<div class="fields">
+  `};function Gt(e){return class extends Wt{switches=e}}var Kt={ATTRIBUTE:1,CHILD:2,PROPERTY:3,BOOLEAN_ATTRIBUTE:4,EVENT:5,ELEMENT:6},qt=e=>(...t)=>({_$litDirective$:e,values:t}),Jt=class{constructor(e){}get _$AU(){return this._$AM._$AU}_$AT(e,t,n){this._$Ct=e,this._$AM=t,this._$Ci=n}_$AS(e,t){return this.update(e,t)}update(e,t){return this.render(...t)}},{I:Yt}=Fe,Xt=e=>e,Zt=()=>document.createComment(``),Y=(e,t,n)=>{let r=e._$AA.parentNode,i=t===void 0?e._$AB:t._$AA;if(n===void 0)n=new Yt(r.insertBefore(Zt(),i),r.insertBefore(Zt(),i),e,e.options);else{let t=n._$AB.nextSibling,a=n._$AM,o=a!==e;if(o){let t;n._$AQ?.(e),n._$AM=e,n._$AP!==void 0&&(t=e._$AU)!==a._$AU&&n._$AP(t)}if(t!==i||o){let e=n._$AA;for(;e!==t;){let t=Xt(e).nextSibling;Xt(r).insertBefore(e,i),e=t}}}return n},X=(e,t,n=e)=>(e._$AI(t,n),e),Qt={},$t=(e,t=Qt)=>e._$AH=t,en=e=>e._$AH,tn=e=>{e._$AR(),e._$AA.remove()},nn=(e,t,n)=>{let r=/* @__PURE__ */ new Map;for(let i=t;i<=n;i++)r.set(e[i],i);return r},Z=qt(class extends Jt{constructor(e){if(super(e),e.type!==Kt.CHILD)throw Error(`repeat() can only be used in text expressions`)}dt(e,t,n){let r;n===void 0?n=t:t!==void 0&&(r=t);let i=[],a=[],o=0;for(let t of e)i[o]=r?r(t,o):o,a[o]=n(t,o),o++;return{values:a,keys:i}}render(e,t,n){return this.dt(e,t,n).values}update(e,[t,n,r]){let i=en(e),{values:a,keys:o}=this.dt(t,n,r);if(!Array.isArray(i))return this.ut=o,a;let s=this.ut??=[],c=[],l,u,d=0,f=i.length-1,p=0,m=a.length-1;for(;d<=f&&p<=m;)if(i[d]===null)d++;else if(i[f]===null)f--;else if(s[d]===o[p])c[p]=X(i[d],a[p]),d++,p++;else if(s[f]===o[m])c[m]=X(i[f],a[m]),f--,m--;else if(s[d]===o[m])c[m]=X(i[d],a[m]),Y(e,c[m+1],i[d]),d++,m--;else if(s[f]===o[p])c[p]=X(i[f],a[p]),Y(e,i[d],i[f]),f--,p++;else if(l===void 0&&(l=nn(o,p,m),u=nn(s,d,f)),l.has(s[d])){if(l.has(s[f])){let t=u.get(o[p]),n=t===void 0?null:i[t];if(n===null){let t=Y(e,i[d]);X(t,a[p]),c[p]=t}else c[p]=X(n,a[p]),Y(e,i[d],n),i[t]=null;p++}else tn(i[f]),f--}else tn(i[d]),d++;for(;p<=m;){let t=Y(e,c[m+1]);X(t,a[p]),c[p++]=t}for(;d<=f;){let e=i[d++];e!==null&&tn(e)}return this.ut=o,$t(e,c),w}}),rn=1440;function an(e){return{from:Math.min(360,...e.map(e=>Math.floor(e.from/60)*60)),to:rn}}function on(e,t){return(e-t.from)/(t.to-t.from)*100}function sn(e,t){let n=on(e.from,t),r=Math.max(on(e.to,t)-n,.8);return`left:${n.toFixed(2)}%;width:${r.toFixed(2)}%`}function cn(e){let t=e=>String(e).padStart(2,`0`);return`${t(Math.floor(e/60))}:${t(e%60)}`}var ln={work:`Arbeit`,einsatz:`Einsatz`,absence:`Abwesenheit oder Bürotag`};n(`arbeitszeit-day-entry`,class extends K{static properties={...K.properties,day:{attribute:!1},today:{attribute:!1},_open:{state:!0},_kind:{state:!0},_entry:{state:!0},_removing:{state:!0},_ranging:{state:!0},_conflicted:{state:!0}};constructor(){super(),this._open=!1,this._entry={},this._removing=!1,this._ranging=!1,this._conflicted=!1}get dirty(){return Object.keys(this._entry).length>0}async _ask(e){this._removing=e,await this.focusOn(`[data-action=${e?`cancel-remove`:`remove`}]`)}async _askRange(e){this._ranging=e,await this.focusOn(`[data-action=${e?`cancel-remove-range`:`remove-range`}]`)}_set(e){this._entry={...this._entry,...e}}_choose(e){this._kind=e,this._entry={},this._removing=!1,this._ranging=!1,this._error=void 0,this._question=void 0,this._conflicted=!1}async _submit(e,t,n){await this.send(()=>this.service(e,t))?(this._open=!1,this._leave(),this.emit(`az-done`,n)):this._conflicted||=/^absence_(exists|session_conflict)$/.test(this._errorKey??``)}async _leave(){this._choose(),await this.focusOn(`[data-action=add]`)}_saveSession(e){let t=R(this._entry.start??``),n=R(this._entry.end??``);if(!t||!n)return this._error=Mt;let r=this.day.date,i=rt(r,t,n),a=this._entry.note,o={date:r,start:t,end:n,kind:e,...i!==r&&{end_date:i},...a&&{note:a}},s=e===`work`?Pt(V(i===r?0:1,t,n)):null,c={kind:e,start:`${r} ${t}:00`,end:`${i} ${n}:00`};return this.guard(s,c,()=>this._submit(`add_session`,o,`Gespeichert`))}_saveAbsence(){let{kind:e=`urlaub`,until:t,note:n,force:r}=this._entry;return this._submit(`add_absence`,{start_date:this.day.date,end_date:t||this.day.date,kind:e,...n&&{note:n},...r&&{force:r}},`Gespeichert`)}_renderSessionFields(){let e=R(this._entry.start??``),t=R(this._entry.end??``),n=V(e&&t&&t<e?1:0,e??``,t??``);return C`<div class="fields">
         ${kt(`start`,`Beginn`,this._entry.start??``,e=>this._set({start:e}))}
         ${kt(`end`,`Ende`,this._entry.end??``,e=>this._set({end:e}))}
         ${W(`note`,`Notiz`,this._entry.note??``,e=>this._set({note:e}),{cls:`grow`})}
@@ -259,7 +259,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       </div>
       ${this._conflicted?At(`force`,`Trotzdem eintragen`,this._entry.force??!1,e=>this._set({force:e})):T}`}_renderForm(e){let t=()=>e===`absence`?this._saveAbsence():this._saveSession(e);return C`<form
       class="editor"
-      aria-label="${on[e]} für ${P(this.day.date)}"
+      aria-label="${ln[e]} für ${P(this.day.date)}"
       @submit=${e=>{e.preventDefault(),t()}}
     >
       ${e===`absence`?this._renderAbsenceFields():this._renderSessionFields()}
@@ -281,7 +281,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
         eintragen
       </button>
       ${this._open?C`<div class="actions">
-              ${Object.entries(on).map(([e,t])=>C`<button
+              ${Object.entries(ln).map(([e,t])=>C`<button
                     type="button"
                     data-action="add-${e}"
                     aria-pressed=${this._kind===e}
@@ -290,18 +290,18 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
                     ${t}
                   </button>`)}
             </div>`:T}
-      ${this._kind?this._renderForm(this._kind):T}`}});var sn=e=>e.breaks.some(e=>e.status===`pending`);function cn(e,t){let n=!(e.worked_h+e.einsatz_credit_h)&&(e.date>t||!e.target_h);return e.date!==t&&n?`–`:A(e.worked_h)}function ln(e,t){let n=[];e.absence&&n.push(H[e.absence]??e.absence),e.holiday&&n.push(e.holiday);for(let t of e.blocks.filter(t=>t.date!==e.date))n.push(`${Tt[t.kind]} von ${P(t.date)}, ${t.start_time} Uhr`);return e.sessions.some(e=>!e.confirmed)&&n.push(`Einsatz unbestätigt`),t&&e.sessions.some(sn)&&n.push(`Pause offen`),n}function un(e,t,n){return C`<span class="track" aria-hidden="true">
+      ${this._kind?this._renderForm(this._kind):T}`}});var un=e=>e.breaks.some(e=>e.status===`pending`);function dn(e,t){let n=!(e.worked_h+e.einsatz_credit_h)&&(e.date>t||!e.target_h);return e.date!==t&&n?`–`:A(e.worked_h)}function fn(e,t){let n=[];e.absence&&n.push(H[e.absence]??e.absence),e.holiday&&n.push(e.holiday);for(let t of e.blocks.filter(t=>t.date!==e.date))n.push(`${Tt[t.kind]} von ${P(t.date)}, ${t.start_time} Uhr`);return e.sessions.some(e=>!e.confirmed)&&n.push(`Einsatz unbestätigt`),t&&e.sessions.some(un)&&n.push(`Pause offen`),n}function pn(e,t,n){return C`<span class="track" aria-hidden="true">
     ${[...e.blocks].sort((e,t)=>e.kind===t.kind?0:e.kind===`work`?-1:1).map(e=>C`<span
             class="block ${e.kind} ${e.confirmed?``:`unconfirmed`}"
             data-block=${e.session_id}
-            style=${rn(e,t)}
+            style=${sn(e,t)}
           ></span
           >${(n?e.gaps:[]).map(e=>C`<span
                 class="gap"
                 data-gap=${e.break_id}
-                style=${rn(e,t)}
+                style=${sn(e,t)}
               ></span>`)}`)}
-  </span>`}function dn(e,t,n,r,i,a){let o=N(e.date),s=cn(e,t.today),c=ln(e,i),l=o>=5&&!e.blocks.length&&!c.length&&s===`–`;return C`<button
+  </span>`}function mn(e,t,n,r,i,a){let o=N(e.date),s=dn(e,t.today),c=fn(e,i),l=o>=5&&!e.blocks.length&&!c.length&&s===`–`;return C`<button
     type="button"
     class="day ${r?`open`:``} ${e.date===t.today?`today`:``} ${l?`compact`:``}"
     data-day=${e.date}
@@ -312,9 +312,9 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
     <span class="name"
       >${Ue(o)} ${Number(e.date.slice(8))}.</span
     >
-    ${l?C`<span></span>`:un(e,n,i)}
+    ${l?C`<span></span>`:pn(e,n,i)}
     <span class="sr">
-      ${e.blocks.map(e=>`${Tt[e.kind]} ${an(e.from)} bis ${an(e.to)}, `)}
+      ${e.blocks.map(e=>`${Tt[e.kind]} ${cn(e.from)} bis ${cn(e.to)}, `)}
     </span>
     <span class="figures"
       ><strong>${s}</strong>
@@ -326,7 +326,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
     >
     ${c.length?C`<span class="notes">${c.join(` · `)}</span>`:T}
   </button>`}n(`arbeitszeit-confirm-call`,class extends K{static properties={...K.properties,session:{attribute:!1},label:{},cls:{}};backTo=`[data-action=confirm-einsatz]`;_confirm(){let e={session_id:this.session,confirm:!0};return this.guard(null,e,async()=>{let e={type:`arbeitszeit/confirm_session`,session_id:this.session},t=await this.send(()=>this.hass.callWS(e));this.emit(`az-changed`,t?`Bestätigt`:``)})}render(){return C`${this._question?T:U(`confirm-einsatz`,this.label,()=>this._confirm(),this.cls)}
-    ${G(this._error)} ${this.renderQuestion()}`}});var fn=e=>e.ends_with_alarm&&!e.alarm_unanswered;n(`arbeitszeit-session-editor`,class extends K{static properties={...K.properties,session:{attribute:!1},showBreaks:{attribute:!1},crediting:{attribute:!1},today:{attribute:!1},_draft:{state:!0},_confirming:{state:!0},_clashes:{state:!0}};_opened;_rebased={};_keep=!1;constructor(){super(),this._draft={},this._confirming=!1,this._clashes=[]}willUpdate(){this.dirty||this._clashes.length||(this._opened=this.session,this._rebased={})}get dirty(){return Object.keys(this._draft).length>0}_set(e){this._draft={...this._draft,...e}}async _save(){let e=this.session,t=fn(e)?{...this._draft,end:void 0,endDay:void 0}:this._draft,n=t.start??e.start_time,r=t.end??e.end_time??``;if(!nt(n)||r!==``&&!nt(r))return this._error=Mt;if(r===``&&!e.running)return this._error=`Bitte ein Ende eingeben.`;let i={...at(e,t),...e.kind===`einsatz`&&ct(e,t)};if(!(`session_id`in i))return this._error=`Nichts geändert.`;let a=`start`in i||`end`in i,o=B(e,t),s=(/* @__PURE__ */ new Date()).toTimeString().slice(0,5),c=a&&e.kind===`work`?Pt(r===``?V(I(e.date,this.today)-o.start,n,s):V(o.end-o.start,n,r)):null,{session_id:l,start:u,end:d}=i,f=!e.confirmed&&`employer_credit_hours`in i,p=a||f?{session_id:l,start:u,end:d,...f&&{confirm:!0}}:null;return this.guard(c,p,()=>this._store(i))}async _store(e){let t=_t(this._opened??this.session,e,this._rebased),n={type:`arbeitszeit/save_session`,...e,shown:t},r;if(!await this.send(async()=>{r=await this.hass.callWS(n)}))return this.emit(`az-changed`);r?.conflicts?.length?this._clashes=r.conflicts.map(t=>({...t,mine:vt(t.field,e)})):this.emit(`az-done`,`Gespeichert`)}async _resolve(e,t){if(this._rebased[e.field]=e.stored,this._clashes=this._clashes.filter(t=>t!==e),!t){let t={...this._draft};for(let n of pt(e.field))delete t[n];this._draft=t,this.emit(`az-changed`)}if(this._keep||=t,this._clashes.length)return this.focusOn(`[data-conflict=${this._clashes[0].field}]`);if(!this._keep)return this.focusOn(`[data-action=save]`);this._keep=!1,await this._save()}_renderClashes(){let e=this._opened??this.session,t={...at(this.session,this._draft),...e.kind===`einsatz`&&ct(this.session,this._draft)};return this._clashes.map(n=>{let r=vt(n.field,t),i=r===void 0?n.mine:r;return C`<div
+    ${G(this._error)} ${this.renderQuestion()}`}});var hn=e=>e.ends_with_alarm&&!e.alarm_unanswered;n(`arbeitszeit-session-editor`,class extends K{static properties={...K.properties,session:{attribute:!1},showBreaks:{attribute:!1},crediting:{attribute:!1},today:{attribute:!1},_draft:{state:!0},_confirming:{state:!0},_clashes:{state:!0}};_opened;_rebased={};_keep=!1;constructor(){super(),this._draft={},this._confirming=!1,this._clashes=[]}willUpdate(){this.dirty||this._clashes.length||(this._opened=this.session,this._rebased={})}get dirty(){return Object.keys(this._draft).length>0}_set(e){this._draft={...this._draft,...e}}async _save(){let e=this.session,t=hn(e)?{...this._draft,end:void 0,endDay:void 0}:this._draft,n=t.start??e.start_time,r=t.end??e.end_time??``;if(!nt(n)||r!==``&&!nt(r))return this._error=Mt;if(r===``&&!e.running)return this._error=`Bitte ein Ende eingeben.`;let i={...at(e,t),...e.kind===`einsatz`&&ct(e,t)};if(!(`session_id`in i))return this._error=`Nichts geändert.`;let a=`start`in i||`end`in i,o=B(e,t),s=(/* @__PURE__ */ new Date()).toTimeString().slice(0,5),c=a&&e.kind===`work`?Pt(r===``?V(I(e.date,this.today)-o.start,n,s):V(o.end-o.start,n,r)):null,{session_id:l,start:u,end:d}=i,f=!e.confirmed&&`employer_credit_hours`in i,p=a||f?{session_id:l,start:u,end:d,...f&&{confirm:!0}}:null;return this.guard(c,p,()=>this._store(i))}async _store(e){let t=_t(this._opened??this.session,e,this._rebased),n={type:`arbeitszeit/save_session`,...e,shown:t},r;if(!await this.send(async()=>{r=await this.hass.callWS(n)}))return this.emit(`az-changed`);r?.conflicts?.length?this._clashes=r.conflicts.map(t=>({...t,mine:vt(t.field,e)})):this.emit(`az-done`,`Gespeichert`)}async _resolve(e,t){if(this._rebased[e.field]=e.stored,this._clashes=this._clashes.filter(t=>t!==e),!t){let t={...this._draft};for(let n of pt(e.field))delete t[n];this._draft=t,this.emit(`az-changed`)}if(this._keep||=t,this._clashes.length)return this.focusOn(`[data-conflict=${this._clashes[0].field}]`);if(!this._keep)return this.focusOn(`[data-action=save]`);this._keep=!1,await this._save()}_renderClashes(){let e=this._opened??this.session,t={...at(this.session,this._draft),...e.kind===`einsatz`&&ct(this.session,this._draft)};return this._clashes.map(n=>{let r=vt(n.field,t),i=r===void 0?n.mine:r;return C`<div
         class="conflict"
         role="alert"
         tabindex="-1"
@@ -352,9 +352,9 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
         ${r?this._renderDay(`start`):T}
       </div>
       <div class="fields">
-        ${fn(e)?C`<p class="meta">Endet mit dem Alarm</p>`:C`${kt(`end`,`Ende`,t.end??e.end_time??``,e=>this._set({end:e}))}
+        ${hn(e)?C`<p class="meta">Endet mit dem Alarm</p>`:C`${kt(`end`,`Ende`,t.end??e.end_time??``,e=>this._set({end:e}))}
               ${r?this._renderDay(`end`):T}`}
-      </div>`}_renderDuration(){let e=this.session,t=this._draft,n=B(e,t),r=t.end??e.end_time;if(fn(e)||r===null||!ot(e,t)&&n.end<=n.start)return T;let i=V(n.end-n.start,t.start??e.start_time,r);return i===null?T:C`<p class="meta" data-duration>Dauer ${i} h</p>`}_renderCredit(){let{confirmed:e,credit_date:t}=this.session;return this.crediting&&e&&t&&!ot(this.session,this._draft)?C`<p class="meta">Zählt für ${P(t)}.</p>`:T}_renderEinsatz(){let e=this.session,t=this._draft.credit??(!e.no_credit||!!this._draft.hours?.trim());return C`${e.confirmed?T:C`<div class="line">
+      </div>`}_renderDuration(){let e=this.session,t=this._draft,n=B(e,t),r=t.end??e.end_time;if(hn(e)||r===null||!ot(e,t)&&n.end<=n.start)return T;let i=V(n.end-n.start,t.start??e.start_time,r);return i===null?T:C`<p class="meta" data-duration>Dauer ${i} h</p>`}_renderCredit(){let{confirmed:e,credit_date:t}=this.session;return this.crediting&&e&&t&&!ot(this.session,this._draft)?C`<p class="meta">Zählt für ${P(t)}.</p>`:T}_renderEinsatz(){let e=this.session,t=this._draft.credit??(!e.no_credit||!!this._draft.hours?.trim());return C`${e.confirmed?T:C`<div class="line">
               <span class="warn">Unbestätigt: zählt noch nicht.</span>
               <arbeitszeit-confirm-call
                 .hass=${this.hass}
@@ -400,7 +400,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
                 ${U(`cancel-delete`,`Nein`,()=>this._ask(!1))}`:U(`delete`,`Löschen`,()=>this._ask(!0),`danger-text`)}
         </span>
       </div>
-    </form>`}});var pn=l`
+    </form>`}});var gn=l`
   .az {
     font-size: 14px;
     --az-surface: var(--card-background-color, #fff);
@@ -452,8 +452,8 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
   .editor:has(arbeitszeit-confirm-call .conflict) > .actions {
     display: none;
   }
-  :is(main, .card):has([data-overlap], [data-long])
-    button.primary:not(.conflict button) {
+  :is(main, .card):has(.conflict)
+    button.primary:not(.conflict[data-next] button) {
     background: var(--card-background-color, #fff);
     border-color: var(--divider-color);
     color: var(--primary-text-color);
@@ -760,21 +760,26 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       padding: 8px;
     }
   }
-`,mn=e=>e===null?null:Math.round(e*60),hn=e=>e===null?``:A(e),gn=e=>e===null?`keine Buchung`:A(e/60),_n=(e,t)=>({week:t.week_start,name:e,recorded:t.recorded_h,booked:t.booked_h,value:hn(t.booked_h),entries:t.entries});n(`arbeitszeit-week-booking`,class extends K{static properties={...K.properties,booking:{attribute:!1},_fields:{state:!0},_clashes:{state:!0}};_typed=!1;constructor(){super(),this._fields=[],this._clashes=[]}get dirty(){return this._typed}willUpdate(e){let t=this._fields[0]?.week,n=t&&t!==this.booking.week_start;if(!e.has(`booking`)||n&&this._typed)return;let{before:r}=this.booking,i=[_n(`Woche`,this.booking),...r?[_n(`Vorwoche`,r)]:[]].map(e=>{let t=this._fields.find(t=>t.week===e.week),{recorded:n,entries:r}=e;return t?.typed?{...t,recorded:n,entries:r}:e}),a=this._fields.filter(e=>e.typed&&!i.some(t=>t.week===e.week)).map(e=>({...e,recorded:null,entries:void 0}));this._fields=[...i,...a]}_update(e,t){this._fields=this._fields.map(n=>n.week===e?{...n,...t}:n)}async _save(){let e=[];for(let t of this._fields){let n=t.value.trim();if(n===hn(t.booked))continue;let r=n===``?0:z(n);if(r===null||r<0||r>10080)return this._error=`${t.name}: „${n}“ ist keine gültige Stundenangabe (z. B. 28:15 oder 28,25, höchstens 168:00).`;e.push({date:t.week,hours:n,shown:mn(t.booked)})}if(!e.length)return this.emit(`az-done`,``);let t={};if(!await this.send(async()=>{t=await this.hass.callWS({type:`arbeitszeit/save_weeks`,weeks:e})}))return this.emit(`az-changed`);t.conflicts?.length?this._clashes=t.conflicts:this.emit(`az-done`,`Gespeichert`)}async _resolve(e,t){let n=e.stored===null?null:e.stored/60;this._update(e.date,t?{booked:n}:{booked:n,value:hn(n)}),this._clashes=this._clashes.filter(t=>t!==e),t?this._clashes.length||await this._save():this.emit(`az-changed`)}_renderClash(e){let t=this._fields.find(t=>t.week===e.date).value.trim(),n=t===``?null:z(t),r=gn(e.stored);return C`<div class="conflict" role="alert" data-conflict=${e.date}>
+`,_n=e=>e===null?null:Math.round(e*60),vn=e=>e===null?``:A(e),yn=e=>e===null?`keine Buchung`:A(e/60),bn=(e,t)=>({week:t.week_start,name:e,recorded:t.recorded_h,booked:t.booked_h,value:vn(t.booked_h),entries:t.entries});n(`arbeitszeit-week-booking`,class extends K{static properties={...K.properties,booking:{attribute:!1},_fields:{state:!0},_clashes:{state:!0}};_typed=!1;_keep=!1;constructor(){super(),this._fields=[],this._clashes=[]}get dirty(){return this._typed}willUpdate(e){let t=this._fields[0]?.week,n=t&&t!==this.booking.week_start;if(!e.has(`booking`)||n&&this._typed)return;let{before:r}=this.booking,i=[bn(`Woche`,this.booking),...r?[bn(`Vorwoche`,r)]:[]].map(e=>{let t=this._fields.find(t=>t.week===e.week),{recorded:n,entries:r}=e;return t?.typed?{...t,recorded:n,entries:r}:e}),a=this._fields.filter(e=>e.typed&&!i.some(t=>t.week===e.week)).map(e=>({...e,recorded:null,entries:void 0}));this._fields=[...i,...a]}_update(e,t){this._fields=this._fields.map(n=>n.week===e?{...n,...t}:n)}async _save(){let e=[];for(let t of this._fields){let n=t.value.trim();if(n===vn(t.booked))continue;let r=n===``?0:z(n);if(r===null||r<0||r>10080)return this._error=`${t.name}: „${n}“ ist keine gültige Stundenangabe (z. B. 28:15 oder 28,25, höchstens 168:00).`;e.push({date:t.week,hours:n,shown:_n(t.booked)})}if(!e.length)return this.emit(`az-done`,``);let t={},n=await this.send(async()=>{t=await this.hass.callWS({type:`arbeitszeit/save_weeks`,weeks:e})});if(this._keep=!1,!n)return this.emit(`az-changed`);t.conflicts?.length?this._clashes=t.conflicts:this.emit(`az-done`,`Gespeichert`)}async _resolve(e,t){let n=e.stored===null?null:e.stored/60;if(this._update(e.date,t?{booked:n}:{booked:n,value:vn(n)}),this._clashes=this._clashes.filter(t=>t!==e),t||this.emit(`az-changed`),this._keep||=t,this._clashes.length)return this.focusOn(`[data-conflict="${this._clashes[0].date}"]`);if(!this._keep)return this.focusOn(`[data-action=save]`);await this._save()}_renderClash(e){let t=this._fields.find(t=>t.week===e.date).value.trim(),n=t===``?null:z(t),r=yn(e.stored);return C`<div
+      class="conflict"
+      role="alert"
+      tabindex="-1"
+      data-conflict=${e.date}
+    >
       <p>
         Die Buchung der Woche ab ${M(e.date)} wurde inzwischen auf
         ${r} geändert.
       </p>
       <div class="actions">
-        ${U(`keep-mine`,`Meinen Wert speichern (${gn(n)})`,()=>this._resolve(e,!0),`primary`)}
+        ${U(`keep-mine`,`Meinen Wert speichern (${yn(n)})`,()=>this._resolve(e,!0),`primary`)}
         ${U(`take-stored`,`${r} übernehmen`,()=>this._resolve(e,!1))}
       </div>
-    </div>`}_fill(e){this._typed=!0,this.dispatchEvent(new Event(`input`)),this._update(e.week,{value:A(e.recorded),typed:!0})}_renderField(e){let t=mn(e.recorded);return C`<div class="line booking" data-booking=${e.week}>
+    </div>`}_fill(e){this._typed=!0,this.dispatchEvent(new Event(`input`)),this._update(e.week,{value:A(e.recorded),typed:!0})}_renderField(e){let t=_n(e.recorded);return C`<div class="line booking" data-booking=${e.week}>
       <span class="name">${e.name} ab ${M(e.week)}</span>
       <span class="meta"
         >${e.recorded===null?T:`erfasst ${A(e.recorded)}\u00a0h`}${e.booked===null?T:` · gebucht ${A(e.booked)}\u00a0h (leer = entfernen)`}</span
       >
-      ${t&&t!==mn(e.booked)?U(`take-recorded`,`${A(e.recorded)} übernehmen`,()=>this._fill(e)):T}
+      ${t&&t!==_n(e.booked)?U(`take-recorded`,`${A(e.recorded)} übernehmen`,()=>this._fill(e)):T}
       ${Dt(`hours-${e.week}`,`Gebucht`,e.value,t=>{this._typed=!0,this._update(e.week,{value:t,typed:!0})},{aria:`Gebucht in der Woche ab ${M(e.week)}`,placeholder:`z. B. 28:15`})}
       ${jt(e.entries)}
     </div>`}render(){return C`<form
@@ -790,7 +795,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
         </button>
         ${U(`cancel`,`Abbrechen`,()=>this.emit(`az-done`))}
       </div>
-    </form>`}});var vn={this_week:`Diese Woche`,last_week:`Letzte Woche`,this_month:`Dieser Monat`,last_month:`Letzter Monat`,this_year:`Dieses Jahr`,last_year:`Letztes Jahr`,custom:`Eigener Zeitraum`};n(`arbeitszeit-week-menu`,class extends K{static properties={...K.properties,csv:{attribute:!1},_fields:{state:!0}};constructor(){super(),this._fields={}}willUpdate(e){let[t,n]=(this.csv??``).split(`-`).map(Number);if(!e.has(`csv`)||!n)return;let r=new Date(Date.UTC(t,n,0)).getUTCDate(),i=e=>String(e).padStart(2,`0`),a=`${t}-${i(n)}-01`;this._set({period:`custom`,from:a,to:`${t}-${i(n)}-${i(r)}`})}_set(e){this._fields={...this._fields,...e}}_export(){let{period:e=`this_month`,from:t,to:n}=this._fields,r=e===`custom`;return this.send(async()=>{let i=await this.hass.callWS({type:`arbeitszeit/export`,period:e,...r&&t&&{from:t},...r&&n&&{to:n}}),a=document.createElement(`a`);a.href=i.url,a.download=i.name,a.click()})}render(){let{period:e=`this_month`}=this._fields;return C`<div class="menu">
+    </form>`}});var xn={this_week:`Diese Woche`,last_week:`Letzte Woche`,this_month:`Dieser Monat`,last_month:`Letzter Monat`,this_year:`Dieses Jahr`,last_year:`Letztes Jahr`,custom:`Eigener Zeitraum`};n(`arbeitszeit-week-menu`,class extends K{static properties={...K.properties,csv:{attribute:!1},_fields:{state:!0}};constructor(){super(),this._fields={}}willUpdate(e){let[t,n]=(this.csv??``).split(`-`).map(Number);if(!e.has(`csv`)||!n)return;let r=new Date(Date.UTC(t,n,0)).getUTCDate(),i=e=>String(e).padStart(2,`0`),a=`${t}-${i(n)}-01`;this._set({period:`custom`,from:a,to:`${t}-${i(n)}-${i(r)}`})}_set(e){this._fields={...this._fields,...e}}_export(){let{period:e=`this_month`,from:t,to:n}=this._fields,r=e===`custom`;return this.send(async()=>{let i=await this.hass.callWS({type:`arbeitszeit/export`,period:e,...r&&t&&{from:t},...r&&n&&{to:n}}),a=document.createElement(`a`);a.href=i.url,a.download=i.name,a.click()})}render(){let{period:e=`this_month`}=this._fields;return C`<div class="menu">
       ${G(this._error)}
       <section>
         <h3>CSV herunterladen</h3>
@@ -801,7 +806,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
               data-field="export-period"
               @change=${e=>this._set({period:e.target.value})}
             >
-              ${Object.entries(vn).map(([t,n])=>C`<option value=${t} ?selected=${t===e}>
+              ${Object.entries(xn).map(([t,n])=>C`<option value=${t} ?selected=${t===e}>
                     ${n}
                   </option>`)}
             </select></label
@@ -813,7 +818,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
           ${U(`export`,`Herunterladen`,()=>this._export())}
         </div>
       </section>
-    </div>`}});var Q=class extends J{static properties={...J.properties,_openDay:{state:!0},_openSession:{state:!0},_menu:{state:!0},_message:{state:!0},_where:{state:!0},_gone:{state:!0},_booking:{state:!0},_allWeeks:{state:!0}};_csv;keepsData=!0;_weekStart;_target;_wanted;_wantsBooking=!1;_reveal=!1;constructor(){super(),this._message=``,this._where=`day`,this._gone=!1,this._menu=!1,this._booking=!1,this._allWeeks=!1,this._readLinks()}connectedCallback(){super.connectedCallback(),window.addEventListener(`location-changed`,this._readLinks)}disconnectedCallback(){super.disconnectedCallback(),window.removeEventListener(`location-changed`,this._readLinks)}_readLinks=()=>{if(this.localName!==`arbeitszeit-panel`)return;let e=new URLSearchParams(location.search),t=e.get(`csv`)??``,n=e.get(`book`)===`1`,r=/^\d{4}-(0[1-9]|1[0-2])$/.test(t);if(r&&(this._csv=t,this._menu=!0),n&&this._openBooking(),!r&&!n)return;e.delete(`csv`),e.delete(`book`);let i=e.toString();history.replaceState(history.state,``,`${location.pathname}${i?`?${i}`:``}${location.hash}`)};_openBooking(){let e=this._data,t=e&&!L(e.week_start,e.today);t&&this._typing()||(this._booking=!t,this._wantsBooking=this._reveal=!0,(t||this._target)&&this._go(`today`))}_form(e){return this.renderRoot?.querySelector(e)}_typing(){return[...this.renderRoot?.querySelectorAll(`arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-booking`)??[]].some(e=>e.dirty)}message(){let e=`arbeitszeit/week`,t=this._target;if(!t&&this._typing())return{type:e,week_start:this._data.week_start};if(t&&`offset`in t)return{type:e,...t.offset&&{week_offset:t.offset}};let n=t?t.start:this._weekStart;return{type:e,...n&&{week_start:n}}}accepts(e){let t=this._target;return!t&&this._typing()&&e.week_start!==this._data.week_start?(this._load(),!1):(t&&(this._weekStart=`offset`in t&&!t.offset?void 0:e.week_start),t&&`start`in t&&(this._wanted=t.day),this._target=void 0,!0)}failed(){this._target=void 0}willUpdate(e){super.willUpdate(e);let t=this._data,n=e.get(`_data`);if(n&&t&&n.week_start!==t.week_start&&(this._openDay=void 0,this._form(`arbeitszeit-week-booking`)?.dirty||(this._booking=this._wantsBooking&&L(t.week_start,t.today)),this._wantsBooking=!1,this._show()),e.has(`_data`)&&t&&this._openDay===void 0){let e=e=>t.days.some(t=>t.date===e),n=e(this._wanted)?this._wanted:void 0;this._wanted=void 0,this._openDay=n??(e(t.today)?t.today:null),n&&this._focusDay(n)}if(e.has(`_data`)&&t&&this._openSession&&!t.days.find(e=>e.date===this._openDay)?.sessions.some(e=>e.id===this._openSession)){let e=this.renderRoot.querySelector(`arbeitszeit-session-editor`)?.contains(this.renderRoot.activeElement);this._openSession=void 0,this._gone=!0,e&&this.updateComplete.then(()=>this.renderRoot.querySelector(`[data-day="${this._openDay}"]`)?.focus())}}updated(){if(!this._reveal)return;let e=this._form(`arbeitszeit-week-booking`);e&&(this._reveal=!1,e.updateComplete.then(()=>{let t=e.querySelector(`input`);t?.scrollIntoView?.({block:`center`}),t?.focus()}))}_typed=()=>{this._message=``,this._target&&(this._target=void 0,this._load())};_next(e){if(e===`today`)return{offset:0};let t=this._target;return t&&`offset`in t?{offset:t.offset+e}:{start:Xe(t?.start??this._data.week_start,e)}}_show(e){this._openSession=e,this._message=``,this._gone=!1}async _go(e){this._target=this._next(e),this._openDay=void 0,this._show(),await this._load()}_openCurrent(){return this._go(`today`)}_openDate(e){return this._target={start:e,day:e},this._openDay=void 0,this._show(),this._load()}async _openWeek(e,t=!0){e!==this._data.week_start&&(this._target={start:e},this._openDay=void 0,this._show(),await this._load(),await this.updateComplete),t&&this._data.week_start===e&&await this._toggleBooking(!0)}_notice(e){this._message=e,this._where=`top`}_navExtra(){return T}async _focusDay(e){await this.updateComplete,this.renderRoot.querySelector(`[data-day="${e}"]`)?.focus()}_toggleDay(e){this._openDay=this._openDay===e?null:e,this._show()}_toggleSession(e){this._show(this._openSession===e?void 0:e)}_changed=(e,t=`day`)=>{this._message=e.detail,this._where=t,this._load()};async _closeSession(e,t){this._openSession=void 0,this._message=e.detail,this._where=`day`,await this.updateComplete,this._focusRow(t,e.detail!==Et),await this._load(),this._gone=!1,await this.updateComplete,this._focusRow(t,e.detail!==Et)}_focusRow(e,t){let n=t&&this.renderRoot.querySelector(`[data-session="${e}"]`),r=`[data-day="${this._openDay}"]`;(n||this.renderRoot.querySelector(r))?.focus()}_renderNav(e){return C`<nav class="weeknav">
+    </div>`}});var Q=class extends J{static properties={...J.properties,_openDay:{state:!0},_openSession:{state:!0},_menu:{state:!0},_message:{state:!0},_where:{state:!0},_gone:{state:!0},_booking:{state:!0},_allWeeks:{state:!0}};_csv;keepsData=!0;_weekStart;_target;_wanted;_wantsBooking=!1;_reveal=!1;constructor(){super(),this._message=``,this._where=`day`,this._gone=!1,this._menu=!1,this._booking=!1,this._allWeeks=!1,this._readLinks()}connectedCallback(){super.connectedCallback(),window.addEventListener(`location-changed`,this._readLinks)}disconnectedCallback(){super.disconnectedCallback(),window.removeEventListener(`location-changed`,this._readLinks)}_readLinks=()=>{if(this.localName!==`arbeitszeit-panel`)return;let e=new URLSearchParams(location.search),t=e.get(`csv`)??``,n=e.get(`book`)===`1`,r=/^\d{4}-(0[1-9]|1[0-2])$/.test(t);if(r&&(this._csv=t,this._menu=!0),n&&this._openBooking(),!r&&!n)return;e.delete(`csv`),e.delete(`book`);let i=e.toString();history.replaceState(history.state,``,`${location.pathname}${i?`?${i}`:``}${location.hash}`)};_openBooking(){let e=this._data,t=e&&!L(e.week_start,e.today);t&&this._typing()||(this._booking=!t,this._wantsBooking=this._reveal=!0,(t||this._target)&&this._go(`today`))}_form(e){return this.renderRoot?.querySelector(e)}_typing(){return[...this.renderRoot?.querySelectorAll(`arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-booking`)??[]].some(e=>e.dirty)}message(){let e=`arbeitszeit/week`,t=this._target;if(!t&&this._typing())return{type:e,week_start:this._data.week_start};if(t&&`offset`in t)return{type:e,...t.offset&&{week_offset:t.offset}};let n=t?t.start:this._weekStart;return{type:e,...n&&{week_start:n}}}accepts(e){let t=this._target;return!t&&this._typing()&&e.week_start!==this._data.week_start?(this._load(),!1):(t&&(this._weekStart=`offset`in t&&!t.offset?void 0:e.week_start),t&&`start`in t&&(this._wanted=t.day),this._target=void 0,!0)}failed(){this._target=void 0}willUpdate(e){super.willUpdate(e);let t=this._data,n=e.get(`_data`);if(n&&t&&n.week_start!==t.week_start&&(this._openDay=void 0,this._form(`arbeitszeit-week-booking`)?.dirty||(this._booking=this._wantsBooking&&L(t.week_start,t.today)),this._wantsBooking=!1,this._show()),e.has(`_data`)&&t&&this._openDay===void 0){let e=e=>t.days.some(t=>t.date===e),n=e(this._wanted)?this._wanted:void 0;this._wanted=void 0,this._openDay=n??(e(t.today)?t.today:null),n&&this._focusDay(n)}if(e.has(`_data`)&&t&&this._openSession&&!t.days.find(e=>e.date===this._openDay)?.sessions.some(e=>e.id===this._openSession)){let e=this.renderRoot.querySelector(`arbeitszeit-session-editor`)?.contains(this.renderRoot.activeElement);this._openSession=void 0,this._gone=!0,e&&this.updateComplete.then(()=>this.renderRoot.querySelector(`[data-day="${this._openDay}"]`)?.focus())}}updated(){if(Lt(this.renderRoot),!this._reveal)return;let e=this._form(`arbeitszeit-week-booking`);e&&(this._reveal=!1,e.updateComplete.then(()=>{let t=e.querySelector(`input`);t?.scrollIntoView?.({block:`center`}),t?.focus()}))}_typed=()=>{this._message=``,this._target&&(this._target=void 0,this._load())};_next(e){if(e===`today`)return{offset:0};let t=this._target;return t&&`offset`in t?{offset:t.offset+e}:{start:Xe(t?.start??this._data.week_start,e)}}_show(e){this._openSession=e,this._message=``,this._gone=!1}async _go(e){this._target=this._next(e),this._openDay=void 0,this._show(),await this._load()}_openCurrent(){return this._go(`today`)}_openDate(e){return this._target={start:e,day:e},this._openDay=void 0,this._show(),this._load()}async _openWeek(e,t=!0){e!==this._data.week_start&&(this._target={start:e},this._openDay=void 0,this._show(),await this._load(),await this.updateComplete),t&&this._data.week_start===e&&await this._toggleBooking(!0)}_notice(e){this._message=e,this._where=`top`}_navExtra(){return T}async _focusDay(e){await this.updateComplete,this.renderRoot.querySelector(`[data-day="${e}"]`)?.focus()}_toggleDay(e){this._openDay=this._openDay===e?null:e,this._show()}_toggleSession(e){this._show(this._openSession===e?void 0:e)}_changed=(e,t=`day`)=>{this._message=e.detail,this._where=t,this._load()};async _closeSession(e,t){this._openSession=void 0,this._message=e.detail,this._where=`day`,await this.updateComplete,this._focusRow(t,e.detail!==Et),await this._load(),this._gone=!1,await this.updateComplete,this._focusRow(t,e.detail!==Et)}_focusRow(e,t){let n=t&&this.renderRoot.querySelector(`[data-session="${e}"]`),r=`[data-day="${this._openDay}"]`;(n||this.renderRoot.querySelector(r))?.focus()}_renderNav(e){return C`<nav class="weeknav">
         <button
           type="button"
           data-action="prev-week"
@@ -858,7 +863,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       @change=${this._typed}
       @az-changed=${this._changed}
       @az-done=${e=>{this._toggleBooking(!1),e.detail&&this._changed(e,`top`)}}
-    ></arbeitszeit-week-booking>`}_renderBooked({booking:e,totals:t,week_end:n,today:r}){let i=e?.recorded_h??t.worked_h,a=``;if(e){let t=e.booked_h??0,o=Math.round((e.open_h??i-t)*60),s=o>0?`noch ${j(o/60)} zu buchen`:`${j(-o/60)} zu viel`;a=o?C` · gebucht ${A(t)} ·
+    ></arbeitszeit-week-booking>`}_renderBooked({booking:e,totals:t,week_end:n,today:r}){let i=e?.recorded_h??t.worked_h;if(e&&!i&&e.booked_h===null)return C`<div data-booked>Nichts zu buchen</div>`;let a=``;if(e){let t=e.booked_h??0,o=Math.round((e.open_h??i-t)*60),s=o>0?`noch ${j(o/60)} zu buchen`:`${j(-o/60)} zu viel`;a=o?C` · gebucht ${A(t)} ·
           <span class="whole">${s}</span>`:n<r&&e.booked_h!==null?C` · gebucht ${A(t)}
           <span role="img" aria-label="vollständig">✓</span>`:` · alles gebucht`}return C`<div ?data-booked=${e!==void 0}>
       <strong>${A(i)}</strong>&nbsp;h gearbeitet${a}
@@ -888,12 +893,12 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       ${e?this._message:``}
     </div>`}_renderAxis(e){let t=[];for(let n=6;n*60<=e.to;n+=6)n*60>=e.from&&t.push(n);return C`<div class="axis" aria-hidden="true">
       <span class="scale">
-        ${t.map(t=>{let n=nn(t*60,e),r=n<5?0:n>95?100:50;return C`<span
+        ${t.map(t=>{let n=on(t*60,e),r=n<5?0:n>95?100:50;return C`<span
             style="left:${n.toFixed(2)}%;transform:translateX(-${r}%)"
             >${t>24?t-24:t}</span
           >`})}
       </span>
-    </div>`}_creditNote(e){let{credited_h:t,lasted_h:n}=e;return!this._data.crediting||e.kind!==`einsatz`||!e.confirmed?``:e.no_credit?`nicht angerechnet`:t===null?``:e.estimated?`geschätzt ${A(t)} h`:e.credit_date===null?``:n!==null&&Math.round(t*60)<Math.round(n*60)?`angerechnet ${A(t)} von ${A(n)}`:`angerechnet ${A(t)} h`}_renderSession(e){let t=this._openSession===e.id,n=e.end_date?I(e.date,e.end_date):0,r=this._flag(`show_breaks`)?e.breaks.length:0,i=sn(e)?` (offen)`:``,a=[`${Tt[e.kind]}${e.confirmed?``:` (unbestätigt)`}`,this._creditNote(e),r?`${r} ${r===1?`Pause`:`Pausen`}${i}`:``,e.note];return C`<button
+    </div>`}_creditNote(e){let{credited_h:t,lasted_h:n}=e;return!this._data.crediting||e.kind!==`einsatz`||!e.confirmed?``:e.no_credit?`nicht angerechnet`:t===null?``:e.estimated?`geschätzt ${A(t)} h`:e.credit_date===null?``:n!==null&&Math.round(t*60)<Math.round(n*60)?`angerechnet ${A(t)} von ${A(n)}`:`angerechnet ${A(t)} h`}_renderSession(e){let t=this._openSession===e.id,n=e.end_date?I(e.date,e.end_date):0,r=this._flag(`show_breaks`)?e.breaks.length:0,i=un(e)?` (offen)`:``,a=[`${Tt[e.kind]}${e.confirmed?``:` (unbestätigt)`}`,this._creditNote(e),r?`${r} ${r===1?`Pause`:`Pausen`}${i}`:``,e.note];return C`<button
         type="button"
         class="row ${e.kind}"
         data-session=${e.id}
@@ -936,10 +941,10 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
         .today=${this._data.today}
         @az-done=${this._changed}
       ></arbeitszeit-day-entry>
-    </div>`}view(e){let t=tn(e.days.flatMap(e=>e.blocks)),n=this._flag(`show_breaks`),r=this._where===`top`||!e.days.some(e=>e.date===this._openDay);return C`<div class="az">
+    </div>`}view(e){let t=an(e.days.flatMap(e=>e.blocks)),n=this._flag(`show_breaks`),r=this._where===`top`||!e.days.some(e=>e.date===this._openDay);return C`<div class="az">
       ${this._renderNav(e)} ${this._renderBooking(e)} ${this._status(r)}
       ${this._renderTotals(e)} ${this._renderAxis(t)}
-      ${Z(e.days,e=>e.date,i=>C`${dn(i,e,t,this._openDay===i.date,n,()=>this._toggleDay(i.date))}
+      ${Z(e.days,e=>e.date,i=>C`${mn(i,e,t,this._openDay===i.date,n,()=>this._toggleDay(i.date))}
           ${this._openDay===i.date?this._renderDetail(i,r):T}`)}
       <div class="legend">
         <span><span class="key work" aria-hidden="true"></span> Arbeit</span>
@@ -947,7 +952,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
           ><span class="key einsatz" aria-hidden="true"></span> Einsatz</span
         >
       </div>
-    </div>`}static styles=[q,pn]},yn=class extends Q{defaultTitle=`Sitzungen`;body(e){return this.view(e)}static styles=[...Q.styles,l`
+    </div>`}static styles=[q,gn]},Sn=class extends Q{defaultTitle=`Sitzungen`;body(e){return this.view(e)}static styles=[...Q.styles,l`
       .card {
         padding: 12px 0 0;
       }
@@ -958,7 +963,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
         margin-left: 12px;
         margin-right: 12px;
       }
-    `]},bn=1e3,xn=1e4,Sn=`startet erst wieder automatisch, wenn du den Schreibtisch kurz verlässt`,Cn={inaktiv:`Inaktiv`,arbeitet:`Arbeitet`,weg:`Weg`,nachfrage:`Nachfrage`,einsatz:`Einsatz`},wn=class extends K{static properties={...K.properties,current:{attribute:!1},reload:{attribute:!1},lock:{attribute:!1},showToday:{attribute:!1}};willUpdate(e){if(!e.has(`current`))return;let t=e.get(`current`),n=this.current,r=t&&t.running?.id!==n.running?.id;this.lock.awaiting?(this.lock.awaiting=this.lock.running=!1,this.lock.until=performance.now()+bn):(r&&(this.lock.until=Math.max(this.lock.until,performance.now()+bn)),(r||t&&t.status!==n.status)&&(this._error=void 0))}_wait(e){Object.assign(this.lock,e,{until:performance.now()+xn}),setTimeout(()=>this.requestUpdate(),xn),this.requestUpdate()}async _tap(e){if(performance.now()<this.lock.until)return;let t=this.current.token,n={};this._wait({tap:n,running:!0,awaiting:!1}),this._error=void 0;let r;try{await this.hass.callWS({type:`arbeitszeit/start_stop`,action:e,shown:t})}catch(e){r=this.refusal(e)}this.lock.tap===n&&(this._error=r,this._wait({awaiting:!0}),this.reload())}_held(e){e.repeat&&(e.key===`Enter`||e.key===` `)&&e.preventDefault()}_since(e){return`seit ${e.started_today?``:`${P(e.date)}, `}${e.start_time} · ${A(e.worked_h)} h`}_button(e){let t=e?`stop`:`start`;return C`<button
+    `]},Cn=1e3,wn=1e4,Tn=`startet erst wieder automatisch, wenn du den Schreibtisch kurz verlässt`,En={inaktiv:`Inaktiv`,arbeitet:`Arbeitet`,weg:`Weg`,nachfrage:`Nachfrage`,einsatz:`Einsatz`},Dn=class extends K{static properties={...K.properties,current:{attribute:!1},reload:{attribute:!1},lock:{attribute:!1},showToday:{attribute:!1}};willUpdate(e){if(!e.has(`current`))return;let t=e.get(`current`),n=this.current,r=t&&t.running?.id!==n.running?.id;this.lock.awaiting?(this.lock.awaiting=this.lock.running=!1,this.lock.until=performance.now()+Cn):(r&&(this.lock.until=Math.max(this.lock.until,performance.now()+Cn)),(r||t&&t.status!==n.status)&&(this._error=void 0))}_wait(e){Object.assign(this.lock,e,{until:performance.now()+wn}),setTimeout(()=>this.requestUpdate(),wn),this.requestUpdate()}async _tap(e){if(performance.now()<this.lock.until)return;let t=this.current.token,n={};this._wait({tap:n,running:!0,awaiting:!1}),this._error=void 0;let r;try{await this.hass.callWS({type:`arbeitszeit/start_stop`,action:e,shown:t})}catch(e){r=this.refusal(e)}this.lock.tap===n&&(this._error=r,this._wait({awaiting:!0}),this.reload())}_held(e){e.repeat&&(e.key===`Enter`||e.key===` `)&&e.preventDefault()}_since(e){return`seit ${e.started_today?``:`${P(e.date)}, `}${e.start_time} · ${A(e.worked_h)} h`}_button(e){let t=e?`stop`:`start`;return C`<button
       type="button"
       class=${e?``:`primary`}
       data-action=${t}
@@ -967,7 +972,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       @keydown=${this._held}
     >
       ${e?`Stoppen`:`Starten`}
-    </button>`}_label(){let{status:e,running:t,away_since:n,paused:r}=this.current;return n&&(e===`weg`||e===`nachfrage`)?`Weg seit ${n}`:r&&e===`inaktiv`&&!t?`${Cn.inaktiv} · ${Sn}`:Cn[e]}_today(){let e=this.current.today_figures;if(!e||this.showToday===!1)return T;let{counted_h:t,target_h:n,counting:r}=e;if(!t&&!n)return T;let i=Math.round((n-t)*60),a=r&&i>0?` · noch ${j(i/60)}`:``;return C`<span class="today" data-today
+    </button>`}_label(){let{status:e,running:t,away_since:n,paused:r}=this.current;return n&&(e===`weg`||e===`nachfrage`)?`Weg seit ${n}`:r&&e===`inaktiv`&&!t?`${En.inaktiv} · ${Tn}`:En[e]}_today(){let e=this.current.today_figures;if(!e||this.showToday===!1)return T;let{counted_h:t,target_h:n,counting:r}=e;if(!t&&!n)return T;let i=Math.round((n-t)*60),a=r&&i>0?` · noch ${j(i/60)}`:``;return C`<span class="today" data-today
       >Heute ${j(t)}${a}</span
     >`}render(){let{status:e,running:t}=this.current;return C`<div class="status-bar">
       <span class="dot ${e}" aria-hidden="true"></span>
@@ -979,7 +984,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       >
       ${e===`einsatz`?T:this._button(t)} ${this._today()}
       ${G(this._error)}
-    </div>`}},Tn=l`
+    </div>`}},On=l`
   .status-bar {
     display: flex;
     flex-wrap: wrap;
@@ -1019,7 +1024,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
   .dot.einsatz {
     background: var(--warning-color, #ff9800);
   }
-`;n(`arbeitszeit-status-bar`,wn);var En=class extends J{defaultTitle=`Arbeitszeit`;opensPanel=!0;keepsData=!0;message(){return{type:`arbeitszeit/summary`}}_week(e){let t=Ke(e);return C`<div class="tile" data-tile="week">
+`;n(`arbeitszeit-status-bar`,Dn);var kn=class extends J{defaultTitle=`Arbeitszeit`;opensPanel=!0;keepsData=!0;message(){return{type:`arbeitszeit/summary`}}_week(e){let t=Ke(e);return C`<div class="tile" data-tile="week">
       <small>Woche</small>
       <span
         ><strong>${A(e.worked_h)}</strong>&nbsp;h
@@ -1033,7 +1038,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
         .lock=${this._barLock}
         .showToday=${this._flag(`show_today`)}
       ></arbeitszeit-status-bar>
-      ${t?this._link(C`<div class="tiles">${this._week(e.week)}</div>`):this._openLink()}`}static styles=[q,Tn,l`
+      ${t?this._link(C`<div class="tiles">${this._week(e.week)}</div>`):this._openLink()}`}static styles=[q,On,l`
       arbeitszeit-status-bar {
         display: block;
         margin-bottom: 12px;
@@ -1060,7 +1065,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
           font-size: 20px;
         }
       }
-    `]},Dn=class extends J{defaultTitle=`Woche`;opensPanel=!0;message(){return{type:`arbeitszeit/week`}}_bar(e,t){let n=e=>`${Math.round(e/t*100)}%`,r=this._flag(`show_einsatz`),i=e.worked_h+(r?0:e.einsatz_credit_h);return C`<div class="bar">
+    `]},An=class extends J{defaultTitle=`Woche`;opensPanel=!0;message(){return{type:`arbeitszeit/week`}}_bar(e,t){let n=e=>`${Math.round(e/t*100)}%`,r=this._flag(`show_einsatz`),i=e.worked_h+(r?0:e.einsatz_credit_h);return C`<div class="bar">
       <div class="stack">
         ${r&&e.einsatz_credit_h>0?C`<div
                 class="einsatz"
@@ -1149,7 +1154,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
           display: none;
         }
       }
-    `]},On=[{tag:`arbeitszeit-summary`,card:En,name:`Arbeitszeit: Übersicht`,description:`Heute und Woche auf einen Blick.`,switches:{show_today:`Heute anzeigen`,show_week:`Woche anzeigen`}},{tag:`arbeitszeit-week`,card:Dn,name:`Arbeitszeit: Woche`,description:`Balken je Tag mit Einsatz-Anrechnung.`,switches:{show_einsatz:`Einsatz-Anrechnung anzeigen`}},{tag:`arbeitszeit-sessions`,card:yn,name:`Arbeitszeit: Sitzungen`,description:`Sitzungen der Woche, bearbeiten und löschen.`,switches:{show_breaks:`Pausen anzeigen`}},{tag:`arbeitszeit-detection`,card:Bt,name:`Arbeitszeit: Erkennung`,description:`Urteil, Gründe und Signale der Erkennung (aktualisiert sich alle 60 s).`,switches:{show_signals:`Signale anzeigen`}}];function kn(){let e=window.customCards??=[];for(let t of On){let n=`${t.tag}-editor`;customElements.get(n)||customElements.define(n,Ht(t.switches)),customElements.get(t.tag)||(customElements.define(t.tag,class extends t.card{static getConfigElement(){return document.createElement(n)}static getStubConfig(){return{type:`custom:${t.tag}`}}}),e.push({type:t.tag,name:t.name,description:t.description,preview:!1}))}}var An=(e,t)=>t>=e.week_start&&t<F(e.week_start,7),jn=(e,t)=>!An(e,t)&&(e.open_h!==0||e.calls>0),Mn=({weeks:e,today:t})=>e.filter(e=>jn(e,t)).reverse();function Nn(e,t){let n=Mn(e).filter(e=>e.week_start!==t);return n.find(e=>e.week_start<t)??n[0]}function Pn(e,t){let n=!e.worked_h&&e.booked_h===null;if(An(e,t))return{word:`läuft`,spoken:`laufende Woche`,style:`now`};if(e.worked_h&&e.booked_h===null)return{word:`fehlt`,spoken:`fehlt`,style:`missing`};if(e.open_h){let t=`${e.open_h>0?``:`+`}${A(-e.open_h)}`;return{word:t,spoken:`${t} Stunden`,style:`open`}}if(e.calls)return{word:`Einsatz`,spoken:`Einsatz offen`,style:`open`};if(n&&e.off){let t=e.off===`frei`?`frei`:H[e.off]??e.off;return{word:t,spoken:t,style:`off`}}return n?{word:`–`,spoken:`keine Arbeit`,style:`off`}:{word:`✓`,spoken:`eingetragen`,style:`done`}}var Fn=e=>F(e.week_start,4).slice(0,7),In=600,Ln={no_credit:!1,employer_minutes:null},Rn=e=>`${+!!e.form_handed_in} ${e.date} ${e.start_time}`,zn=(e,t,n)=>e?[`${e} ${e===1?t:n}`]:[];n(`arbeitszeit-open-calls`,class extends K{static properties={...K.properties,calls:{attribute:!1},today:{attribute:!1},reload:{attribute:!1},_unfolded:{state:!0},_row:{state:!0},_done:{state:!0},_hours:{state:!0}};_order=[];_answered=0;constructor(){super(),this._unfolded=!1,this._done={},this._hours={}}disconnectedCallback(){super.disconnectedCallback(),this._fold(!1)}_fold(e){this._unfolded=e,this._row=void 0,this._done={},this._order=[],this._error=void 0}_tap(e){Date.now()-this._answered>=In&&e()}async _write(e,t,n){let r,i=await this.send(async()=>{r=await this.hass.callWS({type:`arbeitszeit/save_session`,session_id:e,...t,shown:n})});return await this.reload(),this._answered=Date.now(),i?!r?.conflicts?.length:void 0}async _change(e,t,n,r,i){let a=e.session_id,o=e.shown??Ln,s=await this._write(a,n,o);if(s===!1&&(this._error=`Inzwischen geändert, nicht gespeichert.`),!s)return;let c={...o,...i};this._done={...this._done,[a]:{call:e,words:t,back:r,shown:c}},this._row=void 0,delete this._hours[a],await this.focusOn(`[data-einsatz-question="${a}"] [data-action=undo]`)}async _undo(e){let{back:t,shown:n}=this._done[e],r=await this._write(e,t,n);if(r===void 0)return;r||(this._error=`Inzwischen geändert, nicht zurückgenommen.`);let i={...this._done};delete i[e],this._done=i,await this.focusOn(`[data-einsatz-question="${e}"] .head`)}_credit(e){let t=this._hours[e.session_id]?.trim();if(!t)return;let n=z(t);this._change(e,`${n===null?t:A(n/60)} h gespeichert`,{employer_credit_hours:t},{clear_employer_credit:!0,no_credit:!1},{employer_minutes:n})}_none(e){return this._change(e,`Nicht angerechnet`,{no_credit:!0},{no_credit:!1},{no_credit:!0})}_handIn(e,t){let n=e=>e?{form_handed_in:e}:{clear_form_handed_in:!0};return this._change(e,t?`Abgegeben`:`Formular wieder offen`,n(t),n(e.form_handed_in),{form_handed_in:t})}_status(e){return e.form_handed_in===null?`Formular offen`:e.form_handed_in?`Gutschrift offen seit ${M(e.form_handed_in,this.today)}`:`Gutschrift offen`}_span(e){return`${Ue(N(e.date))} ${M(e.date,this.today)} ${e.start_time}–${e.end_time}`}_renderForm(e){let t=e.session_id;return C`<form
+    `]},jn=[{tag:`arbeitszeit-summary`,card:kn,name:`Arbeitszeit: Übersicht`,description:`Heute und Woche auf einen Blick.`,switches:{show_today:`Heute anzeigen`,show_week:`Woche anzeigen`}},{tag:`arbeitszeit-week`,card:An,name:`Arbeitszeit: Woche`,description:`Balken je Tag mit Einsatz-Anrechnung.`,switches:{show_einsatz:`Einsatz-Anrechnung anzeigen`}},{tag:`arbeitszeit-sessions`,card:Sn,name:`Arbeitszeit: Sitzungen`,description:`Sitzungen der Woche, bearbeiten und löschen.`,switches:{show_breaks:`Pausen anzeigen`}},{tag:`arbeitszeit-detection`,card:Ut,name:`Arbeitszeit: Erkennung`,description:`Urteil, Gründe und Signale der Erkennung (aktualisiert sich alle 60 s).`,switches:{show_signals:`Signale anzeigen`}}];function Mn(){let e=window.customCards??=[];for(let t of jn){let n=`${t.tag}-editor`;customElements.get(n)||customElements.define(n,Gt(t.switches)),customElements.get(t.tag)||(customElements.define(t.tag,class extends t.card{static getConfigElement(){return document.createElement(n)}static getStubConfig(){return{type:`custom:${t.tag}`}}}),e.push({type:t.tag,name:t.name,description:t.description,preview:!1}))}}var Nn=(e,t)=>t>=e.week_start&&t<F(e.week_start,7),Pn=(e,t)=>!Nn(e,t)&&(e.open_h!==0||e.calls>0),Fn=({weeks:e,today:t})=>e.filter(e=>Pn(e,t)).reverse();function In(e,t){let n=Fn(e).filter(e=>e.week_start!==t);return n.find(e=>e.week_start<t)??n[0]}function Ln(e,t){let n=!e.worked_h&&e.booked_h===null;if(Nn(e,t))return{word:`läuft`,spoken:`laufende Woche`,style:`now`};if(e.worked_h&&e.booked_h===null)return{word:`fehlt`,spoken:`fehlt`,style:`missing`};if(e.open_h){let t=`${e.open_h>0?``:`+`}${A(-e.open_h)}`;return{word:t,spoken:`${t} Stunden`,style:`open`}}if(e.calls)return{word:`Einsatz`,spoken:`Einsatz offen`,style:`open`};if(n&&e.off){let t=e.off===`frei`?`frei`:H[e.off]??e.off;return{word:t,spoken:t,style:`off`}}return n?{word:`–`,spoken:`keine Arbeit`,style:`off`}:{word:`✓`,spoken:`eingetragen`,style:`done`}}var Rn=e=>F(e.week_start,4).slice(0,7),zn=600,Bn={no_credit:!1,employer_minutes:null},Vn=e=>`${+!!e.form_handed_in} ${e.date} ${e.start_time}`,Hn=(e,t,n)=>e?[`${e} ${e===1?t:n}`]:[];n(`arbeitszeit-open-calls`,class extends K{static properties={...K.properties,calls:{attribute:!1},today:{attribute:!1},reload:{attribute:!1},_unfolded:{state:!0},_row:{state:!0},_done:{state:!0},_hours:{state:!0}};_order=[];_answered=0;constructor(){super(),this._unfolded=!1,this._done={},this._hours={}}disconnectedCallback(){super.disconnectedCallback(),this._fold(!1)}_fold(e){this._unfolded=e,this._row=void 0,this._done={},this._order=[],this._error=void 0}_tap(e){Date.now()-this._answered>=zn&&e()}async _write(e,t,n){let r,i=await this.send(async()=>{r=await this.hass.callWS({type:`arbeitszeit/save_session`,session_id:e,...t,shown:n})});return await this.reload(),this._answered=Date.now(),i?!r?.conflicts?.length:void 0}async _change(e,t,n,r,i){let a=e.session_id,o=e.shown??Bn,s=await this._write(a,n,o);if(s===!1&&(this._error=`Inzwischen geändert, nicht gespeichert.`),!s)return;let c={...o,...i};this._done={...this._done,[a]:{call:e,words:t,back:r,shown:c}},this._row=void 0,delete this._hours[a],await this.focusOn(`[data-einsatz-question="${a}"] [data-action=undo]`)}async _undo(e){let{back:t,shown:n}=this._done[e],r=await this._write(e,t,n);if(r===void 0)return;r||(this._error=`Inzwischen geändert, nicht zurückgenommen.`);let i={...this._done};delete i[e],this._done=i,await this.focusOn(`[data-einsatz-question="${e}"] .head`)}_credit(e){let t=this._hours[e.session_id]?.trim();if(!t)return;let n=z(t);this._change(e,`${n===null?t:A(n/60)} h gespeichert`,{employer_credit_hours:t},{clear_employer_credit:!0,no_credit:!1},{employer_minutes:n})}_none(e){return this._change(e,`Nicht angerechnet`,{no_credit:!0},{no_credit:!1},{no_credit:!0})}_handIn(e,t){let n=e=>e?{form_handed_in:e}:{clear_form_handed_in:!0};return this._change(e,t?`Abgegeben`:`Formular wieder offen`,n(t),n(e.form_handed_in),{form_handed_in:t})}_status(e){return e.form_handed_in===null?`Formular offen`:e.form_handed_in?`Gutschrift offen seit ${M(e.form_handed_in,this.today)}`:`Gutschrift offen`}_span(e){return`${Ue(N(e.date))} ${M(e.date,this.today)} ${e.start_time}–${e.end_time}`}_renderForm(e){let t=e.session_id;return C`<form
       class="actions"
       @submit=${t=>{t.preventDefault(),this._tap(()=>this._credit(e))}}
     >
@@ -1179,7 +1184,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
               ${U(`undo`,`Rückgängig`,()=>this._tap(()=>this._undo(e)))}
             </div>`:s}
       ${t&&i?this._renderForm(t):T}
-    </div>`}render(){let e=Object.values(this._done);if(!this.calls.length&&!e.length)return T;let t=this.calls.filter(e=>e.form_handed_in===null).length,n=[...zn(t,`Formular offen`,`Formulare offen`),...zn(this.calls.length-t,`Gutschrift offen`,`Gutschriften offen`)],r=new Map([...this.calls,...e.map(e=>e.call)].map(e=>[e.session_id,e])),i=[...r.values()].sort((e,t)=>Rn(e).localeCompare(Rn(t))).map(e=>e.session_id),a=[...this._order,...i.filter(e=>!this._order.includes(e))];this._unfolded&&(this._order=a);let o=a.filter(e=>r.has(e));return C`<section class="box calls az">
+    </div>`}render(){let e=Object.values(this._done);if(!this.calls.length&&!e.length)return T;let t=this.calls.filter(e=>e.form_handed_in===null).length,n=[...Hn(t,`Formular offen`,`Formulare offen`),...Hn(this.calls.length-t,`Gutschrift offen`,`Gutschriften offen`)],r=new Map([...this.calls,...e.map(e=>e.call)].map(e=>[e.session_id,e])),i=[...r.values()].sort((e,t)=>Vn(e).localeCompare(Vn(t))).map(e=>e.session_id),a=[...this._order,...i.filter(e=>!this._order.includes(e))];this._unfolded&&(this._order=a);let o=a.filter(e=>r.has(e));return C`<section class="box calls az">
       <button
         type="button"
         class="fold"
@@ -1192,7 +1197,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       </button>
       ${G(this._error)}
       ${this._unfolded?Z(o,e=>e,e=>this._renderCall(e)):T}
-    </section>`}});function Bn(e){let t=e.parentNode??e.host,n=t?Bn(t):[];return e instanceof Element?[e,...n]:n}var Vn=class extends Q{static properties={...Q.properties,narrow:{type:Boolean,reflect:!0},_deleting:{state:!0},_screen:{state:!0},_list:{state:!0}};_home;_tapped;_scrolled=[];defaultTitle=`Arbeitszeit`;constructor(){super(),this.narrow=!1,this._config={type:`panel`},this._screen=`week`}connectedCallback(){super.connectedCallback(),window.addEventListener(`popstate`,this._sync),window.addEventListener(`location-changed`,this._sync),this._sync()}disconnectedCallback(){super.disconnectedCallback(),window.removeEventListener(`popstate`,this._sync),window.removeEventListener(`location-changed`,this._sync)}_sync=()=>{let e=history.state?.arbeitszeit??`week`;e!==this._screen&&(this._screen=e,e===`overview`&&this._returnToTile(),e===`week`&&this._returnHome())};_step(e){history.pushState({...history.state,arbeitszeit:e},``),this._screen=e}_toTop(){for(let e of Bn(this))e.scrollTop=0}_openOverview(){let e=this._data;this._home=L(e.week_start,e.today)?void 0:e.week_start,this._step(`overview`),this._toTop()}async _openTile(e){this._scrolled=Bn(this).map(e=>[e,e.scrollTop]),this._tapped=e.week_start,this._step(`detail`),this._toTop(),await this._visit(e)}async _visit(e){if(this._typing()&&e.week_start!==this._data.week_start)return this._notice(`Erst speichern oder abbrechen.`);let t=!An(e,this._list.today)&&e.open_h!==0;await this._openWeek(e.week_start,t)}async _returnToTile(){await this.updateComplete;let e=this.renderRoot.querySelector(`arbeitszeit-overview`);await e?.updateComplete;for(let[e,t]of this._scrolled)e.scrollTop=t;this._tapped&&e?.focusWeek(this._tapped)}_returnHome(){let e=this._data;if(!e||this._typing())return;let t=L(e.week_start,e.today);(this._home?e.week_start===this._home:t)||(this._home?this._openDate(this._home):this._openCurrent())}_navExtra(){return this._screen===`week`?U(`lookback`,`Rückblick`,()=>this._openOverview()):T}_renderSteps(e){if(this._screen!==`detail`)return T;let t=this._list&&Nn(this._list,e.week_start);return C`<div class="az steps">
+    </section>`}});function Un(e){let t=e.parentNode??e.host,n=t?Un(t):[];return e instanceof Element?[e,...n]:n}var Wn=class extends Q{static properties={...Q.properties,narrow:{type:Boolean,reflect:!0},_deleting:{state:!0},_screen:{state:!0},_list:{state:!0}};_home;_tapped;_scrolled=[];defaultTitle=`Arbeitszeit`;constructor(){super(),this.narrow=!1,this._config={type:`panel`},this._screen=`week`}connectedCallback(){super.connectedCallback(),window.addEventListener(`popstate`,this._sync),window.addEventListener(`location-changed`,this._sync),this._sync()}disconnectedCallback(){super.disconnectedCallback(),window.removeEventListener(`popstate`,this._sync),window.removeEventListener(`location-changed`,this._sync)}_sync=()=>{let e=history.state?.arbeitszeit??`week`;e!==this._screen&&(this._screen=e,e===`overview`&&this._returnToTile(),e===`week`&&this._returnHome())};_step(e){history.pushState({...history.state,arbeitszeit:e},``),this._screen=e}_toTop(){for(let e of Un(this))e.scrollTop=0}_openOverview(){let e=this._data;this._home=L(e.week_start,e.today)?void 0:e.week_start,this._step(`overview`),this._toTop()}async _openTile(e){this._scrolled=Un(this).map(e=>[e,e.scrollTop]),this._tapped=e.week_start,this._step(`detail`),this._toTop(),await this._visit(e)}async _visit(e){if(this._typing()&&e.week_start!==this._data.week_start)return this._notice(`Erst speichern oder abbrechen.`);let t=!Nn(e,this._list.today)&&e.open_h!==0;await this._openWeek(e.week_start,t)}async _returnToTile(){await this.updateComplete;let e=this.renderRoot.querySelector(`arbeitszeit-overview`);await e?.updateComplete;for(let[e,t]of this._scrolled)e.scrollTop=t;this._tapped&&e?.focusWeek(this._tapped)}_returnHome(){let e=this._data;if(!e||this._typing())return;let t=L(e.week_start,e.today);(this._home?e.week_start===this._home:t)||(this._home?this._openDate(this._home):this._openCurrent())}_navExtra(){return this._screen===`week`?U(`lookback`,`Rückblick`,()=>this._openOverview()):T}_renderSteps(e){if(this._screen!==`detail`)return T;let t=this._list&&In(this._list,e.week_start);return C`<div class="az steps">
       ${U(`to-overview`,`Zurück zum Rückblick`,()=>history.back())}
       ${t?U(`next-open`,`Nächste offene: ${qe(t.week_start,F(t.week_start,6),e.today)}`,()=>this._visit(t)):T}
     </div>`}body(){throw Error(`the panel renders itself`)}async _answer(e,t){await this._act(()=>this.hass.callWS({type:`arbeitszeit/answer_break`,break_id:e.id,deduct:t})),await this.updateComplete;let n=this.renderRoot;n.querySelector(`[data-break="${e.id}"]`)||(n.querySelector(`.questions button`)??n.querySelector(`[data-status]`))?.focus()}async _reply(e,t){await this._act(()=>this.hass.callWS({type:`arbeitszeit/answer_question`,answer:t,session_id:e.session_id,asked:e.asked})),await this.updateComplete,this.renderRoot.querySelector(`[data-status]`)?.focus()}async _fill(e,t){await this._act(()=>this.hass.callWS({type:`arbeitszeit/answer_gap`,session_id:e.session_id,previous_id:e.previous_id,work:t})),await this.updateComplete,this.renderRoot.querySelector(`[data-status]`)?.focus()}_renderGap(e){return C`<div class="line" data-gap=${e.session_id}>
@@ -1295,7 +1300,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
                   ${this._renderPlanned(e)}`:this._error?T:C`<p class="meta">Lädt …</p>`}
         </div>
       </main>
-    `}static styles=[...Q.styles,Tn,l`
+    `}static styles=[...Q.styles,On,l`
       :host {
         min-height: 100%;
         background: var(--primary-background-color);
@@ -1403,7 +1408,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
         padding: 0 4px;
         background: none;
       }
-    `]},Hn=`Jan Feb Mär Apr Mai Jun Jul Aug Sep Okt Nov Dez`.split(` `),Un=e=>(/* @__PURE__ */ new Date(`${e}T00:00:00Z`)).toLocaleDateString(`de-DE`,{day:`numeric`,month:`long`,year:`numeric`,timeZone:`UTC`}),$=(e,t)=>e.reduce((e,n)=>e+t(n),0);function Wn(e,t){let n=/* @__PURE__ */ new Map;for(let r of e)n.set(t(r),[...n.get(t(r))??[],r]);return[...n]}n(`arbeitszeit-overview`,class extends J{static properties={...J.properties,_older:{state:!0}};defaultTitle=`Rückblick`;keepsData=!0;constructor(){super(),this._older=!1,this._config={type:`overview`}}message(){return{type:`arbeitszeit/overview`}}accepts(e){return this._emit(`az-overview`,e),!0}body(){throw Error(`the overview renders itself`)}_emit(e,t){this.dispatchEvent(new CustomEvent(e,{detail:t}))}focusWeek(e){this.renderRoot.querySelector(`[data-week="${e}"]`)?.focus({preventScroll:!0})}_tile(e,t){let{word:n,spoken:r,style:i}=Pn(e,t),a=F(e.week_start,6),o=[e.week_start,a].map(e=>Number(e.slice(8)));return C`<button
+    `]},Gn=`Jan Feb Mär Apr Mai Jun Jul Aug Sep Okt Nov Dez`.split(` `),Kn=e=>(/* @__PURE__ */ new Date(`${e}T00:00:00Z`)).toLocaleDateString(`de-DE`,{day:`numeric`,month:`long`,year:`numeric`,timeZone:`UTC`}),$=(e,t)=>e.reduce((e,n)=>e+t(n),0);function qn(e,t){let n=/* @__PURE__ */ new Map;for(let r of e)n.set(t(r),[...n.get(t(r))??[],r]);return[...n]}n(`arbeitszeit-overview`,class extends J{static properties={...J.properties,_older:{state:!0}};defaultTitle=`Rückblick`;keepsData=!0;constructor(){super(),this._older=!1,this._config={type:`overview`}}message(){return{type:`arbeitszeit/overview`}}accepts(e){return this._emit(`az-overview`,e),!0}body(){throw Error(`the overview renders itself`)}_emit(e,t){this.dispatchEvent(new CustomEvent(e,{detail:t}))}focusWeek(e){this.renderRoot.querySelector(`[data-week="${e}"]`)?.focus({preventScroll:!0})}_tile(e,t){let{word:n,spoken:r,style:i}=Ln(e,t),a=F(e.week_start,6),o=[e.week_start,a].map(e=>Number(e.slice(8)));return C`<button
       type="button"
       class="tile ${i}"
       data-week=${e.week_start}
@@ -1412,7 +1417,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
     >
       <span>${o[0]}.–${o[1]}.</span>
       <strong>${n}</strong>
-    </button>`}_head(e){let t=Mn(e),n=$(t,e=>Math.max(e.open_h,0)),r=$(t,e=>e.calls);return C`<div class="head">
+    </button>`}_head(e){let t=Fn(e),n=$(t,e=>Math.max(e.open_h,0)),r=$(t,e=>e.calls);return C`<div class="head">
       <div>
         <h2>
           ${t.length?`${t.length} ${t.length===1?`Woche`:`Wochen`} offen`:`Alles eingetragen`}
@@ -1426,7 +1431,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
         </p>
       </div>
       ${t.length?U(`show-open`,`Ansehen`,()=>this._emit(`az-open`,t[0]),`primary`):T}
-    </div>`}_months(e){let t=Wn(e.weeks,Fn).reverse(),n=Wn(e.weeks,e=>Fn(e).slice(0,4)),r=new Map(n),i=t[0]?.[0]??``,a=`${Number(i.slice(0,4))-1}${i.slice(4)}`,o=this._older?t:t.filter(([e])=>e>a);return C`${Z(Wn(o,([e])=>e.slice(0,4)),([e])=>e,([t,n])=>{let i=r.get(t);return C`<div class="year" data-year=${t}>
+    </div>`}_months(e){let t=qn(e.weeks,Rn).reverse(),n=qn(e.weeks,e=>Rn(e).slice(0,4)),r=new Map(n),i=t[0]?.[0]??``,a=`${Number(i.slice(0,4))-1}${i.slice(4)}`,o=this._older?t:t.filter(([e])=>e>a);return C`${Z(qn(o,([e])=>e.slice(0,4)),([e])=>e,([t,n])=>{let i=r.get(t);return C`<div class="year" data-year=${t}>
             <span>${t}</span>
             <span
               >zu Hause
@@ -1443,7 +1448,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
           </div>
           ${Z(n,([e])=>e,([t,n])=>C`<div class="month" data-month=${t}>
                 <span class="name"
-                  >${Hn[Number(t.slice(5))-1]}<span class="meta hours"
+                  >${Gn[Number(t.slice(5))-1]}<span class="meta hours"
                     >${Math.round($(n,e=>e.worked_h))} h</span
                   ></span
                 >
@@ -1455,9 +1460,9 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       ${G(this._error)}
       ${e?C`${this._head(e)} ${this._months(e)}
               <p class="meta">
-                Aufgezeichnet seit ${Un(e.start_date)}
+                Aufgezeichnet seit ${Kn(e.start_date)}
               </p>`:this._error?T:C`<p class="meta">Lädt …</p>`}
-    </div>`}static styles=[q,pn,l`
+    </div>`}static styles=[q,gn,l`
       .head {
         display: flex;
         justify-content: space-between;
@@ -1541,4 +1546,4 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       [data-action="older"] {
         width: 100%;
       }
-    `]}),n(`arbeitszeit-panel`,Vn),t(kn);
+    `]}),n(`arbeitszeit-panel`,Wn),t(Mn);

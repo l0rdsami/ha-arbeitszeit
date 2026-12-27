@@ -486,6 +486,38 @@ async def test_an_empty_reminder_comes_later_that_day_once_there_is_something(
     assert [c.data["message"].split(":")[0] for c in phone] == ["Diese Woche zu buchen"]
 
 
+async def test_a_week_booked_too_high_sends_no_reminder(hass, hass_storage, freezer):
+    phone = phone_of(hass)
+    await setup(hass, freezer, f"{WED} 17:00", options=ON)
+    await work(hass, MON)
+    await book(hass, MON, "5:00")
+    phone.clear()
+
+    await move_to(hass, freezer, f"{FRI} 10:00")
+
+    assert phone == []
+
+
+async def test_a_late_reminder_waits_until_the_hours_have_an_entry(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await setup(hass, freezer, f"{WED} 17:00", options=ON)
+    await move_to(hass, freezer, f"{FRI} 10:00")
+    await call(hass, "start")
+    phone.clear()
+
+    await move_to(hass, freezer, f"{FRI} 10:04")
+    assert [c.data["message"] for c in phone if "buchen" in c.data["message"]] == []
+    await move_to(hass, freezer, f"{FRI} 10:05")
+
+    (sent,) = [c for c in phone if "buchen" in c.data["message"]]
+    assert sent.data["message"].splitlines() == [
+        "Diese Woche zu buchen: 0:05 h (Stand 10:05)",
+        "Fr: Anteilige Mobilarbeit 0:05 h (Rest der Woche)",
+    ]
+
+
 @pytest.mark.parametrize("meanwhile", [None, "1:00"])
 async def test_an_older_reminder_leaves_the_newer_one_alone(
     hass, hass_storage, freezer, meanwhile
