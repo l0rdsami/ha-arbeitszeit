@@ -1,8 +1,7 @@
 import pytest
 
-from ._helpers import call, setup
+from ._helpers import call, send, setup
 from ._store_data import stored
-from .test_cards import send
 from .test_panel import non_admin_client
 
 NOW = "2026-12-07 16:00"

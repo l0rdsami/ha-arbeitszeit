@@ -15,7 +15,7 @@ from .test_live_mode import (
 )
 from .test_mail_import import send
 from .test_notifications import ON, QUIET, phone_of, v
-from .test_reports import base_from, reply, seed, work
+from .test_reports import base_from, seed, work
 
 PANEL = "/arbeitszeit"
 
@@ -64,7 +64,7 @@ async def test_a_refusal_opens_the_panel(hass, hass_storage, freezer):
     await at(hass, freezer, "08:00", presence="on", power="160.0")
     await run_to(hass, freezer, "08:05")
 
-    await tap(hass, "ARBEITSZEIT_CONTINUE")
+    await tap(hass, "ARBEITSZEIT_CONTINUE:gone:1")
 
     opens_the_panel(exactly(refusals(phone), 1))
 
@@ -95,27 +95,19 @@ async def test_the_calibration_notice_opens_the_panel(hass, hass_storage, freeze
     opens_the_panel(exactly(phone, 1))
 
 
-async def test_reports_reminder_and_refused_booking_open_the_panel(
-    hass, hass_storage, freezer
-):
+async def test_reminder_and_refused_booking_open_the_panel(hass, hass_storage, freezer):
     phone = phone_of(hass)
     seed(hass_storage, **base_from("2026-11-30"))
     await setup(hass, freezer, "2026-11-30 15:30", options=ON)
     await work(hass, freezer, "2026-11-30", "08:00", "15:00")
-    for moment in ("2026-11-30 16:00", "2026-12-01 10:00", "2026-12-04 10:00"):
-        await move_to(hass, freezer, moment)
-    await reply(hass, "ARBEITSZEIT_BOOKING_2026-11-30", "viel")
+    await move_to(hass, freezer, "2026-12-04 10:00")
+    await tap(hass, "ARBEITSZEIT_WEEK_kaputt")
 
-    messages = [v(c)["message"] for c in phone]
-    assert any(m.startswith("Nicht übernommen:") for m in messages)
-    assert {v(c)["data"]["tag"] for c in phone} == {
-        "arbeitszeit_bericht",
-        "arbeitszeit_monatsbericht",
-        "arbeitszeit_erinnerung",
-    }
-    reminders = [c for c in phone if v(c)["data"]["tag"] == "arbeitszeit_erinnerung"]
-    opens_the_panel([c for c in phone if c not in reminders])
-    assert {v(c)["data"]["clickAction"] for c in reminders} == {"/arbeitszeit?book=1"}
+    reminder, refused = phone
+    assert v(reminder)["data"]["tag"] == "arbeitszeit_erinnerung"
+    assert v(reminder)["data"]["clickAction"] == "/arbeitszeit?book=1"
+    assert v(refused)["message"].startswith("Nicht übernommen:")
+    opens_the_panel([refused])
 
 
 async def test_a_mail_message_opens_the_panel_and_its_clear_does_not(

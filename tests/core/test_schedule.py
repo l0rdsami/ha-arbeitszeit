@@ -4,7 +4,7 @@ import pytest
 
 from custom_components.arbeitszeit.core.model import AbsenceKind, Schedule
 from custom_components.arbeitszeit.core.schedule import (
-    resolve_holidays,
+    holiday_names,
     scheduled_minutes,
     target_minutes,
 )
@@ -89,7 +89,7 @@ def test_plain_workday_and_weekend_targets():
 
 
 def test_regional_holidays_default_switches_for_bavaria():
-    holidays = resolve_holidays(PAYLOAD)
+    holidays = holiday_names(PAYLOAD)
     assert date(2026, 1, 1) in holidays
     assert date(2026, 8, 15) in holidays
     assert date(2026, 8, 8) not in holidays
@@ -97,14 +97,14 @@ def test_regional_holidays_default_switches_for_bavaria():
 
 
 def test_holiday_switches_can_be_overridden():
-    holidays = resolve_holidays(
+    holidays = holiday_names(
         PAYLOAD, overrides={"Buß- und Bettag": True, "Mariä Himmelfahrt": False}
     )
     assert date(2026, 11, 18) in holidays
     assert date(2026, 8, 15) not in holidays
-    assert target_minutes(date(2026, 11, 18), [STANDARD], holidays=holidays) == 0
+    assert target_minutes(date(2026, 11, 18), [STANDARD], holidays=holidays.keys()) == 0
 
 
 def test_no_data_at_all_means_no_holidays():
-    assert resolve_holidays({}) == frozenset()
-    assert resolve_holidays({2026: {}}) == frozenset()
+    assert holiday_names({}) == {}
+    assert holiday_names({2026: {}}) == {}

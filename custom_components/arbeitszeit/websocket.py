@@ -14,9 +14,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .const import DOMAIN, SIGNAL_UPDATED
 from .core.model import BreakStatus, SessionKind
 from .core.tracker import ANSWERS, ActionKind
-from .engine import signal_values
 from .export import PERIODS, SIGNED_FOR, URL
-from .sensor import iso, period
 from .texts import refusal
 
 if TYPE_CHECKING:
@@ -265,38 +263,6 @@ def ws_subscribe(
     connection.send_result(msg["id"])
 
 
-def _figures(p: Any) -> dict[str, float]:
-    return {f"{k}_h": v for k, v in period(p).items()}
-
-
-@_command({vol.Required("type"): "arbeitszeit/summary"})
-async def ws_summary(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
-    s = runtime.summary
-    session = s.open_session
-    return {
-        **_state(runtime),
-        "running_since": iso(session and session.start),
-        "today": _figures(s.today),
-        "week": _figures(s.week),
-    }
-
-
-@_command({vol.Required("type"): "arbeitszeit/detection"})
-async def ws_detection(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
-    engine = runtime.engine
-    if engine is None:
-        return ("not_available", "Erkennung ist nicht eingerichtet.")
-    ev = engine.last
-    return {
-        "verdict": engine.verdict or "unbekannt",
-        "reasons": engine.reasons(),
-        "signals": signal_values(ev.signals) if ev else {},
-        "power_w": ev.adjusted_w if ev else None,
-        "baseline_w": ev.baseline_w if ev else None,
-        "paused": runtime.paused(),
-    }
-
-
 @callback
 def async_register_commands(hass: HomeAssistant) -> None:
     for command in (
@@ -310,8 +276,6 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_save_weeks,
         ws_confirm_session,
         ws_subscribe,
-        ws_summary,
-        ws_detection,
         ws_export,
     ):
         websocket_api.async_register_command(hass, command)

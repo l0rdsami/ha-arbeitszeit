@@ -7,7 +7,6 @@ from pytest_homeassistant_custom_component.common import (
 
 from ._helpers import DOMAIN, call, entity_id, local, move_to, setup, state
 from ._store_data import KEY, file_of, stored
-from .test_cards import send
 from .test_notifications import ON, phone_of, v
 from .test_panel import non_admin_client, ok_week
 
@@ -107,22 +106,28 @@ async def test_old_data_keeps_every_recorded_fact_through_a_save(
     assert "office_ask" not in stored(hass_storage, "snapshot")["timers"]
 
 
-async def test_the_removed_saldo_sensors_leave_no_entities(hass, freezer):
+REMOVED = (
+    ("sensor", "balance"),
+    ("sensor", "balance_incl_today"),
+    ("calendar", "calendar"),
+)
+
+
+async def test_the_removed_entities_leave_the_registry(hass, freezer):
     await hass.config.async_set_time_zone("Europe/Berlin")
     freezer.move_to(local(NOW))
     entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
     entry.add_to_hass(hass)
     registry = er.async_get(hass)
-    for key in ("balance", "balance_incl_today"):
+    for platform, key in REMOVED:
         registry.async_get_or_create(
-            "sensor", DOMAIN, f"{entry.entry_id}_{key}", config_entry=entry
+            platform, DOMAIN, f"{entry.entry_id}_{key}", config_entry=entry
         )
 
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entity_id(entry, hass, "sensor", "balance") is None
-    assert entity_id(entry, hass, "sensor", "balance_incl_today") is None
+    assert [entity_id(entry, hass, *one) for one in REMOVED] == [None] * 3
 
 
 async def test_an_old_office_question_stores_nothing(hass, hass_storage, freezer):
@@ -244,33 +249,10 @@ async def test_the_week_view_carries_what_is_left_to_enter_and_no_balance(
         assert gone not in week
     for gone in ("office_h", "corrections"):
         assert gone not in week["days"][0]
-    summary = await send(client, "arbeitszeit/summary")
-    assert "balance_h" not in summary["result"]
 
 
 def messages(phone):
     return [v(c)["message"] for c in phone]
-
-
-async def test_the_daily_report_names_the_day_and_the_week(hass, hass_storage, freezer):
-    await start_on(hass_storage)
-    phone = phone_of(hass)
-    events = async_capture_events(hass, "arbeitszeit_report")
-    await setup(hass, freezer, "2026-12-16 09:00", options=ON)
-    await call(hass, "add_session", date="2026-12-14", start="00:00", end="08:03")
-    await call(hass, "add_session", date="2026-12-16", start="00:00", end="07:12")
-
-    await move_to(hass, freezer, "2026-12-16 16:00")
-
-    assert messages(phone)[-1] == "Heute 7:12 h · Woche 15:15 von 35:00 h"
-    assert set(events[-1].data) == {
-        "type",
-        "date",
-        "tracked_h",
-        "target_h",
-        "week_h",
-        "week_target_h",
-    }
 
 
 async def test_the_reminder_has_no_saldo(hass, hass_storage, freezer):
@@ -284,29 +266,3 @@ async def test_the_reminder_has_no_saldo(hass, hass_storage, freezer):
 
     assert "Saldo" not in "".join(messages(phone))
     assert "balance_h" not in events[-1].data
-
-
-async def test_the_monthly_report_names_hours_absences_and_open_weeks(
-    hass, hass_storage, freezer
-):
-    await start_on(hass_storage)
-    phone = phone_of(hass)
-    events = async_capture_events(hass, "arbeitszeit_report")
-    await setup(hass, freezer, "2026-12-31 09:00", options=ON)
-    await week_of_work(hass)
-
-    await move_to(hass, freezer, "2027-01-01 10:00")
-
-    monthly = [e.data for e in events if e.data["type"] == "monthly"]
-    assert monthly[0]["worked_h"] == 14.0
-    assert monthly[0]["open_weeks"] == [
-        {"week_start": "2026-12-07", "open_h": 12.0},
-        {"week_start": "2026-12-14", "open_h": 2.0},
-    ]
-    assert not {"target_h", "delta_h", "balance_h"} & set(monthly[0])
-    text = [v(c)["message"] for c in phone if "Dezember" in v(c)["message"]]
-    assert text == [
-        "Dezember 2026: 14:00 h gearbeitet\n"
-        "Abwesenheiten: Bürotag 1 Tag, Gleittag 1 Tag\n"
-        "Noch zu buchen: ab 07.12. 12:00 h, ab 14.12. 2:00 h"
-    ]

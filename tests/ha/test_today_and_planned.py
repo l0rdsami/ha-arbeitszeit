@@ -11,11 +11,6 @@ async def absence(hass, first: str, last: str, kind: str, **more) -> None:
     await call(hass, "add_absence", start_date=first, end_date=last, kind=kind, **more)
 
 
-async def summary(client) -> dict:
-    await client.send_json_auto_id({"type": "arbeitszeit/summary"})
-    return (await client.receive_json())["result"]
-
-
 async def test_the_figures_of_today_stay_with_today_on_every_week(
     hass, hass_ws_client, freezer
 ):
@@ -27,7 +22,7 @@ async def test_the_figures_of_today_stay_with_today_on_every_week(
     other = await ok_week(client, week_offset=-3)
 
     assert other["today_figures"] == pytest.approx(expected, abs=0.01)
-    assert (await summary(client))["today_figures"] == pytest.approx(expected, abs=0.01)
+    assert (await ok_week(client))["today_figures"] == pytest.approx(expected, abs=0.01)
 
 
 @pytest.mark.parametrize("kind", ["buerotag", "gleittag"])

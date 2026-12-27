@@ -15,12 +15,6 @@ STATIC_URL = f"/{DOMAIN}_static"
 BUNDLE = "arbeitszeit.js"
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 _STATIC_DONE = f"{DOMAIN}_static_registered"
-_CARDS_URL = f"{DOMAIN}_cards_url"
-
-
-async def _module_url(hass: HomeAssistant) -> str:
-    integration = await async_get_integration(hass, DOMAIN)
-    return f"{STATIC_URL}/{BUNDLE}?v={integration.version}"
 
 
 async def _serve_bundle(hass: HomeAssistant) -> None:
@@ -31,24 +25,16 @@ async def _serve_bundle(hass: HomeAssistant) -> None:
         hass.data[_STATIC_DONE] = True
 
 
-async def async_register_cards(hass: HomeAssistant) -> None:
-    await _serve_bundle(hass)
-    if frontend.DATA_EXTRA_MODULE_URL in hass.data and not hass.data.get(_CARDS_URL):
-        url = await _module_url(hass)
-        frontend.add_extra_js_url(hass, url)
-        hass.data[_CARDS_URL] = url
-
-
 async def async_register_panel(hass: HomeAssistant) -> None:
     await _serve_bundle(hass)
-    module_url = await _module_url(hass)
+    integration = await async_get_integration(hass, DOMAIN)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_PATH,
         webcomponent_name="arbeitszeit-panel",
         sidebar_title="Arbeitszeit",
         sidebar_icon="mdi:briefcase-clock-outline",
-        module_url=module_url,
+        module_url=f"{STATIC_URL}/{BUNDLE}?v={integration.version}",
         require_admin=False,
     )
 

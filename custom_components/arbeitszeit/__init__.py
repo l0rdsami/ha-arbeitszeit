@@ -17,13 +17,9 @@ from .engine import detection_signature
 from .entity import remove_stale
 from .export import async_register_view
 from .notifier import Notifier
-from .panel import (
-    async_register_cards,
-    async_register_panel,
-    async_remove_panel,
-)
+from .panel import async_register_panel, async_remove_panel
 from .reports import Reporter
-from .runtime import Runtime, calendar_enabled
+from .runtime import Runtime
 from .services import async_register_services
 from .store import ArbeitszeitStore, StoreError, async_remove_files
 from .websocket import async_register_commands
@@ -33,7 +29,7 @@ _LOGGER = logging.getLogger(__name__)
 type ArbeitszeitConfigEntry = ConfigEntry[Runtime]
 
 
-PLATFORMS = ["sensor", "binary_sensor", "switch", "button", "calendar"]
+PLATFORMS = ["sensor", "binary_sensor", "switch", "button"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
@@ -41,7 +37,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_services(hass)
     async_register_commands(hass)
     async_register_view(hass)
-    await async_register_cards(hass)
     return True
 
 
@@ -56,7 +51,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     runtime = Runtime(hass, entry, store)
     entry.runtime_data = runtime
     await runtime.async_initialise()
-    remove_stale(hass, entry, "select", ("session",))
+    remove_stale(hass, entry, "calendar", ("calendar",))
     notifier = Notifier(hass, entry, runtime)
     notifier.start()
     entry.async_on_unload(notifier.stop)
@@ -99,10 +94,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
 
 async def _options_updated(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) -> None:
     runtime = entry.runtime_data
-    if (
-        calendar_enabled(entry) != runtime.calendar_view
-        or detection_signature(entry.options) != runtime.detection_signature
-    ):
+    if detection_signature(entry.options) != runtime.detection_signature:
         hass.config_entries.async_schedule_reload(entry.entry_id)
         return
     runtime.refresh()

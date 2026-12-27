@@ -2,9 +2,8 @@ import pytest
 from homeassistant.exceptions import ServiceValidationError
 from pytest_homeassistant_custom_component.common import async_capture_events
 
-from ._helpers import call, move_to, setup, state
+from ._helpers import call, move_to, send, setup, state
 from ._store_data import KEY, file_of, stored
-from .test_cards import send
 from .test_notifications import ON, phone_of
 from .test_panel import non_admin_client, ok_week
 
@@ -514,49 +513,6 @@ async def test_a_damaged_week_action_is_refused(hass, hass_storage, freezer):
     assert totals(hass_storage) == before
     (refused,) = phone
     assert refused.data["message"].startswith("Nicht übernommen:")
-
-
-async def test_done_from_an_older_message_only_clears_it(hass, hass_storage, freezer):
-    phone, _sent = await remind(hass, freezer, hass_storage)
-    before = totals(hass_storage)
-
-    await tap(hass, "ARBEITSZEIT_REMINDER_DONE")
-
-    assert totals(hass_storage) == before
-    (cleared,) = phone
-    assert cleared.data["message"] == "clear_notification"
-
-
-async def test_a_reply_for_a_day_from_an_older_message_is_refused(
-    hass, hass_storage, freezer
-):
-    phone = phone_of(hass)
-    await setup(hass, freezer, f"{MON} 17:00", options=ON)
-    phone.clear()
-
-    await tap(hass, f"ARBEITSZEIT_BOOKING_{MON}", reply_text="7:30")
-
-    assert stored(hass_storage, "bookings") == []
-    (refused,) = phone
-    assert "pro Woche" in refused.data["message"]
-    assert "actions" not in refused.data["data"]
-
-
-async def test_the_daily_report_has_no_buttons(hass, hass_storage, freezer):
-    phone = phone_of(hass)
-    await setup(hass, freezer, f"{MON} 08:00", options=ON)
-    await work_until(hass, freezer)
-    phone.clear()
-
-    await move_to(hass, freezer, f"{MON} 16:00")
-
-    (report,) = phone
-    assert "actions" not in report.data["data"]
-
-
-async def work_until(hass, freezer):
-    await move_to(hass, freezer, f"{MON} 15:00")
-    await work(hass, MON, "08:00", "14:00")
 
 
 async def test_the_event_carries_the_total_to_book(hass, hass_storage, freezer):

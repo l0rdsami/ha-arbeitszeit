@@ -52,8 +52,6 @@ class Calibration:
     pc_use_w: float | None = None
     pc_use_p1_w: float | None = None
     laptop_sleep_max_w: float | None = None
-    base_pinned: bool = False
-    sleep_delta_pinned: bool = False
     laptop_inputs: Mapping[str, str] = field(default_factory=dict)
     unusable_monitors: frozenset[str] = frozenset()
 
@@ -62,23 +60,12 @@ class Calibration:
         return self.base_w + self.sleep_delta_w
 
     @property
-    def sleep_delta_learned(self) -> bool:
-        return (
-            not self.sleep_delta_pinned
-            and self.sleep_delta_w != Calibration.sleep_delta_w
-        )
-
-    @property
     def sleep_delta_known(self) -> bool:
-        return self.sleep_delta_pinned or self.sleep_delta_learned
+        return self.sleep_delta_w != Calibration.sleep_delta_w
 
     @property
     def base_known(self) -> bool:
-        return (
-            self.base_pinned
-            or self.base_w != Calibration.base_w
-            or self.sleep_delta_learned
-        )
+        return self.base_w != Calibration.base_w or self.sleep_delta_known
 
 
 @dataclass(frozen=True)
@@ -342,7 +329,6 @@ class LearnerState:
     provisional_base: float | None = None
     provisional_off: tuple[float, ...] = ()
     step_total: float = 0.0
-    pinned_warned: bool = False
     off_samples: tuple[tuple[datetime, float], ...] = ()
     sleep_samples: tuple[tuple[datetime, float], ...] = ()
     monitors: tuple[float, ...] = ()
@@ -412,9 +398,6 @@ def _shift_sleep(
     return tuple(x if off else x - shift for x, off in zip(quiet, is_off, strict=True))
 
 
-WARNING = "Schlaf-Last weicht vom fixierten Wert ab"
-
-
 def _beyond(values: tuple[float, ...] | list[float], base: float) -> int:
     return sum(abs(x - base) > STEP_W for x in values)
 
@@ -439,7 +422,6 @@ def _learn_quiet(
         off = _recent(off, sample.at, w - steps)
     prov = learner.provisional_base
     prov_off = learner.provisional_off
-    warned = learner.pinned_warned
 
     if prov is not None and not asleep:
         prov_off = (*prov_off, w)
@@ -453,49 +435,18 @@ def _learn_quiet(
                 )
                 base = prov
                 steps -= shift
-                if calib.sleep_delta_pinned:
-                    quiet = tuple(x for x, f in zip(quiet, is_off, strict=True) if f)
-                    is_off = (True,) * len(quiet)
-                    slept = ()
-                    warned = True
-                else:
-                    delta += shift
-                    quiet = _shift_sleep(quiet, is_off, shift)
-                    off = slept = ()
+                delta += shift
+                quiet = _shift_sleep(quiet, is_off, shift)
+                off = slept = ()
             prov, prov_off = None, ()
 
-    if calib.sleep_delta_pinned and off and not calib.base_pinned:
-        all_offs = [x for x, f in zip(quiet, is_off, strict=True) if f]
-        offs = all_offs[-STEP_WINDOW:]
-        if len(offs) >= MIN_SAMPLES:
-            latest = statistics.median(offs)
-            if _beyond(offs, base) >= STEP_CONFIRM:
-                notice = f"Grundlast geändert: {base:.0f} → {latest:.0f} W"
-                steps += 0.0 if first else latest - base
-                base = latest
-                quiet = tuple(offs)
-                is_off = (True,) * len(quiet)
-            else:
-                base = statistics.median(all_offs)
-        sleeps = [x for x, f in zip(quiet, is_off, strict=True) if not f]
-        if (
-            not warned
-            and len(sleeps) >= MIN_SAMPLES
-            and abs(statistics.median(sleeps[-STEP_WINDOW:]) - base) > STEP_W
-        ):
-            notice = notice or WARNING
-            warned = True
-    elif len(quiet) >= MIN_SAMPLES and not calib.base_pinned:
+    if len(quiet) >= MIN_SAMPLES:
         window = quiet[-STEP_WINDOW:]
         flags = is_off[-STEP_WINDOW:]
         latest = statistics.median(window)
         if abs(latest - base) > STEP_W and _beyond(window, base) >= STEP_CONFIRM:
             offs = [x for x, f in zip(window, flags, strict=True) if f]
-            if (
-                len(offs) >= MIN_OFF
-                and abs(statistics.median(offs) - base) <= STEP_W
-                and not calib.sleep_delta_pinned
-            ):
+            if len(offs) >= MIN_OFF and abs(statistics.median(offs) - base) <= STEP_W:
                 sleeps = [x for x, f in zip(window, flags, strict=True) if not f]
                 shift = statistics.median(sleeps) - base
                 delta += shift
@@ -513,11 +464,7 @@ def _learn_quiet(
         else:
             base = statistics.median(quiet)
 
-    if (
-        not calib.sleep_delta_pinned
-        and len(off) >= SLEEP_DELTA_MIN
-        and len(slept) >= SLEEP_DELTA_MIN
-    ):
+    if len(off) >= SLEEP_DELTA_MIN and len(slept) >= SLEEP_DELTA_MIN:
         delta = statistics.median(x for _, x in slept) - statistics.median(
             x for _, x in off
         )
@@ -530,7 +477,6 @@ def _learn_quiet(
         provisional_base=prov,
         provisional_off=prov_off,
         step_total=steps,
-        pinned_warned=warned,
     )
     calib = replace(calib, base_w=base, sleep_delta_w=delta)
     return LearnResult(calib, learner, notice)
@@ -632,7 +578,6 @@ def reset_learning(
         provisional_base=None,
         provisional_off=(),
         step_total=0.0,
-        pinned_warned=False,
     )
 
 

@@ -57,10 +57,3 @@ def holiday_names(
         for name, entry in payload.items()
         if switches.get(name, holiday_default(name))
     }
-
-
-def resolve_holidays(
-    holidays: Mapping[int, Mapping[str, Mapping[str, str]]],
-    overrides: Mapping[str, bool] | None = None,
-) -> frozenset[date]:
-    return frozenset(holiday_names(holidays, overrides))

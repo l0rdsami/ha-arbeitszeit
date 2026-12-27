@@ -124,7 +124,6 @@ async def test_existing_file_is_loaded_into_the_model(
     assert snap.rearm_required is True
     assert snap.einsatz.phase is EinsatzPhase.PENDING
     assert snap.timers == {"away": datetime(2026, 12, 1, 9, 10, tzinfo=UTC)}
-    assert snap.reminder_sent_week == "2026-W49"
 
     assert data.detection_log[0].verdict == "start_ok"
     assert data.detection_log[0].signals["power_w"] == 168.5

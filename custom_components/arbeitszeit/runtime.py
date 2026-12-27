@@ -40,7 +40,7 @@ from .export import async_export
 from .holidays import async_fetch_year
 from .notifier import spawn_send
 from .report_texts import entry_line
-from .texts import WEEKDAYS, fill, translations
+from .texts import fill, translations
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -53,9 +53,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_SCHEDULE = Schedule(date(2000, 1, 1), (420, 420, 420, 420, 420, 0, 0))
-PICKER_DAYS = 14
 UNDO_RUNNING = timedelta(minutes=5)
-KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
 NOTHING = {"created": 0, "removed": 0}
 TRACKER_STATUS = {
     TrackerState.WORKING: "arbeitet",
@@ -106,10 +104,6 @@ def _translated(func):
     return wrapper
 
 
-def calendar_enabled(entry: ConfigEntry) -> bool:
-    return entry.options.get("calendar_view", True)
-
-
 def _save_failed() -> HomeAssistantError:
     return HomeAssistantError(translation_domain=DOMAIN, translation_key="save_failed")
 
@@ -123,7 +117,6 @@ class Runtime:
         self, hass: HomeAssistant, entry: ConfigEntry, store: ArbeitszeitStore
     ) -> None:
         self.hass, self.entry, self.store = hass, entry, store
-        self.calendar_view = calendar_enabled(entry)
         self.engine: Engine | None = None
         self.detection_signature = detection_signature(entry.options)
         self.summary = self.summarise()
@@ -617,38 +610,6 @@ class Runtime:
             raise ValidationError("session_not_found")
         return found
 
-    def _label(self, s: Session) -> str:
-        start = self._local(s.start)
-        end = self._clock(s.end) if s.end else "läuft"
-        return (
-            f"{WEEKDAYS[start.weekday()]} {start:%d.%m. %H:%M}\N{EN DASH}{end}"
-            f" ({KIND_LABELS[s.kind]})"
-        )
-
-    def session_labels(self) -> dict[str, str]:
-        first = self.today - timedelta(days=PICKER_DAYS - 1)
-        recent = sorted(
-            (s for s in self.data.sessions if self._local(s.start).date() >= first),
-            key=lambda s: s.start,
-            reverse=True,
-        )
-        labels = {s.id: self._label(s) for s in recent}
-        counts = Counter(labels.values())
-        for s in recent:
-            if counts[labels[s.id]] > 1:
-                labels[s.id] = f"{labels[s.id][:-1]}, {self._local(s.start).tzname()})"
-        counts, seen = Counter(labels.values()), Counter[str]()
-        for s in recent:
-            if counts[label := labels[s.id]] > 1:
-                seen[label] += 1
-                labels[s.id] = f"{label} ({seen[label]})"
-        return labels
-
-    def label_of(self, session_id: str) -> str:
-        return self.session_labels().get(session_id) or self._label(
-            self._session(session_id)
-        )
-
     def _replaced(self, new: Session) -> list[Session]:
         return [new if s.id == new.id else s for s in self.data.sessions]
 
@@ -790,10 +751,8 @@ class Runtime:
 
     @_translated
     async def delete_session(self, session_id: str) -> dict[str, Any]:
-        current = self._session(session_id)
-        label = self.label_of(current.id)
-        await self._drop(current)
-        return {"session": label}
+        await self._drop(self._session(session_id))
+        return {}
 
     @_translated
     async def add_session(
@@ -1002,13 +961,7 @@ class Runtime:
         retime = self._retimes(start, end, note)
         edited = self._retimed(current, start, end, note) if retime else current
         await self._store_edit(current, edited, finish)
-        kept = any(x.id == edited.id for x in self.data.sessions)
-        label = (
-            self.label_of(edited.id)
-            if kept
-            else self._label(replace(edited, end=finish))
-        )
-        return {"session": label}
+        return {}
 
     def _stamp(self, moment: datetime | None) -> str:
         return (
@@ -1321,5 +1274,4 @@ class Runtime:
             clear_form_handed_in,
         )
         await self._store_edit(current, edited, None)
-        label = self.label_of(current.id)
-        return {"session": label}
+        return {}

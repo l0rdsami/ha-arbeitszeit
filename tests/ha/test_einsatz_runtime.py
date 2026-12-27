@@ -19,7 +19,7 @@ from ._detect import (
     span,
     utc,
 )
-from ._helpers import DOMAIN, call, entity_id, hours, local, state
+from ._helpers import DOMAIN, call, hours, local, state
 from ._store_data import stored
 from .test_detection_restart import restart
 from .test_live_mode import cleared_tags, of_tag, press
@@ -377,35 +377,6 @@ async def test_confirm_einsatz_without_the_sensors_has_nothing_to_match(
     assert err.value.translation_key == "einsatz_no_match"
 
 
-async def titles(hass, entry, language: str) -> list[str]:
-    hass.config.language = language
-    eid = entity_id(entry, hass, "calendar", "calendar")
-    result = await hass.services.async_call(
-        "calendar",
-        "get_events",
-        {
-            "entity_id": eid,
-            "start_date_time": local("2026-12-07 00:00").isoformat(),
-            "end_date_time": local("2026-12-08 00:00").isoformat(),
-        },
-        blocking=True,
-        return_response=True,
-    )
-    return [e["summary"] for e in result[eid]["events"]]
-
-
-async def test_the_calendar_shows_an_unconfirmed_call_as_such(
-    hass, hass_storage, freezer
-):
-    entry = await away_call(hass, freezer)
-
-    assert await titles(hass, entry, "en") == ["Call-out (unconfirmed)"]
-
-    await call(hass, "confirm_einsatz", alarm_time="2026-12-07 10:00:00")
-
-    assert await titles(hass, entry, "en") == ["Call-out"]
-
-
 async def test_edit_session_that_ends_a_free_day_call_reports_it_without_an_error(
     hass, hass_storage, freezer
 ):
@@ -422,7 +393,7 @@ async def test_edit_session_that_ends_a_free_day_call_reports_it_without_an_erro
     )
     await hass.async_block_till_done()
 
-    assert result == {"session": "Sa 12.12. 10:00\u201310:20 (Einsatz)"}
+    assert result == {}
     assert calls_of(stored(hass_storage), "einsatz") == []
     assert of_tag(phone[before:], "arbeitszeit_beleg") == []
 
