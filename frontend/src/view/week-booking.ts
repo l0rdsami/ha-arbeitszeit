@@ -11,6 +11,7 @@ interface Field {
   booked: number | null;
   value: string;
   entries?: string[];
+  typed?: boolean;
 }
 interface Clash {
   date: string;
@@ -49,14 +50,23 @@ export class WeekBooking extends FormElement {
   get dirty() {
     return this._typed;
   }
-  willUpdate() {
-    const first = this._fields[0]?.week;
-    if (first && (this._typed || first === this.booking.week_start)) return;
+  willUpdate(changed: Map<string, unknown>) {
+    const week = this._fields[0]?.week;
+    const other = week && week !== this.booking.week_start;
+    if (!changed.has("booking") || (other && this._typed)) return;
     const { before } = this.booking;
-    this._fields = [
+    const fresh = [
       field("Woche", this.booking),
       ...(before ? [field("Vorwoche", before)] : []),
-    ];
+    ].map((next) => {
+      const old = this._fields.find((f) => f.week === next.week);
+      const { recorded, entries } = next;
+      return old?.typed ? { ...old, recorded, entries } : next;
+    });
+    const gone = this._fields.filter(
+      (f) => f.typed && !fresh.some((next) => next.week === f.week),
+    );
+    this._fields = [...fresh, ...gone];
   }
   private _update(week: string, change: Partial<Field>) {
     this._fields = this._fields.map((f) =>
@@ -113,7 +123,7 @@ export class WeekBooking extends FormElement {
   private _fill(f: Field) {
     this._typed = true;
     this.dispatchEvent(new Event("input"));
-    this._update(f.week, { value: formatHours(f.recorded) });
+    this._update(f.week, { value: formatHours(f.recorded), typed: true });
   }
   private _renderField(f: Field) {
     const recorded = minutesOf(f.recorded);
@@ -142,7 +152,7 @@ export class WeekBooking extends FormElement {
         f.value,
         (value) => {
           this._typed = true;
-          this._update(f.week, { value });
+          this._update(f.week, { value, typed: true });
         },
         {
           aria: `Gebucht in der Woche ab ${formatDay(f.week)}`,

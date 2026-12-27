@@ -556,3 +556,56 @@ describe("the entries to make", () => {
     expect(t(line(el)).trim()).toMatch(/gearbeitet · alles gebucht$/);
   });
 });
+
+describe("the open booking form", () => {
+  const refreshed = async (
+    el: Panel,
+    hass: FakeHass,
+    week: WeekData,
+    booking: Booking,
+  ) => {
+    week.booking = booking;
+    hass.changed();
+    await settle(el);
+  };
+  const started = async (first: Booking) => {
+    const week = weekWith(first);
+    const made = await mount(week);
+    await press(made.el, "[data-action=book-week]");
+    return { ...made, week };
+  };
+  const at_ten = () => total({ recorded_h: 2, entries: ["Mo: zwei"] });
+  const later_on = () => total({ recorded_h: 6.5, entries: ["Mo: sechs"] });
+  const entry = (el: Panel) =>
+    t(q(el, `[data-booking="${THIS}"] [data-entries]`)).trim();
+
+  it("follows the recorded hours and entries", async () => {
+    const { el, hass, week } = await started(at_ten());
+    await refreshed(el, hass, week, later_on());
+    expect(t(q(el, take(THIS))).trim()).toBe("6:30 übernehmen");
+    expect(entry(el)).toBe("Mo: sechs");
+  });
+  it("keeps what was typed and what it is compared with", async () => {
+    const { el, hass, week } = await started(at_ten());
+    await typeInto(el, THIS, "3:00");
+    await refreshed(el, hass, week, total({ ...later_on(), booked_h: 5 }));
+    expect(field(el, THIS).value).toBe("3:00");
+    expect(entry(el)).toBe("Mo: sechs");
+    await press(el, "arbeitszeit-week-booking [data-action=save]");
+    expect(sent(hass)[0].weeks).toEqual([
+      { date: THIS, hours: "3:00", shown: null },
+    ]);
+  });
+  it("keeps a typed last week that was settled elsewhere", async () => {
+    const before = open_last();
+    const { el, hass, week } = await started(total({ before }));
+    await typeInto(el, LAST, "29:00");
+    await refreshed(el, hass, week, total());
+    expect(field(el, LAST).value).toBe("29:00");
+  });
+  it("shows a booking made elsewhere in a field nobody touched", async () => {
+    const { el, hass, week } = await started(at_ten());
+    await refreshed(el, hass, week, total({ ...later_on(), booked_h: 5 }));
+    expect(field(el, THIS).value).toBe("5:00");
+  });
+});

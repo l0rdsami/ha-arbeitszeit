@@ -452,6 +452,12 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
   .editor:has(arbeitszeit-confirm-call .conflict) > .actions {
     display: none;
   }
+  :is(main, .card):has([data-overlap], [data-long])
+    button.primary:not(.conflict button) {
+    background: var(--card-background-color, #fff);
+    border-color: var(--divider-color);
+    color: var(--primary-text-color);
+  }
   .whole {
     white-space: nowrap;
   }
@@ -754,7 +760,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       padding: 8px;
     }
   }
-`,pn=e=>e===null?null:Math.round(e*60),mn=e=>e===null?``:M(e),hn=e=>e===null?`keine Buchung`:M(e/60),gn=(e,t)=>({week:t.week_start,name:e,recorded:t.recorded_h,booked:t.booked_h,value:mn(t.booked_h),entries:t.entries});n(`arbeitszeit-week-booking`,class extends J{static properties={...J.properties,booking:{attribute:!1},_fields:{state:!0},_clashes:{state:!0}};_typed=!1;constructor(){super(),this._fields=[],this._clashes=[]}get dirty(){return this._typed}willUpdate(){let e=this._fields[0]?.week;if(e&&(this._typed||e===this.booking.week_start))return;let{before:t}=this.booking;this._fields=[gn(`Woche`,this.booking),...t?[gn(`Vorwoche`,t)]:[]]}_update(e,t){this._fields=this._fields.map(n=>n.week===e?{...n,...t}:n)}async _save(){let e=[];for(let t of this._fields){let n=t.value.trim();if(n===mn(t.booked))continue;let r=n===``?0:V(n);if(r===null||r<0||r>10080)return this._error=`${t.name}: „${n}“ ist keine gültige Stundenangabe (z. B. 28:15 oder 28,25, höchstens 168:00).`;e.push({date:t.week,hours:n,shown:pn(t.booked)})}if(!e.length)return this.emit(`az-done`,``);let t={};if(!await this.send(async()=>{t=await this.hass.callWS({type:`arbeitszeit/save_weeks`,weeks:e})}))return this.emit(`az-changed`);t.conflicts?.length?this._clashes=t.conflicts:this.emit(`az-done`,`Gespeichert`)}async _resolve(e,t){let n=e.stored===null?null:e.stored/60;this._update(e.date,t?{booked:n}:{booked:n,value:mn(n)}),this._clashes=this._clashes.filter(t=>t!==e),t?this._clashes.length||await this._save():this.emit(`az-changed`)}_renderClash(e){let t=this._fields.find(t=>t.week===e.date).value.trim(),n=t===``?null:V(t),r=hn(e.stored);return w`<div class="conflict" role="alert" data-conflict=${e.date}>
+`,pn=e=>e===null?null:Math.round(e*60),mn=e=>e===null?``:M(e),hn=e=>e===null?`keine Buchung`:M(e/60),gn=(e,t)=>({week:t.week_start,name:e,recorded:t.recorded_h,booked:t.booked_h,value:mn(t.booked_h),entries:t.entries});n(`arbeitszeit-week-booking`,class extends J{static properties={...J.properties,booking:{attribute:!1},_fields:{state:!0},_clashes:{state:!0}};_typed=!1;constructor(){super(),this._fields=[],this._clashes=[]}get dirty(){return this._typed}willUpdate(e){let t=this._fields[0]?.week,n=t&&t!==this.booking.week_start;if(!e.has(`booking`)||n&&this._typed)return;let{before:r}=this.booking,i=[gn(`Woche`,this.booking),...r?[gn(`Vorwoche`,r)]:[]].map(e=>{let t=this._fields.find(t=>t.week===e.week),{recorded:n,entries:r}=e;return t?.typed?{...t,recorded:n,entries:r}:e}),a=this._fields.filter(e=>e.typed&&!i.some(t=>t.week===e.week));this._fields=[...i,...a]}_update(e,t){this._fields=this._fields.map(n=>n.week===e?{...n,...t}:n)}async _save(){let e=[];for(let t of this._fields){let n=t.value.trim();if(n===mn(t.booked))continue;let r=n===``?0:V(n);if(r===null||r<0||r>10080)return this._error=`${t.name}: „${n}“ ist keine gültige Stundenangabe (z. B. 28:15 oder 28,25, höchstens 168:00).`;e.push({date:t.week,hours:n,shown:pn(t.booked)})}if(!e.length)return this.emit(`az-done`,``);let t={};if(!await this.send(async()=>{t=await this.hass.callWS({type:`arbeitszeit/save_weeks`,weeks:e})}))return this.emit(`az-changed`);t.conflicts?.length?this._clashes=t.conflicts:this.emit(`az-done`,`Gespeichert`)}async _resolve(e,t){let n=e.stored===null?null:e.stored/60;this._update(e.date,t?{booked:n}:{booked:n,value:mn(n)}),this._clashes=this._clashes.filter(t=>t!==e),t?this._clashes.length||await this._save():this.emit(`az-changed`)}_renderClash(e){let t=this._fields.find(t=>t.week===e.date).value.trim(),n=t===``?null:V(t),r=hn(e.stored);return w`<div class="conflict" role="alert" data-conflict=${e.date}>
       <p>
         Die Buchung der Woche ab ${P(e.date)} wurde inzwischen auf
         ${r} geändert.
@@ -763,14 +769,14 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
         ${G(`keep-mine`,`Meinen Wert speichern (${hn(n)})`,()=>this._resolve(e,!0),`primary`)}
         ${G(`take-stored`,`${r} übernehmen`,()=>this._resolve(e,!1))}
       </div>
-    </div>`}_fill(e){this._typed=!0,this.dispatchEvent(new Event(`input`)),this._update(e.week,{value:M(e.recorded)})}_renderField(e){let t=pn(e.recorded);return w`<div class="line booking" data-booking=${e.week}>
+    </div>`}_fill(e){this._typed=!0,this.dispatchEvent(new Event(`input`)),this._update(e.week,{value:M(e.recorded),typed:!0})}_renderField(e){let t=pn(e.recorded);return w`<div class="line booking" data-booking=${e.week}>
       <span class="name">${e.name} ab ${P(e.week)}</span>
       <span class="meta"
         >erfasst
         ${M(e.recorded)}&nbsp;h${e.booked===null?E:` · gebucht ${M(e.booked)}\u00a0h (leer = entfernen)`}</span
       >
       ${t&&t!==pn(e.booked)?G(`take-recorded`,`${M(e.recorded)} übernehmen`,()=>this._fill(e)):E}
-      ${Tt(`hours-${e.week}`,`Gebucht`,e.value,t=>{this._typed=!0,this._update(e.week,{value:t})},{aria:`Gebucht in der Woche ab ${P(e.week)}`,placeholder:`z. B. 28:15`})}
+      ${Tt(`hours-${e.week}`,`Gebucht`,e.value,t=>{this._typed=!0,this._update(e.week,{value:t,typed:!0})},{aria:`Gebucht in der Woche ab ${P(e.week)}`,placeholder:`z. B. 28:15`})}
       ${kt(e.entries)}
     </div>`}render(){return w`<form
       class="editor"

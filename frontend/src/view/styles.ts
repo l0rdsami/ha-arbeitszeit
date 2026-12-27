@@ -51,6 +51,12 @@ export const viewStyles = css`
   .editor:has(arbeitszeit-confirm-call .conflict) > .actions {
     display: none;
   }
+  :is(main, .card):has([data-overlap], [data-long])
+    button.primary:not(.conflict button) {
+    background: var(--card-background-color, #fff);
+    border-color: var(--divider-color);
+    color: var(--primary-text-color);
+  }
   .whole {
     white-space: nowrap;
   }
