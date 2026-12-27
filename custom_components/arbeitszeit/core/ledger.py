@@ -1,5 +1,5 @@
 from collections import Counter, defaultdict
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from functools import wraps
 from typing import TYPE_CHECKING, Any
@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from .entries import TOLERANCE, Workday, balance_day, day_entries, joined
 from .model import AbsenceKind, BreakStatus, SessionKind
 from .schedule import month_span, target_minutes, week_start
-from .timeline import cut, length, utc
+from .timeline import cut, day_span, length, utc
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -114,7 +114,7 @@ class Ledger:
             first, last = self._einsatz_day(s.start), self.einsatz_date(s)
         return [first + i * _DAY for i in range(max((last - first).days, 0) + 1)]
 
-    def _at(self, day: date, at: time = time(0)) -> datetime:
+    def _at(self, day: date, at: time) -> datetime:
         return datetime.combine(day, at, tzinfo=self._tz).astimezone(UTC)
 
     def _span(self, s: Session) -> Span:
@@ -136,8 +136,8 @@ class Ledger:
     def _work(
         self, day: date, until: datetime | None = None
     ) -> tuple[timedelta, datetime | None, datetime | None, timedelta]:
-        midnight = self._at(day + _DAY)
-        window = self._at(day), min(midnight, until or midnight)
+        start, midnight = day_span(day, self._tz)
+        window = start, min(midnight, until or midnight)
         parts = [
             (s, part)
             for s in self._by_day.get((SessionKind.WORK, day), ())
@@ -317,8 +317,12 @@ class Ledger:
     @staticmethod
     def period(days: Iterable[DayFigures]) -> PeriodFigures:
         figures = list(days)
-        names = [f.name for f in fields(PeriodFigures)]
-        return PeriodFigures(*(_total(getattr(f, n) for f in figures) for n in names))
+        return PeriodFigures(
+            worked=_total(f.worked for f in figures),
+            credit=_total(f.credit for f in figures),
+            target=_total(f.target for f in figures),
+            estimated=_total(f.estimated for f in figures),
+        )
 
     def month(self, day: date, counted_from: date | None = None) -> PeriodFigures:
         first, last = month_span(day)
