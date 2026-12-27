@@ -1,7 +1,10 @@
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
 from ._detect import (
     at,
     exactly,
     monitors,
+    put,
     run_to,
     setup_detection,
     simulate_day,
@@ -112,3 +115,46 @@ async def test_the_amplifier_offsets_are_subtracted_from_the_power(
     await at(hass, freezer, "09:15", amp="on", amp_music="playing", presence="on")
     await run_to(hass, freezer, "09:30")
     assert len(stored(hass_storage)) == 1
+
+
+def counted(hass, signal):
+    seen = []
+    async_dispatcher_connect(hass, signal, lambda: seen.append(1))
+    return seen
+
+
+async def test_a_reading_does_not_keep_the_detection_busy_for_ever(
+    hass, hass_storage, freezer
+):
+    await setup_detection(hass, freezer, now="2026-12-07 08:00:00")
+    runs = counted(hass, "arbeitszeit_detection_updated")
+    for i in range(1, 11):
+        await run_to(hass, freezer, f"2026-12-07 08:01:{5 * i:02d}", step=5)
+        put(hass, power=f"{40 + i % 2}.0")
+    await hass.async_block_till_done()
+
+    await run_to(hass, freezer, "08:04", step=1)
+    runs.clear()
+    await run_to(hass, freezer, "08:14", step=1)
+
+    assert 10 <= len(runs) <= 11
+
+
+async def test_a_short_desk_dropout_recomputes_and_saves_nothing(
+    hass, hass_storage, freezer
+):
+    await setup_detection(hass, freezer, presence="on", power="160.0")
+    await run_to(hass, freezer, "08:10")
+    figures = counted(hass, "arbeitszeit_updated")
+    before = hass_storage["arbeitszeit.data"]
+
+    for second in range(5, 55, 10):
+        await run_to(hass, freezer, f"2026-12-07 08:10:{second:02d}", step=5)
+        put(hass, presence="off")
+        await hass.async_block_till_done()
+        await run_to(hass, freezer, f"2026-12-07 08:10:{second + 5:02d}", step=5)
+        put(hass, presence="on")
+        await hass.async_block_till_done()
+
+    assert figures == []
+    assert hass_storage["arbeitszeit.data"] is before

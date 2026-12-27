@@ -54,9 +54,9 @@ def test_unknown_presence_is_neither_away_nor_at_the_desk():
 
 def test_the_decision_is_due_one_minute_after_the_absence_began():
     ev = evaluate(read(30, False, since=10), CFG, CALIB)
-    assert ev.desk_due == T0 + timedelta(seconds=70)
-    assert evaluate(read(80, False, since=10), CFG, CALIB).desk_due is None
-    assert evaluate(read(30, True, since=10), CFG, CALIB).desk_due is None
+    assert ev.signals.desk_due == T0 + timedelta(seconds=70)
+    assert evaluate(read(80, False, since=10), CFG, CALIB).signals.desk_due is None
+    assert evaluate(read(30, True, since=10), CFG, CALIB).signals.desk_due is None
 
 
 def test_the_start_condition_survives_a_short_dropout():
