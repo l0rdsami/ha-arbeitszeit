@@ -1,5 +1,6 @@
 from datetime import date, datetime
 
+from .core.entries import Entry
 from .texts import ABSENCE_LABELS, WEEKDAYS
 
 DOT = " \N{MIDDLE DOT} "
@@ -26,6 +27,19 @@ def clock(value: float) -> str:
 
 def day_label(day: date) -> str:
     return f"{WEEKDAYS[day.weekday()]} {day:%d.%m.}"
+
+
+def entry_line(entry: Entry) -> str:
+    days = WEEKDAYS[entry.first.weekday()]
+    if entry.last != entry.first:
+        days += f"\N{EN DASH}{WEEKDAYS[entry.last.weekday()]}"
+    hours = f"{clock(entry.minutes / 60)} h"
+    if entry.kind == "full":
+        return f"{days}: Ganztägige Mobilarbeit ({hours})"
+    why = {"call": "bis zum Einsatz", "after": "nach dem Einsatz"}.get(
+        entry.kind, "Rest der Woche"
+    )
+    return f"{days}: Anteilige Mobilarbeit {hours} ({why})"
 
 
 def daily(data: dict, today: date) -> str:
@@ -70,25 +84,34 @@ def monthly(data: dict) -> str:
             f"ab {date.fromisoformat(w['week_start']):%d.%m.} {clock(w['open_h'])} h"
             for w in weeks
         )
-    if calls := data["open_calls"]:
-        text += "\nGutschrift offen: " + ", ".join(map(_call, calls))
+    for label, handed_in in (
+        ("Formular noch abzugeben", False),
+        ("Gutschrift offen", True),
+    ):
+        if calls := [
+            c for c in data["open_calls"] if bool(c.get("form_handed_in")) is handed_in
+        ]:
+            text += f"\n{label}: " + ", ".join(map(_call, calls))
     return text
 
 
-def _day(entry: dict) -> str:
-    name = WEEKDAYS[date.fromisoformat(entry["datum"]).weekday()]
-    home = " (Bürotag) HO" if entry["buerotag"] else ""
-    running = " (läuft)" if entry["laeuft"] else ""
-    return f"{name}{home} {clock(entry['erfasst_h'])}{running}"
+def _calls(days: list[str], one: str, many: str) -> list[str]:
+    if not days:
+        return []
+    named = ", ".join(day_label(date.fromisoformat(d)) for d in days)
+    return [f"{len(days)} {one if len(days) == 1 else many} ({named})"]
 
 
 def reminder(data: dict) -> str:
-    lines = [f"Diese Woche zu buchen: {clock(data['recorded_h'])} h"]
-    if data["days"]:
-        lines.append(DOT.join(_day(d) for d in data["days"]))
+    lines = []
+    if data["open_h"] > 0:
+        total = clock(data["recorded_h"])
+        lines.append(f"Diese Woche zu buchen: {total} h (Stand {data['stand']})")
+        lines += data["entries"]
+    lines += _calls(data["forms"], "Einsatz-Formular offen", "Einsatz-Formulare offen")
+    lines += _calls(data["credits"], "Gutschrift offen", "Gutschriften offen")
     if last := data["before"]:
-        open_h = last["recorded_h"] - (last["booked_h"] or 0)
-        lines.append(f"Vorwoche: noch {clock(open_h)} h")
+        lines.append(f"Vorwoche: noch {clock(last['open_h'])} h")
     return "\n".join(lines)
 
 

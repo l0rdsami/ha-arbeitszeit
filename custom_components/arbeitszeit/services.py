@@ -66,6 +66,8 @@ SERVICES: dict[str, dict] = {
         Opt("no_credit"): cv.boolean,
         Opt("employer_credit_hours"): cv.string,
         Opt("clear_employer_credit", default=False): cv.boolean,
+        Opt("form_handed_in"): cv.date,
+        Opt("clear_form_handed_in", default=False): cv.boolean,
     },
 }
 

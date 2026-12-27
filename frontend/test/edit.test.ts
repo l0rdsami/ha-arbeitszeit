@@ -121,10 +121,10 @@ describe("overnight sessions", () => {
       buildEditSession(night, { start: "23:15", end: "00:40", note: "" }),
     ).toEqual({ session_id: "abc", start: "2026-12-08 23:15:00" });
   });
-  it("leaves the stored day of a typed time alone", () => {
+  it("goes back to the start day for a time after the start", () => {
     expect(buildEditSession(night, { end: "23:50" })).toEqual({
       session_id: "abc",
-      end: "2026-12-09 23:50:00",
+      end: "2026-12-08 23:50:00",
     });
   });
   it("sends only the start when only the start was typed", () => {

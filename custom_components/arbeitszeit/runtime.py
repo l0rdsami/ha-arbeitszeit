@@ -39,6 +39,7 @@ from .engine import Engine, detection_signature, engine_wanted
 from .export import async_export
 from .holidays import async_fetch_year
 from .notifier import spawn_send
+from .report_texts import entry_line
 from .texts import WEEKDAYS, fill, translations
 
 if TYPE_CHECKING:
@@ -404,13 +405,13 @@ class Runtime:
                 "week_start": start.isoformat(),
                 "recorded_h": hours(recorded),
                 "booked_h": hours(booked),
+                "open_h": hours(ledger.left(start)),
+                "entries": [entry_line(e) for e in ledger.shown_entries(start)],
             }
 
         previous = monday - timedelta(days=7)
         last = week(previous)
-        open_ = previous >= week_start(ledger.start_date) and round(
-            last["recorded_h"] * 60
-        ) > round((last["booked_h"] or 0) * 60)
+        open_ = previous >= week_start(ledger.start_date) and last["open_h"] > 0
         return {**week(monday), "before": last if open_ else None}
 
     def week_view(self, any_day: date) -> dict[str, Any]:
@@ -428,6 +429,7 @@ class Runtime:
                 "target_h": hours(fig.target),
                 "worked_h": hours(fig.worked),
                 "einsatz_credit_h": hours(fig.credit),
+                "einsatz_estimated_h": hours(fig.estimated),
                 "absence": absences.get(fig.day),
                 "absence_range": self._absence_range(fig.day),
                 "holiday": names.get(fig.day),
@@ -475,8 +477,14 @@ class Runtime:
 
     @staticmethod
     def _total(ledger: Ledger) -> dict[str, Any]:
-        booked, worked, short = ledger.totals()
+        weeks = ledger.counted_weeks()
+        booked, worked, short = ledger.totals(weeks)
         return {
+            "until": (max(weeks) + timedelta(days=6)).isoformat() if weeks else None,
+            "over_weeks": [
+                {"week_start": monday.isoformat(), "over_h": hours(over)}
+                for monday, over in ledger.over(weeks)
+            ],
             "booked_h": hours(booked),
             "worked_h": hours(worked),
             "open_weeks": open_weeks(short),
@@ -512,6 +520,8 @@ class Runtime:
                 "start_time": self._clock(s.start),
                 "end_time": self._clock(s.end),
                 "estimate_h": hours(ledger.credited(s)),
+                "form_handed_in": s.form_handed_in and s.form_handed_in.isoformat(),
+                "shown": self._stored_values(s),
             }
             for kind, s in sorted(asked, key=lambda item: item[1].start)
         ]
@@ -561,6 +571,7 @@ class Runtime:
             "alarm_unanswered": self._alarm_unanswered(s),
             "no_credit": s.no_credit,
             "employer_minutes": s.employer_credit_minutes,
+            "form_handed_in": s.form_handed_in and s.form_handed_in.isoformat(),
             "credit_date": credit and credit.isoformat(),
             "open": s.id in asked,
             "estimated": call and ledger.estimated(s),
@@ -804,6 +815,56 @@ class Runtime:
         await self._commit(sessions=[*self.data.sessions, session])
         return {"session_id": session.id}
 
+    async def _store_session(self, current: Session, edited: Session) -> None:
+        if self._tracker_runs(current):
+            mark = self.engine.checkpoint()
+            self.engine.edit_open(edited)
+            await self._persist(mark)
+        elif self._ends_with_alarm(current):
+            mark = self.engine.checkpoint()
+            self.engine.edit_call(edited)
+            await self._persist(mark)
+        else:
+            await self._commit(sessions=self._replaced(edited))
+
+    def overlaps(
+        self,
+        kind: SessionKind = SessionKind.WORK,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        session_id: str | None = None,
+        confirm: bool = False,
+    ) -> dict[str, Any]:
+        if session_id is None:
+            entered = Session("", kind, self._aware(start), self._aware(end))
+        else:
+            current = self._session(session_id)
+            entered = replace(
+                current,
+                start=self._aware(start) or current.start,
+                end=self._aware(end) or current.end,
+                confirmed=current.confirmed or confirm,
+            )
+        einsatz = entered.kind is SessionKind.EINSATZ
+        found = (
+            []
+            if einsatz and not entered.confirmed
+            else check.overlapping(
+                self.data.sessions, entered, session_id, dt_util.utcnow()
+            )
+        )
+        return {
+            "sessions": [
+                {
+                    "kind": s.kind.value,
+                    "date": self._day_of(s.start),
+                    "start_time": self._clock(s.start),
+                    "end_time": self._clock(s.end) if s.end else None,
+                }
+                for s in sorted(found, key=lambda s: s.start)
+            ]
+        }
+
     def _retimed(
         self,
         current: Session,
@@ -832,6 +893,8 @@ class Runtime:
         no_credit: bool | None = None,
         employer_credit_hours: str | None = None,
         clear_employer_credit: bool = False,
+        form_handed_in: date | None = None,
+        clear_form_handed_in: bool = False,
     ) -> Session:
         if current.kind is not SessionKind.EINSATZ:
             raise ValidationError("not_einsatz")
@@ -850,21 +913,17 @@ class Runtime:
                 check.check_credit_minutes(minutes, text)
                 changes["confirmed"] = True
                 changes.setdefault("no_credit", False)
+        if clear_form_handed_in and form_handed_in is not None:
+            raise ValidationError("form_handed_in_conflict")
+        if clear_form_handed_in:
+            changes["form_handed_in"] = None
+        elif form_handed_in is not None:
+            if form_handed_in > self.today:
+                raise ValidationError("in_future")
+            changes["form_handed_in"] = form_handed_in
         if not changes:
             raise ValidationError("nothing_to_change")
         return replace(current, **changes)
-
-    async def _store_session(self, current: Session, edited: Session) -> None:
-        if self._tracker_runs(current):
-            mark = self.engine.checkpoint()
-            self.engine.edit_open(edited)
-            await self._persist(mark)
-        elif self._ends_with_alarm(current):
-            mark = self.engine.checkpoint()
-            self.engine.edit_call(edited)
-            await self._persist(mark)
-        else:
-            await self._commit(sessions=self._replaced(edited))
 
     @staticmethod
     def _retimes(
@@ -963,6 +1022,7 @@ class Runtime:
             "note": s.note,
             "no_credit": s.no_credit,
             "employer_minutes": s.employer_credit_minutes,
+            "form_handed_in": s.form_handed_in and s.form_handed_in.isoformat(),
         }
 
     def _conflicts(self, s: Session, shown: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1248,6 +1308,8 @@ class Runtime:
         no_credit: bool | None = None,
         employer_credit_hours: str | None = None,
         clear_employer_credit: bool = False,
+        form_handed_in: date | None = None,
+        clear_form_handed_in: bool = False,
     ) -> dict[str, Any]:
         current = self._session(session_id)
         edited = self._recredited(
@@ -1255,6 +1317,8 @@ class Runtime:
             no_credit,
             employer_credit_hours,
             clear_employer_credit,
+            form_handed_in,
+            clear_form_handed_in,
         )
         await self._store_edit(current, edited, None)
         label = self.label_of(current.id)

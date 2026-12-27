@@ -66,7 +66,14 @@ export function chosenDays(session: SessionView, draft: Draft) {
     validTime(draft.end) &&
     read(draft.end, "") < read(draft.start, session.start_time);
   const following = before && (stored === undefined || stored === start);
-  const end = draft.endDay ?? (following ? start + 1 : (stored ?? start));
+  const back =
+    !before &&
+    draft.end !== undefined &&
+    validTime(draft.end) &&
+    stored === start + 1 &&
+    (session.end_time ?? "") < session.start_time;
+  const kept = back ? start : (stored ?? start);
+  const end = draft.endDay ?? (following ? start + 1 : kept);
   return { start, end, stored: stored ?? 0, before };
 }
 export function buildEditSession(

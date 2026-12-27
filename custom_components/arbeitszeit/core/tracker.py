@@ -174,6 +174,7 @@ class ConfirmEinsatz:
 @dataclass(frozen=True)
 class ClipWork:
     limit: datetime
+    alarm: datetime
 
 
 @dataclass(frozen=True)
@@ -243,9 +244,10 @@ def step(
     event: Event,
     config: TrackerConfig,
     new_id: Callable[[], str],
+    covered: Callable[[datetime], datetime] | None = None,
 ) -> StepResult:
     event = _utc_event(event)
-    run = _Run(snapshot, config, new_id)
+    run = _Run(snapshot, config, new_id, covered)
     if isinstance(event, TimerFired):
         run.on_timer_fired(event.name, event.at)
     else:
@@ -296,9 +298,13 @@ def _utc_event(event: Event) -> Event:
 
 class _Run:
     def __init__(
-        self, snap: TrackerSnapshot, cfg: TrackerConfig, new_id: Callable[[], str]
+        self,
+        snap: TrackerSnapshot,
+        cfg: TrackerConfig,
+        new_id: Callable[[], str],
+        covered: Callable[[datetime], datetime] | None = None,
     ) -> None:
-        self.cfg, self.new_id = cfg, new_id
+        self.cfg, self.new_id, self.covered = cfg, new_id, covered
         self.state = snap.state
         self.open_session_id = snap.open_session_id
         self.away_since = _utc(snap.away_since)
@@ -444,6 +450,8 @@ class _Run:
             self._call_expired(name.removeprefix(EINSATZ_EXPIRE_PREFIX))
 
     def _open_work(self, start: datetime, source: SessionSource) -> None:
+        if source is SessionSource.DETECTED and self.covered:
+            start = self.covered(start)
         sid = self.new_id()
         self.effects.append(OpenSession(sid, SessionKind.WORK, start, source))
         self.open_session_id = sid
@@ -905,6 +913,8 @@ class _Run:
         if self.has_session:
             end = min(cut, self.away_since or cut)
             start = self.open_session_start
+            if start is not None and cut <= start < alarm_at:
+                end = min(alarm_at, self.away_since or alarm_at)
             if start is not None and end <= start:
                 if self._kept_short() and cut > start:
                     limit = min(start + MIN_KEPT, cut)
@@ -914,7 +924,7 @@ class _Run:
             else:
                 limit = end
                 self._close_work(end, CloseReason.EINSATZ)
-        self.effects.append(ClipWork(limit))
+        self.effects.append(ClipWork(limit, alarm_at))
         self.emit(
             EventName.EINSATZ_STARTED, session_id=call.session_id, alarm_at=alarm_at
         )

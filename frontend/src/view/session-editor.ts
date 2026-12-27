@@ -29,7 +29,9 @@ import {
   hoursField,
   textField,
   timeField,
+  longTime,
 } from "./form";
+import "./confirm-call";
 import { DELETED } from "./labels";
 const alarmEnds = (s: SessionView) => s.ends_with_alarm && !s.alarm_unanswered;
 export class SessionEditor extends FormElement {
@@ -86,7 +88,36 @@ export class SessionEditor extends FormElement {
       ...(session.kind === "einsatz" && buildEinsatz(session, draft)),
     };
     if (!("session_id" in data)) return (this._error = "Nichts geändert.");
-    const shown = buildShown(this._opened ?? session, data, this._rebased);
+    const times = "start" in data || "end" in data;
+    const days = chosenDays(session, draft);
+    const now = new Date().toTimeString().slice(0, 5);
+    const long =
+      times && session.kind === "work"
+        ? longTime(
+            end === ""
+              ? duration(
+                  daysBetween(session.date, this.today) - days.start,
+                  start,
+                  now,
+                )
+              : duration(days.end - days.start, start, end),
+          )
+        : null;
+    const { session_id, start: from, end: to } = data as Record<string, string>;
+    const confirms = !session.confirmed && "employer_credit_hours" in data;
+    const query =
+      times || confirms
+        ? {
+            session_id,
+            start: from,
+            end: to,
+            ...(confirms && { confirm: true }),
+          }
+        : null;
+    return this.guard(long, query, () => this._store(data));
+  }
+  private async _store(data: Record<string, unknown>) {
+    const shown = buildShown(this._opened ?? this.session, data, this._rebased);
     const message = { type: "arbeitszeit/save_session", ...data, shown };
     let answer: { conflicts?: Conflict[] } | undefined;
     const saved = await this.send(async () => {
@@ -152,15 +183,6 @@ export class SessionEditor extends FormElement {
     if (await this.send(() => this.service("delete_session", data)))
       this.emit("az-done", DELETED);
     else await this.focusOn("[data-action=delete]");
-  }
-  private async _confirmCall() {
-    const message = {
-      type: "arbeitszeit/confirm_session",
-      session_id: this.session.id,
-    };
-    if (!(await this.send(() => this.hass!.callWS(message)))) return;
-    this.emit("az-changed", "Bestätigt");
-    await this.focusOn("[data-action=save]");
   }
   private async _setBreak(brk: BreakView, deduct: boolean) {
     const message = {
@@ -257,7 +279,15 @@ export class SessionEditor extends FormElement {
           ? nothing
           : html`<div class="line">
               <span class="warn">Unbestätigt: zählt noch nicht.</span>
-              ${button("confirm-einsatz", "Einsatz bestätigen", () => this._confirmCall())}
+              <arbeitszeit-confirm-call
+                .hass=${this.hass}
+                .session=${session.id}
+                label="Einsatz bestätigen"
+                @az-changed=${async (event: CustomEvent<string>) => {
+                  this.emit("az-changed", event.detail);
+                  await this.focusOn("[data-action=save]");
+                }}
+              ></arbeitszeit-confirm-call>
             </div>`
       }
       ${checkField("credit", "Als Arbeitszeit anrechnen", credit, (value) => this._set({ credit: value }))}
@@ -267,7 +297,7 @@ export class SessionEditor extends FormElement {
           "Stunden laut Arbeitgeber",
           this._draft.hours ?? employerText(session.employer_minutes),
           (value) => this._set({ hours: value }),
-          { placeholder: "0:45" },
+          { placeholder: "z. B. 1:30" },
         )}
       </div>
       ${credit ? this._renderCredit() : nothing}`;
@@ -316,8 +346,8 @@ export class SessionEditor extends FormElement {
       </div>
       ${session.kind === "einsatz" ? this._renderEinsatz() : nothing}
       ${this.showBreaks ? session.breaks.map((b) => this._renderBreak(b)) : nothing}
-      ${errorBox(this._error)} ${this._renderClashes()}
-      <div class="actions">
+      ${errorBox(this._error)} ${this.renderQuestion()} ${this._renderClashes()}
+      <div class="actions" ?hidden=${!!this._question}>
         <button type="submit" class="primary" data-action="save">
           Speichern
         </button>

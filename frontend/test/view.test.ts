@@ -9,6 +9,7 @@ import {
   fakeHass,
   input,
   openSession,
+  nextSave,
   press,
   q,
   qa,
@@ -134,7 +135,7 @@ describe("the day rows", () => {
     );
     const monday = t(q(el, '[data-day="2026-12-07"]'));
     expect(monday).toContain("Mo 7.");
-    expect(monday).toContain("6:00");
+    expect(monday).toContain("5:00 + 1:00 h Einsatz");
     expect(monday).not.toContain("−1:00");
     expect(t(q(el, '[data-day="2026-12-08"]'))).toContain("Urlaub");
     const today = t(q(el, '[data-day="2026-12-09"]'));
@@ -399,9 +400,14 @@ describe("entering something for a day", () => {
     kind.value = "krank";
     kind.dispatchEvent(new Event("change"));
     type(el, "until", "2026-12-11");
+    hass.callService.mockRejectedValueOnce({
+      translation_key: "absence_exists",
+      message: "Da ist schon etwas",
+    });
+    await press(el, "[data-action=save]");
     check(el, "force", true);
     await press(el, "[data-action=save]");
-    expect(calls(hass)).toEqual([
+    expect(calls(hass).slice(1)).toEqual([
       [
         "add_absence",
         {
@@ -554,6 +560,7 @@ describe("the day of a time", () => {
     await settle(el);
     expect(select(el, "end-day").value).toBe("1");
     await press(el, "[data-action=save]");
+    await press(el, "[data-action=save-long]");
     expect(saves(hass)).toEqual([
       { session_id: "s1", end: "2026-12-08 00:30:00" },
     ]);
@@ -1117,9 +1124,7 @@ describe("saving over a value changed meanwhile", () => {
   });
   it("names both values and saves nothing more when the stored one differs", async () => {
     const { el, hass } = await editing();
-    hass.callWS.mockImplementationOnce(async () =>
-      CONFLICT("end", "2026-12-07 15:00:00"),
-    );
+    nextSave(hass, () => CONFLICT("end", "2026-12-07 15:00:00"));
     type(el, "end", "14:50");
     await press(el, "[data-action=save]");
     expect(text(el)).toContain("Das Ende wurde inzwischen auf 15:00 geändert.");
@@ -1132,9 +1137,7 @@ describe("saving over a value changed meanwhile", () => {
   });
   it("saves my value against the stored one after choosing it", async () => {
     const { el, hass } = await editing();
-    hass.callWS.mockImplementationOnce(async () =>
-      CONFLICT("end", "2026-12-07 15:00:00"),
-    );
+    nextSave(hass, () => CONFLICT("end", "2026-12-07 15:00:00"));
     type(el, "end", "14:50");
     await press(el, "[data-action=save]");
     await press(el, "[data-action=keep-mine]");
@@ -1147,9 +1150,7 @@ describe("saving over a value changed meanwhile", () => {
   });
   it("drops my value and reloads after taking the stored one", async () => {
     const { el, hass } = await editing();
-    hass.callWS.mockImplementationOnce(async () =>
-      CONFLICT("end", "2026-12-07 15:00:00"),
-    );
+    nextSave(hass, () => CONFLICT("end", "2026-12-07 15:00:00"));
     type(el, "end", "14:50");
     await press(el, "[data-action=save]");
     const before = hass.callWS.mock.calls.length;
@@ -1161,9 +1162,7 @@ describe("saving over a value changed meanwhile", () => {
   });
   it("keeps my other changes when one field is taken from the store", async () => {
     const { el, hass } = await editing();
-    hass.callWS.mockImplementationOnce(async () =>
-      CONFLICT("end", "2026-12-07 15:00:00"),
-    );
+    nextSave(hass, () => CONFLICT("end", "2026-12-07 15:00:00"));
     type(el, "end", "14:50");
     type(el, "note", "Plan");
     await press(el, "[data-action=save]");
@@ -1181,7 +1180,7 @@ describe("saving over a value changed meanwhile", () => {
     ["note", "Neu", "Die Notiz wurde inzwischen auf „Neu“ geändert."],
   ])("words a changed %s", async (field, stored, sentence) => {
     const { el, hass } = await editing();
-    hass.callWS.mockImplementationOnce(async () => CONFLICT(field, stored));
+    nextSave(hass, () => CONFLICT(field, stored));
     type(el, field, field === "start" ? "08:15" : "Mein");
     await press(el, "[data-action=save]");
     expect(text(el)).toContain(sentence);
@@ -1221,7 +1220,7 @@ describe("saving over a value changed meanwhile", () => {
     el.shadowRoot!.activeElement as HTMLElement | null;
   async function twoClashes() {
     const ctx = await editing();
-    ctx.hass.callWS.mockImplementationOnce(async () => structuredClone(TWO));
+    nextSave(ctx.hass, () => structuredClone(TWO));
     type(ctx.el, "end", "14:50");
     type(ctx.el, "note", "Mein");
     await press(ctx.el, "[data-action=save]");
@@ -1267,7 +1266,7 @@ describe("saving over a value changed meanwhile", () => {
   it("puts focus on the save button after taking the stored value", async () => {
     const { el } = await editing();
     const { hass } = { hass: (el as unknown as { hass: FakeHass }).hass };
-    hass.callWS.mockImplementationOnce(async () => ({
+    nextSave(hass, () => ({
       conflicts: [{ field: "end", stored: "2026-12-07 15:00:00" }],
     }));
     type(el, "end", "14:50");
@@ -1282,7 +1281,7 @@ describe("saving over a value changed meanwhile", () => {
   });
   it("names the value that will be saved when the field changes again", async () => {
     const { el, hass } = await editing();
-    hass.callWS.mockImplementationOnce(async () => ({
+    nextSave(hass, () => ({
       conflicts: [{ field: "end", stored: "2026-12-07 15:00:00" }],
     }));
     type(el, "end", "14:50");
@@ -1308,7 +1307,7 @@ describe("the button of a cleared employer value", () => {
     });
     const { el, hass } = await mount(weekWith({ 1: { sessions: [einsatz] } }));
     await openSession(el, "2026-12-08", "e");
-    hass.callWS.mockImplementationOnce(async () => ({
+    nextSave(hass, () => ({
       conflicts: [{ field: "employer_minutes", stored: 60 }],
     }));
     type(el, "hours", "0:30");

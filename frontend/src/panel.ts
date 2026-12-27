@@ -1,10 +1,6 @@
+import "./view/confirm-call";
 import { css, html, nothing } from "lit";
-import {
-  formatDay,
-  hoursUnit,
-  weekdayShort,
-  weekdayIndex,
-} from "./logic/format";
+import { formatDay, weekdayShort, weekdayIndex } from "./logic/format";
 import { daysBetween } from "./logic/week";
 import type {
   EinsatzQuestion,
@@ -13,8 +9,9 @@ import type {
   Planned,
   WeekData,
 } from "./types";
-import { button, errorBox, hoursField } from "./view/form";
+import { button, errorBox } from "./view/form";
 import { ABSENCE } from "./view/labels";
+import "./view/open-calls";
 import "./view/status-bar";
 import { barStyles } from "./view/status-bar";
 import { ArbeitszeitView } from "./view/week-view";
@@ -23,19 +20,13 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     ...ArbeitszeitView.properties,
     narrow: { type: Boolean, reflect: true },
     _deleting: { state: true },
-    _credit: { state: true },
-    _allCalls: { state: true },
   };
   declare narrow: boolean;
   declare private _deleting?: string;
-  declare private _credit: Record<string, string>;
-  declare private _allCalls: boolean;
   protected readonly defaultTitle = "Arbeitszeit";
   constructor() {
     super();
     this.narrow = false;
-    this._credit = {};
-    this._allCalls = false;
     this._config = { type: "panel" };
   }
   protected body(): never {
@@ -98,23 +89,6 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       root.querySelector<HTMLElement>("[data-action=menu]");
     next?.focus();
   }
-  private _creditCall(q: EinsatzQuestion, data: Record<string, unknown>) {
-    return this._decide(q, async () => {
-      await this.hass!.callService("arbeitszeit", "edit_einsatz", {
-        session_id: q.session_id,
-        ...data,
-      });
-      delete this._credit[q.session_id];
-    });
-  }
-  private _confirmCall(q: EinsatzQuestion) {
-    return this._decide(q, () =>
-      this.hass!.callWS({
-        type: "arbeitszeit/confirm_session",
-        session_id: q.session_id,
-      }),
-    );
-  }
   private async _askDelete(id: string, asking: boolean) {
     this._deleting = asking ? id : undefined;
     await this.updateComplete;
@@ -128,52 +102,29 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
   private async _deleteCall(q: EinsatzQuestion) {
     this._deleting = undefined;
     await this._decide(q, () =>
-      this.hass!.callService("arbeitszeit", "delete_session", {
-        session_id: q.session_id,
-      }),
+      this.hass!.callService(
+        "arbeitszeit",
+        "delete_session",
+        { session_id: q.session_id },
+        undefined,
+        false,
+      ),
     );
-  }
-  private _renderOpenCall(q: EinsatzQuestion, today: string) {
-    const id = q.session_id;
-    const span = `${weekdayShort(weekdayIndex(q.date))} ${formatDay(q.date, today)} ${q.start_time}–${q.end_time}`;
-    const save = (e: Event) => {
-      e.preventDefault();
-      const hours = this._credit[id]?.trim();
-      if (hours) void this._creditCall(q, { employer_credit_hours: hours });
-    };
-    return html`<div class="line" data-einsatz-question=${id}>
-      <span
-        >Einsatz ${span} · Gutschrift offen
-        <span class="meta">geschätzt ${hoursUnit(q.estimate_h!)}</span></span
-      >
-      <form class="actions end" @submit=${save}>
-        ${hoursField(
-          `credit-${id}`,
-          "Stunden laut Arbeitgeber",
-          this._credit[id] ?? "",
-          (value) => (this._credit = { ...this._credit, [id]: value }),
-          { placeholder: "0:45", aria: `Gutschrift für ${span}` },
-        )}
-        <button
-          type="submit"
-          data-action="save-credit"
-          ?disabled=${!this._credit[id]?.trim()}
-        >
-          Speichern
-        </button>
-        ${button("credit-none", "Nicht angerechnet", () => this._creditCall(q, { no_credit: true }))}
-      </form>
-    </div>`;
   }
   private _renderEinsatzQuestion(q: EinsatzQuestion, week: WeekData) {
     const old = daysBetween(q.date, week.today) > 6;
     const date = old ? ` ${formatDay(q.date, week.today)}` : "";
     const span = `${weekdayShort(weekdayIndex(q.date))}${date} ${q.start_time}–${q.end_time}`;
-    if (q.kind === "open") return this._renderOpenCall(q, week.today);
     return html`<div class="line" data-einsatz-question=${q.session_id}>
       <span>Einsatz ${span} ist unbestätigt und zählt noch nicht.</span>
       <span class="actions end">
-        ${button("confirm-einsatz", "Bestätigen", () => this._confirmCall(q), "primary")}
+        <arbeitszeit-confirm-call
+          .hass=${this.hass}
+          .session=${q.session_id}
+          label="Bestätigen"
+          cls="primary"
+          @az-changed=${() => this._decide(q, async () => {})}
+        ></arbeitszeit-confirm-call>
         ${
           this._deleting === q.session_id
             ? html`${button("confirm-delete", "Wirklich löschen", () => this._deleteCall(q), "danger")}
@@ -189,27 +140,15 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     </div>`;
   }
   private _renderQuestions(week: WeekData) {
-    const calls = week.einsatz_questions.filter((q) => q.kind !== "credit_day");
+    const calls = week.einsatz_questions.filter(
+      (q) => q.kind === "unconfirmed",
+    );
     if (!week.pending_breaks.length && !week.question && !calls.length)
       return nothing;
-    const started = (q: EinsatzQuestion) => `${q.date} ${q.start_time}`;
-    const open = calls
-      .filter((q) => q.kind === "open")
-      .sort((a, b) => started(a).localeCompare(started(b)));
-    const shown = this._allCalls ? open : open.slice(0, 3);
     return html`<section class="box questions az">
       <h2>Offene Fragen</h2>
       ${week.question ? this._renderQuestion(week.question) : nothing}
-      ${[...calls.filter((q) => q.kind !== "open"), ...shown].map((q) =>
-        this._renderEinsatzQuestion(q, week),
-      )}
-      ${
-        shown.length < open.length
-          ? html`<div class="line">
-              ${button("all-calls", `alle ${open.length} Einsätze anzeigen`, () => (this._allCalls = true))}
-            </div>`
-          : nothing
-      }
+      ${calls.map((q) => this._renderEinsatzQuestion(q, week))}
       ${week.pending_breaks.map(
         (b) =>
           html`<div class="line" data-break=${b.id}>
@@ -266,6 +205,12 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
                   ></arbeitszeit-status-bar>
                 </section>
                 ${this._renderQuestions(week)}
+                <arbeitszeit-open-calls
+                  .hass=${this.hass}
+                  .calls=${week.einsatz_questions.filter((q) => q.kind === "open")}
+                  .today=${week.today}
+                  .reload=${() => this._load()}
+                ></arbeitszeit-open-calls>
                 <section class="box">${this.view(week)}</section>
                 ${this._renderPlanned(week)}`
             : this._error
@@ -319,7 +264,43 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
         margin-bottom: 12px;
         overflow: hidden;
       }
+      arbeitszeit-open-calls {
+        display: block;
+      }
+      .calls .fold,
+      .calls .head {
+        display: flex;
+        width: 100%;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        text-align: left;
+        border: 0;
+        background: none;
+        padding: 0 4px;
+      }
+      .calls .call {
+        border-top: 1px solid var(--divider-color);
+        padding: 4px 0;
+      }
+      .calls form {
+        padding: 4px;
+      }
+      arbeitszeit-confirm-call {
+        display: contents;
+      }
+      .questions .conflict {
+        flex-basis: 100%;
+      }
+      .calls .done {
+        flex-wrap: nowrap;
+      }
+      .calls .done .head {
+        flex: 1;
+        min-width: 0;
+      }
       .current,
+      .calls,
       .questions,
       .planned {
         padding: 12px;

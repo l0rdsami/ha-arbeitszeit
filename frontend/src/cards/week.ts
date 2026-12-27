@@ -1,7 +1,7 @@
 import { css, html, nothing } from "lit";
 import {
   formatDay,
-  einsatzPart,
+  einsatzLine,
   formatHours,
   hoursUnit,
   weekLabel,
@@ -35,14 +35,8 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
       </div>
     </div>`;
   }
-  private _sum({ worked_h, credit_h, target_h }: Figures) {
-    const sum = worked_h + credit_h;
-    return target_h
-      ? `${formatHours(sum)} von ${hoursUnit(target_h)}`
-      : hoursUnit(sum);
-  }
-  private _einsatz({ credit_h, estimated_h }: Figures) {
-    const part = einsatzPart(credit_h, estimated_h);
+  private _einsatz(figures: Figures) {
+    const part = einsatzLine(figures);
     return part
       ? html`<div class="meta" data-einsatz-part>${part}</div>`
       : nothing;
@@ -57,7 +51,7 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
     return this._link(html`
       <div class="head">
         <span>${weekLabel(week.week_start, week.week_end)}</span>
-        <span class="meta">${this._sum(week.totals)}</span>
+        <span class="meta">${hoursUnit(week.totals.worked_h)} gearbeitet</span>
       </div>
       ${this._einsatz(week.totals)}
       <div class="days">
@@ -68,18 +62,19 @@ export class ArbeitszeitWeekCard extends ArbeitszeitCard<WeekData> {
               data-day=${d.date}
             >
               ${this._bar(d, scale)}
-              <strong>${formatHours(credited(d))}</strong>
-              ${
-                einsatz && d.einsatz_credit_h > 0
-                  ? html`<small class="einsatz-text"
-                      >+${formatHours(d.einsatz_credit_h)} Einsatz</small
-                    >`
-                  : nothing
-              }
               <small
                 >${weekdayShort(weekdayIndex(d.date))}
                 ${formatDay(d.date)}</small
               >
+              <strong>${formatHours(d.worked_h)}</strong>
+              ${
+                einsatz && d.einsatz_credit_h > 0
+                  ? html`<small class="einsatz-text"
+                      >+${formatHours(d.einsatz_credit_h)}
+                      Einsatz${d.einsatz_estimated_h ? " geschätzt" : ""}</small
+                    >`
+                  : nothing
+              }
             </div>`,
         )}
       </div>

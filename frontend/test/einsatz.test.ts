@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../src/main";
 import type { Hass } from "../src/types";
 import {
@@ -18,6 +18,7 @@ import {
   text,
   type,
   type FakeHass,
+  nextSave,
 } from "./fixtures";
 
 type El = HTMLElement & {
@@ -47,6 +48,12 @@ const OPEN = {
   end_time: "00:05",
   estimate_h: 23 / 60,
 };
+async function opened(over: Record<string, unknown> = {}) {
+  const found = await panel({ einsatz_questions: [OPEN], ...over });
+  await press(found.el, "[data-action=calls]");
+  await press(found.el, "[data-call=n1] .head");
+  return found;
+}
 const short = (week_start: string, open_h: number) => ({ week_start, open_h });
 const total = (open_weeks: ReturnType<typeof short>[] = []) => ({
   booked_h: 120 + 10 / 60,
@@ -59,26 +66,24 @@ beforeEach(() => {
 
 describe("an open Einsatz", () => {
   it("is asked with its date and marked estimate", async () => {
-    const { el } = await panel({ einsatz_questions: [OPEN] });
+    const { el } = await opened();
     const line = t(q(el, "[data-einsatz-question=n1]"));
-    expect(line).toContain("Einsatz Mi 02.12. 23:33–00:05 · Gutschrift offen");
+    expect(line).toContain("Mi 02.12. 23:33–00:05 · Gutschrift offen");
     expect(line).toContain("geschätzt 0:23 h");
   });
 
   it.each(["0:45", "0"])("stores %s as the employer's hours", async (typed) => {
-    const { el, hass } = await panel({ einsatz_questions: [OPEN] });
+    const { el, hass } = await opened();
     type(el, "credit-n1", typed);
     await settle(el);
     await press(el, "[data-einsatz-question=n1] [data-action=save-credit]");
-    expect(hass.callService).toHaveBeenCalledExactlyOnceWith(
-      "arbeitszeit",
-      "edit_einsatz",
+    expect(saves(hass)).toEqual([
       { session_id: "n1", employer_credit_hours: typed },
-    );
+    ]);
   });
 
   it("stores nothing while the field is empty", async () => {
-    const { el, hass } = await panel({ einsatz_questions: [OPEN] });
+    const { el, hass } = await opened();
     const save = "[data-einsatz-question=n1] [data-action=save-credit]";
     expect((q(el, save) as HTMLButtonElement).disabled).toBe(true);
     type(el, "credit-n1", " ");
@@ -89,17 +94,13 @@ describe("an open Einsatz", () => {
   });
 
   it("can be answered with not credited", async () => {
-    const { el, hass } = await panel({ einsatz_questions: [OPEN] });
+    const { el, hass } = await opened();
     await press(el, "[data-einsatz-question=n1] [data-action=credit-none]");
-    expect(hass.callService).toHaveBeenCalledExactlyOnceWith(
-      "arbeitszeit",
-      "edit_einsatz",
-      { session_id: "n1", no_credit: true },
-    );
+    expect(saves(hass)).toEqual([{ session_id: "n1", no_credit: true }]);
   });
 
   it("keeps what was typed across a reload", async () => {
-    const { el, hass } = await panel({ einsatz_questions: [OPEN] });
+    const { el, hass } = await opened();
     type(el, "credit-n1", "0:4");
     hass.changed();
     await settle(el);
@@ -110,37 +111,17 @@ describe("an open Einsatz", () => {
     ["is forgotten once it is stored", false, ""],
     ["stays after a refusal", true, "0:45"],
   ])("what was typed %s", async (_name, refused, left) => {
-    const { el, hass } = await panel({ einsatz_questions: [OPEN] });
-    if (refused) hass.callService.mockRejectedValueOnce(new Error("Abgelehnt"));
+    const { el, hass } = await opened();
+    if (refused) nextSave(hass, () => Promise.reject(new Error("Abgelehnt")));
     type(el, "credit-n1", "0:45");
     await settle(el);
     await press(el, "[data-einsatz-question=n1] [data-action=save-credit]");
+    if (!refused) {
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000);
+      await press(el, "[data-call=n1] .head");
+      vi.restoreAllMocks();
+    }
     expect(input(el, "credit-n1").value).toBe(left);
-  });
-
-  it("folds more than three, the oldest first, and says how many", async () => {
-    const calls = ["10", "02", "08", "04", "06"].map((d) => ({
-      ...OPEN,
-      session_id: `n${d}`,
-      date: `2026-12-${d}`,
-    }));
-    const { el } = await panel({ einsatz_questions: calls });
-    const shown = () =>
-      qa(el, "[data-einsatz-question]").map((n) => n.dataset.einsatzQuestion);
-    expect(shown()).toEqual(["n02", "n04", "n06"]);
-    expect(t(q(el, "[data-action=all-calls]")).trim()).toBe(
-      "alle 5 Einsätze anzeigen",
-    );
-    await press(el, "[data-action=all-calls]");
-    expect(shown()).toEqual(["n02", "n04", "n06", "n08", "n10"]);
-  });
-
-  it("never folds an unconfirmed one away", async () => {
-    const calls = [1, 2, 3, 4].map((d) => ({ ...OPEN, session_id: `n${d}` }));
-    const late = { ...OPEN, kind: "unconfirmed", session_id: "u9" };
-    const { el } = await panel({ einsatz_questions: [...calls, late] });
-    expect(q(el, "[data-einsatz-question=u9]")).not.toBeNull();
-    expect(q(el, "[data-einsatz-question=n4]")).toBeNull();
   });
 
   it.each([
@@ -274,22 +255,21 @@ describe("the week against its target", () => {
   });
 
   it.each([
-    [1.5, "davon Einsatz 1:30 h (geschätzt)"],
-    [0, "davon Einsatz 1:30 h"],
+    [1.5, "Mit Einsatz 31:40 von 35:00 h · davon 1:30 h geschätzt"],
+    [0, "Mit Einsatz 31:40 von 35:00 h"],
   ])("names the Einsatz part, estimated %s", async (estimated_h, words) => {
     const { el } = await panel(totals({ estimated_h }));
-    expect(t(q(el, ".totals"))).toContain("31:40 von 35:00 h");
     expect(t(q(el, "[data-einsatz-part]")).trim()).toBe(words);
   });
 
   it("says nothing about Einsatz when there is none", async () => {
     const { el } = await panel(totals({ credit_h: 0 }));
-    expect(q(el, "[data-einsatz-part]")).toBeNull();
+    expect(t(q(el, "[data-einsatz-part]")).trim()).toBe("von 35:00 h Soll");
   });
 
   it("shows only the hours without a target", async () => {
     const { el } = await panel(totals({ target_h: 0 }));
-    expect(t(q(el, ".totals"))).toContain("31:40 h");
+    expect(t(q(el, "[data-einsatz-part]"))).toContain("31:40 h");
     expect(t(q(el, ".totals"))).not.toContain("von 0:00");
   });
 
@@ -303,7 +283,7 @@ describe("the week against its target", () => {
         "arbeitszeit/week": { ...WEEK, totals: week },
       });
       const el = await mount(tag, hass);
-      expect(text(el)).toContain("davon Einsatz 1:00 h (geschätzt)");
+      expect(text(el)).toContain("Mit Einsatz 3:00 h · davon 1:00 h geschätzt");
       expect(text(el)).not.toContain("von 0:00");
     },
   );

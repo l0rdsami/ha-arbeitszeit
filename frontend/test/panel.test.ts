@@ -63,7 +63,7 @@ describe("the panel", () => {
     expect(hass.callWS).toHaveBeenCalledWith({ type: "arbeitszeit/week" });
     const shown = text(el);
     expect(shown).toContain("7.–13. Dezember");
-    expect(shown).toContain("7:30");
+    expect(shown).toContain("8:15 h gearbeitet");
     expect(shown).toContain("von 35:00 h");
     expect(shown).not.toContain("Saldo");
   });
@@ -111,6 +111,8 @@ describe("the panel", () => {
       "arbeitszeit",
       "delete_session",
       { session_id: "s1" },
+      undefined,
+      false,
     );
   });
   it("answers a break question over the websocket", async () => {

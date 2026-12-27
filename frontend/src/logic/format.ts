@@ -1,3 +1,4 @@
+import type { Figures } from "../types";
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const WEEKDAY_NAMES = [
   "Montag",
@@ -52,10 +53,17 @@ function isoWeek(iso: string): number {
 export function weekLabel(start: string, end: string): string {
   return `KW ${isoWeek(start)} · ${formatDay(start)}–${formatDay(end)}${end.slice(0, 4)}`;
 }
-export function einsatzPart(credit: number, estimated?: number): string {
-  if (!credit) return "";
-  const mark = estimated ? " (geschätzt)" : "";
-  return `davon Einsatz ${hoursUnit(credit)}${mark}`;
+export function einsatzLine(figures: Figures): string {
+  const { worked_h, credit_h, estimated_h, target_h } = figures;
+  if (!credit_h) return target_h ? `von ${hoursUnit(target_h)} Soll` : "";
+  const sum = worked_h + credit_h;
+  const all = target_h
+    ? `${formatHours(sum)} von ${hoursUnit(target_h)}`
+    : hoursUnit(sum);
+  const guess = estimated_h
+    ? ` · davon ${hoursUnit(estimated_h)} geschätzt`
+    : "";
+  return `Mit Einsatz ${all}${guess}`;
 }
 export function weekdayIndex(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);

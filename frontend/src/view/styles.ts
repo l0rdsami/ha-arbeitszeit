@@ -48,6 +48,21 @@ export const viewStyles = css`
     align-items: center;
     gap: 8px;
   }
+  .editor:has(arbeitszeit-confirm-call .conflict) > .actions {
+    display: none;
+  }
+  :is(main, .card):has([data-overlap], [data-long])
+    button.primary:not(.conflict button) {
+    background: var(--card-background-color, #fff);
+    border-color: var(--divider-color);
+    color: var(--primary-text-color);
+  }
+  .whole {
+    white-space: nowrap;
+  }
+  .az .actions[hidden] {
+    display: none;
+  }
   .weeknav {
     padding: 4px 12px 12px;
   }
@@ -72,7 +87,7 @@ export const viewStyles = css`
   .axis,
   .az .day {
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr) 92px;
+    grid-template-columns: 64px minmax(0, 1fr) 100px;
     column-gap: 12px;
     align-items: center;
     padding-left: 12px;
@@ -152,6 +167,11 @@ export const viewStyles = css`
   .figures strong {
     font-weight: 500;
   }
+  .figures .extra {
+    display: block;
+    font-size: 12px;
+    line-height: 1.3;
+  }
   .notes {
     grid-column: 2 / -1;
     font-size: 12px;
@@ -227,6 +247,11 @@ export const viewStyles = css`
   }
   .booked {
     margin: -4px 12px 8px;
+  }
+  .entries {
+    flex-basis: 100%;
+    margin: 4px 0;
+    padding-left: 18px;
   }
   .az .short button {
     display: flex;

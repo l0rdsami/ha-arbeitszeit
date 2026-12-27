@@ -187,6 +187,21 @@ export function fakeHass(
     subscribeMessage,
   } as unknown as FakeHass;
 }
+const queued = new WeakMap<FakeHass, (() => unknown)[]>();
+export function nextSave(hass: FakeHass, answer: () => unknown) {
+  const known = queued.get(hass);
+  if (known) return void known.push(answer);
+  const queue = [answer];
+  queued.set(hass, queue);
+  const rest = hass.callWS.getMockImplementation() as (
+    msg: Record<string, unknown>,
+  ) => Promise<unknown>;
+  hass.callWS.mockImplementation(async (msg: Record<string, unknown>) =>
+    msg.type === "arbeitszeit/save_session" && queue.length
+      ? queue.shift()!()
+      : rest(msg),
+  );
+}
 export async function settle(el: { updateComplete: Promise<boolean> }) {
   for (let i = 0; i < 5; i++) {
     await new Promise((r) => setTimeout(r, 0));

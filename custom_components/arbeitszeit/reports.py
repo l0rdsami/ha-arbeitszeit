@@ -105,14 +105,9 @@ class Reporter:
         if (day := self._daily_day(now, sent, ledger)) is not None:
             found.append(("daily", day, "arbeitszeit_report", self._daily(day, ledger)))
         if (week := self._reminder_week(now, sent, ledger)) is not None:
-            found.append(
-                (
-                    "reminder",
-                    week,
-                    "arbeitszeit_booking_reminder",
-                    self._reminder(week, ledger),
-                )
-            )
+            data = self._reminder(week, ledger)
+            if data["open_h"] > 0 or data["before"] or data["forms"] or data["credits"]:
+                found.append(("reminder", week, "arbeitszeit_booking_reminder", data))
         month = _month(_last_month(now.date()))
         if now.day == 1 and now.time() >= MONTHLY_AT and sent.monthly != month:
             found.append(
@@ -158,16 +153,10 @@ class Reporter:
         at = self._time(OPT_REMINDER_TIME, DEFAULT_REMINDER_TIME)
         if sent.reminder == key or today.weekday() >= WORKDAYS or now.time() < at:
             return None
-        monday = week_start(today)
-        working = [
-            d
-            for d in (monday + timedelta(days=i) for i in range(WORKDAYS))
-            if ledger.day(d).target
-        ]
-        if not working:
+        day = ledger.booking_day(week_start(today))
+        if day is None:
             return None
-        last = working[-1]
-        if today == last or (today.weekday() == WORKDAYS - 1 and last < today):
+        if today == day or (today.weekday() == WORKDAYS - 1 and day < today):
             return key
         return None
 
@@ -199,6 +188,7 @@ class Reporter:
                     "date": ledger.einsatz_date(c).isoformat(),
                     "start": c.start.astimezone(self.runtime.tz).isoformat(),
                     "end": c.end.astimezone(self.runtime.tz).isoformat(),
+                    "form_handed_in": c.form_handed_in and c.form_handed_in.isoformat(),
                 }
                 for c in sorted(ledger.open_calls(), key=lambda c: c.start)
                 if _month(ledger.einsatz_date(c)) == _month(first)
@@ -209,8 +199,20 @@ class Reporter:
         running = self.runtime.open_work() is not None
         days = ledger.week_days(ledger.today)
         total = ledger.period(days)
+        calls = sorted(ledger.open_calls(), key=lambda c: c.start)
+        forms, credits_ = (
+            [
+                c.start.astimezone(self.runtime.tz).date().isoformat()
+                for c in calls
+                if bool(c.form_handed_in) is handed_in
+            ]
+            for handed_in in (False, True)
+        )
         return {
             "week": week,
+            "stand": dt_util.now().strftime("%H:%M"),
+            "forms": forms,
+            "credits": credits_,
             "days": [
                 {
                     "datum": f.day.isoformat(),

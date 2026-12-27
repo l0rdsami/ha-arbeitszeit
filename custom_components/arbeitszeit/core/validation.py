@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 _CLOCK = re.compile(r"([+-])?(\d+):(\d{2})")
 _DECIMAL = re.compile(r"([+-])?(?:(\d+)(?:[.,](\d+))?|[.,](\d+))")
 _FOREVER = datetime.max.replace(tzinfo=UTC)
+_MINUTE = timedelta(minutes=1)
 
 
 class ValidationError(Exception):
@@ -174,3 +175,28 @@ def _has_session(
 
 def _dates(days: Iterable[date]) -> str:
     return ", ".join(d.strftime("%d.%m.%Y") for d in days)
+
+
+def overlapping(
+    sessions: Iterable[Session],
+    entered: Session,
+    ignore_id: str | None,
+    now: datetime,
+) -> list[Session]:
+    other = (
+        SessionKind.EINSATZ if entered.kind is SessionKind.WORK else SessionKind.WORK
+    )
+
+    def span(s: Session) -> timedelta:
+        start = max(entered.start.astimezone(UTC), s.start.astimezone(UTC))
+        end = min((x.end or now).astimezone(UTC) for x in (entered, s))
+        return end - start
+
+    return [
+        s
+        for s in sessions
+        if s.kind is other
+        and s.id != ignore_id
+        and (s.kind is SessionKind.WORK or s.confirmed)
+        and span(s) >= _MINUTE
+    ]

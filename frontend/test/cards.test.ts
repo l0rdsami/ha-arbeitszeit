@@ -247,6 +247,8 @@ describe("arbeitszeit-sessions", () => {
       "arbeitszeit",
       "delete_session",
       { session_id: "s2" },
+      undefined,
+      false,
     );
     expect(hass.callWS.mock.calls.length).toBeGreaterThan(before);
   });
@@ -375,7 +377,7 @@ describe("service errors in German", () => {
         "arbeitszeit",
       );
       await openSession(el, "2026-12-07", "s1");
-      type(el, "end", "07:00");
+      type(el, "end", "13:00");
       click(el, "[data-action=save]");
       await settle(el);
       expect(t(q(el, "[data-error]"))).toContain(shown);

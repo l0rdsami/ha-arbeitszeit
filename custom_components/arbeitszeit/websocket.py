@@ -12,7 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL_UPDATED
-from .core.model import BreakStatus
+from .core.model import BreakStatus, SessionKind
 from .core.tracker import ANSWERS, ActionKind
 from .engine import signal_values
 from .export import PERIODS, SIGNED_FOR, URL
@@ -85,6 +85,23 @@ async def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     day: date = msg.get("week_start") or runtime.today
     day += timedelta(weeks=msg.get("week_offset", 0))
     return {**runtime.week_view(day), **_state(runtime)}
+
+
+@_command(
+    {
+        vol.Required("type"): "arbeitszeit/overlaps",
+        vol.Exclusive("kind", "entry"): vol.Coerce(SessionKind),
+        vol.Exclusive("session_id", "entry"): cv.string,
+        vol.Optional("start"): cv.datetime,
+        vol.Optional("end"): cv.datetime,
+        vol.Optional("confirm"): cv.boolean,
+    }
+)
+async def ws_overlaps(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+    fields = {k: v for k, v in msg.items() if k not in ("id", "type")}
+    if not {"start", "session_id"} & fields.keys():
+        return ("invalid_format", "start oder session_id fehlt.")
+    return runtime.overlaps(**fields)
 
 
 @_command(
@@ -166,12 +183,15 @@ async def ws_set_break(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict
         vol.Optional("no_credit"): cv.boolean,
         vol.Optional("employer_credit_hours"): cv.string,
         vol.Optional("clear_employer_credit"): cv.boolean,
+        vol.Optional("form_handed_in"): cv.date,
+        vol.Optional("clear_form_handed_in"): cv.boolean,
         vol.Optional("shown"): {
             vol.Optional("start"): str,
             vol.Optional("end"): str,
             vol.Optional("note"): str,
             vol.Optional("no_credit"): bool,
             vol.Optional("employer_minutes"): vol.Any(None, _whole),
+            vol.Optional("form_handed_in"): vol.Any(None, str),
         },
     }
 )
@@ -281,6 +301,7 @@ async def ws_detection(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
 def async_register_commands(hass: HomeAssistant) -> None:
     for command in (
         ws_week,
+        ws_overlaps,
         ws_start_stop,
         ws_answer_break,
         ws_answer_question,

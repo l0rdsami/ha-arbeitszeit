@@ -342,16 +342,18 @@ async def test_the_reminder_names_the_total_the_days_and_last_week(
 
     lines = sent["message"].splitlines()
     assert lines[:3] == [
-        "Diese Woche zu buchen: 13:00 h",
-        "Mo 7:00 \u00b7 Di 6:00",
-        "Vorwoche: noch 3:25 h",
+        "Diese Woche zu buchen: 13:00 h (Stand 10:00)",
+        "Mo: Ganztägige Mobilarbeit (7:00 h)",
+        "Fr: Anteilige Mobilarbeit 6:00 h (Rest der Woche)",
     ]
-    assert len(lines) == 3
+    assert lines[3:] == ["Vorwoche: noch 3:25 h"]
     assert [a["title"] for a in sent["data"]["actions"]] == [
         "Woche gebucht",
         "Öffnen",
     ]
     assert button(sent, "Öffnen")["uri"] == "/arbeitszeit?book=1"
+    tapped = sent["data"]
+    assert (tapped["clickAction"], tapped["url"]) == ("/arbeitszeit?book=1",) * 2
 
 
 async def test_the_reminder_leaves_last_week_out_when_it_is_booked(
@@ -362,7 +364,7 @@ async def test_the_reminder_leaves_last_week_out_when_it_is_booked(
     assert "Vorwoche" not in sent["message"]
 
 
-async def test_week_booked_stores_what_the_message_showed_for_both_weeks(
+async def test_week_booked_stores_the_hours_at_the_tap_for_both_weeks(
     hass, hass_storage, freezer
 ):
     phone, sent = await remind(hass, freezer, hass_storage)
@@ -371,10 +373,50 @@ async def test_week_booked_stores_what_the_message_showed_for_both_weeks(
 
     await tap(hass, button(sent, "Woche gebucht")["action"])
 
-    assert totals(hass_storage) == {LAST_MON: 420, MON: 780}
+    assert totals(hass_storage) == {LAST_MON: 480, MON: 840}
     (cleared,) = phone
     assert cleared.data["message"] == "clear_notification"
     assert cleared.data["data"]["tag"] == sent["data"]["tag"]
+
+
+async def test_a_message_sent_before_the_update_stores_the_hours_at_the_tap(
+    hass, hass_storage, freezer
+):
+    await remind(hass, freezer, hass_storage)
+    await work(hass, THU, "08:00", "09:00")
+
+    await tap(hass, f"ARBEITSZEIT_WEEK_{MON}/600/")
+
+    assert totals(hass_storage)[MON] == 840
+
+
+async def test_a_booked_week_with_an_open_form_is_reported_without_booking(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await setup(hass, freezer, f"{WED} 17:00", options=ON)
+    await call(
+        hass, "add_session", date=WED, start="08:00", end="09:00", kind="einsatz"
+    )
+    phone.clear()
+
+    await move_to(hass, freezer, f"{FRI} 10:00")
+
+    (sent,) = phone
+    assert sent.data["message"] == "1 Einsatz-Formular offen (Mi 09.12.)"
+    assert [a["title"] for a in sent.data["data"]["actions"]] == ["Öffnen"]
+
+
+async def test_nothing_to_book_and_nothing_open_sends_nothing(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    await setup(hass, freezer, f"{WED} 17:00", options=ON)
+    phone.clear()
+
+    await move_to(hass, freezer, f"{FRI} 10:00")
+
+    assert phone == []
 
 
 async def test_week_booked_leaves_a_booked_last_week_alone(hass, hass_storage, freezer):
@@ -423,6 +465,55 @@ async def test_a_total_stored_or_changed_meanwhile_is_kept_and_named(
     assert answer.data["message"] == f"Nicht übernommen: {said}"
     assert answer.data["data"]["tag"] == sent["data"]["tag"]
     assert [a["title"] for a in answer.data["data"]["actions"]] == ["Öffnen"]
+
+
+async def test_an_empty_reminder_comes_later_that_day_once_there_is_something(
+    hass, hass_storage, freezer
+):
+    seen = async_capture_events(hass, "arbeitszeit_booking_reminder")
+    phone = phone_of(hass)
+    await setup(hass, freezer, f"{WED} 17:00", options=ON)
+    await move_to(hass, freezer, f"{FRI} 10:00")
+    assert seen == []
+    phone.clear()
+
+    await move_to(hass, freezer, f"{FRI} 12:00")
+    await work(hass, FRI, "08:00", "11:00")
+    await move_to(hass, freezer, f"{FRI} 13:00")
+    await work(hass, FRI, "11:00", "12:00")
+
+    assert len(seen) == 1
+    assert [c.data["message"].split(":")[0] for c in phone] == ["Diese Woche zu buchen"]
+
+
+@pytest.mark.parametrize("meanwhile", [None, "1:00"])
+async def test_an_older_reminder_leaves_the_newer_one_alone(
+    hass, hass_storage, freezer, meanwhile
+):
+    phone, old = await remind(hass, freezer, hass_storage)
+    await move_to(hass, freezer, "2026-12-16 10:00")
+    await work(hass, "2026-12-16", "08:00", "09:00")
+    await move_to(hass, freezer, "2026-12-18 10:00")
+    assert [c.data["data"]["tag"] for c in phone] == [old["data"]["tag"]]
+    phone.clear()
+    if meanwhile:
+        await book(hass, MON, meanwhile)
+
+    await tap(hass, button(old, "Woche gebucht")["action"])
+
+    assert all(c.data["data"]["tag"] != old["data"]["tag"] for c in phone)
+    assert len(phone) == (1 if meanwhile else 0)
+
+
+async def test_a_damaged_week_action_is_refused(hass, hass_storage, freezer):
+    phone, _sent = await remind(hass, freezer, hass_storage)
+    before = totals(hass_storage)
+
+    await tap(hass, "ARBEITSZEIT_WEEK_kaputt")
+
+    assert totals(hass_storage) == before
+    (refused,) = phone
+    assert refused.data["message"].startswith("Nicht übernommen:")
 
 
 async def test_done_from_an_older_message_only_clears_it(hass, hass_storage, freezer):

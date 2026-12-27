@@ -318,15 +318,13 @@ async def carried_on_tuesday(hass, hass_ws_client, freezer, worked_until, option
     return result, [c["hours"] for c in result["days"][1]["carried"]]
 
 
-@pytest.mark.parametrize(
-    ("worked_until", "credited"), [("14:45", [0.25]), ("15:00", [])]
-)
-async def test_only_the_credited_part_of_a_call_is_carried(
-    hass, hass_ws_client, freezer, worked_until, credited
+@pytest.mark.parametrize("worked_until", ["14:45", "15:00"])
+async def test_work_after_a_call_of_the_evening_before_takes_nothing_of_it(
+    hass, hass_ws_client, freezer, worked_until
 ):
     _, hours = await carried_on_tuesday(hass, hass_ws_client, freezer, worked_until)
 
-    assert hours == credited
+    assert hours == [0.5]
 
 
 async def test_nothing_is_carried_while_crediting_is_off(hass, hass_ws_client, freezer):

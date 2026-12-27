@@ -453,10 +453,22 @@ class Engine:
         self, event: tracker.Event, at: datetime, hold: bool = False
     ) -> tuple[tracker.Effect, ...]:
         result = tracker.step(
-            self.snapshot, event, self.tracker_cfg, lambda: uuid.uuid4().hex
+            self.snapshot,
+            event,
+            self.tracker_cfg,
+            lambda: uuid.uuid4().hex,
+            self._covered,
         )
         self._apply(result, at, hold)
         return result.effects
+
+    def _covered(self, start: datetime) -> datetime:
+        ends = [
+            s.end
+            for s in self.data.sessions
+            if s.kind is SessionKind.WORK and s.end and s.end > start
+        ]
+        return max([start, *ends])
 
     def manual_start(self, start: datetime) -> str | None:
         effects = self._action(tracker.ActionKind.MANUAL_START, moment=start)
@@ -679,7 +691,7 @@ class Engine:
                         effect.session_id, lambda s: replace(s, confirmed=True)
                     )
                 case tracker.ClipWork():
-                    dropped |= self._clip_work(effect.limit)
+                    dropped |= self._clip_work(effect.limit, effect.alarm)
                     changed = True
                 case tracker.CloseSession():
                     end = effect.end
@@ -733,24 +745,29 @@ class Engine:
         if changed or snapshot != previous:
             self.runtime.refresh()
 
-    def _clip_work(self, limit: datetime) -> set[str]:
+    def _clip_work(self, limit: datetime, alarm: datetime) -> set[str]:
         kept: list[Session] = []
         dropped: set[str] = set()
         for s in self.data.sessions:
             if s.kind is not SessionKind.WORK or s.end is None:
                 kept.append(s)
                 continue
-            alive = [b for b in s.breaks if b.start < limit]
-            dropped.update(b.id for b in s.breaks if b.start >= limit)
-            if s.start >= limit:
-                continue
-            kept.append(
-                replace(
-                    s,
-                    end=min(s.end, limit),
-                    breaks=[replace(b, end=min(b.end, limit)) for b in alive],
+            cut = limit if s.start < limit else alarm
+            if s.end <= alarm:
+                cut = s.end
+            dropped.update(b.id for b in s.breaks if b.start >= cut)
+            if s.start < cut:
+                kept.append(
+                    replace(
+                        s,
+                        end=min(s.end, cut),
+                        breaks=[
+                            replace(b, end=min(b.end, cut))
+                            for b in s.breaks
+                            if b.start < cut
+                        ],
+                    )
                 )
-            )
         self.data.sessions = kept
         return dropped
 

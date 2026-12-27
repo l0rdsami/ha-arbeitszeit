@@ -85,27 +85,27 @@ beforeEach(() => {
   history.replaceState(null, "", "/arbeitszeit");
 });
 describe("the booked line of the week", () => {
+  const worked = "31:40 h gearbeitet";
   it.each([
-    [28.25, "Gebucht 28:15 von 31:40 · noch 3:25 h"],
-    [33, "Gebucht 33:00 von 31:40 · 1:20 h zu viel"],
-    [31 + 40 / 60, "Gebucht 31:40 von 31:40"],
+    [28.25, `${worked} · gebucht 28:15 · noch 3:25 h zu buchen`],
+    [33, `${worked} · gebucht 33:00 · 1:20 h zu viel`],
+    [31 + 40 / 60, `${worked} · alles gebucht`],
   ])("says how %s h compare with the week", async (booked_h, words) => {
     const { el } = await mount(weekWith(total({ booked_h })));
     expect(t(line(el)).trim()).toBe(words);
   });
-  it("says nothing for a running week without a total", async () => {
-    const { el } = await mount(weekWith(total()));
-    expect(line(el)).toBeNull();
-  });
-  it("says Noch nicht gebucht for a finished week with hours", async () => {
-    const { el } = await mount(weekWith(total(), {}, { today: "2026-12-14" }));
-    expect(t(line(el)).trim()).toBe("Noch nicht gebucht");
-  });
-  it("says nothing for a finished week without hours", async () => {
-    const { el } = await mount(
-      weekWith(total({ recorded_h: 0 }), {}, { today: "2026-12-14" }),
-    );
-    expect(line(el)).toBeNull();
+  it.each(["2026-12-09", "2026-12-14"])(
+    "is there for a week without a booking, seen on %s",
+    async (today) => {
+      const { el } = await mount(weekWith(total(), {}, { today }));
+      expect(t(line(el)).trim()).toBe(
+        `${worked} · gebucht 0:00 · noch 31:40 h zu buchen`,
+      );
+    },
+  );
+  it("is there for a week without hours", async () => {
+    const { el } = await mount(weekWith(total({ recorded_h: 0 })));
+    expect(t(line(el)).trim()).toBe("0:00 h gearbeitet · alles gebucht");
   });
 });
 describe("the week booking form", () => {
@@ -523,5 +523,97 @@ describe("focus", () => {
     await press(el, "[data-action=save]");
     await settle(el);
     expect(focused(el)).toBe("book-week");
+  });
+});
+
+describe("the entries to make", () => {
+  const LINES = [
+    "Mo–Di: Ganztägige Mobilarbeit (14:00 h)",
+    "Fr: Anteilige Mobilarbeit 8:35 h (Rest der Woche)",
+  ];
+  const EARLIER = ["Fr: Anteilige Mobilarbeit 2:00 h (Rest der Woche)"];
+  const lines = (el: Panel, within: string) =>
+    qa(el, `${within} [data-entries] li`).map((li) => t(li).trim());
+  it("are listed below the week line and in the booking form", async () => {
+    const booking = total({
+      entries: LINES,
+      before: { ...open_last(), entries: EARLIER },
+    });
+    const { el } = await mount(weekWith(booking));
+    expect(lines(el, "")).toEqual(LINES);
+    await press(el, "[data-action=book-week]");
+    expect(lines(el, `[data-booking="${THIS}"]`)).toEqual(LINES);
+    expect(lines(el, `[data-booking="${LAST}"]`)).toEqual(EARLIER);
+    expect(lines(el, "")).toEqual([...LINES, ...EARLIER]);
+  });
+  it("are left out on an older backend", async () => {
+    const { el } = await mount(weekWith(total()));
+    expect(q(el, "[data-entries]")).toBeNull();
+  });
+  it("leave nothing to book when the backend says so", async () => {
+    const booking = total({ booked_h: 31.5, open_h: 0 });
+    const { el } = await mount(weekWith(booking));
+    expect(t(line(el)).trim()).toMatch(/gearbeitet · alles gebucht$/);
+  });
+});
+
+describe("the open booking form", () => {
+  const refreshed = async (
+    el: Panel,
+    hass: FakeHass,
+    week: WeekData,
+    booking: Booking,
+  ) => {
+    week.booking = booking;
+    hass.changed();
+    await settle(el);
+  };
+  const started = async (first: Booking) => {
+    const week = weekWith(first);
+    const made = await mount(week);
+    await press(made.el, "[data-action=book-week]");
+    return { ...made, week };
+  };
+  const at_ten = () => total({ recorded_h: 2, entries: ["Mo: zwei"] });
+  const later_on = () => total({ recorded_h: 6.5, entries: ["Mo: sechs"] });
+  const entry = (el: Panel) =>
+    t(q(el, `[data-booking="${THIS}"] [data-entries]`)).trim();
+
+  it("follows the recorded hours and entries", async () => {
+    const { el, hass, week } = await started(at_ten());
+    await refreshed(el, hass, week, later_on());
+    expect(t(q(el, take(THIS))).trim()).toBe("6:30 übernehmen");
+    expect(entry(el)).toBe("Mo: sechs");
+  });
+  it("keeps what was typed and what it is compared with", async () => {
+    const { el, hass, week } = await started(at_ten());
+    await typeInto(el, THIS, "3:00");
+    await refreshed(el, hass, week, total({ ...later_on(), booked_h: 5 }));
+    expect(field(el, THIS).value).toBe("3:00");
+    expect(entry(el)).toBe("Mo: sechs");
+    await press(el, "arbeitszeit-week-booking [data-action=save]");
+    expect(sent(hass)[0].weeks).toEqual([
+      { date: THIS, hours: "3:00", shown: null },
+    ]);
+  });
+  it("keeps a typed last week that was settled elsewhere", async () => {
+    const before = { ...open_last(), entries: ["Fr: alt"] };
+    const { el, hass, week } = await started(total({ before }));
+    await typeInto(el, LAST, "29:00");
+    await refreshed(el, hass, week, total());
+    expect(field(el, LAST).value).toBe("29:00");
+    const row = `[data-booking="${LAST}"]`;
+    expect(q(el, take(LAST))).toBeNull();
+    expect(q(el, `${row} [data-entries]`)).toBeNull();
+    expect(t(q(el, row))).not.toContain("erfasst");
+    await press(el, "arbeitszeit-week-booking [data-action=save]");
+    expect(sent(hass)[0].weeks).toEqual([
+      { date: LAST, hours: "29:00", shown: null },
+    ]);
+  });
+  it("shows a booking made elsewhere in a field nobody touched", async () => {
+    const { el, hass, week } = await started(at_ten());
+    await refreshed(el, hass, week, total({ ...later_on(), booked_h: 5 }));
+    expect(field(el, THIS).value).toBe("5:00");
   });
 });
