@@ -1191,7 +1191,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       ${q(this._error)}
       ${this._unfolded?Qt(o,e=>e,e=>this._renderCall(e)):E}
     </section>`}}),n(`arbeitszeit-panel`,class extends ${static properties={...$.properties,narrow:{type:Boolean,reflect:!0},_deleting:{state:!0}};defaultTitle=`Arbeitszeit`;constructor(){super(),this.narrow=!1,this._config={type:`panel`}}body(){throw Error(`the panel renders itself`)}async _answer(e,t){await this._act(()=>this.hass.callWS({type:`arbeitszeit/answer_break`,break_id:e.id,deduct:t})),await this.updateComplete;let n=this.renderRoot;n.querySelector(`[data-break="${e.id}"]`)||(n.querySelector(`.questions button`)??n.querySelector(`[data-status]`))?.focus()}async _reply(e,t){await this._act(()=>this.hass.callWS({type:`arbeitszeit/answer_question`,answer:t,session_id:e.session_id,asked:e.asked})),await this.updateComplete,this.renderRoot.querySelector(`[data-status]`)?.focus()}async _fill(e,t){await this._act(()=>this.hass.callWS({type:`arbeitszeit/answer_gap`,session_id:e.session_id,previous_id:e.previous_id,work:t})),await this.updateComplete,this.renderRoot.querySelector(`[data-status]`)?.focus()}_renderGap(e){return w`<div class="line" data-gap=${e.session_id}>
-      <span>${e.from}–${e.to} nicht gezählt. War das Arbeit?</span>
+      <span>${e.times} nicht gezählt. War das Arbeit?</span>
       <span class="actions end">
         ${G(`war-arbeit`,`War Arbeit`,()=>this._fill(e,!0),`primary`)}
         ${G(`war-pause`,`War Pause`,()=>this._fill(e,!1))}

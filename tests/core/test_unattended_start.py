@@ -205,3 +205,11 @@ def test_an_einsatz_that_confirms_ends_it_as_before():
     assert sim.snap.einsatz.phase is EinsatzPhase.ACTIVE
     assert sim.snap.state is TrackerState.IDLE
     assert sim.of(CloseSession, sim.effects)[0].reason is CloseReason.EINSATZ
+
+
+def test_a_pc_seconds_before_the_deadline_changes_nothing():
+    sim = asked_at_2000()
+    sim.sig(t(20, 59, 50), pc_active=True)
+    sim.advance(t(21, 2))
+    (close,) = sim.of(CloseSession, sim.effects)
+    assert (close.end, close.reason) == (t(20, 0), CloseReason.AUTO)

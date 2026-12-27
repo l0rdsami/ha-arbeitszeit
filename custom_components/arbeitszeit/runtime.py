@@ -34,7 +34,7 @@ from .core.model import (
 )
 from .core.schedule import holiday_names, scheduled_minutes, week_start
 from .core.timeline import Block, day_blocks
-from .core.tracker import ActionKind, stamp
+from .core.tracker import MIN_KEPT, ActionKind, stamp
 from .core.validation import ValidationError
 from .engine import Engine, detection_signature, engine_wanted
 from .export import async_export
@@ -357,7 +357,17 @@ class Runtime:
             "since": self._clock(since),
         }
 
-    def open_gaps(self, *, include_filled: bool = False) -> list[Gap]:
+    def uncounted(self, gap: Gap) -> list[tuple[datetime, datetime]]:
+        free, since = [], gap.left
+        for s in sorted(self.data.sessions, key=lambda s: s.start):
+            if s.start >= gap.back:
+                break
+            free.append((since, s.start))
+            since = max(since, s.end or gap.back)
+        free.append((since, gap.back))
+        return [(a, b) for a, b in free if b - a >= MIN_KEPT]
+
+    def open_gaps(self) -> list[Gap]:
         snap = self.data.snapshot
         if self.engine is None or snap is None:
             return []
@@ -369,26 +379,25 @@ class Runtime:
             if (new := found.get(g.new_id))
             and new.start == g.back
             and self._day_of(g.left) == today
-            and (
-                include_filled
-                or not any(
-                    s.start < new.start and (s.end is None or s.end > g.left)
-                    for s in found.values()
-                )
-            )
+            and self.uncounted(g)
             and (
                 g.old_id is None
                 or (g.old_id in found and found[g.old_id].end == g.left)
             )
         ]
 
+    def gap_text(self, gap: Gap) -> str:
+        return ", ".join(
+            f"{self._clock(a)}\N{EN DASH}{self._clock(b)}"
+            for a, b in self.uncounted(gap)
+        )
+
     def gap_views(self) -> list[dict[str, Any]]:
         return [
             {
                 "session_id": g.new_id,
                 "previous_id": g.old_id,
-                "from": self._clock(g.left),
-                "to": self._clock(g.back),
+                "times": self.gap_text(g),
             }
             for g in self.open_gaps()
         ]
@@ -396,27 +405,27 @@ class Runtime:
     @_translated
     async def answer_gap(self, old_id: str | None, new_id: str, work: bool) -> None:
         gap = next(
-            (
-                g
-                for g in self.open_gaps(include_filled=work)
-                if (g.old_id, g.new_id) == (old_id, new_id)
-            ),
+            (g for g in self.open_gaps() if (g.old_id, g.new_id) == (old_id, new_id)),
             None,
         )
         if gap is None:
             raise ValidationError("gap_gone")
-        current, edited = self._session(new_id), None
-        if work:
-            sessions = self.data.sessions
-            check.check_no_overlap(sessions, SessionKind.EINSATZ, gap.left, gap.back)
-            edited = self._retimed(current, gap.left, None, None)
+        current = self._session(new_id)
+        free = self.uncounted(gap) if work else []
+        joined = free.pop()[0] if free and free[-1][1] == gap.back else None
         engine = self.engine
         mark = engine.checkpoint()
         engine.drop_gap(gap)
-        if edited and self._tracker_runs(current):
-            engine.edit_open(edited)
-        elif edited:
-            engine.put_session(edited)
+        self.data.sessions = [
+            *self.data.sessions,
+            *(Session(uuid.uuid4().hex, SessionKind.WORK, a, b) for a, b in free),
+        ]
+        if joined:
+            edited = self._retimed(current, joined, None, None)
+            if self._tracker_runs(current):
+                engine.edit_open(edited)
+            else:
+                engine.put_session(edited)
         await self._persist(mark)
 
     def running(self) -> dict[str, Any] | None:
