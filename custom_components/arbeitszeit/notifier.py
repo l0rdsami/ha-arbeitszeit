@@ -310,8 +310,7 @@ class Notifier:
         bound = (gap.old_id or "", gap.new_id)
         self._push(
             "gap",
-            f"{self._local(gap.left)}\N{EN DASH}{self._local(gap.back)}"
-            " nicht gezählt. War das Arbeit?",
+            f"{self.runtime.gap_text(gap)} nicht gezählt. War das Arbeit?",
             f"{GAP_TAG}_{gap.new_id}",
             [
                 _button(_bound("GAP_WORK", *bound), "War Arbeit"),
