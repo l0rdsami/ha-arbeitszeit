@@ -382,3 +382,28 @@ describe("edits and refresh", () => {
     });
   });
 });
+describe("the connection of the panel", () => {
+  it("ends when the panel is left and starts again when it returns", async () => {
+    const hass = panelHass();
+    const el = await mount(hass);
+    const before = hass.subscribeMessage.mock.calls.length;
+    el.remove();
+    await settle(el);
+    expect(hass.unsubscribe).toHaveBeenCalledTimes(before);
+    document.body.appendChild(el);
+    await settle(el);
+    expect(hass.subscribeMessage).toHaveBeenCalledTimes(before * 2);
+  });
+  it("keeps the view and what is typed when a reload fails", async () => {
+    const hass = panelHass();
+    const el = await mount(hass);
+    await openSession(el, "2026-12-07", "s1");
+    type(el, "note", "halb");
+    hass.callWS.mockRejectedValue({ message: "Verbindung weg" });
+    hass.changed();
+    await settle(el);
+    expect(q(el, "[data-unavailable]")).toBeNull();
+    expect(errorText(el)).toContain("Verbindung weg");
+    expect((q(el, "[data-field=note]") as HTMLInputElement).value).toBe("halb");
+  });
+});

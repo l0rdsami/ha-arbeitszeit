@@ -8,8 +8,8 @@ import {
 } from "lit";
 import { errorMessage } from "../logic/edit";
 import type { Hass } from "../types";
-import { errorBox } from "../view/form";
-import type { BarLock } from "../view/status-bar";
+import { errorBox } from "./form";
+import type { BarLock } from "./status-bar";
 const REFRESH_MS = 60000;
 export const pageStyles = css`
   :host {

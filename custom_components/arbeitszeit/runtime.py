@@ -42,7 +42,7 @@ from .export import async_export
 from .holidays import async_fetch_year
 from .notifier import spawn_send
 from .report_texts import entry_line
-from .texts import fill, translations
+from .texts import WEEKDAYS, fill, translations
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -114,6 +114,9 @@ def _instants(s: Session) -> tuple[datetime | None, ...]:
     return tuple(m and m.astimezone(UTC) for m in (s.start, s.end))
 
 
+KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
+
+
 class Runtime:
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, store: ArbeitszeitStore
@@ -146,6 +149,14 @@ class Runtime:
 
     def _clock(self, moment: datetime) -> str:
         return self._local(moment).strftime("%H:%M")
+
+    def _label(self, s: Session) -> str:
+        start = self._local(s.start)
+        end = self._clock(s.end) if s.end else "läuft"
+        return (
+            f"{WEEKDAYS[start.weekday()]} {start:%d.%m. %H:%M}\N{EN DASH}{end}"
+            f" ({KIND_LABELS[s.kind]})"
+        )
 
     def _day_of(self, moment: datetime) -> str:
         return self._local(moment).date().isoformat()
@@ -857,8 +868,9 @@ class Runtime:
 
     @_translated
     async def delete_session(self, session_id: str) -> dict[str, Any]:
-        await self._drop(self._session(session_id))
-        return {}
+        current = self._session(session_id)
+        await self._drop(current)
+        return {"session": self._label(current)}
 
     @_translated
     async def add_session(
@@ -1067,7 +1079,7 @@ class Runtime:
         retime = self._retimes(start, end, note)
         edited = self._retimed(current, start, end, note) if retime else current
         await self._store_edit(current, edited, finish)
-        return {}
+        return {"session": self._label(replace(edited, end=finish or edited.end))}
 
     def _stamp(self, moment: datetime | None) -> str:
         return (
@@ -1380,4 +1392,4 @@ class Runtime:
             clear_form_handed_in,
         )
         await self._store_edit(current, edited, None)
-        return {}
+        return {"session": self._label(edited)}
