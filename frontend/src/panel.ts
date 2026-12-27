@@ -197,7 +197,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
   }
   private _renderGap(gap: OpenGap) {
     return html`<div class="line" data-gap=${gap.session_id}>
-      <span>${gap.from}–${gap.to} nicht gezählt. War das Arbeit?</span>
+      <span>${gap.times} nicht gezählt. War das Arbeit?</span>
       <span class="actions end">
         ${button("war-arbeit", "War Arbeit", () => this._fill(gap, true), "primary")}
         ${button("war-pause", "War Pause", () => this._fill(gap, false))}
