@@ -162,6 +162,19 @@ async def ws_answer_question(hass: HomeAssistant, runtime: Runtime, msg: dict) -
 
 @_command(
     {
+        vol.Required("type"): "arbeitszeit/answer_gap",
+        vol.Required("session_id"): cv.string,
+        vol.Required("previous_id"): vol.Any(None, cv.string),
+        vol.Required("work"): cv.boolean,
+    }
+)
+async def ws_answer_gap(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+    await runtime.answer_gap(msg["previous_id"], msg["session_id"], msg["work"])
+    return {}
+
+
+@_command(
+    {
         vol.Required("type"): "arbeitszeit/set_break",
         vol.Required("break_id"): cv.string,
         vol.Required("deduct"): cv.boolean,
@@ -305,6 +318,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_start_stop,
         ws_answer_break,
         ws_answer_question,
+        ws_answer_gap,
         ws_set_break,
         ws_save_session,
         ws_save_weeks,

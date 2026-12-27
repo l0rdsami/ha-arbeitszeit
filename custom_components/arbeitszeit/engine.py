@@ -48,6 +48,7 @@ from .core.model import (
     DetectionLogEntry,
     Discarded,
     EinsatzPhase,
+    Gap,
     Session,
     SessionKind,
     SessionSource,
@@ -252,7 +253,13 @@ class Engine:
                     self.calib, **{option: float(options[option]), flag: True}
                 )
         now = dt_util.utcnow()
-        self.snapshot = self.data.snapshot or TrackerSnapshot()
+        self.snapshot = replace(
+            self.data.snapshot or TrackerSnapshot(),
+            desk_seen=False,
+            desk_left=None,
+            laptop_off=False,
+            laptop_on=None,
+        )
         self._reconcile()
         result = tracker.restore(
             self.snapshot,
@@ -566,6 +573,10 @@ class Engine:
         )
         self._action(kind, break_id=break_id)
         return True
+
+    def drop_gap(self, gap: Gap) -> None:
+        gaps = tuple(g for g in self.snapshot.gaps if g != gap)
+        self.snapshot = self.data.snapshot = replace(self.snapshot, gaps=gaps)
 
     def edit_open(self, edited: Session) -> None:
         sessions = [edited if s.id == edited.id else s for s in self.data.sessions]

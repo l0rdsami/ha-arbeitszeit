@@ -23,6 +23,7 @@ from .core.model import (
     Booking,
     Break,
     BreakStatus,
+    Gap,
     MailImport,
     ReportsSent,
     Schedule,
@@ -356,6 +357,57 @@ class Runtime:
             "since": self._clock(since),
         }
 
+    def open_gaps(self) -> list[Gap]:
+        snap = self.data.snapshot
+        if self.engine is None or snap is None:
+            return []
+        found = {s.id: s for s in self.data.sessions}
+        today = self.today.isoformat()
+        return [
+            g
+            for g in snap.gaps
+            if (new := found.get(g.new_id))
+            and new.start == g.back
+            and self._day_of(g.left) == today
+            and (
+                g.old_id is None
+                or (g.old_id in found and found[g.old_id].end == g.left)
+            )
+        ]
+
+    def gap_views(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "session_id": g.new_id,
+                "previous_id": g.old_id,
+                "from": self._clock(g.left),
+                "to": self._clock(g.back),
+            }
+            for g in self.open_gaps()
+        ]
+
+    @_translated
+    async def answer_gap(self, old_id: str | None, new_id: str, work: bool) -> None:
+        gap = next(
+            (g for g in self.open_gaps() if (g.old_id, g.new_id) == (old_id, new_id)),
+            None,
+        )
+        if gap is None:
+            raise ValidationError("gap_gone")
+        current, edited = self._session(new_id), None
+        if work:
+            sessions = self.data.sessions
+            check.check_no_overlap(sessions, SessionKind.EINSATZ, gap.left, gap.back)
+            edited = self._retimed(current, gap.left, None, None)
+        engine = self.engine
+        mark = engine.checkpoint()
+        engine.drop_gap(gap)
+        if edited and self._tracker_runs(current):
+            engine.edit_open(edited)
+        elif edited:
+            engine.put_session(edited)
+        await self._persist(mark)
+
     def running(self) -> dict[str, Any] | None:
         if (session := self._running_session()) is None:
             return None
@@ -473,6 +525,7 @@ class Runtime:
             "planned": self._planned(),
             "pending_breaks": self.pending_breaks(),
             "question": self.open_question(),
+            "gaps": self.gap_views(),
         }
 
     @staticmethod

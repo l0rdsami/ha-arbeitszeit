@@ -4,6 +4,7 @@ import { formatDay, weekdayShort, weekdayIndex } from "./logic/format";
 import { daysBetween } from "./logic/week";
 import type {
   EinsatzQuestion,
+  OpenGap,
   OpenQuestion,
   PendingBreak,
   Planned,
@@ -59,6 +60,27 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     );
     await this.updateComplete;
     this.renderRoot.querySelector<HTMLElement>("[data-status]")?.focus();
+  }
+  private async _fill(gap: OpenGap, work: boolean) {
+    await this._act(() =>
+      this.hass!.callWS({
+        type: "arbeitszeit/answer_gap",
+        session_id: gap.session_id,
+        previous_id: gap.previous_id,
+        work,
+      }),
+    );
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLElement>("[data-status]")?.focus();
+  }
+  private _renderGap(gap: OpenGap) {
+    return html`<div class="line" data-gap=${gap.session_id}>
+      <span>${gap.from}–${gap.to} nicht gezählt. War das Arbeit?</span>
+      <span class="actions end">
+        ${button("war-arbeit", "War Arbeit", () => this._fill(gap, true), "primary")}
+        ${button("war-pause", "War Pause", () => this._fill(gap, false))}
+      </span>
+    </div>`;
   }
   private _renderQuestion(q: OpenQuestion) {
     const away = q.kind === "away";
@@ -143,11 +165,18 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     const calls = week.einsatz_questions.filter(
       (q) => q.kind === "unconfirmed",
     );
-    if (!week.pending_breaks.length && !week.question && !calls.length)
+    const gaps = week.gaps ?? [];
+    if (
+      !week.pending_breaks.length &&
+      !week.question &&
+      !gaps.length &&
+      !calls.length
+    )
       return nothing;
     return html`<section class="box questions az">
       <h2>Offene Fragen</h2>
       ${week.question ? this._renderQuestion(week.question) : nothing}
+      ${gaps.map((gap) => this._renderGap(gap))}
       ${calls.map((q) => this._renderEinsatzQuestion(q, week))}
       ${week.pending_breaks.map(
         (b) =>
