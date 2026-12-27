@@ -1,6 +1,6 @@
 import type { OverviewData, OverviewWeek } from "../types";
 import { formatHours } from "./format";
-import { addDays } from "./week";
+import { addDays, isCurrentWeek } from "./week";
 import { ABSENCE } from "../view/labels";
 
 export interface Tile {
@@ -9,11 +9,9 @@ export interface Tile {
   style: "now" | "missing" | "open" | "off" | "done";
 }
 
-export const isRunning = (week: OverviewWeek, today: string) =>
-  today >= week.week_start && today < addDays(week.week_start, 7);
-
 export const isOpen = (week: OverviewWeek, today: string) =>
-  !isRunning(week, today) && (week.open_h !== 0 || week.calls > 0);
+  !isCurrentWeek(week.week_start, today) &&
+  (week.open_h !== 0 || week.calls > 0);
 
 export const openWeeks = ({ weeks, today }: OverviewData) =>
   weeks.filter((w) => isOpen(w, today)).reverse();
@@ -25,7 +23,7 @@ export function nextOpen(data: OverviewData, shown: string) {
 
 export function tileOf(week: OverviewWeek, today: string): Tile {
   const nothing = !week.worked_h && week.booked_h === null;
-  if (isRunning(week, today))
+  if (isCurrentWeek(week.week_start, today))
     return { word: "läuft", spoken: "laufende Woche", style: "now" };
   if (week.worked_h && week.booked_h === null)
     return { word: "fehlt", spoken: "fehlt", style: "missing" };

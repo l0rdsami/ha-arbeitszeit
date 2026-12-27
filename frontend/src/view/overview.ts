@@ -71,7 +71,7 @@ export class ArbeitszeitOverview extends ArbeitszeitCard<OverviewData> {
       @click=${() => this._emit("az-open", week)}
     >
       <span>${days[0]}.–${days[1]}.</span>
-      <strong>${word}</strong>
+      <strong class=${word.length > 8 ? "long" : ""}>${word}</strong>
     </button>`;
   }
   private _head(data: OverviewData) {
@@ -223,6 +223,7 @@ export class ArbeitszeitOverview extends ArbeitszeitCard<OverviewData> {
         justify-content: center;
       }
       .tiles {
+        container-type: inline-size;
         flex: 1;
         display: grid;
         grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -244,6 +245,17 @@ export class ArbeitszeitOverview extends ArbeitszeitCard<OverviewData> {
       .tile strong {
         font-weight: 400;
         white-space: nowrap;
+      }
+      .tile .long {
+        font-size: 11px;
+      }
+      @container (max-width: 250px) {
+        .az .tile {
+          font-size: 11px;
+        }
+        .tile .long {
+          font-size: 9px;
+        }
       }
       .az .tile.open,
       .az .tile.missing {

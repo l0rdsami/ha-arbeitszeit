@@ -6,7 +6,7 @@ import {
   weekdayShort,
   weekdayIndex,
 } from "./logic/format";
-import { isRunning, nextOpen } from "./logic/overview";
+import { nextOpen } from "./logic/overview";
 import { addDays, daysBetween, isCurrentWeek } from "./logic/week";
 import type {
   EinsatzQuestion,
@@ -59,6 +59,8 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     super.connectedCallback();
     window.addEventListener("popstate", this._sync);
     window.addEventListener("location-changed", this._sync);
+    if (history.state?.arbeitszeit === "detail" && !this._list)
+      history.replaceState({ ...history.state, arbeitszeit: "week" }, "");
     this._sync();
   }
   disconnectedCallback() {
@@ -88,6 +90,12 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
       : week.week_start;
     this._step("overview");
     this._toTop();
+    this._focusHeading();
+  }
+  private _focusHeading() {
+    void this.updateComplete.then(() =>
+      this.renderRoot.querySelector("h1")?.focus({ preventScroll: true }),
+    );
   }
   private async _openTile(week: OverviewWeek) {
     this._scrolled = ancestors(this).map((e) => [e, e.scrollTop]);
@@ -99,8 +107,14 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
   private async _visit(week: OverviewWeek) {
     if (this._typing() && week.week_start !== this._data!.week_start)
       return this._notice("Erst speichern oder abbrechen.");
-    const book = !isRunning(week, this._list!.today) && week.open_h !== 0;
+    const book =
+      !isCurrentWeek(week.week_start, this._list!.today) && week.open_h !== 0;
     await this._openWeek(week.week_start, book);
+    if (
+      this._screen === "detail" &&
+      !this.renderRoot.querySelector("arbeitszeit-week-booking")
+    )
+      this._focusHeading();
   }
   private async _returnToTile() {
     await this.updateComplete;
@@ -114,8 +128,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
   private _returnHome() {
     const week = this._data;
     if (!week || this._typing()) return;
-    const current = isCurrentWeek(week.week_start, week.today);
-    if (this._home ? week.week_start === this._home : current) return;
+    if (this._atWeek(this._home)) return;
     void (this._home ? this._openDate(this._home) : this._openCurrent());
   }
   protected _navExtra() {
@@ -340,7 +353,9 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
                 .narrow=${this.narrow}
               ></ha-menu-button>`
         }
-        <h1>${this._screen === "overview" ? "Rückblick" : "Arbeitszeit"}</h1>
+        <h1 tabindex="-1">
+          ${this._screen === "overview" ? "Rückblick" : "Arbeitszeit"}
+        </h1>
       </div>
       <main>
         ${
