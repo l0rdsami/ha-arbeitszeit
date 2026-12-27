@@ -255,7 +255,7 @@ class Ledger:
         absence = self._absences.get(day)
         office = absence is AbsenceKind.BUEROTAG
         calls = self._counted_calls(day)
-        first = min((s.start for s, _ in calls), default=None)
+        alarms = [s.start for s, _ in calls if self._local_date(s.start) == day]
         return Workday(
             day=day,
             work=_minutes(self._work(day)[0]),
@@ -263,7 +263,8 @@ class Ledger:
             normal=target_minutes(day, self._schedules, frozenset(), None),
             free=day in self._holidays or (absence is not None and not office),
             office=office,
-            before_call=first and _minutes(self._work(day, first)[0]),
+            called=_minutes(sum((d for _, d in calls), ZERO)),
+            before=_minutes(self._work(day, min(alarms))[0]) if alarms else 0,
         )
 
     def _workdays(self, monday: date) -> list[Workday]:

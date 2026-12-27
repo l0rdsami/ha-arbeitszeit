@@ -7,13 +7,16 @@ The company system takes "Ganztägige Mobilarbeit" and, on the balance day, "Ant
 
 ## Decision
 - The week names the entries to make (user): full days with the day's target, on a day with a call only the work before it, the rest on Friday.
+- After a night call only "a couple hours" are entered so the credit does not shrink, depending on the length of the call, and none above "about 5 h" (user).
 - A booking within 15 minutes of the week counts as complete everywhere; without a booking the week stays open (user). "x von y" keeps exact figures.
 - On a home day an open Einsatz is estimated up to the target minus what is entered for that day (user).
 - The weekly message goes out on Friday 10:00 on purpose and is tapped when the day ends, so „Woche gebucht“ stores the hours at the tap. It is not resent or updated (user).
 
 ## Not decided by the user
 - If Friday is absent or a holiday, the balance moves to the last earlier day that is not (planner).
-- The day of a call is the day or days it is credited to (22:00 rule), so after a call at 23:33 the next day has nothing before it. A question to the user is still open (planner).
+- The entry after a night call is the day's target less the length of the calls credited to that day, at most the work of the day, none above 5:00 h together (planner).
+- The day of a call is the day or days it is credited to (22:00 rule); the day a call starts at or after 22:00 is a normal day (planner).
+- A call reaching over 22:00 counts on the later day only with the part after 22:00.
 - The list shows from the balance day of the running week on and for finished weeks, while not fully booked (planner).
 - Of equally short full days the later one is dropped first.
 - Without crediting there are no days with a call.

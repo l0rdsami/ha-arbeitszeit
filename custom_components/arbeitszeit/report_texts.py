@@ -36,7 +36,9 @@ def entry_line(entry: Entry) -> str:
     hours = f"{clock(entry.minutes / 60)} h"
     if entry.kind == "full":
         return f"{days}: Ganztägige Mobilarbeit ({hours})"
-    why = "bis zum Einsatz" if entry.kind == "call" else "Rest der Woche"
+    why = {"call": "bis zum Einsatz", "after": "nach dem Einsatz"}.get(
+        entry.kind, "Rest der Woche"
+    )
     return f"{days}: Anteilige Mobilarbeit {hours} ({why})"
 
 

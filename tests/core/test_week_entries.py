@@ -109,14 +109,44 @@ def test_a_call_on_the_balance_day_changes_nothing_there():
     ]
 
 
-def test_nothing_was_done_before_a_call_in_the_night():
-    sessions = [*week(420, (WED, 300)), einsatz(WED, 3, 4)]
+def test_after_a_night_call_the_day_is_the_target_less_the_call():
+    sessions = [*week(420), einsatz(WED, 3, 4)]
 
     assert entries(sessions) == [
         (MON, TUE, "full", 840),
+        (WED, WED, "after", 360),
         (THU, THU, "full", 420),
-        (FRI, FRI, "rest", 720),
+        (FRI, FRI, "rest", 480),
     ]
+
+
+@pytest.mark.parametrize(
+    ("call_end", "work_done", "entered"),
+    [
+        ((1, 32), 430, 388),
+        (4, 430, 240),
+        (4, 60, 60),
+        (6, 430, 120),
+        ((6, 1), 430, None),
+        (4, 0, None),
+    ],
+)
+def test_the_entry_after_a_night_call_depends_on_its_length(
+    call_end, work_done, entered
+):
+    sessions = [einsatz(WED, 1, call_end)]
+    if work_done:
+        sessions.append(minutes(WED, work_done))
+
+    wednesday = [e for e in entries(sessions) if e[0] == WED]
+
+    assert wednesday == ([(WED, WED, "after", entered)] if entered else [])
+
+
+def test_the_lengths_of_two_night_calls_count_together():
+    sessions = [minutes(WED, 430), einsatz(WED, 1, 4), einsatz(WED, 5, (7, 1))]
+
+    assert [e for e in entries(sessions) if e[0] == WED] == []
 
 
 def test_a_call_over_the_cut_off_belongs_to_both_days():
@@ -125,19 +155,31 @@ def test_a_call_over_the_cut_off_belongs_to_both_days():
     assert entries(sessions) == [
         (MON, MON, "full", 420),
         (TUE, TUE, "call", 420),
+        (WED, WED, "after", 360),
         (THU, THU, "full", 420),
-        (FRI, FRI, "rest", 840),
+        (FRI, FRI, "rest", 480),
     ]
 
 
-def test_after_a_late_call_the_next_day_has_nothing_before_it():
+def test_the_day_a_late_call_starts_is_a_normal_day():
     sessions = [*week(420), einsatz(TUE, (23, 33), (0, 5), end_day=WED)]
 
     assert entries(sessions) == [
         (MON, TUE, "full", 840),
+        (WED, WED, "after", 388),
         (THU, THU, "full", 420),
-        (FRI, FRI, "rest", 840),
+        (FRI, FRI, "rest", 452),
     ]
+
+
+def test_work_before_an_alarm_counts_also_after_a_late_call():
+    sessions = [
+        minutes(WED, 430),
+        einsatz(TUE, (23, 33), (0, 5), end_day=WED),
+        einsatz(WED, 10, 11),
+    ]
+
+    assert [e for e in entries(sessions) if e[0] == WED] == [(WED, WED, "call", 120)]
 
 
 def test_of_two_calls_the_first_counts():
@@ -224,6 +266,15 @@ def test_a_call_is_estimated_up_to_what_is_not_entered_for_the_day(
     sessions = [*(work(MON, *span) for span in work_done), call]
 
     assert ledger(sessions).credited(call) == timedelta(minutes=estimate)
+
+
+@pytest.mark.parametrize(("call_end", "estimate"), [(3, 120), (7, 360)])
+def test_a_night_call_keeps_its_estimate(call_end, estimate):
+    call = einsatz(MON, 1, call_end)
+
+    assert ledger([work(MON, 8, 16), call]).credited(call) == timedelta(
+        minutes=estimate
+    )
 
 
 def test_at_the_office_the_call_counts_in_full():

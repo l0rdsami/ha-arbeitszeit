@@ -313,7 +313,9 @@ Ab dem Ausgleichstag der laufenden Woche und für vergangene Wochen nennt die Wo
 > - Fr: Anteilige Mobilarbeit 8:35 h (Rest der Woche)
 
 - **Ausgleichstag** ist Freitag, auch als Bürotag. Ist er sonst abwesend oder Feiertag, der letzte Tag davor, für den das nicht gilt.
-- **Einsatztag** (bestätigt, angerechnet): Eingetragen wird nur die Arbeit vor dem ersten Alarm; der Rest geht in den Ausgleich, sonst würde die Gutschrift kleiner. Ein Einsatz ab 22:00 gehört zum Folgetag.
+- **Einsatztag** (bestätigter, angerechneter Einsatz; ein Einsatz ab 22:00 gehört zum Folgetag, sein Beginntag ist ein normaler Tag):
+  - Mit Arbeit vor dem ersten Alarm des Tages wird genau diese eingetragen („bis zum Einsatz“); der Rest geht in den Ausgleich, sonst würde die Gutschrift kleiner.
+  - Mit Arbeit nur danach (Einsatz in der Nacht) wird das Tagessoll abzüglich der Dauer der Einsätze des Tages eingetragen, höchstens die Arbeit des Tages („nach dem Einsatz“). Dauern sie zusammen mehr als 5:00 h, wird nichts eingetragen. Beispiel: 23:33–00:05 und am Folgetag 7:10 gearbeitet ergibt 6:28.
 - **Jeder andere Arbeitstag zu Hause** mit Arbeit: ganztägig mit dem Tagessoll. Sind das zusammen mehr als 15 Minuten über der Woche, entfallen die Tage mit der wenigsten Arbeit.
 - **Ausgleich:** die Stunden der Woche abzüglich der übrigen Einträge; bis 15 Minuten um das Tagessoll ganztägig, sonst anteilig und auf die Minute.
 - Arbeit am Bürotag, Wochenende, Feiertag oder bei Abwesenheit zählt nur im Ausgleich.

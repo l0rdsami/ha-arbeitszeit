@@ -1,4 +1,7 @@
-from custom_components.arbeitszeit.report_texts import reminder
+from datetime import date
+
+from custom_components.arbeitszeit.core.entries import Entry
+from custom_components.arbeitszeit.report_texts import entry_line, reminder
 
 
 def data(**more):
@@ -46,3 +49,11 @@ def test_a_booked_week_is_left_out():
     text = reminder(data(open_h=0.0, forms=["2026-12-08", "2026-12-09"]))
 
     assert text == "2 Einsatz-Formulare offen (Di 08.12., Mi 09.12.)"
+
+
+def test_a_day_after_a_night_call_says_so():
+    day = date(2026, 12, 9)
+
+    assert entry_line(Entry(day, day, "after", 388)) == (
+        "Mi: Anteilige Mobilarbeit 6:28 h (nach dem Einsatz)"
+    )

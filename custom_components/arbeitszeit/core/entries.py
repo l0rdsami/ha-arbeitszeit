@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 TOLERANCE = 15
+LONG_CALL = 5 * 60
 
 
 @dataclass(frozen=True)
@@ -12,7 +13,8 @@ class Workday:
     normal: int
     free: bool
     office: bool
-    before_call: int | None
+    called: int
+    before: int
 
 
 @dataclass(frozen=True)
@@ -33,9 +35,12 @@ def day_entries(days: list[Workday], total: int) -> dict[date, tuple[str, int]]:
     for d in days[:5]:
         if d is balance or d.free or d.office:
             continue
-        if d.before_call is not None:
-            if d.before_call:
-                found[d.day] = "call", d.before_call
+        if d.before:
+            found[d.day] = "call", d.before
+        elif d.called:
+            after = min(d.target - d.called, d.work)
+            if d.called <= LONG_CALL and after > 0:
+                found[d.day] = "after", after
         elif d.work and d.target:
             found[d.day] = "full", d.normal
     full = sorted(
