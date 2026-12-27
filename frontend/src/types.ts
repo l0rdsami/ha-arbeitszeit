@@ -117,7 +117,21 @@ export interface OpenQuestion {
   asked: number;
   since: string;
 }
+export interface OverviewWeek {
+  week_start: string;
+  worked_h: number;
+  booked_h: number | null;
+  open_h: number;
+  calls: number;
+  off: string | null;
+}
+export interface OverviewData {
+  today: string;
+  start_date: string;
+  weeks: OverviewWeek[];
+}
 export interface WeekData extends Current {
+  lookback?: boolean;
   week_start: string;
   week_end: string;
   today: string;

@@ -414,6 +414,27 @@ class Runtime:
         open_ = previous >= week_start(ledger.start_date) and last["open_h"] > 0
         return {**week(monday), "before": last if open_ else None}
 
+    def overview(self) -> dict[str, Any]:
+        ledger = self.ledger(dt_util.now())
+        calls = ledger.missing_calls()
+
+        def week(monday: date) -> dict[str, Any]:
+            worked, booked = ledger.week_booking(monday)
+            return {
+                "week_start": monday.isoformat(),
+                "worked_h": hours(worked),
+                "booked_h": hours(booked),
+                "open_h": hours(ledger.left(monday)),
+                "calls": calls[monday],
+                "off": ledger.off(monday),
+            }
+
+        return {
+            "today": ledger.today.isoformat(),
+            "start_date": ledger.start_date.isoformat(),
+            "weeks": [week(monday) for monday in ledger.weeks()],
+        }
+
     def week_view(self, any_day: date) -> dict[str, Any]:
         monday = week_start(any_day)
         now = dt_util.now()
