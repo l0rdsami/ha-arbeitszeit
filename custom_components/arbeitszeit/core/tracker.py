@@ -436,9 +436,11 @@ class _Run:
                 )
                 self.set_timer(TimerName.AUTO_STOP, deadline + cfg.check_wait)
         elif name == TimerName.AUTO_STOP:
-            if self.timers.keys() & {TimerName.DESK_RETURN, TimerName.PC_DEBOUNCE}:
+            if TimerName.DESK_RETURN in self.timers:
                 return
             if self.state is TrackerState.ASKING:
+                if TimerName.PC_DEBOUNCE in self.timers:
+                    return
                 self._close_work(self.away_since or deadline, CloseReason.AUTO)
             elif self._check_open():
                 self._close_work(self.asked_at, CloseReason.AUTO)
@@ -838,7 +840,7 @@ class _Run:
         elif kind is ActionKind.DELETE and self._is_open_call(act.session_id):
             self._delete_call()
         elif kind is ActionKind.DELETE and self.has_session:
-            self._discard_work("deleted")
+            self._reopen_gap(self._discard_work("deleted"))
             self.rearm_required = True
         elif kind in (ActionKind.BREAK_DEDUCT, ActionKind.BREAK_KEEP):
             self._answer_break(act)

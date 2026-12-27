@@ -120,8 +120,7 @@ export interface OpenQuestion {
 export interface OpenGap {
   session_id: string;
   previous_id: string | null;
-  from: string;
-  to: string;
+  times: string;
 }
 export interface OverviewWeek {
   week_start: string;

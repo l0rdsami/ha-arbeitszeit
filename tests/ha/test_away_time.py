@@ -275,21 +275,38 @@ async def test_war_arbeit_works_after_the_new_session_ended_and_a_restart(
 
 
 @pytest.mark.parametrize("kind", ["work", "einsatz"])
-async def test_war_arbeit_never_covers_something_else(
+async def test_war_arbeit_fills_only_the_time_around_another_entry(
     hass, hass_storage, freezer, kind
 ):
-    phone = phone_of(hass)
+    phone_of(hass)
     await back(hass, freezer)
-    await call(
-        hass, "add_session", date="2026-12-07", start="09:15", end="09:45", kind=kind
-    )
-    before = sessions(hass_storage)
+    await call(hass, "add_session", date=D, start="09:15", end="09:45", kind=kind)
 
     await press(hass, "GAP_WORK")
 
-    assert sessions(hass_storage) == before
-    (refused,) = exactly(refusals(phone), 1)
-    assert "schneidet" in v(refused)["message"] or "overlap" in v(refused)["message"]
+    assert [(s["kind"], *span(s)) for s in sessions(hass_storage)[1:]] == [
+        ("work", utc("09:00"), utc("09:15")),
+        (kind, utc("09:15"), utc("09:45")),
+        ("work", utc("09:45"), None),
+    ]
+
+
+async def test_an_alarm_in_between_does_not_hide_the_question(
+    hass, hass_storage, freezer
+):
+    phone = phone_of(hass)
+    entry = await unanswered(hass, freezer)
+    options = {**entry.options, "einsatz_alarm": "binary_sensor.test_einsatz_aktiv"}
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.async_block_till_done()
+    await at(hass, freezer, "10:12", einsatz_alarm="on")
+    await at(hass, freezer, "10:16", einsatz_alarm="off")
+    await at(hass, freezer, "10:30", presence="on")
+    await run_to(hass, freezer, "10:35")
+
+    assert gap_texts(phone) == [
+        "09:00\N{EN DASH}10:12, 10:16\N{EN DASH}10:30 nicht gezählt. War das Arbeit?"
+    ]
 
 
 async def test_an_edited_old_session_makes_the_question_old(
@@ -426,7 +443,7 @@ async def test_the_panel_shows_the_question_and_answering_it_there_clears_the_ph
 
     await client.send_json_auto_id({"type": "arbeitszeit/week"})
     (gap,) = (await client.receive_json())["result"]["gaps"]
-    assert (gap["from"], gap["to"]) == ("09:00", "10:30")
+    assert gap["times"] == "09:00\N{EN DASH}10:30"
 
     await client.send_json_auto_id(
         {
@@ -666,10 +683,10 @@ async def test_restart_due_pc(hass, freezer):
 
 
 @pytest.mark.parametrize("kind", ["work", "einsatz"])
-async def test_gap_filled(hass, freezer, kind):
+async def test_filling_the_whole_gap_ends_the_question(hass, freezer, kind):
     phone = phone_of(hass)
     await back(hass, freezer)
-    await call(hass, "add_session", date=D, start="09:15", end="09:45", kind=kind)
+    await call(hass, "add_session", date=D, start="09:00", end="10:30", kind=kind)
     await hass.async_block_till_done()
     assert gap_cleared(phone) == 1
 
@@ -725,6 +742,52 @@ async def test_a_pc_gone_again_leaves_the_unanswered_end(hass, hass_storage, fre
     await at(hass, freezer, f"{D} 10:04:50", **PC_ON)
     await at(hass, freezer, f"{D} 10:05:10", pc_agent="off", pc_online="off")
     await run_to(hass, freezer, "10:07")
+
+    (work,) = sessions(hass_storage)
+    assert span(work) == (utc("08:02"), utc("09:00"))
+
+
+async def test_a_discarded_start_by_hand_hands_the_gap_on(hass, freezer):
+    phone = phone_of(hass)
+    await unanswered(hass, freezer)
+    await run_to(hass, freezer, "10:20")
+    await call(hass, "start")
+    await hass.async_block_till_done()
+    await call(hass, "discard_current")
+    await at(hass, freezer, "11:00", presence="on")
+    await run_to(hass, freezer, "11:05")
+
+    assert gap_texts(phone)[-1] == (
+        "09:00\N{EN DASH}11:00 nicht gezählt. War das Arbeit?"
+    )
+
+
+async def test_an_undo_after_a_new_start_keeps_asking_about_the_rest(hass, freezer):
+    phone = phone_of(hass)
+    entry = await back(hass, freezer)
+    await press(hass, "DISCARD")
+    await at(hass, freezer, "10:40", presence="off")
+    await at(hass, freezer, "11:00", presence="on")
+    await run_to(hass, freezer, "11:05")
+    await press(hass, "UNDO")
+
+    (gap,) = entry.runtime_data.gap_views()
+    assert gap["times"].startswith("09:00\N{EN DASH}10:30, 10:")
+    assert gap["times"].endswith("\N{EN DASH}11:00")
+    assert len(gap_texts(phone)) == 2
+
+
+async def test_undo_during_the_pc_delay_never_leaves_work_without_an_end(
+    hass, hass_storage, freezer
+):
+    phone_of(hass)
+    await asked(hass, freezer)
+    await at(hass, freezer, f"{D} 10:04:50", **PC_ON)
+    await at(hass, freezer, f"{D} 10:05:05")
+    await press(hass, "DISCARD")
+    await at(hass, freezer, f"{D} 10:05:10", pc_agent="off", pc_online="off")
+    await press(hass, "UNDO")
+    await run_to(hass, freezer, "10:08")
 
     (work,) = sessions(hass_storage)
     assert span(work) == (utc("08:02"), utc("09:00"))
