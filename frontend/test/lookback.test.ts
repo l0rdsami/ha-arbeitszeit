@@ -49,7 +49,6 @@ const weekOf = (monday: string, over: Partial<WeekData> = {}): WeekData => {
   };
   return {
     ...WEEK,
-    lookback: true,
     week_start: monday,
     week_end: end.toISOString().slice(0, 10),
     pending_breaks: [],
@@ -123,12 +122,6 @@ beforeEach(() => {
 });
 
 describe("the look back", () => {
-  it("is offered only by a backend that can answer it", async () => {
-    const old = weekOf("2026-12-07", { lookback: undefined });
-    const el = await mount(panelHass(OVERVIEW, old));
-    expect(q(el, "[data-action=lookback]")).toBeNull();
-  });
-
   it("says in the heading how much is open", async () => {
     const el = await mount(panelHass());
     await open(el);

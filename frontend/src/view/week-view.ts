@@ -233,7 +233,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._message = message;
     this._where = "top";
   }
-  protected _navExtra(_week: WeekData): unknown {
+  protected _navExtra(): unknown {
     return nothing;
   }
   private async _focusDay(date: string) {
@@ -297,7 +297,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
             : button("this-week", "Heute", () => this._go("today"))
         }
         <span class="end tools">
-          ${this._navExtra(week)}
+          ${this._navExtra()}
           ${
             week.booking
               ? button("book-week", "Woche buchen", () => this._toggleBooking())

@@ -84,7 +84,7 @@ def _state(runtime: Runtime) -> dict[str, Any]:
 async def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     day: date = msg.get("week_start") or runtime.today
     day += timedelta(weeks=msg.get("week_offset", 0))
-    return {**runtime.week_view(day), **_state(runtime), "lookback": True}
+    return {**runtime.week_view(day), **_state(runtime)}
 
 
 @_command({vol.Required("type"): "arbeitszeit/overview"})

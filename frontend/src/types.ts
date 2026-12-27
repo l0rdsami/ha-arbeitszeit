@@ -131,7 +131,6 @@ export interface OverviewData {
   weeks: OverviewWeek[];
 }
 export interface WeekData extends Current {
-  lookback?: boolean;
   week_start: string;
   week_end: string;
   today: string;

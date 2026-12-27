@@ -11,8 +11,8 @@ Looking back at past weeks was poor. The question is: is every week entered, and
 - A week belongs to the month of its Friday, the day it is entered (planner). No target anywhere (0018).
 - A tile opens the normal week view with its booking form, not a second copy (planner). A finished week there keeps its figures.
 - A credit counts as missing once the form is not handed in, or 14 days after handing in (planner; the user says credits take about a week).
-- The `arbeitszeit/overview` command uses the ledger's figures; nothing is stored. The week answer says `lookback`, so a panel loaded before the restart hides the button.
-- Left out: accepting an intended difference, suggested entries, a chart, targets, tapping a month. Removing the `⋯` menu, CSV, monthly message and „Insgesamt gebucht“ is the user's decision and still open.
+- The `arbeitszeit/overview` command uses the ledger's figures; nothing is stored. The button is not hidden on an older backend (user).
+- Left out: accepting an intended difference, suggested entries, a chart, targets, tapping a month. The `⋯` menu and the CSV export stay (user). Removing the monthly message and „Insgesamt gebucht“ is the user's decision and still open.
 
 ## Not decided by the user
 Decided by the implementer:

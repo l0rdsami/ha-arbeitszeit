@@ -117,8 +117,8 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
     if (this._home ? week.week_start === this._home : current) return;
     void (this._home ? this._openDate(this._home) : this._openCurrent());
   }
-  protected _navExtra(week: WeekData) {
-    return week.lookback && this._screen === "week"
+  protected _navExtra() {
+    return this._screen === "week"
       ? button("lookback", "Rückblick", () => this._openOverview())
       : nothing;
   }

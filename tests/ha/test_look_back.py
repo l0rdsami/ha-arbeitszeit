@@ -3,7 +3,7 @@ import pytest
 from ._export import absence, session
 from ._helpers import call, setup
 from .test_einsatz_credit import week
-from .test_panel import non_admin_client, ok_week
+from .test_panel import non_admin_client
 from .test_reports import base_from, seed
 
 H = pytest.approx
@@ -217,10 +217,3 @@ async def test_a_ledger_without_entries_has_its_weeks_with_nothing_in_them(
             "off": None,
         }
     ]
-
-
-async def test_the_week_says_that_the_overview_exists(hass, hass_ws_client, freezer):
-    await setup(hass, freezer, "2026-12-16 08:00")
-    client = await non_admin_client(hass, hass_ws_client)
-
-    assert (await ok_week(client))["lookback"] is True
