@@ -51,8 +51,7 @@ export const viewStyles = css`
   .editor:has(arbeitszeit-confirm-call .conflict) > .actions {
     display: none;
   }
-  :is(main, .card):has(.conflict)
-    button.primary:not(.conflict[data-next] button) {
+  main:has(.conflict) button.primary:not(.conflict[data-next] button) {
     background: var(--card-background-color, #fff);
     border-color: var(--divider-color);
     color: var(--primary-text-color);

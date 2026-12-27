@@ -34,8 +34,6 @@ export class ArbeitszeitOverview extends ArbeitszeitPage<OverviewData> {
     _older: { state: true },
   };
   declare private _older: boolean;
-  protected readonly defaultTitle = "Rückblick";
-  protected readonly keepsData = true;
   constructor() {
     super();
     this._older = false;
@@ -46,9 +44,6 @@ export class ArbeitszeitOverview extends ArbeitszeitPage<OverviewData> {
   protected accepts(data: OverviewData) {
     this._emit("az-overview", data);
     return true;
-  }
-  protected body(): never {
-    throw new Error("the overview renders itself");
   }
   private _emit(name: string, detail: unknown) {
     this.dispatchEvent(new CustomEvent(name, { detail }));

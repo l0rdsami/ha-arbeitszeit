@@ -22,7 +22,7 @@ import { button, errorBox } from "./view/form";
 import { ABSENCE } from "./view/labels";
 import "./view/open-calls";
 import "./view/status-bar";
-import { barStyles } from "./view/status-bar";
+import { barStyles, type BarLock } from "./view/status-bar";
 import type { ArbeitszeitOverview } from "./view/overview";
 import { ArbeitszeitView } from "./view/week-view";
 type Screen = "week" | "overview" | "detail";
@@ -48,7 +48,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
   private _scrolled: [Element, number][] = [];
   declare narrow: boolean;
   declare private _deleting?: string;
-  protected readonly defaultTitle = "Arbeitszeit";
+  private _barLock: BarLock = { until: 0 };
   constructor() {
     super();
     this.narrow = false;
@@ -150,9 +150,6 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
           : nothing
       }
     </div>`;
-  }
-  protected body(): never {
-    throw new Error("the panel renders itself");
   }
   private async _answer(brk: PendingBreak, deduct: boolean) {
     await this._act(() =>

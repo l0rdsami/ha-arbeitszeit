@@ -40,7 +40,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
   declare private _gone: boolean;
   declare private _booking: boolean;
   declare private _allWeeks: boolean;
-  protected readonly keepsData = true;
   private _weekStart?: string;
   private _target?: { start: string; day?: string } | { offset: number };
   private _wanted?: string;
@@ -65,11 +64,9 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
     window.removeEventListener("location-changed", this._readLinks);
   }
   private _readLinks = () => {
-    if (this.localName !== "arbeitszeit-panel") return;
     const params = new URLSearchParams(location.search);
-    const book = params.get("book") === "1";
-    if (book) this._openBooking();
-    if (!book) return;
+    if (params.get("book") !== "1") return;
+    this._openBooking();
     params.delete("book");
     const query = params.toString();
     history.replaceState(
