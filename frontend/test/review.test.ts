@@ -355,9 +355,8 @@ const WORK = {
   date: "2026-12-07",
   start_time: "07:45",
   end_time: "11:50",
-  gone: false,
 };
-const OVERLAP = { sessions: [WORK], cuttable: true, token: "seen" };
+const OVERLAP = { sessions: [WORK] };
 async function addEntry(el: El, kind: string, start: string, end: string) {
   await press(el, '[data-day="2026-12-09"]');
   if (q(el, "[data-action=add]") === null)
@@ -371,12 +370,18 @@ async function addEntry(el: El, kind: string, start: string, end: string) {
 }
 
 describe("an Einsatz over recorded work", () => {
-  it("names the sessions and waits for an answer", async () => {
+  it("warns that the time counts twice and waits for an answer", async () => {
     const { el, hass } = await panel({}, { "arbeitszeit/overlaps": OVERLAP });
     await addEntry(el, "einsatz", "10:00", "11:30");
-    expect(line(el, "[data-overlap]")).toContain(
-      "Arbeit Mo 07.12. 07:45–11:50",
+    expect(line(el, "[data-overlap] p")).toBe(
+      "Überschneidet sich mit Arbeit 07:45–11:50. Diese Zeit zählt doppelt. Trotzdem speichern?",
     );
+    expect(qa(el, "[data-overlap] button").map((b) => t(b).trim())).toEqual([
+      "Trotzdem speichern",
+      "Abbrechen",
+    ]);
+    const primary = qa(el, "arbeitszeit-day-entry button.primary");
+    expect(primary.filter((b) => !b.closest("[hidden]"))).toHaveLength(1);
     expect(hass.callService).not.toHaveBeenCalled();
     expect(socket(hass, "arbeitszeit/overlaps")[0]).toEqual({
       type: "arbeitszeit/overlaps",
@@ -385,43 +390,16 @@ describe("an Einsatz over recorded work", () => {
       end: "2026-12-09 11:30:00",
     });
   });
-  it.each([
-    ["cut-work", true],
-    ["keep-both", undefined],
-  ])("saves after %s", async (answer, cut) => {
+  it("saves both as entered after Trotzdem speichern", async () => {
     const { el, hass } = await panel({}, { "arbeitszeit/overlaps": OVERLAP });
     await addEntry(el, "einsatz", "10:00", "11:30");
-    await press(el, `[data-action=${answer}]`);
-    expect(hass.callService.mock.calls[0][2].cut_work).toBe(cut);
-    expect(hass.callService.mock.calls[0][2].cut_token).toBe(
-      cut ? "seen" : undefined,
-    );
-  });
-  it("asks again when the sessions changed meanwhile", async () => {
-    const { el, hass } = await panel({}, { "arbeitszeit/overlaps": OVERLAP });
-    hass.callService.mockRejectedValueOnce({
-      translation_key: "overlaps_changed",
-      message: "Geändert",
+    await press(el, "[data-action=save-anyway]");
+    expect(hass.callService.mock.calls[0][2]).toEqual({
+      date: "2026-12-09",
+      start: "10:00",
+      end: "11:30",
+      kind: "einsatz",
     });
-    await addEntry(el, "einsatz", "10:00", "11:30");
-    await press(el, "[data-action=cut-work]");
-    expect(socket(hass, "arbeitszeit/overlaps")).toHaveLength(2);
-    expect(q(el, "[data-overlap]")).not.toBeNull();
-  });
-  it("names what would go", async () => {
-    const gone = { ...WORK, start_time: "13:00", end_time: "13:30" };
-    const answer = { ...OVERLAP, sessions: [WORK, { ...gone, gone: true }] };
-    const { el } = await panel({}, { "arbeitszeit/overlaps": answer });
-    await addEntry(el, "einsatz", "10:00", "14:00");
-    expect(line(el, "[data-overlap]")).toContain("13:00–13:30 entfällt");
-    expect(line(el, "[data-overlap]")).not.toContain("07:45–11:50 entfällt");
-  });
-  it("does not offer to cut work that would be gone", async () => {
-    const answer = { ...OVERLAP, cuttable: false };
-    const { el } = await panel({}, { "arbeitszeit/overlaps": answer });
-    await addEntry(el, "work", "10:00", "11:00");
-    expect(q(el, "[data-action=cut-work]")).toBeNull();
-    expect(q(el, "[data-action=keep-both]")).not.toBeNull();
   });
   const unconfirmed = call({ kind: "unconfirmed", session_id: "u1" });
   it("is asked when an Einsatz is confirmed", async () => {
@@ -436,14 +414,10 @@ describe("an Einsatz over recorded work", () => {
       confirm: true,
     });
     expect(socket(hass, "arbeitszeit/confirm_session")).toEqual([]);
-    await press(el, "[data-action=cut-work]");
+    expect(q(el, ".questions [data-action=confirm-einsatz]")).toBeNull();
+    await press(el, "[data-action=save-anyway]");
     expect(socket(hass, "arbeitszeit/confirm_session")).toEqual([
-      {
-        type: "arbeitszeit/confirm_session",
-        session_id: "u1",
-        cut_work: true,
-        cut_token: "seen",
-      },
+      { type: "arbeitszeit/confirm_session", session_id: "u1" },
     ]);
   });
   it("is asked when confirming in the editor", async () => {
@@ -483,8 +457,28 @@ describe("an Einsatz over recorded work", () => {
     await settle(el);
     await press(el, "arbeitszeit-session-editor [data-action=save]");
     expect(socket(hass, "arbeitszeit/save_session")).toEqual([]);
-    await press(el, "[data-action=cut-work]");
-    expect(socket(hass, "arbeitszeit/save_session")[0].cut_work).toBe(true);
+    await press(el, "[data-action=save-anyway]");
+    expect(socket(hass, "arbeitszeit/save_session")).toHaveLength(1);
+  });
+  it("is asked when employer hours confirm an Einsatz", async () => {
+    const days = [...WEEK.days];
+    days[0] = day(0, {
+      sessions: [session("e1", { kind: "einsatz", confirmed: false })],
+    });
+    const { el, hass } = await panel(
+      { days },
+      { "arbeitszeit/overlaps": OVERLAP },
+    );
+    await openSession(el, "2026-12-07", "e1");
+    type(el, "hours", "1:30");
+    await settle(el);
+    await press(el, "arbeitszeit-session-editor [data-action=save]");
+    expect(socket(hass, "arbeitszeit/overlaps")[0]).toEqual({
+      type: "arbeitszeit/overlaps",
+      session_id: "e1",
+      confirm: true,
+    });
+    expect(socket(hass, "arbeitszeit/save_session")).toEqual([]);
   });
 });
 

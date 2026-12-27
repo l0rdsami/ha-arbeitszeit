@@ -126,8 +126,8 @@ export class DayEntry extends FormElement {
       start: `${date} ${start}:00`,
       end: `${last} ${end}:00`,
     };
-    return this.guard(long, query, (cut) =>
-      this._submit("add_session", { ...data, ...cut }, "Gespeichert"),
+    return this.guard(long, query, () =>
+      this._submit("add_session", data, "Gespeichert"),
     );
   }
   private _saveAbsence() {

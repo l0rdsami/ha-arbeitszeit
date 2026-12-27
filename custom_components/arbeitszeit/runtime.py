@@ -33,7 +33,7 @@ from .core.model import (
 )
 from .core.schedule import holiday_names, scheduled_minutes, week_start
 from .core.timeline import Block, day_blocks
-from .core.tracker import ActionKind, TrackerSnapshot, stamp
+from .core.tracker import ActionKind, stamp
 from .core.validation import ValidationError
 from .engine import Engine, detection_signature, engine_wanted
 from .export import async_export
@@ -591,13 +591,12 @@ class Runtime:
 
     def waiting_breaks(self) -> list[tuple[Session, Break]]:
         waiting = set(self.engine.snapshot.pending_breaks) if self.engine else set()
-        found: dict[str, tuple[Session, Break]] = {}
-        for s in sorted(self.data.sessions, key=lambda s: s.start):
-            for b in s.breaks:
-                if b.id in waiting:
-                    first, seen = found.get(b.id, (s, b))
-                    found[b.id] = first, replace(seen, end=b.end)
-        return list(found.values())
+        return [
+            (s, b)
+            for s in sorted(self.data.sessions, key=lambda s: s.start)
+            for b in s.breaks
+            if b.id in waiting
+        ]
 
     def pending_breaks(self) -> list[dict[str, Any]]:
         return [
@@ -804,8 +803,6 @@ class Runtime:
         kind: SessionKind = SessionKind.WORK,
         note: str = "",
         end_date: date | None = None,
-        cut_work: bool = False,
-        cut_token: str | None = None,
     ) -> dict[str, Any]:
         begin = datetime.combine(date, start, tzinfo=self.tz)
         finish = datetime.combine(end_date or date, end, tzinfo=self.tz)
@@ -814,56 +811,20 @@ class Runtime:
         check.check_not_future(finish, dt_util.now())
         check.check_no_overlap(self.data.sessions, kind, begin, finish)
         session = Session(uuid.uuid4().hex, kind, begin, finish, note=note)
-        self._check_shown(session, None, cut_token)
-        sessions = [*self.data.sessions, session]
-        await self._store(sessions, session.id, cut_work)
+        await self._commit(sessions=[*self.data.sessions, session])
         return {"session_id": session.id}
 
-    def _cut(
-        self,
-        sessions: list[Session],
-        snapshot: TrackerSnapshot | None,
-        session_id: str,
-    ) -> tuple[list[Session], TrackerSnapshot | None, dict[str, list[Session]]]:
-        pieces = check.cut_out(sessions, session_id, lambda: uuid.uuid4().hex)
-        sessions = [p for s in sessions for p in pieces.get(s.id, [s])]
-        if snapshot is not None and pieces:
-            owners = {b.id: s.id for s in reversed(sessions) for b in s.breaks}
-            breaks = {k: owners[k] for k in snapshot.break_sessions if k in owners}
-            pending = tuple(i for i in snapshot.pending_breaks if i in owners)
-            snapshot = replace(snapshot, pending_breaks=pending, break_sessions=breaks)
-        return sessions, snapshot, pieces
-
-    async def _store(
-        self,
-        sessions: list[Session],
-        session_id: str,
-        cut_work: bool,
-        **changes: Any,
-    ) -> None:
-        if cut_work:
-            snapshot = changes.get("snapshot", self.data.snapshot)
-            sessions, snapshot, pieces = self._cut(sessions, snapshot, session_id)
-            if pieces and self.engine is not None:
-                mark = self.engine.checkpoint()
-                self.engine.recut(sessions, snapshot, pieces)
-                await self._persist(mark)
-                return
-            if pieces and snapshot is not None:
-                changes["snapshot"] = snapshot
-        await self._commit(sessions=sessions, **changes)
-
-    def _cut_token(self, entered: Session, ignore_id: str | None) -> str:
-        found = check.overlapping(self.data.sessions, entered, ignore_id)
-        found += [s for s in self.data.sessions if s.id == ignore_id]
-        seen = sorted((s.id, s.start, s.end, repr(s.breaks)) for s in found)
-        return sha256(repr(seen).encode()).hexdigest()[:16]
-
-    def _check_shown(
-        self, entered: Session, ignore_id: str | None, token: str | None
-    ) -> None:
-        if token is not None and token != self._cut_token(entered, ignore_id):
-            raise ValidationError("overlaps_changed")
+    async def _store_session(self, current: Session, edited: Session) -> None:
+        if self._tracker_runs(current):
+            mark = self.engine.checkpoint()
+            self.engine.edit_open(edited)
+            await self._persist(mark)
+        elif self._ends_with_alarm(current):
+            mark = self.engine.checkpoint()
+            self.engine.edit_call(edited)
+            await self._persist(mark)
+        else:
+            await self._commit(sessions=self._replaced(edited))
 
     def overlaps(
         self,
@@ -889,24 +850,16 @@ class Runtime:
             if einsatz and not entered.confirmed
             else check.overlapping(self.data.sessions, entered, session_id)
         )
-
-        def left(session: Session, holes: list[Session]) -> list[Session]:
-            return check.carve(session, holes, lambda: "")
-
-        sessions = [
-            {
-                "kind": s.kind.value,
-                "date": self._day_of(s.start),
-                "start_time": self._clock(s.start),
-                "end_time": self._clock(s.end) if s.end else None,
-                "gone": einsatz and not left(s, [entered]),
-            }
-            for s in sorted(found, key=lambda s: s.start)
-        ]
         return {
-            "sessions": sessions,
-            "cuttable": einsatz or not found or bool(left(entered, found)),
-            "token": self._cut_token(entered, session_id),
+            "sessions": [
+                {
+                    "kind": s.kind.value,
+                    "date": self._day_of(s.start),
+                    "start_time": self._clock(s.start),
+                    "end_time": self._clock(s.end) if s.end else None,
+                }
+                for s in sorted(found, key=lambda s: s.start)
+            ]
         }
 
     def _retimed(
@@ -990,52 +943,32 @@ class Runtime:
         return None, self._aware(end)
 
     async def _store_edit(
-        self,
-        current: Session,
-        edited: Session,
-        finish: datetime | None,
-        cut_work: bool = False,
+        self, current: Session, edited: Session, finish: datetime | None
     ) -> None:
         confirms = edited.confirmed and not current.confirmed
+        if finish is None and not confirms:
+            await self._store_session(current, edited)
+            return
         engine = self.engine
         if engine is None:
-            await self._store(
-                self._replaced(edited),
-                edited.id,
-                cut_work,
-                **self._confirmed_call(edited.id),
+            await self._commit(
+                sessions=self._replaced(edited), **self._confirmed_call(edited.id)
             )
             return
         mark = engine.checkpoint()
-        try:
-            call = next(
-                (
-                    c
-                    for c in engine.snapshot.calls
-                    if c.session_id == edited.id and not c.confirmed
-                ),
-                None,
-            )
-            if confirms and call is not None:
-                engine.confirm_einsatz(call.alarm_at)
-            if finish is not None:
-                engine.put_session(edited)
-                if not engine.end_einsatz(finish):
-                    raise ValidationError("ends_with_alarm")
-            elif self._tracker_runs(current):
-                engine.edit_open(edited)
-            elif self._ends_with_alarm(current):
-                engine.edit_call(edited)
-            else:
-                engine.put_session(edited)
-            if cut_work:
-                sessions, snapshot, pieces = self._cut(
-                    self.data.sessions, engine.snapshot, edited.id
-                )
-                engine.recut(sessions, snapshot, pieces)
-        except ValidationError:
-            engine.rollback(mark)
-            raise
+        calls = engine.snapshot.calls
+        call = next(
+            (c for c in calls if c.session_id == edited.id and not c.confirmed), None
+        )
+        if confirms and call is not None:
+            engine.confirm_einsatz(call.alarm_at)
+        if finish is None:
+            engine.edit_call(edited)
+        else:
+            engine.put_session(edited)
+            if not engine.end_einsatz(finish):
+                engine.rollback(mark)
+                raise ValidationError("ends_with_alarm")
         await self._persist(mark)
 
     def _confirmed_call(self, session_id: str) -> dict[str, Any]:
@@ -1058,8 +991,6 @@ class Runtime:
         start: datetime | None = None,
         end: datetime | None = None,
         note: str | None = None,
-        cut_work: bool = False,
-        cut_token: str | None = None,
     ) -> dict[str, Any]:
         current = self._session(session_id)
         if start is None and end is None and note is None:
@@ -1067,10 +998,7 @@ class Runtime:
         end, finish = self._split_end(current, start, end, note)
         retime = self._retimes(start, end, note)
         edited = self._retimed(current, start, end, note) if retime else current
-        self._check_shown(
-            replace(edited, end=finish or edited.end), current.id, cut_token
-        )
-        await self._store_edit(current, edited, finish, cut_work)
+        await self._store_edit(current, edited, finish)
         kept = any(x.id == edited.id for x in self.data.sessions)
         label = (
             self.label_of(edited.id)
@@ -1110,8 +1038,6 @@ class Runtime:
         end: datetime | None = None,
         note: str | None = None,
         shown: dict[str, Any] | None = None,
-        cut_work: bool = False,
-        cut_token: str | None = None,
         **credit: Any,
     ) -> list[dict[str, Any]] | None:
         current = self._session(session_id)
@@ -1125,22 +1051,15 @@ class Runtime:
         edited = self._retimed(current, start, end, note) if retime else current
         if credit:
             edited = self._recredited(edited, **credit)
-        self._check_shown(
-            replace(edited, end=finish or edited.end), current.id, cut_token
-        )
-        await self._store_edit(current, edited, finish, cut_work)
+        await self._store_edit(current, edited, finish)
 
     @_translated
-    async def confirm_session(
-        self, session_id: str, cut_work: bool = False, cut_token: str | None = None
-    ) -> None:
-        session = self._session(session_id)
-        if session.kind is not SessionKind.EINSATZ:
+    async def confirm_session(self, session_id: str) -> None:
+        if self._session(session_id).kind is not SessionKind.EINSATZ:
             raise ValidationError("not_einsatz")
+        session = self._session(session_id)
         if not session.confirmed:
-            edited = replace(session, confirmed=True)
-            self._check_shown(edited, session.id, cut_token)
-            await self._store_edit(session, edited, None, cut_work)
+            await self._store_edit(session, replace(session, confirmed=True), None)
 
     @_translated
     async def set_break(self, break_id: str, deduct: bool, shown: str) -> None:
@@ -1157,17 +1076,12 @@ class Runtime:
             await self.run_action(lambda e: e.answer_break(break_id, deduct))
             return
         status = BreakStatus.DEDUCTED if deduct else BreakStatus.KEPT
-        sessions = [
-            replace(
-                s,
-                breaks=[
-                    replace(b, status=status) if b.id == break_id else b
-                    for b in s.breaks
-                ],
-            )
-            for s in self.data.sessions
+        breaks = [
+            replace(b, status=status) if b.id == break_id else b for b in session.breaks
         ]
-        changes: dict[str, Any] = {"sessions": sessions}
+        changes: dict[str, Any] = {
+            "sessions": self._replaced(replace(session, breaks=breaks))
+        }
         if engine is None and (snapshot := self.data.snapshot) is not None:
             owners = dict(snapshot.break_sessions)
             owners.pop(break_id, None)

@@ -158,12 +158,6 @@
     "credit_too_long": {
       "message": "“{value}” is more than 24:00 for one call-out. Write hours with a colon, so 45 minutes is 0:45."
     },
-    "einsatz_covers_work": {
-      "message": "The work lies entirely within the Einsatz, nothing is left to save."
-    },
-    "overlaps_changed": {
-      "message": "The sessions have changed meanwhile. Nothing was saved, please choose again."
-    },
     "form_handed_in_conflict": {
       "message": "A hand-in date cannot be set and cleared at once."
     }
@@ -328,14 +322,6 @@
         "end_date": {
           "name": "End date",
           "description": "Only if the session ends on another day; defaults to the date."
-        },
-        "cut_work": {
-          "name": "Cut work",
-          "description": "Cuts the Einsatz out of overlapping work."
-        },
-        "cut_token": {
-          "name": "Shown state",
-          "description": "Set by the panel: only what the question showed is cut."
         }
       }
     },
@@ -358,14 +344,6 @@
         "note": {
           "name": "Note",
           "description": "Leave empty to keep it."
-        },
-        "cut_work": {
-          "name": "Cut work",
-          "description": "Cuts the Einsatz out of overlapping work."
-        },
-        "cut_token": {
-          "name": "Shown state",
-          "description": "Set by the panel: only what the question showed is cut."
         }
       }
     },

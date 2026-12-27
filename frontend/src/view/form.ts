@@ -5,8 +5,7 @@ import {
   hoursPreview,
   parseTime,
 } from "../logic/edit";
-import { formatDay, weekdayShort, weekdayIndex } from "../logic/format";
-import type { Hass, Overlap, Overlaps } from "../types";
+import type { Hass, Overlap } from "../types";
 import { KIND } from "./labels";
 export const button = (
   action: string,
@@ -112,12 +111,11 @@ export const BAD_TIME = "Bitte die Uhrzeit als HH:MM eingeben.";
 const LONG_MINUTES = 12 * 60;
 export const longTime = (hours: string | null) =>
   hours !== null && hourMinutes(hours)! > LONG_MINUTES ? hours : null;
-export type Cut = { cut_work: true; cut_token?: string };
-type Question = { next: (cut?: Cut) => unknown } & (
-  { long: string } | (Overlaps & { sessions: Overlap[] })
+type Question = { next: () => unknown } & (
+  { long: string } | { sessions: Overlap[] }
 );
 const named = (s: Overlap) =>
-  `${KIND[s.kind]} ${weekdayShort(weekdayIndex(s.date))} ${formatDay(s.date)} ${s.start_time}–${s.end_time ?? "läuft"}`;
+  `${KIND[s.kind]} ${s.start_time}–${s.end_time ?? "läuft"}`;
 export abstract class FormElement extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -160,92 +158,64 @@ export abstract class FormElement extends LitElement {
   protected service(name: string, data: Record<string, unknown>) {
     return this.hass!.callService("arbeitszeit", name, data, undefined, false);
   }
-  private async _overlapping(query: object): Promise<Overlaps | undefined> {
+  private async _overlapping(query: object): Promise<Overlap[] | undefined> {
     try {
-      return await this.hass!.callWS<Overlaps>({
+      const found = await this.hass!.callWS<{ sessions: Overlap[] }>({
         type: "arbeitszeit/overlaps",
         ...query,
       });
+      return found.sessions ?? [];
     } catch (err) {
-      if ((err as { code?: string }).code === "unknown_command") return {};
+      if ((err as { code?: string }).code === "unknown_command") return [];
       this._error = this.refusal(err);
     }
   }
   protected async guard(
     long: string | null,
     query: object | null,
-    next: (cut?: Cut) => unknown,
+    next: () => unknown,
   ): Promise<void> {
     this._question = undefined;
     if (long) {
       this._question = { long, next: () => this.guard(null, query, next) };
     } else {
-      const found = query ? await this._overlapping(query) : {};
-      if (!found) return;
-      const { sessions, token } = found;
-      if (!sessions?.length) return void (await next());
-      const answered = async (cut?: Cut) => {
-        const with_token = cut && token ? { ...cut, cut_token: token } : cut;
-        await next(with_token);
-        if (cut && this._errorKey === "overlaps_changed")
-          await this.guard(null, query, next);
-      };
-      this._question = { ...found, sessions, next: answered };
+      const sessions = query ? await this._overlapping(query) : [];
+      if (!sessions) return;
+      if (!sessions.length) return void (await next());
+      this._question = { sessions, next };
     }
     await this.focusOn(".conflict button");
-  }
-  private _renderOverlap(
-    { sessions, cuttable = true }: Overlaps & { sessions: Overlap[] },
-    answer: (cut?: Cut) => unknown,
-    cancel: unknown,
-  ) {
-    const gone = cuttable ? sessions.filter((s) => s.gone) : [];
-    return html`<div class="conflict" role="alert" data-overlap>
-      <p>Überschneidet sich mit ${sessions.map(named).join(", ")}.</p>
-      ${
-        gone.length
-          ? html`<p>
-              Beim Kürzen:
-              ${gone.map((s) => `${s.start_time}–${s.end_time ?? "läuft"}`).join(", ")}
-              entfällt.
-            </p>`
-          : nothing
-      }
-      <div class="actions">
-        ${
-          cuttable
-            ? button(
-                "cut-work",
-                "Arbeit kürzen",
-                () => answer({ cut_work: true }),
-                "primary",
-              )
-            : nothing
-        }
-        ${button("keep-both", "Beides behalten", () => answer())} ${cancel}
-      </div>
-    </div>`;
   }
   protected renderQuestion() {
     const question = this._question;
     if (!question) return nothing;
-    const answer = (cut?: Cut) => {
+    const answer = () => {
       this._question = undefined;
-      return question.next(cut);
+      return question.next();
     };
+    const long = "long" in question;
     const cancel = button("keep-editing", "Abbrechen", () => {
       this._edited();
       void this.focusOn(this.backTo);
     });
-    return "long" in question
-      ? html`<div class="conflict" role="alert" data-long>
-          <p>Die Arbeit dauert ${question.long} h. So speichern?</p>
-          <div class="actions">
-            ${button("save-long", "So speichern", () => answer(), "primary")}
-            ${cancel}
-          </div>
-        </div>`
-      : this._renderOverlap(question, answer, cancel);
+    return html`<div
+      class="conflict"
+      role="alert"
+      data-long=${long || nothing}
+      data-overlap=${!long || nothing}
+    >
+      <p>
+        ${
+          "long" in question
+            ? `Die Arbeit dauert ${question.long} h. So speichern?`
+            : `Überschneidet sich mit ${question.sessions.map(named).join(", ")}. Diese Zeit zählt doppelt. Trotzdem speichern?`
+        }
+      </p>
+      <div class="actions">
+        ${button(long ? "save-long" : "save-anyway", long ? "So speichern" : "Trotzdem speichern", answer, "primary")}
+        ${cancel}
+      </div>
+    </div>`;
   }
   get dirty(): boolean {
     return false;

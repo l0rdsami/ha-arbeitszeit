@@ -32,8 +32,6 @@ SERVICES: dict[str, dict] = {
         Req("end"): cv.time,
         Opt("end_date"): cv.date,
         Opt("kind", default=SessionKind.WORK.value): _choice(SessionKind),
-        Opt("cut_work", default=False): cv.boolean,
-        Opt("cut_token"): cv.string,
         **NOTE,
     },
     "edit_session": {
@@ -41,8 +39,6 @@ SERVICES: dict[str, dict] = {
         Opt("start"): cv.datetime,
         Opt("end"): cv.datetime,
         Opt("note"): cv.string,
-        Opt("cut_work", default=False): cv.boolean,
-        Opt("cut_token"): cv.string,
     },
     "delete_session": SESSION_ID,
     "add_absence": {

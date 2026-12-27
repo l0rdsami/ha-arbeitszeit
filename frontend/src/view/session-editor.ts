@@ -104,8 +104,17 @@ export class SessionEditor extends FormElement {
           )
         : null;
     const { session_id, start: from, end: to } = data as Record<string, string>;
-    const query = times ? { session_id, start: from, end: to } : null;
-    return this.guard(long, query, (cut) => this._store({ ...data, ...cut }));
+    const confirms = !session.confirmed && "employer_credit_hours" in data;
+    const query =
+      times || confirms
+        ? {
+            session_id,
+            start: from,
+            end: to,
+            ...(confirms && { confirm: true }),
+          }
+        : null;
+    return this.guard(long, query, () => this._store(data));
   }
   private async _store(data: Record<string, unknown>) {
     const shown = buildShown(this._opened ?? this.session, data, this._rebased);

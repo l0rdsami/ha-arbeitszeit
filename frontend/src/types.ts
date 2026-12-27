@@ -140,12 +140,6 @@ export interface Overlap {
   date: string;
   start_time: string;
   end_time: string | null;
-  gone: boolean;
-}
-export interface Overlaps {
-  sessions?: Overlap[];
-  cuttable?: boolean;
-  token?: string;
 }
 export interface Hass {
   panels?: Record<string, unknown>;

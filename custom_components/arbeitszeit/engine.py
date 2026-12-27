@@ -183,11 +183,6 @@ def _monitors(state: Any) -> tuple[dict[str, str] | None, str | None]:
     return inputs, kvm if kvm in ("pc", "laptop") else None
 
 
-def _until(s: Session, end: datetime) -> Session:
-    breaks = [replace(b, end=min(b.end, end)) for b in s.breaks if b.start < end]
-    return replace(s, end=min(s.end or end, end), breaks=breaks)
-
-
 class Engine:
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
@@ -539,12 +534,8 @@ class Engine:
         self.data.sessions = [*self.data.sessions, session]
         if live:
             self._adopt(session)
+        waiting = tuple(b.id for b in session.breaks if b.status is BreakStatus.PENDING)
         snap = self.snapshot
-        waiting = tuple(
-            b.id
-            for b in session.breaks
-            if b.status is BreakStatus.PENDING and b.id not in snap.pending_breaks
-        )
         self.snapshot = self.data.snapshot = replace(
             snap,
             rearm_required=snap.rearm_required and not live,
@@ -586,34 +577,6 @@ class Engine:
         )
         if edited.end is not None:
             self._action(tracker.ActionKind.MANUAL_STOP, moment=edited.end)
-
-    def recut(
-        self,
-        sessions: list[Session],
-        snapshot: tracker.TrackerSnapshot,
-        pieces: dict[str, list[Session]],
-    ) -> None:
-        sid = self.snapshot.open_session_id
-        runs = self.tracks_real_session and sid in pieces
-        left = pieces[sid] if runs else []
-        if runs and (away := snapshot.away_since):
-            here = [p for p in left if p.start < away]
-            if not (here and here[-1] is left[-1] and left[-1].end is None):
-                here = [_until(p, away) for p in here]
-                if here:
-                    here[-1] = replace(here[-1], id=sid)
-                gone = {p.id for p in left}
-                sessions = [s for s in sessions if s.id not in gone] + here
-                left = here
-        self.data.sessions = sessions
-        self.snapshot = self.data.snapshot = snapshot
-        if not runs:
-            return
-        if left:
-            self.edit_open(left[-1])
-        else:
-            start = self.snapshot.open_session_start
-            self._action(tracker.ActionKind.MANUAL_STOP, moment=start)
 
     def edit_call(self, edited: Session) -> None:
         self.put_session(edited)
@@ -794,9 +757,19 @@ class Engine:
                 cut = s.end
             dropped.update(b.id for b in s.breaks if b.start >= cut)
             if s.start < cut:
-                kept.append(_until(s, cut))
+                kept.append(
+                    replace(
+                        s,
+                        end=min(s.end, cut),
+                        breaks=[
+                            replace(b, end=min(b.end, cut))
+                            for b in s.breaks
+                            if b.start < cut
+                        ],
+                    )
+                )
         self.data.sessions = kept
-        return dropped - {b.id for s in kept for b in s.breaks}
+        return dropped
 
     def _mark_buerotag(self, day: date) -> bool:
         data = self.data
@@ -860,18 +833,16 @@ class Engine:
         return closed
 
     def _set_break_status(self, effect: tracker.SetBreakStatus) -> bool:
-        def answered(s: Session) -> Session:
-            breaks = [
-                replace(b, status=effect.status) if b.id == effect.break_id else b
-                for b in s.breaks
-            ]
-            return replace(s, breaks=breaks)
-
-        found = any(
-            b.id == effect.break_id for s in self.data.sessions for b in s.breaks
+        return self._edit(
+            lambda s: any(b.id == effect.break_id for b in s.breaks),
+            lambda s: replace(
+                s,
+                breaks=[
+                    replace(b, status=effect.status) if b.id == effect.break_id else b
+                    for b in s.breaks
+                ],
+            ),
         )
-        self.data.sessions = [answered(s) for s in self.data.sessions]
-        return found
 
     def _emit(self, effect: tracker.Emit) -> None:
         self.hass.bus.async_fire(

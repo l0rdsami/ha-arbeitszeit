@@ -48,6 +48,9 @@ export const viewStyles = css`
     align-items: center;
     gap: 8px;
   }
+  .editor:has(arbeitszeit-confirm-call .conflict) > .actions {
+    display: none;
+  }
   .whole {
     white-space: nowrap;
   }

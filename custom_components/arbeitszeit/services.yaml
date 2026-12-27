@@ -40,12 +40,6 @@ add_session:
     note:
       selector:
         text:
-    cut_work:
-      selector:
-        boolean:
-    cut_token:
-      selector:
-        text:
 
 edit_session:
   fields:
@@ -60,12 +54,6 @@ edit_session:
       selector:
         datetime:
     note:
-      selector:
-        text:
-    cut_work:
-      selector:
-        boolean:
-    cut_token:
       selector:
         text:
 
