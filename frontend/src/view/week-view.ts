@@ -98,7 +98,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
   private _form(tag: string) {
     return this.renderRoot?.querySelector<FormElement>(tag);
   }
-  private _typing() {
+  protected _typing() {
     const forms = this.renderRoot?.querySelectorAll<FormElement>(
       "arbeitszeit-session-editor, arbeitszeit-day-entry, arbeitszeit-week-booking",
     );
@@ -209,13 +209,25 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
     this._show();
     await this._load();
   }
+  protected _atWeek(start?: string) {
+    const week = this._data!;
+    return (
+      !this._target &&
+      (start
+        ? week.week_start === start
+        : isCurrentWeek(week.week_start, week.today))
+    );
+  }
+  protected _openCurrent() {
+    return this._go("today");
+  }
   protected _openDate(date: string) {
     this._target = { start: date, day: date };
     this._openDay = undefined;
     this._show();
     return this._load();
   }
-  private async _openWeek(monday: string) {
+  protected async _openWeek(monday: string, book = true) {
     if (monday !== this._data!.week_start) {
       this._target = { start: monday };
       this._openDay = undefined;
@@ -223,7 +235,15 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       await this._load();
       await this.updateComplete;
     }
-    if (this._data!.week_start === monday) await this._toggleBooking(true);
+    if (book && this._data!.week_start === monday)
+      await this._toggleBooking(true);
+  }
+  protected _notice(message: string) {
+    this._message = message;
+    this._where = "top";
+  }
+  protected _navExtra(): unknown {
+    return nothing;
   }
   private async _focusDay(date: string) {
     await this.updateComplete;
@@ -286,6 +306,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
             : button("this-week", "Heute", () => this._go("today"))
         }
         <span class="end tools">
+          ${this._navExtra()}
           ${
             week.booking
               ? button("book-week", "Woche buchen", () => this._toggleBooking())
@@ -334,10 +355,11 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
       @az-done=${(e: CustomEvent<string>) => {
         void this._toggleBooking(false);
         if (e.detail) this._changed(e, "top");
+        else this._message = "";
       }}
     ></arbeitszeit-week-booking>`;
   }
-  private _renderBooked({ booking, totals }: WeekData) {
+  private _renderBooked({ booking, totals, week_end, today }: WeekData) {
     const recorded = booking?.recorded_h ?? totals.worked_h;
     let rest: unknown = "";
     if (booking) {
@@ -347,10 +369,13 @@ export abstract class ArbeitszeitView extends ArbeitszeitCard<WeekData> {
         open > 0
           ? `noch ${hoursUnit(open / 60)} zu buchen`
           : `${hoursUnit(-open / 60)} zu viel`;
-      rest = open
-        ? html` · gebucht ${formatHours(booked)} ·
-            <span class="whole">${left}</span>`
-        : " · alles gebucht";
+      if (open)
+        rest = html` · gebucht ${formatHours(booked)} ·
+          <span class="whole">${left}</span>`;
+      else if (week_end < today && booking.booked_h !== null)
+        rest = html` · gebucht ${formatHours(booked)}
+          <span role="img" aria-label="vollständig">✓</span>`;
+      else rest = " · alles gebucht";
     }
     return html`<div ?data-booked=${booking !== undefined}>
       <strong>${formatHours(recorded)}</strong>&nbsp;h gearbeitet${rest}

@@ -122,6 +122,19 @@ export interface OpenGap {
   previous_id: string | null;
   times: string;
 }
+export interface OverviewWeek {
+  week_start: string;
+  worked_h: number;
+  booked_h: number | null;
+  open_h: number;
+  calls: number;
+  off: string | null;
+}
+export interface OverviewData {
+  today: string;
+  start_date: string;
+  weeks: OverviewWeek[];
+}
 export interface WeekData extends Current {
   week_start: string;
   week_end: string;

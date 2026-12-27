@@ -22,12 +22,13 @@ describe("loading before Home Assistant has set up its element registry", () => 
         "arbeitszeit-day-entry",
         "arbeitszeit-week-booking",
         "arbeitszeit-week-menu",
+        "arbeitszeit-overview",
         "arbeitszeit-session-editor",
         "arbeitszeit-summary",
         "arbeitszeit-detection-editor",
       ]),
     );
-    expect(tags.length).toBe(16);
+    expect(tags.length).toBe(17);
   });
   it("registers elements only through boot.ts or the card list", () => {
     for (const [file, code] of Object.entries(sources)) {
