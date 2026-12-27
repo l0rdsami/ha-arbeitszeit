@@ -1,6 +1,10 @@
 import pytest
 import voluptuous as vol
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.arbeitszeit.const import DOMAIN
 
 from ._helpers import call, hours, move_to, nothing_stored, setup, state
 from ._store_data import stored
@@ -494,3 +498,44 @@ async def test_edit_einsatz_refuses_a_work_session(hass, hass_storage, freezer):
         await call(hass, "edit_einsatz", session_id=added["session_id"], no_credit=True)
 
     assert err.value.translation_key == "not_einsatz"
+
+
+async def test_the_session_select_is_gone_and_its_registry_entry_goes_at_the_next_start(
+    hass, hass_storage, freezer
+):
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create(
+        "select", DOMAIN, f"{entry.entry_id}_session", config_entry=entry
+    )
+    assert registry.async_get(old.entity_id)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert registry.async_get(old.entity_id) is None
+    assert hass.states.async_entity_ids("select") == []
+
+
+async def test_edits_and_deletions_answer_which_session_it_was(hass, freezer):
+    await setup(hass, freezer, "2026-12-08 16:00")
+    day = {"date": "2026-12-07"}
+    work = (await call(hass, "add_session", **day, start="08:00", end="12:00"))[
+        "session_id"
+    ]
+    einsatz = (
+        await call(
+            hass, "add_session", **day, start="13:00", end="14:00", kind="einsatz"
+        )
+    )["session_id"]
+
+    edited = await call(
+        hass, "edit_session", session_id=work, end="2026-12-07 11:00", note="x"
+    )
+    credited = await call(hass, "edit_einsatz", session_id=einsatz, no_credit=True)
+    deleted = await call(hass, "delete_session", session_id=work)
+
+    assert edited == deleted == {"session": "Mo 07.12. 08:00\N{EN DASH}11:00 (Arbeit)"}
+    assert credited == {"session": "Mo 07.12. 13:00\N{EN DASH}14:00 (Einsatz)"}

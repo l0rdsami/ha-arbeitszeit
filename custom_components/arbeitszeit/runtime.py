@@ -42,7 +42,7 @@ from .export import async_export
 from .holidays import async_fetch_year
 from .notifier import spawn_send
 from .report_texts import entry_line
-from .texts import fill, translations
+from .texts import WEEKDAYS, fill, translations
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -114,6 +114,9 @@ def _instants(s: Session) -> tuple[datetime | None, ...]:
     return tuple(m and m.astimezone(UTC) for m in (s.start, s.end))
 
 
+KIND_LABELS = {SessionKind.WORK: "Arbeit", SessionKind.EINSATZ: "Einsatz"}
+
+
 class Runtime:
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, store: ArbeitszeitStore
@@ -146,6 +149,14 @@ class Runtime:
 
     def _clock(self, moment: datetime) -> str:
         return self._local(moment).strftime("%H:%M")
+
+    def _label(self, s: Session) -> str:
+        start = self._local(s.start)
+        end = self._clock(s.end) if s.end else "läuft"
+        return (
+            f"{WEEKDAYS[start.weekday()]} {start:%d.%m. %H:%M}\N{EN DASH}{end}"
+            f" ({KIND_LABELS[s.kind]})"
+        )
 
     def _day_of(self, moment: datetime) -> str:
         return self._local(moment).date().isoformat()
@@ -360,13 +371,16 @@ class Runtime:
         }
 
     def uncounted(self, gap: Gap) -> list[tuple[datetime, datetime]]:
-        free, since = [], gap.left
-        for s in sorted(self.data.sessions, key=lambda s: s.start):
-            if s.start >= gap.back:
-                break
-            free.append((since, s.start))
-            since = max(since, s.end or gap.back)
-        free.append((since, gap.back))
+        left, back = gap.left.astimezone(UTC), gap.back.astimezone(UTC)
+        spans = sorted(
+            (s.start.astimezone(UTC), (s.end or gap.back).astimezone(UTC))
+            for s in self.data.sessions
+            if s.start.astimezone(UTC) < back
+        )
+        free = []
+        for start, end in [*spans, (back, back)]:
+            free.append((left, start))
+            left = max(left, end)
         return [(a, b) for a, b in free if b - a >= MIN_KEPT]
 
     def open_gaps(self) -> list[Gap]:
@@ -414,7 +428,9 @@ class Runtime:
             raise ValidationError("gap_gone")
         current = self._session(new_id)
         free = self.uncounted(gap) if work else []
-        joined = free.pop()[0] if free and free[-1][1] == gap.back else None
+        edited = None
+        if free and free[-1][1] == gap.back:
+            edited = self._retimed(current, free.pop()[0], None, None)
         engine = self.engine
         mark = engine.checkpoint()
         engine.drop_gap(gap)
@@ -422,12 +438,10 @@ class Runtime:
             *self.data.sessions,
             *(Session(uuid.uuid4().hex, SessionKind.WORK, a, b) for a, b in free),
         ]
-        if joined:
-            edited = self._retimed(current, joined, None, None)
-            if self._tracker_runs(current):
-                engine.edit_open(edited)
-            else:
-                engine.put_session(edited)
+        if edited and self._tracker_runs(current):
+            engine.edit_open(edited)
+        elif edited:
+            engine.put_session(edited)
         await self._persist(mark)
 
     def running(self) -> dict[str, Any] | None:
@@ -854,8 +868,9 @@ class Runtime:
 
     @_translated
     async def delete_session(self, session_id: str) -> dict[str, Any]:
-        await self._drop(self._session(session_id))
-        return {}
+        current = self._session(session_id)
+        await self._drop(current)
+        return {"session": self._label(current)}
 
     @_translated
     async def add_session(
@@ -1064,7 +1079,7 @@ class Runtime:
         retime = self._retimes(start, end, note)
         edited = self._retimed(current, start, end, note) if retime else current
         await self._store_edit(current, edited, finish)
-        return {}
+        return {"session": self._label(replace(edited, end=finish or edited.end))}
 
     def _stamp(self, moment: datetime | None) -> str:
         return (
@@ -1377,4 +1392,4 @@ class Runtime:
             clear_form_handed_in,
         )
         await self._store_edit(current, edited, None)
-        return {}
+        return {"session": self._label(edited)}

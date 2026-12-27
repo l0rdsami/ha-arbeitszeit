@@ -52,6 +52,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArbeitszeitConfigEntry) 
     entry.runtime_data = runtime
     await runtime.async_initialise()
     remove_stale(hass, entry, "calendar", ("calendar",))
+    remove_stale(hass, entry, "select", ("session",))
     notifier = Notifier(hass, entry, runtime)
     notifier.start()
     entry.async_on_unload(notifier.stop)
