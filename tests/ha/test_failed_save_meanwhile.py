@@ -2,6 +2,7 @@ import asyncio
 from unittest.mock import patch
 
 import pytest
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from pytest_homeassistant_custom_component.common import async_capture_events
 
@@ -190,3 +191,35 @@ async def test_leaving_during_a_failed_edit_is_noticed(
     assert status(hass, entry) == "inaktiv"
     (kept,) = stored(hass_storage)
     assert span(kept) == (utc("07:00"), utc("08:30"))
+
+
+async def test_a_kept_entry_is_stored_although_the_next_save_fails_too(
+    hass, hass_storage, freezer
+):
+    await setup(hass, freezer, NOW)
+    write, gates = Store._async_write_data, [asyncio.Event(), asyncio.Event()]
+    waiting = list(gates)
+
+    async def held(self, data):
+        if not waiting:
+            return await write(self, data)
+        await waiting.pop(0).wait()
+        raise OSError("no folder")
+
+    with patch.object(Store, "_async_write_data", held):
+        first = asyncio.create_task(add(hass, MON))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        second = asyncio.create_task(add(hass, TUE, "09:00", "10:00"))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        for gate in gates:
+            gate.set()
+        await first
+        with pytest.raises(HomeAssistantError):
+            await second
+
+    await settle(hass, freezer, f"{TUE} 16:01")
+    assert [span(s) for s in stored(hass_storage)] == [
+        (utc(f"{MON} 08:00"), utc(f"{MON} 12:00"))
+    ]

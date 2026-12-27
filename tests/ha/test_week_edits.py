@@ -23,6 +23,11 @@ from .test_panel import NOW, admin_client, non_admin_client, ok_week
 MONDAY = "2026-12-07"
 
 
+@pytest.fixture(autouse=True)
+async def web_server(hass):
+    assert await async_setup_component(hass, "http", {})
+
+
 async def send(client, command: str, **extra) -> dict:
     await client.send_json_auto_id({"type": f"arbeitszeit/{command}", **extra})
     return await client.receive_json()
@@ -209,7 +214,6 @@ async def test_a_break_of_a_vanished_session_is_refused(
 async def test_an_answer_given_without_detection_stays_final(
     hass, hass_ws_client, hass_storage, freezer
 ):
-    await async_setup_component(hass, "http", {})
     await break_asked(hass, freezer)
     (brk,) = stored(hass_storage)[0]["breaks"]
     (entry,) = hass.config_entries.async_loaded_entries("arbeitszeit")
@@ -363,7 +367,6 @@ async def reconfigure(hass, entry, options) -> None:
 async def test_a_call_confirmed_without_detection_survives_its_expiry(
     hass, hass_ws_client, hass_storage, freezer
 ):
-    await async_setup_component(hass, "http", {})
     await working(hass, freezer)
     await at(hass, freezer, "10:00", einsatz_alarm="on")
     await at(hass, freezer, "10:20", einsatz_alarm="off")

@@ -10,7 +10,7 @@
 - Unknown keys are ignored on load and dropped on the next save. This is how files from the removed shadow mode still load.
 - The learner store's `schedule_save` is one delayed write; later calls do nothing while it waits, because `Store.async_delay_save` restarts its timer on every call and calling it per reading would never write. The main store's `schedule_save` does restart the timer on every call. Both encode the data when the write runs, and HA flushes a waiting write on shutdown.
 - The learned calibration and its sample histories sit in a separate file that is written rarely. The histories are capped at 20 000 samples each.
-- Every operation validates first, changes memory, saves, and only then updates the entities. A failed save rolls the change back, and only that change (0023). Totals are never stored; they are recomputed from the facts.
+- Every operation validates first, changes memory, saves, and only then updates the entities. A failed save rolls the change back, unless something else changed meanwhile (0023). Totals are never stored; they are recomputed from the facts.
 
 ## Consequences
 Store migrations are not kept. A format change must stay readable by the decoder, or bring its own migration.
