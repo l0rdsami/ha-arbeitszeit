@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant.helpers.storage import Store
+from homeassistant.setup import async_setup_component
 
 from custom_components.arbeitszeit.core.model import (
     Break,
@@ -20,6 +21,11 @@ from .test_live_mode import break_asked
 from .test_panel import NOW, admin_client, non_admin_client, ok_week
 
 MONDAY = "2026-12-07"
+
+
+@pytest.fixture(autouse=True)
+async def web_server(hass):
+    assert await async_setup_component(hass, "http", {})
 
 
 async def send(client, command: str, **extra) -> dict:

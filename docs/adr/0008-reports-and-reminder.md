@@ -1,5 +1,7 @@
 # 0008. Reports and the booking reminder
 
+[0024](0024-removals.md) supersedes the decision about daily and monthly reports.
+
 - Status: Accepted
 - Date: 2026-12-16
 

@@ -38,7 +38,6 @@ export class SessionEditor extends FormElement {
   static properties = {
     ...FormElement.properties,
     session: { attribute: false },
-    showBreaks: { attribute: false },
     crediting: { attribute: false },
     today: { attribute: false },
     _draft: { state: true },
@@ -46,7 +45,6 @@ export class SessionEditor extends FormElement {
     _clashes: { state: true },
   };
   declare session: SessionView;
-  declare showBreaks: boolean;
   declare crediting: boolean;
   declare today: string;
   declare private _draft: Draft;
@@ -345,7 +343,7 @@ export class SessionEditor extends FormElement {
         ${textField("note", "Notiz", draft.note ?? session.note, (note) => this._set({ note }), { cls: "grow" })}
       </div>
       ${session.kind === "einsatz" ? this._renderEinsatz() : nothing}
-      ${this.showBreaks ? session.breaks.map((b) => this._renderBreak(b)) : nothing}
+      ${session.breaks.map((b) => this._renderBreak(b))}
       ${errorBox(this._error)} ${this.renderQuestion()} ${this._renderClashes()}
       <div class="actions" ?hidden=${!!this._question}>
         <button type="submit" class="primary" data-action="save">

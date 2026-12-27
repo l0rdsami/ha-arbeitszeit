@@ -313,7 +313,6 @@ class _Run:
         self.away_cause = snap.away_cause
         self.asked_at = _utc(snap.asked_at)
         self.rearm_required = snap.rearm_required
-        self.reminder_sent_week = snap.reminder_sent_week
         self.hold_away = snap.hold_away
         self.open_session_start = _utc(snap.open_session_start)
         self.last_person_home = snap.last_person_home

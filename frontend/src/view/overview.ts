@@ -1,6 +1,6 @@
 import { css, html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import { ArbeitszeitCard, cardStyles } from "../cards/base";
+import { ArbeitszeitPage, pageStyles } from "./base";
 import { formatHours, hoursUnit, rangeLabel } from "../logic/format";
 import { monthOf, openWeeks, tileOf, type Tile } from "../logic/overview";
 import { addDays } from "../logic/week";
@@ -28,9 +28,9 @@ function grouped<T>(items: T[], key: (item: T) => string): [string, T[]][] {
   return [...groups];
 }
 
-export class ArbeitszeitOverview extends ArbeitszeitCard<OverviewData> {
+export class ArbeitszeitOverview extends ArbeitszeitPage<OverviewData> {
   static properties = {
-    ...ArbeitszeitCard.properties,
+    ...ArbeitszeitPage.properties,
     _older: { state: true },
   };
   declare private _older: boolean;
@@ -39,7 +39,6 @@ export class ArbeitszeitOverview extends ArbeitszeitCard<OverviewData> {
   constructor() {
     super();
     this._older = false;
-    this._config = { type: "overview" };
   }
   protected message() {
     return { type: "arbeitszeit/overview" };
@@ -182,7 +181,7 @@ export class ArbeitszeitOverview extends ArbeitszeitCard<OverviewData> {
     </div>`;
   }
   static styles = [
-    cardStyles,
+    pageStyles,
     viewStyles,
     css`
       .head {

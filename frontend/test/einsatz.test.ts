@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../src/main";
 import type { Hass } from "../src/types";
 import {
-  SUMMARY,
   WEEK,
   check,
   saves,
@@ -23,12 +22,10 @@ import {
 
 type El = HTMLElement & {
   hass: Hass;
-  setConfig(config: Record<string, unknown>): void;
   updateComplete: Promise<boolean>;
 };
 async function mount(tag: string, hass: FakeHass) {
   const el = document.createElement(tag) as El;
-  if (tag !== "arbeitszeit-panel") el.setConfig({ type: `custom:${tag}` });
   el.hass = hass;
   document.body.appendChild(el);
   await settle(el);
@@ -42,6 +39,8 @@ async function panel(over: Record<string, unknown>) {
 }
 const OPEN = {
   kind: "open",
+  form_handed_in: null,
+  shown: { no_credit: false, employer_minutes: null },
   session_id: "n1",
   date: "2026-12-02",
   start_time: "23:33",
@@ -59,6 +58,8 @@ const total = (open_weeks: ReturnType<typeof short>[] = []) => ({
   booked_h: 120 + 10 / 60,
   worked_h: 123 + 35 / 60,
   open_weeks,
+  over_weeks: [],
+  until: null,
 });
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -68,7 +69,7 @@ describe("an open Einsatz", () => {
   it("is asked with its date and marked estimate", async () => {
     const { el } = await opened();
     const line = t(q(el, "[data-einsatz-question=n1]"));
-    expect(line).toContain("Mi 02.12. 23:33–00:05 · Gutschrift offen");
+    expect(line).toContain("Mi 02.12. 23:33–00:05 · Formular offen");
     expect(line).toContain("geschätzt 0:23 h");
   });
 
@@ -222,13 +223,6 @@ describe("an open Einsatz", () => {
     },
   );
 
-  it("is not offered with the credit day question of an older backend", async () => {
-    const old = { ...OPEN, kind: "credit_day" };
-    const { el } = await panel({ einsatz_questions: [old] });
-    expect(q(el, "[data-einsatz-question]")).toBeNull();
-    expect(text(el)).not.toContain("Offene Fragen");
-  });
-
   it("is marked as an estimate at its entry", async () => {
     const call = session("s3", {
       kind: "einsatz",
@@ -272,21 +266,6 @@ describe("the week against its target", () => {
     expect(t(q(el, "[data-einsatz-part]"))).toContain("31:40 h");
     expect(t(q(el, ".totals"))).not.toContain("von 0:00");
   });
-
-  it.each(["arbeitszeit-summary", "arbeitszeit-week"])(
-    "is shown the same way on %s",
-    async (tag) => {
-      const figures = { worked_h: 2, credit_h: 1, target_h: 0 };
-      const week = { ...figures, estimated_h: 1 };
-      const hass = fakeHass({
-        "arbeitszeit/summary": { ...SUMMARY, week },
-        "arbeitszeit/week": { ...WEEK, totals: week },
-      });
-      const el = await mount(tag, hass);
-      expect(text(el)).toContain("Mit Einsatz 3:00 h · davon 1:00 h geschätzt");
-      expect(text(el)).not.toContain("von 0:00");
-    },
-  );
 });
 
 describe("the total", () => {
@@ -323,6 +302,8 @@ describe("the total", () => {
       booking: {
         week_start: "2026-11-30",
         recorded_h: 3.5,
+        open_h: 3.5,
+        entries: [],
         booked_h: null,
         before: null,
       },
@@ -359,12 +340,6 @@ describe("the total", () => {
     const { el } = await panel({ total: total([short("2026-12-07", 1)]) });
     await press(el, "[data-open-week='2026-12-07']");
     expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
-  });
-
-  it("is left out where the backend does not send it", async () => {
-    const { el } = await panel({ total: undefined, to_enter_h: 3 });
-    expect(q(el, "[data-total]")).toBeNull();
-    expect(text(el)).not.toMatch(/eingetragen|einzutragen/);
   });
 });
 

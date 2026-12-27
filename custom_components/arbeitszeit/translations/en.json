@@ -41,12 +41,9 @@
     }
   },
   "common": {
-    "event_work": "Work",
-    "event_einsatz": "Call-out",
     "holiday_note_friedensfest": "Applies only in the city of Augsburg",
     "holiday_note_mariae_himmelfahrt": "Applies only in municipalities with a mostly Catholic population",
     "holiday_note_buss_und_bettag": "Not a public holiday, schools only",
-    "event_einsatz_unconfirmed": "Call-out (unconfirmed)",
     "mail_title": "Arbeitszeit: vacation mail",
     "mail_invalid": "The forwarded mail is not a usable calendar invite. Nothing was imported.",
     "mail_ask_unknown_kind": "The invite „{summary}“ was not imported because its kind of absence is unclear. Nothing was stored. Add it yourself with arbeitszeit.add_absence.",
@@ -480,7 +477,7 @@
     },
     "export": {
       "name": "Export CSV",
-      "description": "Writes a CSV file with one row per day into the folder “arbeitszeit” of the local media directory and returns the path. The range starts at the start date at the earliest and ends today at the latest.",
+      "description": "On request, writes a CSV file with one row per day into the folder “arbeitszeit” of the local media directory and returns the path. The range starts at the start date at the earliest and ends today at the latest.",
       "fields": {
         "period": {
           "name": "Period",
@@ -585,19 +582,10 @@
       },
       "detection": {
         "title": "Detection",
-        "description": "Settings of the detection, relearning and the laptop input.",
+        "description": "Relearning and the laptop input.",
         "menu_options": {
-          "detection_settings": "Settings",
           "relearn": "Relearn",
           "learn_inputs": "Learn laptop input"
-        }
-      },
-      "detection_settings": {
-        "title": "Detection settings",
-        "description": "A pinned base value is not learned any more; leave a field empty to let the detection learn it.",
-        "data": {
-          "base_w": "Pinned base load (W)",
-          "sleep_delta_w": "Pinned sleep draw of the PC (W)"
         }
       },
       "relearn": {
@@ -613,21 +601,17 @@
       },
       "behaviour": {
         "title": "Behaviour",
-        "description": "How call-out time is treated and whether the calendar view is shown.",
+        "description": "How call-out time is treated and when you are asked and reminded.",
         "data": {
           "crediting": "Credit call-outs",
-          "calendar_view": "Calendar view",
           "away_delay": "Minutes away until the question",
           "auto_stop": "Minutes until an unanswered question ends the session",
-          "daily_report_time": "Daily report at",
           "reminder_time": "Booking reminder at"
         },
         "data_description": {
           "away_delay": "How long you may be away from the desk before you are asked.",
           "auto_stop": "The session then ends when you left.",
-          "daily_report_time": "Sent at this time, or 30 minutes after the last stop if that is later.",
-          "reminder_time": "On the last working day of the week. The monthly report always comes on the 1st at 10:00.",
-          "calendar_view": "Shows the sessions as events in a calendar. Switching it off removes the calendar; the data stays."
+          "reminder_time": "On the last working day of the week."
         }
       },
       "holidays": {
@@ -645,7 +629,7 @@
       },
       "start_date": {
         "title": "Start date",
-        "description": "Weeks, open questions, reports and CSV begin on this day.",
+        "description": "Weeks, open questions and CSV begin on this day.",
         "data": {
           "start_date": "Start date"
         }

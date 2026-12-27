@@ -7,17 +7,11 @@ import {
   type TemplateResult,
 } from "lit";
 import { errorMessage } from "../logic/edit";
-import { canOpen, openPanel } from "../logic/open";
 import type { Hass } from "../types";
-import { errorBox } from "../view/form";
-import type { BarLock } from "../view/status-bar";
-export interface CardConfig {
-  type: string;
-  title?: string;
-  [key: string]: unknown;
-}
+import { errorBox } from "./form";
+import type { BarLock } from "./status-bar";
 const REFRESH_MS = 60000;
-export const cardStyles = css`
+export const pageStyles = css`
   :host {
     display: block;
     container-type: inline-size;
@@ -34,14 +28,6 @@ export const cardStyles = css`
       var(--ha-card-border-color, var(--divider-color));
     padding: 12px 16px 16px;
     box-sizing: border-box;
-  }
-  .card.linked {
-    cursor: pointer;
-  }
-  a.open {
-    display: block;
-    color: inherit;
-    text-decoration: none;
   }
   .title {
     font-size: 16px;
@@ -92,16 +78,14 @@ export const cardStyles = css`
     }
   }
 `;
-export abstract class ArbeitszeitCard<Data> extends LitElement {
+export abstract class ArbeitszeitPage<Data> extends LitElement {
   static properties = {
     hass: { attribute: false },
-    _config: { state: true },
     _data: { state: true },
     _error: { state: true },
     _actionError: { state: true },
   };
   declare hass?: Hass;
-  declare protected _config?: CardConfig;
   declare protected _data?: Data;
   declare protected _error?: string;
   declare protected _actionError?: string;
@@ -117,19 +101,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     return true;
   }
   protected failed() {}
-  protected readonly opensPanel: boolean = false;
   protected abstract body(data: Data): TemplateResult | typeof nothing;
-  setConfig(config: CardConfig) {
-    this._config = { ...config };
-    this._started = false;
-    this._load();
-  }
-  getCardSize() {
-    return 3;
-  }
-  getGridOptions() {
-    return { columns: 12, min_columns: 4 };
-  }
   connectedCallback() {
     super.connectedCallback();
     this._timer = setInterval(this._reload, REFRESH_MS);
@@ -163,7 +135,7 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     }
   }
   protected async _load() {
-    if (!this.hass || !this._config) return;
+    if (!this.hass) return;
     if (!this._started) {
       try {
         await this.hass.loadBackendTranslation("exceptions", "arbeitszeit");
@@ -183,11 +155,6 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
       this._error = errorMessage(err);
     }
   }
-  protected _link(content: TemplateResult) {
-    return canOpen(this.hass!)
-      ? html`<a class="open" href="/arbeitszeit">${content}</a>`
-      : content;
-  }
 
   protected _barLock: BarLock = { until: 0 };
   protected _reload = () => {
@@ -206,11 +173,8 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     }
     await this._load();
   }
-  protected _flag(name: string): boolean {
-    return this._config?.[name] !== false;
-  }
   render(): TemplateResult | typeof nothing {
-    const title = this._config?.title ?? this.defaultTitle;
+    const title = this.defaultTitle;
     let content;
     const stale = this.keepsData && this._data !== undefined;
     if (!this.hass || (this._error && !stale)) {
@@ -222,14 +186,9 @@ export abstract class ArbeitszeitCard<Data> extends LitElement {
     } else {
       content = html`${errorBox(this._actionError || this._error)}${this.body(this._data)}`;
     }
-    const linked =
-      this.opensPanel && this._data !== undefined && canOpen(this.hass!);
-    return html`<div
-      class="card ${linked ? "linked" : ""}"
-      @click=${linked ? openPanel : nothing}
-    >
+    return html`<div class="card">
       ${title ? html`<h2 class="title">${title}</h2>` : nothing}${content}
     </div>`;
   }
-  static styles: CSSResultGroup = cardStyles;
+  static styles: CSSResultGroup = pageStyles;
 }

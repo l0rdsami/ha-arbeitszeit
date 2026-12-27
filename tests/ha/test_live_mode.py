@@ -414,7 +414,7 @@ async def test_stoppen_on_the_session_notification_stops_now(
     ("asked_first", "action"),
     [
         (True, "STOP_NOW"),
-        (False, "ARBEITSZEIT_STOP_LEFT"),
+        (False, "ARBEITSZEIT_STOP_LEFT:nosuchsession:123"),
         (False, "ARBEITSZEIT_BREAK_DEDUCT_nosuchbreak"),
     ],
 )

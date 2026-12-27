@@ -55,13 +55,8 @@ BREAK_ACTIONS = {
 }
 LIVE_EVENTS = ("started", "left_desk", "resumed", "break_question", "check_question")
 EINSATZ_TAG = "arbeitszeit_einsatz"
-REPORT_TAG = "arbeitszeit_bericht"
-MONTHLY_TAG = "arbeitszeit_monatsbericht"
 REMINDER_TAG = "arbeitszeit_erinnerung"
-REPORT_EVENTS = ("report", "booking_reminder")
-BOOKING_PREFIX = "BOOKING_"
 UNDO = "UNDO"
-REMINDER_DONE = "REMINDER_DONE"
 WEEK_PREFIX = "WEEK_"
 TIMER_SLACK = timedelta(seconds=2)
 
@@ -79,13 +74,8 @@ def _week_part(week: dict[str, Any], sent: str) -> str:
     return f"{week['week_start']}/{sent}/{shown}"
 
 
-def _sent_week(parts: list[str]) -> str:
-    named = parts[0].split("/")[1]
-    if "W" in named:
-        return named
-    newest = max(date.fromisoformat(part.split("/")[0]) for part in parts)
-    year, week, _ = newest.isocalendar()
-    return f"{year}-W{week:02d}"
+def _monday(week: str) -> date:
+    return date.fromisoformat(f"{week}-1")
 
 
 def _week_item(part: str, ledger: Ledger) -> dict[str, Any]:
@@ -218,7 +208,7 @@ class Notifier:
                 for name in (
                     *LIVE_EVENTS,
                     "einsatz_check",
-                    *REPORT_EVENTS,
+                    "booking_reminder",
                 )
             ),
         ]
@@ -263,9 +253,7 @@ class Notifier:
     def _on_tap(self, event: Event) -> None:
         action = str(event.data.get("action", ""))
         if self.active and action.startswith(LIVE_PREFIX):
-            self._on_live_tap(
-                action.removeprefix(LIVE_PREFIX), str(event.data.get("reply_text", ""))
-            )
+            self._on_live_tap(action.removeprefix(LIVE_PREFIX))
 
     def _watch_discard(self) -> None:
         record = self.runtime.data.last_discard
@@ -396,32 +384,8 @@ class Notifier:
                     ],
                     sticky=True,
                 )
-            case "report":
-                self._report(data)
             case "booking_reminder":
                 self._remind(data)
-
-    def _report(self, data: Any) -> None:
-        if data.get("type") == "monthly":
-            self._push(
-                "report monthly",
-                report_texts.monthly(data),
-                MONTHLY_TAG,
-                [
-                    _button(
-                        "URI",
-                        "CSV im Panel",
-                        uri=f"/{PANEL_PATH}?csv={data['month']}",
-                    )
-                ],
-            )
-            return
-        today = dt_util.now().date()
-        self._push(
-            "report daily",
-            report_texts.daily(data, today),
-            REPORT_TAG,
-        )
 
     def _remind(self, data: Any) -> None:
         weeks = ",".join(
@@ -445,8 +409,9 @@ class Notifier:
             parts = weeks.split(",")
             ledger = self.runtime.ledger(dt_util.now())
             items = [_week_item(part, ledger) for part in parts]
+            sent = _monday(parts[0].split("/")[1])
             newest = self.runtime.data.reports and self.runtime.data.reports.reminder
-            older = bool(newest) and _sent_week(parts) < newest
+            older = bool(newest) and sent < _monday(newest)
             tag = f"{REMINDER_TAG}_alt" if older else REMINDER_TAG
             clashes = await self.runtime.save_weeks(items)
         except ValueError, ServiceValidationError:
@@ -646,18 +611,7 @@ class Notifier:
             self._question_shows = None
             self._clear_tag(QUESTION_TAG)
 
-    def _on_live_tap(self, action: str, reply: str) -> None:
-        if action == REMINDER_DONE:
-            self._clear_tag(REMINDER_TAG)
-            return
-        if action.startswith(BOOKING_PREFIX):
-            self._push(
-                "booking refused",
-                "Nicht übernommen: Gebucht wird jetzt pro Woche,"
-                " im Panel unter \u201eWoche buchen\u201c.",
-                REPORT_TAG,
-            )
-            return
+    def _on_live_tap(self, action: str) -> None:
         if action.startswith(WEEK_PREFIX):
             weeks = action.removeprefix(WEEK_PREFIX)
             self.entry.async_create_task(
@@ -682,13 +636,11 @@ class Notifier:
         for prefix, break_kind in BREAK_ACTIONS.items():
             if kind is None and name.startswith(prefix):
                 kind, break_id = break_kind, name.removeprefix(prefix)
-        if kind is None or self._engine is None:
-            return
         session_id, _, asked = bound.partition(":")
-        if break_id is None and not (
+        current = break_id or (
             session_id and asked.isdigit() == (name in ANSWER_ACTIONS)
-        ):
-            self._refuse()
+        )
+        if kind is None or self._engine is None or not current:
             return
         self.entry.async_create_task(
             self.hass,

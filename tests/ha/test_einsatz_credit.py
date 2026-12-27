@@ -6,7 +6,7 @@ from ._export import session
 from ._helpers import call, setup, state
 from ._store_data import KEY, file_of, stored
 from .test_panel import non_admin_client, ok_week
-from .test_reports import ON, base_from, move_to, phone_of, reports, seed
+from .test_reports import base_from
 
 WEEK = "2026-12-07"
 NOW = "2026-12-16 12:00"
@@ -235,42 +235,6 @@ async def test_calls_of_older_versions_keep_their_answer_and_lose_the_credit_day
     expected = {k: v for k, v in old.items() if k != "credit_next_day"}
     expected["form_handed_in"] = None
     assert kept == expected
-
-
-async def test_the_monthly_report_names_the_open_calls_of_its_month(
-    hass, hass_storage, freezer
-):
-    def at(sid, day, **more):
-        return session(
-            sid,
-            "einsatz",
-            f"{day}T20:30:00+00:00",
-            f"{day}T22:20:00+00:00",
-            **more,
-        )
-
-    seen, phone = reports(hass), phone_of(hass)
-    seed(
-        hass_storage,
-        sessions=[
-            at("open", "2026-11-24"),
-            at("stated", "2026-11-25", employer_credit_minutes=30),
-            at("december", "2026-11-30"),
-        ],
-        **base_from("2026-11-16"),
-    )
-    await setup(hass, freezer, "2026-11-30 15:30", options=ON)
-    await move_to(hass, freezer, "2026-11-30 23:30")
-    seen.clear()
-    phone.clear()
-    await move_to(hass, freezer, "2026-12-01 10:00")
-
-    (report,) = [e for e in seen if e.data["type"] == "monthly"]
-    assert [c["date"] for c in report.data["open_calls"]] == ["2026-11-25"]
-    (message,) = [c for c in phone if "November" in c.data["message"]]
-    assert message.data["message"].splitlines()[-1] == (
-        "Formular noch abzugeben: Di 24.11. 21:30\N{EN DASH}23:20"
-    )
 
 
 async def test_a_running_confirmed_call_is_not_asked_yet(

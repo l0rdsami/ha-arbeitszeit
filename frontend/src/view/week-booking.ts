@@ -10,7 +10,7 @@ interface Field {
   recorded: number | null;
   booked: number | null;
   value: string;
-  entries?: string[];
+  entries: string[];
   typed?: boolean;
 }
 interface Clash {
@@ -66,7 +66,7 @@ export class WeekBooking extends FormElement {
     });
     const gone = this._fields
       .filter((f) => f.typed && !fresh.some((next) => next.week === f.week))
-      .map((f) => ({ ...f, recorded: null, entries: undefined }));
+      .map((f) => ({ ...f, recorded: null, entries: [] }));
     this._fields = [...fresh, ...gone];
   }
   private _update(week: string, change: Partial<Field>) {

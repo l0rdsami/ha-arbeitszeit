@@ -107,8 +107,8 @@ export const errorBox = (message?: string) =>
   message
     ? html`<div class="error" data-error role="alert">${message}</div>`
     : nothing;
-export const entryList = (entries?: string[]) =>
-  entries?.length
+export const entryList = (entries: string[]) =>
+  entries.length
     ? html`<ul class="entries" data-entries>
         ${entries.map((line) => html`<li>${line}</li>`)}
       </ul>`
@@ -185,7 +185,6 @@ export abstract class FormElement extends LitElement {
       });
       return found.sessions ?? [];
     } catch (err) {
-      if ((err as { code?: string }).code === "unknown_command") return [];
       this._error = this.refusal(err);
     }
   }

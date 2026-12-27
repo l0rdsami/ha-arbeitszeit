@@ -80,7 +80,6 @@ EINSATZ_OPTIONS = ("einsatz_alarm", "einsatz_end")
 UNKNOWN = ("unknown", "unavailable")
 PERSON_UNKNOWN_AFTER = timedelta(minutes=10)
 PERSON_UNKNOWN_REASON = "Person unbekannt – Grundlast lernt nicht"
-PINS = {"base_w": "base_pinned", "sleep_delta_w": "sleep_delta_pinned"}
 KVM_KEY = "kvm"
 ADOPT_DROPS = (
     tracker.TimerName.AWAY,
@@ -115,8 +114,6 @@ def detection_signature(options: Any) -> tuple[Any, ...]:
         options.get("office_zone") or None,
         options.get(OPT_AWAY_DELAY, DEFAULT_AWAY_DELAY),
         options.get(OPT_AUTO_STOP, DEFAULT_AUTO_STOP),
-        options.get("base_w"),
-        options.get("sleep_delta_w"),
     )
 
 
@@ -205,7 +202,7 @@ class Engine:
             auto_stop=timedelta(minutes=options.get(OPT_AUTO_STOP, DEFAULT_AUTO_STOP)),
         )
         self.snapshot = TrackerSnapshot()
-        self.calib = self._file_calib = Calibration()
+        self.calib = Calibration()
         self.learner = LearnerState()
         self.det_state = DetectionState()
         self.last: Evaluation | None = None
@@ -245,14 +242,7 @@ class Engine:
         )
 
     async def async_start(self) -> None:
-        options = self.runtime.entry.options
         self.calib, self.learner = await self._learner_store.async_load()
-        self._file_calib = self.calib
-        for option, flag in PINS.items():
-            if options.get(option) is not None:
-                self.calib = replace(
-                    self.calib, **{option: float(options[option]), flag: True}
-                )
         now = dt_util.utcnow()
         self.snapshot = replace(
             self.data.snapshot or TrackerSnapshot(),
@@ -299,18 +289,8 @@ class Engine:
         await self.runtime.store.async_save()
         await self._save_learner()
 
-    def _persistable(self) -> Calibration:
-        return replace(
-            self.calib,
-            **{
-                name: getattr(self._file_calib, name)
-                for name, flag in PINS.items()
-                if getattr(self.calib, flag)
-            },
-        )
-
     async def _save_learner(self) -> None:
-        await self._learner_store.async_save(self._persistable(), self.learner)
+        await self._learner_store.async_save(self.calib, self.learner)
 
     def monitor_serials(self) -> list[str]:
         return sorted(
@@ -441,7 +421,7 @@ class Engine:
         result = learn(self.calib, self.learner, make_sample(raw, ev), self.det_cfg)
         if result.learner.last_at != self.learner.last_at:
             self._learner_store.schedule_save(
-                lambda: (self._persistable(), self.learner), LEARNER_SAVE_MINUTES * 60
+                lambda: (self.calib, self.learner), LEARNER_SAVE_MINUTES * 60
             )
         self.calib, self.learner = result.calib, result.learner
         if result.notice:

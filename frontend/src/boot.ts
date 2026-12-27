@@ -1,7 +1,7 @@
 const booting =
   document.querySelector("home-assistant") !== null &&
   customElements.get("ha-card") === undefined;
-export function whenBooted(define: () => void) {
+function whenBooted(define: () => void) {
   if (booting) void customElements.whenDefined("ha-card").then(define);
   else define();
 }

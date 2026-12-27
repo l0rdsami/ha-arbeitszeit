@@ -116,7 +116,6 @@ async def test_the_diagnostics_download_is_complete_and_redacted(
     private = {
         "notify_persons": ["person.test_partner"],
         "notify_script": "script.test_private_notify",
-        "correction_form": "script.test_private_form",
     }
     entry = await simulate_day(hass, freezer, until="09:00", options=private)
 
@@ -126,7 +125,7 @@ async def test_the_diagnostics_download_is_complete_and_redacted(
     for entity in [
         *ENTITY.values(),
         "person.test_partner",
-        *list(private.values())[1:],
+        "script.test_private_notify",
     ]:
         assert entity not in text
     assert data["tracker"]["state"] == "working"

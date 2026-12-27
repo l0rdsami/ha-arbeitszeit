@@ -51,6 +51,11 @@ async def call(hass: HomeAssistant, service: str, **data):
     )
 
 
+async def send(client, type_: str, **extra) -> dict:
+    await client.send_json_auto_id({"type": type_, **extra})
+    return await client.receive_json()
+
+
 def entity_id(entry: MockConfigEntry, hass: HomeAssistant, platform: str, key: str):
     return er.async_get(hass).async_get_entity_id(
         platform, DOMAIN, f"{entry.entry_id}_{key}"

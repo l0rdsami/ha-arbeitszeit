@@ -1,5 +1,7 @@
 # 0017. One booked total per week, fewer ways
 
+[0024](0024-removals.md) supersedes the decision about dashboard cards and monthly report.
+
 - Status: Accepted
 - Date: 2026-12-26
 

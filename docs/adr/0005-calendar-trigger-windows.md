@@ -1,5 +1,7 @@
 # 0005. Running sessions in calendar trigger windows
 
+[0024](0024-removals.md) supersedes the decision about calendar entity and trigger windows.
+
 - Status: Accepted
 - Date: 2026-12-13 (recorded from inline comments)
 

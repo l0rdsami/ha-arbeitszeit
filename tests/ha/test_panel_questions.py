@@ -1,7 +1,6 @@
 from ._detect import at, run_to, setup_detection
 from ._helpers import local
 from ._store_data import stored
-from .test_cards import ok
 from .test_einsatz_runtime import working as einsatz_working
 from .test_live_mode import QUESTION_TAG, asked, cleared_tags, press, working
 from .test_notifications import ON, phone_of
@@ -144,13 +143,8 @@ async def test_while_only_the_rearm_rule_blocks_the_start_the_panel_says_paused(
     client = await non_admin_client(hass, hass_ws_client)
 
     week = await ok_week(client)
-    detection = await ok(client, "arbeitszeit/detection")
-    summary = await ok(client, "arbeitszeit/summary")
 
     assert (week["status"], week["paused"]) == ("inaktiv", True)
-    assert detection["paused"] is True
-    assert summary["paused"] is True
-    assert detection["signals"]["start_ok"] is True
 
 
 async def test_leaving_the_desk_lifts_the_pause(
@@ -163,7 +157,6 @@ async def test_leaving_the_desk_lifts_the_pause(
 
     client = await non_admin_client(hass, hass_ws_client)
     assert (await ok_week(client))["paused"] is False
-    assert (await ok(client, "arbeitszeit/detection"))["paused"] is False
 
 
 async def test_a_running_or_never_blocked_detection_is_not_paused(
@@ -174,7 +167,6 @@ async def test_a_running_or_never_blocked_detection_is_not_paused(
     client = await non_admin_client(hass, hass_ws_client)
 
     assert (await ok_week(client))["paused"] is False
-    assert (await ok(client, "arbeitszeit/detection"))["paused"] is False
 
 
 async def test_an_alarm_after_the_stop_is_not_paused(
@@ -189,4 +181,3 @@ async def test_an_alarm_after_the_stop_is_not_paused(
     client = await non_admin_client(hass, hass_ws_client)
 
     assert (await ok_week(client))["paused"] is False
-    assert (await ok(client, "arbeitszeit/detection"))["paused"] is False

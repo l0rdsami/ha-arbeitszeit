@@ -56,6 +56,7 @@ const weekOf = (monday: string, over: Partial<WeekData> = {}): WeekData => {
     booking: {
       week_start: monday,
       recorded_h: 8,
+      entries: [],
       booked_h: null,
       open_h: 8,
       before: null,
@@ -367,6 +368,7 @@ describe("a finished week", () => {
       booking: {
         week_start: "2026-11-30",
         recorded_h: 34 + 53 / 60,
+        entries: [],
         booked_h: 34 + 50 / 60,
         open_h: 0,
         before: null,

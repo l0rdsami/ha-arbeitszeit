@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import (
@@ -7,7 +9,6 @@ from pytest_homeassistant_custom_component.common import (
 
 from ._helpers import DOMAIN, call, entity_id, local, move_to, setup, state
 from ._store_data import KEY, file_of, stored
-from .test_cards import send
 from .test_notifications import ON, phone_of, v
 from .test_panel import non_admin_client, ok_week
 
@@ -107,22 +108,28 @@ async def test_old_data_keeps_every_recorded_fact_through_a_save(
     assert "office_ask" not in stored(hass_storage, "snapshot")["timers"]
 
 
-async def test_the_removed_saldo_sensors_leave_no_entities(hass, freezer):
+REMOVED = (
+    ("sensor", "balance"),
+    ("sensor", "balance_incl_today"),
+    ("calendar", "calendar"),
+)
+
+
+async def test_the_removed_entities_leave_the_registry(hass, freezer):
     await hass.config.async_set_time_zone("Europe/Berlin")
     freezer.move_to(local(NOW))
     entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
     entry.add_to_hass(hass)
     registry = er.async_get(hass)
-    for key in ("balance", "balance_incl_today"):
+    for platform, key in REMOVED:
         registry.async_get_or_create(
-            "sensor", DOMAIN, f"{entry.entry_id}_{key}", config_entry=entry
+            platform, DOMAIN, f"{entry.entry_id}_{key}", config_entry=entry
         )
 
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entity_id(entry, hass, "sensor", "balance") is None
-    assert entity_id(entry, hass, "sensor", "balance_incl_today") is None
+    assert [entity_id(entry, hass, *one) for one in REMOVED] == [None] * 3
 
 
 async def test_an_old_office_question_stores_nothing(hass, hass_storage, freezer):
@@ -244,33 +251,10 @@ async def test_the_week_view_carries_what_is_left_to_enter_and_no_balance(
         assert gone not in week
     for gone in ("office_h", "corrections"):
         assert gone not in week["days"][0]
-    summary = await send(client, "arbeitszeit/summary")
-    assert "balance_h" not in summary["result"]
 
 
 def messages(phone):
     return [v(c)["message"] for c in phone]
-
-
-async def test_the_daily_report_names_the_day_and_the_week(hass, hass_storage, freezer):
-    await start_on(hass_storage)
-    phone = phone_of(hass)
-    events = async_capture_events(hass, "arbeitszeit_report")
-    await setup(hass, freezer, "2026-12-16 09:00", options=ON)
-    await call(hass, "add_session", date="2026-12-14", start="00:00", end="08:03")
-    await call(hass, "add_session", date="2026-12-16", start="00:00", end="07:12")
-
-    await move_to(hass, freezer, "2026-12-16 16:00")
-
-    assert messages(phone)[-1] == "Heute 7:12 h · Woche 15:15 von 35:00 h"
-    assert set(events[-1].data) == {
-        "type",
-        "date",
-        "tracked_h",
-        "target_h",
-        "week_h",
-        "week_target_h",
-    }
 
 
 async def test_the_reminder_has_no_saldo(hass, hass_storage, freezer):
@@ -286,27 +270,99 @@ async def test_the_reminder_has_no_saldo(hass, hass_storage, freezer):
     assert "balance_h" not in events[-1].data
 
 
-async def test_the_monthly_report_names_hours_absences_and_open_weeks(
+async def test_upgrade_from_1_1_1_preserves_records_and_cleans_the_registry(
     hass, hass_storage, freezer
 ):
-    await start_on(hass_storage)
-    phone = phone_of(hass)
-    events = async_capture_events(hass, "arbeitszeit_report")
-    await setup(hass, freezer, "2026-12-31 09:00", options=ON)
-    await week_of_work(hass)
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    freezer.move_to(local(NOW))
+    first = session("w1", "2026-12-07T07:00", "2026-12-07T15:00")
+    first["source"] = "imported"
+    first["breaks"][0].update(
+        start="2026-12-07T10:00:00+00:00",
+        end="2026-12-07T10:30:00+00:00",
+        status="deducted",
+    )
+    second = session("w2", "2026-12-14T08:00", "2026-12-14T10:00")
+    second["breaks"] = []
+    old = {
+        "sessions": [first, second],
+        "absences": [
+            absence("2026-12-09", "urlaub"),
+            absence("2026-12-16", "krank"),
+        ],
+        "bookings": [
+            {"date": "2026-12-07", "minutes": 450, "note": "a"},
+            {"date": "2026-12-08", "minutes": 60, "note": "b"},
+            {"date": "2026-12-14", "minutes": 120, "note": "c"},
+        ],
+        "reports": {
+            "daily": "2026-12-20",
+            "monthly": "2026-11",
+            "reminder": "2026-W51",
+        },
+        "balance_base": {"start_date": "2026-12-07", "start_minutes": 0},
+        "snapshot": {"reminder_sent_week": "2026-W51"},
+    }
+    hass_storage[KEY] = file_of(old)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Arbeitszeit",
+        options={
+            "calendar_view": True,
+            "daily_report_time": "16:00:00",
+            "base_w": 56,
+            "sleep_delta_w": 110,
+            "reminder_time": "11:00:00",
+        },
+    )
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    for platform, key in REMOVED:
+        registry.async_get_or_create(
+            platform, DOMAIN, f"{entry.entry_id}_{key}", config_entry=entry
+        )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await entry.runtime_data.store.async_save()
+    assert stored(hass_storage, "reports") == {"reminder": "2026-W51"}
+    assert "reminder_sent_week" not in stored(hass_storage, "snapshot")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
 
-    await move_to(hass, freezer, "2027-01-01 10:00")
-
-    monthly = [e.data for e in events if e.data["type"] == "monthly"]
-    assert monthly[0]["worked_h"] == 14.0
-    assert monthly[0]["open_weeks"] == [
-        {"week_start": "2026-12-07", "open_h": 12.0},
-        {"week_start": "2026-12-14", "open_h": 2.0},
+    data = entry.runtime_data.data
+    assert [s.id for s in data.sessions] == ["w1", "w2"]
+    assert data.sessions[0].source.value == "imported"
+    assert [(s.start, s.end, s.note) for s in data.sessions] == [
+        (
+            datetime(2026, 12, 7, 7, tzinfo=UTC),
+            datetime(2026, 12, 7, 15, tzinfo=UTC),
+            "kept note",
+        ),
+        (
+            datetime(2026, 12, 14, 8, tzinfo=UTC),
+            datetime(2026, 12, 14, 10, tzinfo=UTC),
+            "kept note",
+        ),
     ]
-    assert not {"target_h", "delta_h", "balance_h"} & set(monthly[0])
-    text = [v(c)["message"] for c in phone if "Dezember" in v(c)["message"]]
-    assert text == [
-        "Dezember 2026: 14:00 h gearbeitet\n"
-        "Abwesenheiten: Bürotag 1 Tag, Gleittag 1 Tag\n"
-        "Noch zu buchen: ab 07.12. 12:00 h, ab 14.12. 2:00 h"
+    assert [
+        (b.id, b.start, b.end, b.status.value) for s in data.sessions for b in s.breaks
+    ] == [
+        (
+            "b-w1",
+            datetime(2026, 12, 7, 10, tzinfo=UTC),
+            datetime(2026, 12, 7, 10, 30, tzinfo=UTC),
+            "deducted",
+        )
     ]
+    assert [(a.id, a.kind.value) for a in data.absences] == [
+        ("a-2026-12-09", "urlaub"),
+        ("a-2026-12-16", "krank"),
+    ]
+    assert [(b.date.isoformat(), b.minutes, b.note) for b in data.bookings] == [
+        ("2026-12-07", 510, "a; b"),
+        ("2026-12-14", 120, "c"),
+    ]
+    assert [entity_id(entry, hass, *one) for one in REMOVED] == [None] * 3
+    assert entity_id(entry, hass, "button", "stop_now")
+    assert entity_id(entry, hass, "switch", "tracking")
+    assert entry.options["reminder_time"] == "11:00:00"

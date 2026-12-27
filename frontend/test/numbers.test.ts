@@ -3,7 +3,6 @@ import "../src/main";
 import type { Hass, WeekData } from "../src/types";
 import {
   WEEK,
-  click,
   day,
   fakeHass,
   input,
@@ -50,6 +49,8 @@ beforeEach(() => {
 describe("Einsätze that need a decision", () => {
   const unconfirmed = {
     kind: "unconfirmed" as const,
+    shown: { no_credit: false, employer_minutes: null },
+    form_handed_in: null,
     session_id: "u1",
     date: "2026-12-09",
     start_time: "18:00",
@@ -268,68 +269,17 @@ describe("saved and refused", () => {
   });
 });
 
-describe("opening the CSV of a reported month", () => {
-  const visit = (query: string) =>
-    window.history.replaceState(null, "", `/arbeitszeit${query}`);
-  it("opens the menu with that month as the period", async () => {
-    visit("?csv=2026-11");
-    const { el, hass } = await mount(week());
-    expect(input(el, "export-from").value).toBe("2026-11-01");
-    expect(input(el, "export-to").value).toBe("2026-11-30");
-    click(el, "[data-action=export]");
-    await settle(el);
-    expect(hass.callWS).toHaveBeenCalledWith({
-      type: "arbeitszeit/export",
-      period: "custom",
-      from: "2026-11-01",
-      to: "2026-11-30",
-    });
-  });
-  it("knows a leap February", async () => {
-    visit("?csv=2028-02");
-    const { el } = await mount(week());
-    expect(input(el, "export-to").value).toBe("2028-02-29");
-  });
-  it.each(["?csv=abc", "?csv=2026-13", "?csv=", ""])(
-    "ignores %j",
-    async (query) => {
-      visit(query);
-      const { el } = await mount(week());
-      expect(q(el, "[data-field=export-period]")).toBeNull();
-    },
-  );
-});
-
 describe("reviewed details", () => {
-  const visit = (query: string) =>
-    window.history.replaceState(null, "", `/arbeitszeit${query}`);
   const focused = (el: HTMLElement) =>
     el.shadowRoot!.activeElement as HTMLElement | null;
   const unconfirmed = (id: string, date = "2026-12-09") => ({
     kind: "unconfirmed" as const,
+    shown: { no_credit: false, employer_minutes: null },
+    form_handed_in: null,
     session_id: id,
     date,
     start_time: "18:00",
     end_time: "18:40",
-  });
-
-  it("opens the CSV of a month when the panel is already open", async () => {
-    visit("");
-    const { el } = await mount(week());
-    expect(q(el, "[data-field=export-period]")).toBeNull();
-    visit("?csv=2026-11");
-    window.dispatchEvent(new Event("location-changed"));
-    await settle(el);
-    expect(input(el, "export-from").value).toBe("2026-11-01");
-    expect(input(el, "export-to").value).toBe("2026-11-30");
-  });
-  it("stops listening for it once the panel is gone", async () => {
-    visit("");
-    const { el } = await mount(week());
-    el.remove();
-    visit("?csv=2026-11");
-    window.dispatchEvent(new Event("location-changed"));
-    expect(q(el, "[data-field=export-period]")).toBeNull();
   });
 
   it("goes back to the Löschen of the same question after Nein", async () => {

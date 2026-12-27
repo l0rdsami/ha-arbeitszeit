@@ -156,7 +156,6 @@ class TrackerSnapshot:
     rearm_required: bool = False
     einsatz: EinsatzSnapshot = field(default_factory=EinsatzSnapshot)
     timers: dict[str, datetime] = field(default_factory=dict)
-    reminder_sent_week: str | None = None
     pending_breaks: tuple[str, ...] = ()
     calls: tuple[EinsatzCall, ...] = ()
     zone: OfficeZoneSnapshot = field(default_factory=OfficeZoneSnapshot)
@@ -186,8 +185,6 @@ class DetectionLogEntry:
 
 @dataclass(frozen=True)
 class ReportsSent:
-    daily: date | None = None
-    monthly: str | None = None
     reminder: str | None = None
 
 

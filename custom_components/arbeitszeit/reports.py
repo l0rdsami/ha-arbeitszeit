@@ -1,7 +1,6 @@
 import logging
 from collections.abc import Callable
-from dataclasses import replace
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import datetime, time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import callback
@@ -10,16 +9,10 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from .const import (
-    DEFAULT_DAILY_REPORT_TIME,
-    DEFAULT_REMINDER_TIME,
-    OPT_DAILY_REPORT_TIME,
-    OPT_REMINDER_TIME,
-    SIGNAL_UPDATED,
-)
-from .core.model import ReportsSent, SessionKind
+from .const import DEFAULT_REMINDER_TIME, OPT_REMINDER_TIME, SIGNAL_UPDATED
+from .core.model import ReportsSent
 from .core.schedule import week_start
-from .runtime import hours, open_weeks
+from .runtime import hours
 
 if TYPE_CHECKING:
     from . import ArbeitszeitConfigEntry
@@ -27,19 +20,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-QUIET_MINUTES = 30
-MONTHLY_AT = time(10, 0)
 WORKDAYS = 5
-
-type Due = tuple[str, Any, str, dict[str, Any]]
-
-
-def _month(day: date) -> str:
-    return f"{day.year}-{day.month:02d}"
-
-
-def _last_month(day: date) -> date:
-    return (day.replace(day=1) - timedelta(days=1)).replace(day=1)
 
 
 class Reporter:
@@ -57,20 +38,6 @@ class Reporter:
     async def async_start(self, _hass=None) -> None:
         if self._stopped:
             return
-        now = dt_util.now()
-        if (
-            self.runtime.data.reports is None
-            and now.day == 1
-            and now.time() >= MONTHLY_AT
-        ):
-            seeded = ReportsSent(monthly=_month(_last_month(now.date())))
-            try:
-                await self.runtime.set_reports(seeded)
-            except HomeAssistantError:
-                _LOGGER.warning("Could not save the report state")
-                self.runtime.data.reports = seeded
-            if self._stopped:
-                return
         self._unsub = async_dispatcher_connect(
             self.runtime.hass, SIGNAL_UPDATED, self._check
         )
@@ -84,75 +51,35 @@ class Reporter:
             self._unsub()
             self._unsub = None
 
-    def _time(self, key: str, default: str) -> time:
-        return time.fromisoformat(self.entry.options.get(key) or default)
-
     @callback
     def _check(self) -> None:
         if self._busy:
             return
-        due = self._due(dt_util.now())
-        if due:
+        now = dt_util.now()
+        ledger = self.runtime.ledger(now)
+        if (week := self._reminder_week(now, ledger)) is None:
+            return
+        data = self._reminder(week, ledger)
+        to_book = data["open_h"] > 0 and data["entries"]
+        if to_book or data["before"] or data["forms"] or data["credits"]:
             self._busy = True
             self.entry.async_create_task(
-                self.runtime.hass, self._deliver(due), "arbeitszeit report"
+                self.runtime.hass, self._deliver(week, data), "arbeitszeit reminder"
             )
 
-    def _due(self, now: datetime) -> list[Due]:
-        sent = self.runtime.data.reports or ReportsSent()
-        ledger = self.runtime.ledger(now)
-        found: list[Due] = []
-        if (day := self._daily_day(now, sent, ledger)) is not None:
-            found.append(("daily", day, "arbeitszeit_report", self._daily(day, ledger)))
-        if (week := self._reminder_week(now, sent, ledger)) is not None:
-            data = self._reminder(week, ledger)
-            to_book = data["open_h"] > 0 and data["entries"]
-            if to_book or data["before"] or data["forms"] or data["credits"]:
-                found.append(("reminder", week, "arbeitszeit_booking_reminder", data))
-        month = _month(_last_month(now.date()))
-        if now.day == 1 and now.time() >= MONTHLY_AT and sent.monthly != month:
-            found.append(
-                ("monthly", month, "arbeitszeit_report", self._monthly(ledger))
-            )
-        return found
-
-    def _daily_day(self, now, sent, ledger) -> date | None:
-        sessions = self.runtime.data.sessions
-        tz, today = self.runtime.tz, now.date()
-        at = self._time(OPT_DAILY_REPORT_TIME, DEFAULT_DAILY_REPORT_TIME)
-        for day in (today - timedelta(days=1), today):
-            if sent.daily is not None and sent.daily >= day:
-                continue
-            if any(
-                s.end is None
-                and (
-                    s.kind is SessionKind.WORK
-                    or s.confirmed
-                    or s.start.astimezone(tz).date() == day
-                )
-                for s in sessions
-            ):
-                continue
-            due = datetime.combine(day, at, tzinfo=tz).astimezone(UTC)
-            ends = [
-                s.end.astimezone(UTC)
-                for s in sessions
-                if s.start.astimezone(tz).date() == day
-            ]
-            if ends:
-                due = max(due, max(ends) + timedelta(minutes=QUIET_MINUTES))
-            if due <= now and due.astimezone(tz).date() == today:
-                figures = ledger.day(day)
-                if figures.target or figures.credited:
-                    return day
-        return None
-
-    def _reminder_week(self, now, sent, ledger) -> str | None:
+    def _reminder_week(self, now: datetime, ledger) -> str | None:
         today = now.date()
         year, week, _ = today.isocalendar()
         key = f"{year}-W{week:02d}"
-        at = self._time(OPT_REMINDER_TIME, DEFAULT_REMINDER_TIME)
-        if sent.reminder == key or today.weekday() >= WORKDAYS or now.time() < at:
+        at = time.fromisoformat(
+            self.entry.options.get(OPT_REMINDER_TIME) or DEFAULT_REMINDER_TIME
+        )
+        sent = self.runtime.data.reports
+        if (
+            (sent and sent.reminder == key)
+            or today.weekday() >= WORKDAYS
+            or now.time() < at
+        ):
             return None
         day = ledger.booking_day(week_start(today))
         if day is None:
@@ -160,41 +87,6 @@ class Reporter:
         if today == day or (today.weekday() == WORKDAYS - 1 and day < today):
             return key
         return None
-
-    def _daily(self, day: date, ledger) -> dict[str, Any]:
-        figures = ledger.day(day)
-        week = ledger.period(ledger.week_days(day))
-        return {
-            "type": "daily",
-            "date": day.isoformat(),
-            "tracked_h": hours(figures.credited),
-            "target_h": hours(figures.target),
-            "week_h": hours(week.credited),
-            "week_target_h": hours(week.target),
-        }
-
-    def _monthly(self, ledger) -> dict[str, Any]:
-        first = _last_month(ledger.today)
-        figures = ledger.month(first, ledger.start_date)
-        return {
-            "type": "monthly",
-            "month": _month(first),
-            "worked_h": hours(figures.worked),
-            "einsatz_h": hours(figures.credit),
-            "einsatz_estimated_h": hours(figures.estimated),
-            "absences": self.runtime.absences_in(first, ledger.start_date),
-            "open_weeks": open_weeks(ledger.open_weeks(first)),
-            "open_calls": [
-                {
-                    "date": ledger.einsatz_date(c).isoformat(),
-                    "start": c.start.astimezone(self.runtime.tz).isoformat(),
-                    "end": c.end.astimezone(self.runtime.tz).isoformat(),
-                    "form_handed_in": c.form_handed_in and c.form_handed_in.isoformat(),
-                }
-                for c in sorted(ledger.open_calls(), key=lambda c: c.start)
-                if _month(ledger.einsatz_date(c)) == _month(first)
-            ],
-        }
 
     def _reminder(self, week: str, ledger) -> dict[str, Any]:
         running = self.runtime.open_work() is not None
@@ -229,23 +121,11 @@ class Reporter:
             **self.runtime.week_booking(ledger, week_start(ledger.today)),
         }
 
-    async def _attach_csv(self, payload: dict[str, Any]) -> None:
+    async def _deliver(self, week: str, data: dict[str, Any]) -> None:
         try:
-            payload["csv_path"] = (await self.runtime.export("last_month"))["path"]
-        except HomeAssistantError as err:
-            _LOGGER.warning("Could not write the CSV of %s: %s", payload["month"], err)
-
-    async def _deliver(self, due: list[Due]) -> None:
-        try:
-            for field, key, event, payload in due:
-                if field == "monthly":
-                    await self._attach_csv(payload)
-                    if self._stopped:
-                        return
-                sent = self.runtime.data.reports or ReportsSent()
-                await self.runtime.set_reports(replace(sent, **{field: key}))
-                self.runtime.hass.bus.async_fire(event, payload)
+            await self.runtime.set_reports(ReportsSent(week))
+            self.runtime.hass.bus.async_fire("arbeitszeit_booking_reminder", data)
         except HomeAssistantError:
-            _LOGGER.warning("Could not save that a report was sent")
+            _LOGGER.warning("Could not save the booking reminder")
         finally:
             self._busy = False

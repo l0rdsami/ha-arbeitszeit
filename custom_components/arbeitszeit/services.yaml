@@ -135,6 +135,7 @@ delete_week_booking:
 export:
   fields:
     period:
+      example: this_month
       required: true
       default: last_month
       selector:

@@ -19,7 +19,6 @@ interface Done {
   shown: Record<string, unknown>;
 }
 const QUIET_MS = 600;
-const UNSEEN = { no_credit: false, employer_minutes: null };
 const order = (q: EinsatzQuestion) =>
   `${q.form_handed_in ? 1 : 0} ${q.date} ${q.start_time}`;
 const counted = (n: number, one: string, many: string) =>
@@ -87,7 +86,7 @@ export class OpenCalls extends FormElement {
     after: Record<string, unknown>,
   ) {
     const id = call.session_id;
-    const before = call.shown ?? UNSEEN;
+    const before = call.shown;
     const saved = await this._write(id, data, before);
     if (saved === false)
       this._error = "Inzwischen geändert, nicht gespeichert.";
@@ -142,9 +141,7 @@ export class OpenCalls extends FormElement {
   }
   private _status(call: EinsatzQuestion) {
     if (call.form_handed_in === null) return "Formular offen";
-    return call.form_handed_in
-      ? `Gutschrift offen seit ${formatDay(call.form_handed_in, this.today)}`
-      : "Gutschrift offen";
+    return `Gutschrift offen seit ${formatDay(call.form_handed_in, this.today)}`;
   }
   private _span(q: EinsatzQuestion) {
     return `${weekdayShort(weekdayIndex(q.date))} ${formatDay(q.date, this.today)} ${q.start_time}–${q.end_time}`;
@@ -180,11 +177,9 @@ export class OpenCalls extends FormElement {
           ? button("handed-in", "Abgegeben", () =>
               this._tap(() => this._handIn(call, this.today)),
             )
-          : call.form_handed_in
-            ? button("not-handed-in", "Doch nicht abgegeben", () =>
-                this._tap(() => this._handIn(call, null)),
-              )
-            : nothing
+          : button("not-handed-in", "Doch nicht abgegeben", () =>
+              this._tap(() => this._handIn(call, null)),
+            )
       }
       ${button("credit-none", "Nicht angerechnet", () => this._tap(() => this._none(call)))}
       <span class="meta">geschätzt ${hoursUnit(call.estimate_h!)}</span>
