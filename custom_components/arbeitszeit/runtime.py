@@ -43,7 +43,6 @@ from .holidays import async_fetch_year
 from .notifier import spawn_send
 from .report_texts import entry_line
 from .texts import WEEKDAYS, fill, translations
-from .undo import undone
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -173,15 +172,14 @@ class Runtime:
         try:
             await self.store.async_save()
         except Exception as err:
-            changed = any(v is not vars(mine)[k] for k, v in vars(data).items())
-            if changed:
-                before = undone(before, mine, replace(data), engine is not None)
+            if any(v is not vars(mine)[k] for k, v in vars(data).items()):
+                _LOGGER.warning("Could not save, trying again", exc_info=err)
+                self.store.schedule_save()
+                return
             touched = before.snapshot is not data.snapshot
             vars(data).update(vars(before))
             if engine is not None and touched:
                 engine.resume()
-            if changed:
-                self.store.schedule_save()
             self.refresh()
             raise _save_failed() from err
 
