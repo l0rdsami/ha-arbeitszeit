@@ -1,4 +1,8 @@
+from datetime import timedelta
+
+import pytest
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.util import dt as dt_util
 
 from ._detect import (
     at,
@@ -193,3 +197,30 @@ async def test_the_private_pc_ends_a_session_from_the_moment_of_the_start_by_han
 
     (session,) = stored(hass_storage)
     assert session["end"] == utc("2026-12-07 07:56:02")
+
+
+@pytest.mark.parametrize("second", ["02", "10", "30", "50"])
+async def test_a_start_by_hand_at_the_private_pc_stays_as_a_short_entry(
+    hass, hass_storage, freezer, second
+):
+    await setup_detection(
+        hass,
+        freezer,
+        now="2026-12-07 07:50:00",
+        presence="on",
+        pc_online="on",
+        pc_agent="on",
+        power="300.0",
+    )
+    begin = f"2026-12-07 07:56:{second}"
+    await run_to(hass, freezer, begin, step=2)
+    await call(hass, "start")
+    while stored(hass_storage)[0]["end"] is None:
+        await run_to(hass, freezer, dt_util.now() + timedelta(seconds=2), step=2)
+
+    (short,) = stored(hass_storage)
+    assert short["start"] == utc(begin)
+    assert short["start"] < short["end"] <= dt_util.utcnow().isoformat()
+
+    await call(hass, "start")
+    assert len(stored(hass_storage)) == 2
