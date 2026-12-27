@@ -336,6 +336,19 @@ def test_not_enough_history_is_unknown_never_a_start():
     assert ev.signals.start_ok is False
 
 
+def test_a_reading_from_before_the_clock_was_set_back_is_dropped():
+    ev = run(
+        [
+            (0, {"power_w": 60.0}),
+            (3600, {"power_w": 300.0}),
+            (60, {"power_w": 300.0}),
+            (190, {"power_w": 300.0}),
+        ],
+        **DEAD,
+    )
+    assert ev.adjusted_w == pytest.approx(300.0)
+
+
 def test_power_unavailable_inside_the_window_is_unknown():
     ev = run(
         [(0, {"power_w": 300.0}), (60, {"power_w": None}), (130, {"power_w": 300.0})],

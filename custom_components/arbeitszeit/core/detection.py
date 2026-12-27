@@ -117,8 +117,7 @@ def _push_power(
     watts: float | None,
     window: timedelta,
 ) -> tuple[tuple[datetime, float | None], ...]:
-    if samples and samples[-1][0] == at:
-        samples = samples[:-1]
+    samples = tuple(sample for sample in samples if sample[0] < at)
     if not samples or samples[-1][1] != watts:
         samples = (*samples, (at, watts))
     expired = sum(t <= at - window for t, _ in samples)
