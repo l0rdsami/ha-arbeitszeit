@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  buildEditSession,
+  changes,
   errorMessage,
   hoursPreview,
   validTime,
@@ -37,49 +37,46 @@ describe("validTime", () => {
     expect(validTime(text)).toBe(false);
   });
 });
-describe("buildEditSession", () => {
+describe("changes", () => {
   it("sends exact local times of the session's day, only what changed", () => {
     expect(
-      buildEditSession(session, { start: "08:15", end: "12:00", note: "" }),
-    ).toEqual({ session_id: "abc", start: "2026-12-07 08:15:00" });
+      changes(session, { start: "08:15", end: "12:00", note: "" }),
+    ).toEqual({ start: "2026-12-07 08:15:00" });
     expect(
-      buildEditSession(session, { start: "08:00", end: "12:30", note: "" }),
-    ).toEqual({ session_id: "abc", end: "2026-12-07 12:30:00" });
+      changes(session, { start: "08:00", end: "12:30", note: "" }),
+    ).toEqual({ end: "2026-12-07 12:30:00" });
     expect(
-      buildEditSession(session, { start: "08:00", end: "12:00", note: "Plan" }),
-    ).toEqual({ session_id: "abc", note: "Plan" });
+      changes(session, { start: "08:00", end: "12:00", note: "Plan" }),
+    ).toEqual({ note: "Plan" });
   });
   it("pads a single-digit hour", () => {
-    expect(
-      buildEditSession(session, { start: "7:05", end: "12:00", note: "" }),
-    ).toEqual({ session_id: "abc", start: "2026-12-07 07:05:00" });
+    expect(changes(session, { start: "7:05", end: "12:00", note: "" })).toEqual(
+      { start: "2026-12-07 07:05:00" },
+    );
   });
-  it("returns null when nothing changed", () => {
+  it("returns nothing when nothing changed", () => {
     expect(
-      buildEditSession(session, { start: "08:00", end: "12:00", note: "" }),
-    ).toBeNull();
+      changes(session, { start: "08:00", end: "12:00", note: "" }),
+    ).toEqual({});
   });
   it("leaves the end of a running session alone when it is left empty", () => {
     const running = { ...session, end_time: null, running: true };
-    expect(
-      buildEditSession(running, { start: "08:30", end: "", note: "" }),
-    ).toEqual({ session_id: "abc", start: "2026-12-07 08:30:00" });
+    expect(changes(running, { start: "08:30", end: "", note: "" })).toEqual({
+      start: "2026-12-07 08:30:00",
+    });
   });
   it("sends nothing for fields that were never touched", () => {
-    expect(buildEditSession(session, { note: "Plan" })).toEqual({
-      session_id: "abc",
+    expect(changes(session, { note: "Plan" })).toEqual({
       note: "Plan",
     });
   });
   it("takes a typed end before the start as the following day", () => {
-    expect(buildEditSession(session, { end: "07:00" })).toEqual({
-      session_id: "abc",
+    expect(changes(session, { end: "07:00" })).toEqual({
       end: "2026-12-08 07:00:00",
     });
   });
   it("keeps the chosen day, even with the end before the start", () => {
-    expect(buildEditSession(session, { end: "07:00", endDay: 0 })).toEqual({
-      session_id: "abc",
+    expect(changes(session, { end: "07:00", endDay: 0 })).toEqual({
       end: "2026-12-07 07:00:00",
     });
   });
@@ -112,30 +109,27 @@ describe("overnight sessions", () => {
     kind: "einsatz",
   };
   it("sends the end on the day the session ended", () => {
-    expect(
-      buildEditSession(night, { start: "23:30", end: "00:50", note: "" }),
-    ).toEqual({ session_id: "abc", end: "2026-12-09 00:50:00" });
+    expect(changes(night, { start: "23:30", end: "00:50", note: "" })).toEqual({
+      end: "2026-12-09 00:50:00",
+    });
   });
   it("sends the start on the day it began", () => {
-    expect(
-      buildEditSession(night, { start: "23:15", end: "00:40", note: "" }),
-    ).toEqual({ session_id: "abc", start: "2026-12-08 23:15:00" });
+    expect(changes(night, { start: "23:15", end: "00:40", note: "" })).toEqual({
+      start: "2026-12-08 23:15:00",
+    });
   });
   it("goes back to the start day for a time after the start", () => {
-    expect(buildEditSession(night, { end: "23:50" })).toEqual({
-      session_id: "abc",
+    expect(changes(night, { end: "23:50" })).toEqual({
       end: "2026-12-08 23:50:00",
     });
   });
   it("sends only the start when only the start was typed", () => {
-    expect(buildEditSession(night, { start: "00:10" })).toEqual({
-      session_id: "abc",
+    expect(changes(night, { start: "00:10" })).toEqual({
       start: "2026-12-08 00:10:00",
     });
   });
   it("puts the start on the following day when chosen", () => {
-    expect(buildEditSession(night, { start: "00:10", startDay: 1 })).toEqual({
-      session_id: "abc",
+    expect(changes(night, { start: "00:10", startDay: 1 })).toEqual({
       start: "2026-12-09 00:10:00",
     });
   });
@@ -147,8 +141,7 @@ describe("overnight sessions", () => {
       end_time: null,
       running: true,
     };
-    expect(buildEditSession(running, { end: "00:30" })).toEqual({
-      session_id: "abc",
+    expect(changes(running, { end: "00:30" })).toEqual({
       end: "2026-12-08 00:30:00",
     });
   });
@@ -160,8 +153,8 @@ describe("overnight sessions", () => {
       running: true,
     };
     expect(
-      buildEditSession(running, { start: "08:00", end: "09:00", note: "" }),
-    ).toEqual({ session_id: "abc", end: "2026-12-07 09:00:00" });
+      changes(running, { start: "08:00", end: "09:00", note: "" }),
+    ).toEqual({ end: "2026-12-07 09:00:00" });
   });
 });
 describe("errorMessage with the real shape of a service validation error", () => {

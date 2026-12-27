@@ -2,9 +2,8 @@ import { property, state } from "lit/decorators.js";
 import { defineElement } from "../boot";
 import { html, nothing } from "lit";
 import {
-  buildEditSession,
-  buildEinsatz,
   buildShown,
+  changes,
   chosenDays,
   conflictText,
   draftKeys,
@@ -68,11 +67,8 @@ export class SessionEditor extends FormElement {
       return (this._error = BAD_TIME);
     if (end === "" && !session.running)
       return (this._error = "Bitte ein Ende eingeben.");
-    const data = {
-      ...buildEditSession(session, draft),
-      ...(session.kind === "einsatz" && buildEinsatz(session, draft)),
-    };
-    if (!("session_id" in data)) return (this._error = "Nichts geändert.");
+    const data = changes(session, draft);
+    if (!Object.keys(data).length) return (this._error = "Nichts geändert.");
     const times = "start" in data || "end" in data;
     const days = chosenDays(session, draft);
     const now = new Date().toTimeString().slice(0, 5);
@@ -88,14 +84,13 @@ export class SessionEditor extends FormElement {
               : duration(days.end - days.start, start, end),
           )
         : null;
-    const { session_id, start: from, end: to } = data as Record<string, string>;
     const confirms = !session.confirmed && "employer_credit_hours" in data;
     const query =
       times || confirms
         ? {
-            session_id,
-            start: from,
-            end: to,
+            session_id: session.id,
+            start: data.start,
+            end: data.end,
             ...(confirms && { confirm: true }),
           }
         : null;
@@ -103,7 +98,12 @@ export class SessionEditor extends FormElement {
   }
   private async _store(data: Record<string, unknown>) {
     const shown = buildShown(this._opened ?? this.session, data, this._rebased);
-    const message = { type: "arbeitszeit/save_session", ...data, shown };
+    const message = {
+      type: "arbeitszeit/save_session",
+      session_id: this.session.id,
+      ...data,
+      shown,
+    };
     let answer: { conflicts?: Conflict[] } | undefined;
     const saved = await this.send(async () => {
       answer = await this.hass!.callWS(message);
@@ -128,11 +128,7 @@ export class SessionEditor extends FormElement {
   }
   private _renderClashes() {
     const session = this._opened ?? this.session;
-    const data = {
-      ...buildEditSession(this.session, this._draft),
-      ...(session.kind === "einsatz" &&
-        buildEinsatz(this.session, this._draft)),
-    };
+    const data = changes(this.session, this._draft);
     return this._clashes.map((c) => {
       const own = mineOf(c.field, data);
       return clashBox(

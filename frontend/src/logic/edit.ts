@@ -76,11 +76,11 @@ export function chosenDays(session: SessionView, draft: Draft) {
   const end = draft.endDay ?? (following ? start + 1 : kept);
   return { start, end, stored: stored ?? 0, before };
 }
-export function buildEditSession(
+export function changes(
   session: SessionView,
   draft: Draft,
-): Record<string, unknown> | null {
-  const data: Record<string, unknown> = { session_id: session.id };
+): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
   const days = chosenDays(session, draft);
   const stamp = (day: number, time: string) =>
     `${addDays(session.date, day)} ${time}:00`;
@@ -97,11 +97,20 @@ export function buildEditSession(
   }
   if (draft.note !== undefined && draft.note !== session.note)
     data.note = draft.note;
-  return Object.keys(data).length > 1 ? data : null;
+  if (draft.credit === session.no_credit) data.no_credit = !draft.credit;
+  const hours = draft.hours?.trim();
+  if (hours !== undefined && hours !== employerText(session.employer_minutes)) {
+    if (hours === "") data.clear_employer_credit = true;
+    else data.employer_credit_hours = hours;
+    if (hours && draft.credit !== undefined) data.no_credit = !draft.credit;
+  }
+  if (hours && draft.credit === undefined && session.no_credit)
+    data.no_credit = false;
+  return data;
 }
 export function retimed(session: SessionView, draft: Draft): boolean {
-  const data = buildEditSession(session, draft);
-  return data !== null && ("start" in data || "end" in data);
+  const data = changes(session, draft);
+  return "start" in data || "end" in data;
 }
 export function duration(
   days: number,
@@ -118,23 +127,6 @@ export function duration(
 }
 export function employerText(minutes: number | null): string {
   return minutes === null ? "" : formatHours(minutes / 60);
-}
-export function buildEinsatz(
-  session: SessionView,
-  draft: Draft,
-): Record<string, unknown> | null {
-  const data: Record<string, unknown> = { session_id: session.id };
-  if (draft.credit !== undefined && draft.credit === session.no_credit)
-    data.no_credit = !draft.credit;
-  const hours = draft.hours?.trim();
-  if (hours !== undefined && hours !== employerText(session.employer_minutes)) {
-    if (hours === "") data.clear_employer_credit = true;
-    else data.employer_credit_hours = hours;
-    if (hours && draft.credit !== undefined) data.no_credit = !draft.credit;
-  }
-  if (hours && draft.credit === undefined && session.no_credit)
-    data.no_credit = false;
-  return Object.keys(data).length > 1 ? data : null;
 }
 const DOMAIN = "arbeitszeit";
 const PREFIX = "Validation error: ";
@@ -178,60 +170,53 @@ export interface Conflict {
 export interface Clash extends Conflict {
   mine: unknown;
 }
-const OWN: Record<string, (keyof Draft)[]> = {
-  start: ["start", "startDay"],
-  end: ["end", "endDay"],
-  note: ["note"],
-  no_credit: ["credit"],
-  employer_minutes: ["hours"],
-};
-export const draftKeys = (field: string): (keyof Draft)[] => OWN[field] ?? [];
-const FIELD_OF: Record<string, string> = {
-  start: "start",
-  end: "end",
-  note: "note",
-  no_credit: "no_credit",
-  employer_credit_hours: "employer_minutes",
-  clear_employer_credit: "employer_minutes",
-};
 const stamped = (date: string | null, time: string | null) =>
   date === null || time === null ? "" : `${date} ${time}:00`;
-export function openedValue(session: SessionView, field: string): unknown {
-  if (field === "start") return stamped(session.date, session.start_time);
-  if (field === "end") return stamped(session.end_date, session.end_time);
-  if (field === "note") return session.note;
-  if (field === "no_credit") return session.no_credit;
-  return session.employer_minutes;
+interface Field {
+  label: string;
+  draft: (keyof Draft)[];
+  opened: (session: SessionView) => unknown;
 }
-export function buildShown(
+const FIELDS: Record<string, Field> = {
+  start: {
+    label: "Der Beginn wurde",
+    draft: ["start", "startDay"],
+    opened: (s) => stamped(s.date, s.start_time),
+  },
+  end: {
+    label: "Das Ende wurde",
+    draft: ["end", "endDay"],
+    opened: (s) => stamped(s.end_date, s.end_time),
+  },
+  note: { label: "Die Notiz wurde", draft: ["note"], opened: (s) => s.note },
+  no_credit: {
+    label: "Die Anrechnung wurde",
+    draft: ["credit"],
+    opened: (s) => s.no_credit,
+  },
+  employer_minutes: {
+    label: "Die Stunden laut Arbeitgeber wurden",
+    draft: ["hours"],
+    opened: (s) => s.employer_minutes,
+  },
+};
+export const draftKeys = (field: string) => FIELDS[field].draft;
+const fieldOf = (key: string) => (key in FIELDS ? key : "employer_minutes");
+export const buildShown = (
   opened: SessionView,
   data: Record<string, unknown>,
   rebased: Record<string, unknown>,
-): Record<string, unknown> {
-  const fields = new Set(
+) =>
+  Object.fromEntries(
     Object.keys(data)
-      .map((key) => FIELD_OF[key])
-      .filter(Boolean),
+      .map(fieldOf)
+      .map((f) => [f, f in rebased ? rebased[f] : FIELDS[f].opened(opened)]),
   );
-  return Object.fromEntries(
-    [...fields].map((f) => [
-      f,
-      f in rebased ? rebased[f] : openedValue(opened, f),
-    ]),
-  );
-}
 export function mineOf(field: string, data: Record<string, unknown>): unknown {
   if (field === "employer_minutes")
     return data.clear_employer_credit ? null : data.employer_credit_hours;
   return data[field];
 }
-const LABEL: Record<string, string> = {
-  start: "Der Beginn wurde",
-  end: "Das Ende wurde",
-  note: "Die Notiz wurde",
-  no_credit: "Die Anrechnung wurde",
-  employer_minutes: "Die Stunden laut Arbeitgeber wurden",
-};
 export function showValue(
   session: SessionView,
   field: string,
@@ -250,4 +235,4 @@ export function showValue(
   return typeof value === "number" ? formatHours(value / 60) : String(value);
 }
 export const conflictText = (session: SessionView, c: Conflict) =>
-  `${LABEL[c.field]} inzwischen auf ${showValue(session, c.field, c.stored)} geändert.`;
+  `${FIELDS[c.field].label} inzwischen auf ${showValue(session, c.field, c.stored)} geändert.`;
