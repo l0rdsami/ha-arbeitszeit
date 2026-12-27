@@ -833,7 +833,7 @@ var e=document.querySelector(`home-assistant`)!==null&&customElements.get(`ha-ca
       ${H(`to-overview`,`Zurück zum Rückblick`,()=>history.back())}
       ${t?H(`next-open`,`Nächste offene: ${Ze(t.week_start,N(t.week_start,6),e.today)}`,()=>this._visit(t)):w}
     </div>`}async _send(e){await this._act(()=>this.hass.callWS(e)),await this.updateComplete}async _answer(e,t){await this._send({type:`arbeitszeit/answer_break`,break_id:e.id,deduct:t}),this.renderRoot.querySelector(`[data-break="${e.id}"]`)||await this._focus(`.questions button`,`[data-status]`)}async _reply({session_id:e,asked:t},n){await this._send({type:`arbeitszeit/answer_question`,answer:n,session_id:e,asked:t}),await this._focus(`[data-status]`)}async _fill({session_id:e,previous_id:t},n){await this._send({type:`arbeitszeit/answer_gap`,session_id:e,previous_id:t,work:n}),await this._focus(`[data-status]`)}_renderGap(e){return S`<div class="line" data-gap=${e.session_id}>
-      <span>${e.from}–${e.to} nicht gezählt. War das Arbeit?</span>
+      <span>${e.times} nicht gezählt. War das Arbeit?</span>
       <span class="actions end">
         ${H(`war-arbeit`,`War Arbeit`,()=>this._fill(e,!0),`primary`)}
         ${H(`war-pause`,`War Pause`,()=>this._fill(e,!1))}

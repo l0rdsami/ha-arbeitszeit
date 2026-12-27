@@ -197,9 +197,7 @@ describe("the panel", () => {
     const hass = panelHass({
       ...PANEL_WEEK,
       pending_breaks: [],
-      gaps: [
-        { session_id: "s2", previous_id: "s1", from: "12:03", to: "13:32" },
-      ],
+      gaps: [{ session_id: "s2", previous_id: "s1", times: "12:03–13:32" }],
     });
     const el = await mount(hass);
     expect(text(el)).toContain("12:03–13:32 nicht gezählt. War das Arbeit?");

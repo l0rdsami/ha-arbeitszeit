@@ -531,6 +531,11 @@ class Engine:
                     )
         if live and old is not None:
             timers = {n: d for n, d in old.timers.items() if n in SESSION_TIMERS}
+            if old.state is tracker.TrackerState.ASKING:
+                timers.setdefault(
+                    tracker.TimerName.AUTO_STOP,
+                    old.asked_at + self.tracker_cfg.auto_stop,
+                )
             origins = {n: d for n, d in old.timer_origins.items() if n in timers}
             self.snapshot = self.data.snapshot = replace(
                 self.snapshot,
