@@ -1,4 +1,6 @@
 from dataclasses import fields, is_dataclass, replace
+from datetime import UTC, datetime
+from itertools import pairwise
 from typing import Any
 
 from .core.model import Booking, Discarded, SessionKind, StoreData, TrackerSnapshot
@@ -57,6 +59,17 @@ def _undone(before: Any, mine: Any, now: Any) -> Any:
     return before if now == mine else now
 
 
+def _valid(data: StoreData) -> bool:
+    open_end = datetime.max.replace(tzinfo=UTC)
+    spans = [(s.kind, s.start, s.end or open_end) for s in data.sessions]
+    work = sorted(span[1:] for span in spans if span[0] is SessionKind.WORK)
+    return (
+        all(start <= end for _, start, end in spans)
+        and all(end <= start for (_, end), (start, _) in pairwise(work))
+        and len({a.date for a in data.absences}) == len(data.absences)
+    )
+
+
 def undone(
     before: StoreData, mine: StoreData, now: StoreData, tracked: bool
 ) -> StoreData:
@@ -71,4 +84,4 @@ def undone(
         fits = running == ([sid] if sid else [])
     else:
         fits = len(running) < 2
-    return found if fits else now
+    return found if fits and _valid(found) else now

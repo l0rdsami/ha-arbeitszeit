@@ -227,3 +227,32 @@ async def test_a_late_tap_during_a_failed_discard_leaves_the_work_running(
     assert status(hass, entry) == "arbeitet"
     await run_to(hass, freezer, "08:31")
     assert [span(s) for s in stored(hass_storage)] == [(utc("08:02"), None)]
+
+
+@pytest.mark.parametrize(
+    ("failing", "change", "kept"),
+    [
+        (("delete_session", {}), ("08:00", "12:30"), [("08:00", "12:30")]),
+        (
+            ("edit_session", {"end": f"{MON} 10:00"}),
+            ("11:00", "12:00"),
+            [("08:00", "10:00"), ("11:00", "12:00")],
+        ),
+    ],
+)
+async def test_taking_back_a_failed_change_never_counts_time_twice(
+    hass, hass_storage, freezer, fail_during, failing, change, kept
+):
+    entry = await setup(hass, freezer, NOW)
+    await add(hass, MON)
+    (old,) = entry.runtime_data.data.sessions
+    service, fields = failing
+
+    await fail_during(
+        call(hass, service, session_id=old.id, **fields), add(hass, MON, *change)
+    )
+
+    await settle(hass, freezer, f"{TUE} 16:01")
+    assert sorted(span(s) for s in stored(hass_storage)) == [
+        (utc(f"{MON} {a}"), utc(f"{MON} {b}")) for a, b in kept
+    ]
