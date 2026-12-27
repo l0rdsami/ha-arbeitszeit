@@ -23,3 +23,4 @@ Decisions a future reader would otherwise undo. Code comments are not used for t
 - [0019. Findings of the independent reviews of 1.3.0](0019-findings-of-the-independent-reviews.md)
 - [0020. Booking as it is really done](0020-booking-as-it-is-really-done.md)
 - [0021. Time away from the desk](0021-time-away-from-the-desk.md)
+- [0022. Look back: a year at a glance](0022-look-back.md)

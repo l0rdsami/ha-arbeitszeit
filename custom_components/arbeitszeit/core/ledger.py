@@ -1,5 +1,5 @@
 from calendar import monthrange
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 _EINSATZ_CUTOFF = time(22, 0)
 ZERO = timedelta(0)
 _MINUTE = timedelta(minutes=1)
+_CREDIT_DAYS = 14
 _WORKING_ABSENCES = (AbsenceKind.BUEROTAG, AbsenceKind.GLEITTAG)
 
 
@@ -374,6 +375,31 @@ class Ledger:
                 )
             )
         return rows
+
+    def weeks(self) -> list[date]:
+        first, last = week_start(self.start_date), week_start(self.today)
+        return [first + timedelta(weeks=i) for i in range((last - first).days // 7 + 1)]
+
+    def missing_calls(self) -> Counter[date]:
+        return Counter(
+            max(week_start(self._local_date(s.start)), week_start(self.start_date))
+            for s in self.open_calls()
+            if s.form_handed_in is None
+            or (self.today - s.form_handed_in).days > _CREDIT_DAYS
+        )
+
+    def off(self, monday: date) -> str | None:
+        days = [
+            day
+            for day in (monday + timedelta(days=i) for i in range(7))
+            if target_minutes(day, self._schedules, frozenset(), None)
+        ]
+        if not days or any(
+            d not in self._holidays and d not in self._absences for d in days
+        ):
+            return None
+        kinds = {self._absences[d] for d in days if d in self._absences}
+        return kinds.pop().value if len(kinds) == 1 else "frei"
 
     def week_booking(self, monday: date) -> tuple[timedelta, timedelta | None]:
         recorded = sum(

@@ -87,6 +87,11 @@ async def ws_week(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
     return {**runtime.week_view(day), **_state(runtime)}
 
 
+@_command({vol.Required("type"): "arbeitszeit/overview"})
+async def ws_overview(hass: HomeAssistant, runtime: Runtime, msg: dict) -> dict:
+    return runtime.overview()
+
+
 @_command(
     {
         vol.Required("type"): "arbeitszeit/overlaps",
@@ -314,6 +319,7 @@ async def ws_detection(hass: HomeAssistant, runtime: Runtime, msg: dict) -> Any:
 def async_register_commands(hass: HomeAssistant) -> None:
     for command in (
         ws_week,
+        ws_overview,
         ws_overlaps,
         ws_start_stop,
         ws_answer_break,
