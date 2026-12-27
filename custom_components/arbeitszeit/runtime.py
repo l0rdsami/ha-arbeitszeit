@@ -29,6 +29,7 @@ from .core.model import (
     Session,
     SessionKind,
     SessionSource,
+    StoreData,
     TrackerState,
 )
 from .core.schedule import holiday_names, scheduled_minutes, week_start
@@ -41,6 +42,7 @@ from .holidays import async_fetch_year
 from .notifier import spawn_send
 from .report_texts import entry_line
 from .texts import WEEKDAYS, fill, translations
+from .undo import undone
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -164,25 +166,34 @@ class Runtime:
         self.summary = self.summarise()
         async_dispatcher_send(self.hass, SIGNAL_UPDATED)
 
-    async def _commit(self, **changes: Any) -> None:
-        before = {name: getattr(self.data, name) for name in changes}
-        vars(self.data).update(changes)
+    async def _save(self, before: StoreData) -> None:
+        data, engine = self.data, self.engine
+        mine = replace(data)
         try:
             await self.store.async_save()
         except Exception as err:
-            vars(self.data).update(before)
-            raise _save_failed() from err
-        self.refresh()
-
-    async def _persist(self, mark: tuple[Any, ...]) -> None:
-        engine = self.engine
-        try:
-            await self.store.async_save()
-        except Exception as err:
-            engine.rollback(mark)
+            changed = any(v is not vars(mine)[k] for k, v in vars(data).items())
+            if changed:
+                before = undone(before, mine, replace(data), engine is not None)
+            touched = before.snapshot is not data.snapshot
+            vars(data).update(vars(before))
+            if engine is not None and touched:
+                engine.resume()
+            if changed:
+                self.store.schedule_save()
             self.refresh()
             raise _save_failed() from err
-        engine.release()
+
+    async def _commit(self, **changes: Any) -> None:
+        before = replace(self.data)
+        vars(self.data).update(changes)
+        await self._save(before)
+        self.refresh()
+
+    async def _persist(self, mark: StoreData) -> None:
+        held = self.engine.take_held()
+        await self._save(mark)
+        self.engine.release(held)
 
     async def run_action(
         self, act: Callable[[Engine], Any], accepted: Callable[[Any], bool] = bool
@@ -193,7 +204,7 @@ class Runtime:
         if accepted(result):
             await self._persist(mark)
         else:
-            engine.release()
+            engine.release(engine.take_held())
         return result
 
     def _created(self) -> date:
