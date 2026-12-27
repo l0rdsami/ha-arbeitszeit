@@ -7,7 +7,7 @@ import { FormElement, button, entryList, errorBox, hoursField } from "./form";
 interface Field {
   week: string;
   name: string;
-  recorded: number;
+  recorded: number | null;
   booked: number | null;
   value: string;
   entries?: string[];
@@ -63,9 +63,9 @@ export class WeekBooking extends FormElement {
       const { recorded, entries } = next;
       return old?.typed ? { ...old, recorded, entries } : next;
     });
-    const gone = this._fields.filter(
-      (f) => f.typed && !fresh.some((next) => next.week === f.week),
-    );
+    const gone = this._fields
+      .filter((f) => f.typed && !fresh.some((next) => next.week === f.week))
+      .map((f) => ({ ...f, recorded: null, entries: undefined }));
     this._fields = [...fresh, ...gone];
   }
   private _update(week: string, change: Partial<Field>) {
@@ -123,15 +123,14 @@ export class WeekBooking extends FormElement {
   private _fill(f: Field) {
     this._typed = true;
     this.dispatchEvent(new Event("input"));
-    this._update(f.week, { value: formatHours(f.recorded), typed: true });
+    this._update(f.week, { value: formatHours(f.recorded!), typed: true });
   }
   private _renderField(f: Field) {
     const recorded = minutesOf(f.recorded);
     return html`<div class="line booking" data-booking=${f.week}>
       <span class="name">${f.name} ab ${formatDay(f.week)}</span>
       <span class="meta"
-        >erfasst
-        ${formatHours(f.recorded)}&nbsp;h${
+        >${f.recorded === null ? nothing : `erfasst ${formatHours(f.recorded)}\u00a0h`}${
           f.booked === null
             ? nothing
             : ` · gebucht ${formatHours(f.booked)}\u00a0h (leer = entfernen)`
@@ -141,7 +140,7 @@ export class WeekBooking extends FormElement {
         recorded && recorded !== minutesOf(f.booked)
           ? button(
               "take-recorded",
-              `${formatHours(f.recorded)} übernehmen`,
+              `${formatHours(f.recorded!)} übernehmen`,
               () => this._fill(f),
             )
           : nothing

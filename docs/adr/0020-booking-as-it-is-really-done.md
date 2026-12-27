@@ -25,7 +25,7 @@ The company system takes "Ganztägige Mobilarbeit" and, on the balance day, "Ant
 - With nothing to say at the reminder time the week is not marked as sent; the message comes that day as soon as there is something (planner).
 - The reminder day is the balance day; a week with every day absent gets none (planner).
 - Work before an alarm within 15 minutes of the target is a full day; no entry under 5 minutes (planner).
-- A call that began the evening before caps the work before a later call at the target less the calls of that day (planner). Five hours and alarms are compared with exact durations.
+- A call that began the evening before caps the work before a later call at the target less the calls that began the evening before, also instead of a full day; if those last more than 5:00 h, the day has no entry (planner). Five hours and alarms are compared with exact durations.
 - Entries stay for a week booked more than 15 minutes too high (planner).
 - A tap on an older reminder neither clears nor replaces a newer one.
 - The reminder event keeps its old fields.

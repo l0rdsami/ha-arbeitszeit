@@ -597,11 +597,19 @@ describe("the open booking form", () => {
     ]);
   });
   it("keeps a typed last week that was settled elsewhere", async () => {
-    const before = open_last();
+    const before = { ...open_last(), entries: ["Fr: alt"] };
     const { el, hass, week } = await started(total({ before }));
     await typeInto(el, LAST, "29:00");
     await refreshed(el, hass, week, total());
     expect(field(el, LAST).value).toBe("29:00");
+    const row = `[data-booking="${LAST}"]`;
+    expect(q(el, take(LAST))).toBeNull();
+    expect(q(el, `${row} [data-entries]`)).toBeNull();
+    expect(t(q(el, row))).not.toContain("erfasst");
+    await press(el, "arbeitszeit-week-booking [data-action=save]");
+    expect(sent(hass)[0].weeks).toEqual([
+      { date: LAST, hours: "29:00", shown: null },
+    ]);
   });
   it("shows a booking made elsewhere in a field nobody touched", async () => {
     const { el, hass, week } = await started(at_ten());

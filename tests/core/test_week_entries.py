@@ -389,3 +389,23 @@ def test_the_day_to_book_on_is_the_balance_day(absences, day):
     figures = ledger([], absences=[absence(d, k) for d, k in absences])
 
     assert figures.booking_day(MON) == day
+
+
+def test_the_night_call_cap_wins_over_the_full_day():
+    sessions = [
+        einsatz(TUE, (23, 50), 0, end_day=WED),
+        work(WED, 8, (14, 50)),
+        einsatz(WED, 15, (15, 5)),
+    ]
+
+    assert of_wednesday(sessions) == [(WED, WED, "call", 410)]
+
+
+def test_a_long_call_from_the_evening_before_leaves_no_entry_at_all():
+    sessions = [
+        einsatz(TUE, (22, 30), (4, 30), end_day=WED),
+        work(WED, 8, 14),
+        einsatz(WED, 14, 15),
+    ]
+
+    assert of_wednesday(sessions) == []

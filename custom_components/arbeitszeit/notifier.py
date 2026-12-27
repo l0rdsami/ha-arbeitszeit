@@ -407,11 +407,11 @@ class Notifier:
     async def _book_weeks(self, weeks: str) -> None:
         try:
             parts = weeks.split(",")
+            ledger = self.runtime.ledger(dt_util.now())
+            items = [_week_item(part, ledger) for part in parts]
             newest = self.runtime.data.reports and self.runtime.data.reports.reminder
             older = bool(newest) and _sent_week(parts) < newest
             tag = f"{REMINDER_TAG}_alt" if older else REMINDER_TAG
-            ledger = self.runtime.ledger(dt_util.now())
-            items = [_week_item(part, ledger) for part in parts]
             clashes = await self.runtime.save_weeks(items)
         except ValueError, ServiceValidationError:
             self._refuse()

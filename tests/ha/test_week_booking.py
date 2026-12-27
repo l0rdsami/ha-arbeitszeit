@@ -505,6 +505,17 @@ async def test_an_older_reminder_leaves_the_newer_one_alone(
     assert len(phone) == (1 if meanwhile else 0)
 
 
+async def test_a_damaged_week_action_is_refused(hass, hass_storage, freezer):
+    phone, _sent = await remind(hass, freezer, hass_storage)
+    before = totals(hass_storage)
+
+    await tap(hass, "ARBEITSZEIT_WEEK_kaputt")
+
+    assert totals(hass_storage) == before
+    (refused,) = phone
+    assert refused.data["message"].startswith("Nicht übernommen:")
+
+
 async def test_done_from_an_older_message_only_clears_it(hass, hass_storage, freezer):
     phone, _sent = await remind(hass, freezer, hass_storage)
     before = totals(hass_storage)

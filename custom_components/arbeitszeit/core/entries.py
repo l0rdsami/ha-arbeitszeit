@@ -35,13 +35,13 @@ def day_entries(days: list[Workday], total: int) -> dict[date, tuple[str, int]]:
     balance = balance_day(days)
     found: dict[date, tuple[str, int]] = {}
     for d in days[:5]:
-        if d is balance or d.free or d.office:
+        if d is balance or d.free or d.office or d.evening > LONG_CALL:
             continue
         if d.before:
             before = d.before
             if d.evening:
                 before = min(before, d.target - d.evening)
-            if d.target and abs(before - d.normal) <= TOLERANCE:
+            if d.target and not d.evening and abs(before - d.normal) <= TOLERANCE:
                 found[d.day] = "full", d.normal
             elif round(before) >= SHORTEST:
                 found[d.day] = "call", round(before)
