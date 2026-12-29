@@ -110,8 +110,7 @@ export class ArbeitszeitPanel extends ArbeitszeitView {
   }
   private _returnHome() {
     const week = this._data;
-    if (!week || this._typing()) return;
-    if (this._atWeek(this._home)) return;
+    if (this._typing() || (week && this._atWeek(this._home))) return;
     void (this._home
       ? this._open({ start: this._home, day: this._home })
       : this._go("today"));

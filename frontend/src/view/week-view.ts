@@ -190,11 +190,11 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
     );
   }
   protected async _openWeek(monday: string, book: boolean) {
-    if (monday !== this._data!.week_start) {
+    if (monday !== this._data?.week_start) {
       await this._open({ start: monday });
       await this.updateComplete;
     }
-    if (book && this._data!.week_start === monday)
+    if (book && this._data?.week_start === monday)
       await this._toggleBooking(true);
   }
   protected _notice(message: string) {

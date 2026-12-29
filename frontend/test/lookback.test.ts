@@ -123,6 +123,26 @@ beforeEach(() => {
 });
 
 describe("the look back", () => {
+  it("opens a tile when a restored overview loads before the home week", async () => {
+    history.replaceState({ arbeitszeit: "overview" }, "");
+    const hass = panelHass();
+    const load = hass.callWS.getMockImplementation() as (
+      msg: Record<string, unknown>,
+    ) => Promise<unknown>;
+    let resolve!: (week: WeekData) => void;
+    const pending = new Promise<WeekData>((done) => (resolve = done));
+    hass.callWS.mockImplementation((msg: Record<string, unknown>) =>
+      msg.type === "arbeitszeit/week" && !msg.week_start ? pending : load(msg),
+    );
+    const el = await mount(hass);
+    await settle(overview(el));
+    await tap(el, tile(el, "2026-11-09"));
+    resolve(weekOf("2026-12-07"));
+    await settle(el);
+    expect(shownWeek(el)).toContain("9.–15. November");
+    expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
+  });
+
   it("returns home before the week arrives", async () => {
     const hass = panelHass();
     const el = await mount(hass);
