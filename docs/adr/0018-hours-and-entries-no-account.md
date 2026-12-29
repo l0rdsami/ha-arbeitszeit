@@ -1,5 +1,7 @@
 # 0018. Hours worked and hours entered, no account
 
+[0026](0026-fewer-figures.md) removes the entities „Soll heute“ and „Abweichung“ named here.
+
 - Status: Accepted
 - Date: 2026-12-26
 

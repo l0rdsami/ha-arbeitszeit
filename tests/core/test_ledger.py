@@ -112,19 +112,19 @@ THREE_DAYS = [einsatz(MON, 20, 2, end_day=WED)]
             [work(MON, 8, (14, 30)), einsatz(MON, 18, 20)],
             {},
             MON,
-            {"einsatz": h(2), "credit": h(0, 30), "credited": h(7)},
+            {"credit": h(0, 30), "credited": h(7)},
         ),
         (
             [work(MON, 8, 16), einsatz(MON, 18, 19)],
             {},
             MON,
-            {"worked": h(8), "einsatz": h(1), "credit": h(0)},
+            {"worked": h(8), "credit": h(0)},
         ),
         (
             [einsatz(date(2026, 12, 25), 10, 13)],
             {"holidays": frozenset({date(2026, 12, 25)})},
             date(2026, 12, 25),
-            {"target": h(0), "einsatz": h(3), "credit": h(0)},
+            {"target": h(0), "credit": h(0)},
         ),
         ([work(MON, 22, 2, end_day=TUE)], {}, MON, {"worked": h(2)}),
         ([work(MON, 22, 2, end_day=TUE)], {}, TUE, {"worked": h(2)}),
@@ -151,19 +151,19 @@ THREE_DAYS = [einsatz(MON, 20, 2, end_day=WED)]
             MON,
             {"credit": h(0), "credited": h(6, 30)},
         ),
-        ([einsatz(MON, 20, (23, 30))], {}, MON, {"einsatz": h(2), "credit": h(2)}),
+        ([einsatz(MON, 20, (23, 30))], {}, MON, {"credit": h(2)}),
         (
             [einsatz(MON, 20, (23, 30))],
             {},
             TUE,
-            {"einsatz": h(1, 30), "credit": h(1, 30)},
+            {"credit": h(1, 30)},
         ),
-        ([einsatz(FRI, (22, 30), 1, end_day=SAT)], {}, FRI, {"einsatz": h(0)}),
+        ([einsatz(FRI, (22, 30), 1, end_day=SAT)], {}, FRI, {"credit": h(0)}),
         (
             [einsatz(FRI, (22, 30), 1, end_day=SAT)],
             {},
             SAT,
-            {"einsatz": h(2, 30), "credit": h(0)},
+            {"credit": h(0)},
         ),
         (
             [work(MON, 8, (14, 30)), einsatz(MON, 18, 20, no_credit=True)],
@@ -191,14 +191,14 @@ THREE_DAYS = [einsatz(MON, 20, 2, end_day=WED)]
             [work(MON, 8, (14, 30)), einsatz(MON, 18, 20, confirmed=False)],
             {},
             MON,
-            {"einsatz": h(2), "credit": h(0)},
+            {"credit": h(0)},
         ),
-        (CROSS, {}, MON, {"einsatz": h(2), "credit": h(2)}),
-        (CROSS, {}, TUE, {"einsatz": h(3), "credit": h(3)}),
+        (CROSS, {}, MON, {"credit": h(2)}),
+        (CROSS, {}, TUE, {"credit": h(3)}),
         (CROSS_EMPLOYER, {}, TUE, {"credit": h(0, 30)}),
         (CROSS_EMPLOYER, {}, MON, {"credit": h(0)}),
-        (LATE, {}, MON, {"credit": h(1), "credited": h(7), "einsatz": h(2)}),
-        (LATE, {}, TUE, {"credit": h(1, 30), "einsatz": h(1, 30)}),
+        (LATE, {}, MON, {"credit": h(1), "credited": h(7)}),
+        (LATE, {}, TUE, {"credit": h(1, 30)}),
         (DAY_LONG, {}, TUE, {"credit": h(7)}),
         (DAY_LONG, {}, WED, {"credit": h(0, 30)}),
         (DAY_LONG, {}, MON, {"credit": h(0)}),
@@ -217,7 +217,7 @@ def test_the_day_values(sessions, kw, day, expected):
 
 
 @pytest.mark.parametrize(
-    ("sessions", "kw", "diff"),
+    ("sessions", "kw", "left"),
     [
         (
             [work(MON, 8, 12), work(TUE, 8, 9)],
@@ -225,7 +225,7 @@ def test_the_day_values(sessions, kw, day, expected):
                 "absences": [absence(MON, AbsenceKind.BUEROTAG)],
                 "bookings": [Booking(date=MON, minutes=180)],
             },
-            -h(2),
+            h(2),
         ),
         (
             [work(MON, 8, 12), einsatz(MON, 18, 19, employer_credit_minutes=60)],
@@ -238,20 +238,20 @@ def test_the_day_values(sessions, kw, day, expected):
         (
             [work(MON, 8, (15, 40))],
             {"bookings": [Booking(date=MON, minutes=420)]},
-            -h(0, 40),
+            h(0, 40),
         ),
         (
             [work(MON, 8, 15), work(TUE, 8, 15), work(SAT, 9, 10)],
             {"bookings": [Booking(date=MON, minutes=900)]},
             h(0),
         ),
-        ([work(MON, 8, 15)], {}, None),
+        ([work(MON, 8, 15)], {}, h(7)),
     ],
 )
-def test_the_booked_difference_is_the_week_total_minus_the_week(sessions, kw, diff):
+def test_what_is_left_to_book_is_the_week_minus_its_total(sessions, kw, left):
     led = ledger(sessions, now=SAT_NOON, **kw)
 
-    assert led.booked_diff(MON) == diff
+    assert led.left(MON) == left
 
 
 def test_week_runs_monday_to_sunday_and_sums_credited_time():

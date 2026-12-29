@@ -56,36 +56,17 @@ async def test_the_pc_in_use_is_its_own_verdict(hass, hass_storage, freezer):
     assert "PC aktiv" in sensor.attributes["gruende"]
 
 
-async def test_the_binary_sensors_follow_laptop_use_and_start_ok(
-    hass, hass_storage, freezer
-):
+async def test_the_binary_sensor_follows_the_laptop_use(hass, hass_storage, freezer):
     entry = await setup_detection(hass, freezer)
     assert state(hass, entry, "laptop_work", "binary_sensor").state == "unknown"
 
     await at(hass, freezer, "08:00", power="160.0")
     await run_to(hass, freezer, "08:03")
     assert state(hass, entry, "laptop_work", "binary_sensor").state == "on"
-    assert state(hass, entry, "start_ok", "binary_sensor").state == "off"
-
-    await at(hass, freezer, "08:03", presence="on")
-    assert state(hass, entry, "start_ok", "binary_sensor").state == "on"
 
     registry = er.async_get(hass)
-    for key in ("laptop_work", "start_ok"):
-        eid = entity_id(entry, hass, "binary_sensor", key)
-        assert registry.async_get(eid).entity_category is er.EntityCategory.DIAGNOSTIC
-
-
-async def test_the_learned_base_values_are_diagnostic_sensors(
-    hass, hass_storage, freezer
-):
-    entry = await setup_detection(hass, freezer)
-
-    assert float(state(hass, entry, "base_load").state) == 41.0
-    assert float(state(hass, entry, "sleep_delta").state) == 93.0
-    registry = er.async_get(hass)
-    for key in ("detection", "base_load", "sleep_delta"):
-        eid = entity_id(entry, hass, "sensor", key)
+    for platform, key in (("binary_sensor", "laptop_work"), ("sensor", "detection")):
+        eid = entity_id(entry, hass, platform, key)
         assert registry.async_get(eid).entity_category is er.EntityCategory.DIAGNOSTIC
 
 
@@ -94,7 +75,7 @@ async def test_without_sensors_there_is_no_detection(hass, hass_storage, freezer
 
     for platform, key in (
         ("sensor", "detection"),
-        ("binary_sensor", "start_ok"),
+        ("binary_sensor", "laptop_work"),
     ):
         assert entity_id(entry, hass, platform, key) is None, key
     assert state(hass, entry, "status").state == "inaktiv"

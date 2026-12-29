@@ -140,13 +140,6 @@ export interface WeekData extends Current {
   week_end: string;
   today: string;
   crediting: boolean;
-  total: {
-    booked_h: number;
-    worked_h: number;
-    open_weeks: { week_start: string; open_h: number }[];
-    until: string | null;
-    over_weeks: { week_start: string; over_h: number }[];
-  };
   einsatz_questions: EinsatzQuestion[];
   totals: Figures;
   days: DayView[];

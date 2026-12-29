@@ -40,7 +40,6 @@ class PeriodFigures:
 @dataclass(frozen=True)
 class DayFigures(PeriodFigures):
     day: date
-    einsatz: timedelta
     buerotag: bool = False
 
 
@@ -302,7 +301,6 @@ class Ledger:
             day=day,
             target=timedelta(minutes=self._target(day)),
             worked=self._work(day)[0],
-            einsatz=_total(lasted for _, lasted in self._calls(day)),
             credit=_total(part for _, part in shares),
             estimated=_total(part for s, part in shares if self.estimated(s)),
             buerotag=self._absences.get(day) is AbsenceKind.BUEROTAG,
@@ -373,10 +371,6 @@ class Ledger:
         recorded = _total(self._work(monday + i * _DAY)[0] for i in range(7))
         return timedelta(minutes=_minutes(recorded)), self._bookings.get(monday)
 
-    def booked_diff(self, monday: date) -> timedelta | None:
-        recorded, booked = self.week_booking(monday)
-        return None if booked is None else booked - recorded
-
     def left(self, monday: date) -> timedelta:
         recorded, booked = self.week_booking(monday)
         left = recorded - (booked or ZERO)
@@ -389,30 +383,6 @@ class Ledger:
             yield monday
             monday += 7 * _DAY
 
-    def counted_weeks(self) -> list[date]:
-        weeks = list(self._finished_weeks(self.start_date, self.today))
-        current = week_start(self.today)
-        if current >= week_start(self.start_date) and current in self._bookings:
-            weeks.append(current)
-        return weeks
-
-    def over(self, weeks: Iterable[date]) -> list[tuple[date, timedelta]]:
-        return [(m, -left) for m in weeks if (left := self.left(m)) < ZERO]
-
-    def _under(self, weeks: Iterable[date]) -> list[tuple[date, timedelta]]:
-        return [(m, left) for m in weeks if (left := self.left(m)) > ZERO]
-
-    def totals(
-        self, weeks: list[date] | None = None
-    ) -> tuple[timedelta, timedelta, list[tuple[date, timedelta]]]:
-        weeks = self.counted_weeks() if weeks is None else weeks
-        booked = _total(self._bookings.get(monday, ZERO) for monday in weeks)
-        worked = _total(self.week_booking(monday)[0] for monday in weeks)
-        return booked, worked, self._under(weeks)
-
-    def booked_diff_total(self) -> timedelta:
-        booked, worked, _ = self.totals()
-        return booked - worked
-
     def open_weeks(self, month: date) -> list[tuple[date, timedelta]]:
-        return self._under(self._finished_weeks(*month_span(month)))
+        weeks = self._finished_weeks(*month_span(month))
+        return [(m, left) for m in weeks if (left := self.left(m)) > ZERO]

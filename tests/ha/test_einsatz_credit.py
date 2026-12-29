@@ -3,7 +3,7 @@ from unittest.mock import ANY
 import pytest
 
 from ._export import session
-from ._helpers import call, setup, state
+from ._helpers import call, setup
 from ._store_data import KEY, file_of, stored
 from .test_panel import non_admin_client, ok_week
 from .test_reports import base_from
@@ -30,11 +30,6 @@ def open_ids(view):
     return [q["session_id"] for q in view["einsatz_questions"] if q["kind"] == "open"]
 
 
-def listed(hass, entry):
-    attributes = state(hass, entry, "einsatz_credited_today").attributes
-    return [c["id"] for c in attributes["gutschrift_offen"]]
-
-
 def of(view, sid):
     return next(s for d in view["days"] for s in d["sessions"] if s["id"] == sid)
 
@@ -47,7 +42,7 @@ async def test_an_open_call_is_asked_with_its_estimate(
     hass, hass_ws_client, hass_storage, freezer
 ):
     hass_storage[KEY] = file_of({**BASE, "sessions": [NIGHT]})
-    entry = await setup(hass, freezer, NOW)
+    await setup(hass, freezer, NOW)
 
     view = await week(hass, hass_ws_client)
 
@@ -71,7 +66,7 @@ async def test_an_open_call_is_asked_with_its_estimate(
         True,
         None,
     )
-    assert listed(hass, entry) == ["n1"]
+    assert open_ids(view) == ["n1"]
 
 
 @pytest.mark.parametrize(
@@ -86,7 +81,7 @@ async def test_an_answer_from_the_panel_settles_the_call(
     hass, hass_ws_client, hass_storage, freezer, answer, credit
 ):
     hass_storage[KEY] = file_of({**BASE, "sessions": [NIGHT]})
-    entry = await setup(hass, freezer, NOW)
+    await setup(hass, freezer, NOW)
     client = await non_admin_client(hass, hass_ws_client)
 
     await client.send_json_auto_id(
@@ -98,7 +93,6 @@ async def test_an_answer_from_the_panel_settles_the_call(
     assert view["einsatz_questions"] == []
     assert credits_(view) == credit
     assert view["totals"]["estimated_h"] == 0.0
-    assert listed(hass, entry) == []
 
 
 @pytest.mark.parametrize(
@@ -149,10 +143,9 @@ async def test_what_is_asked_depends_on_the_start_date_and_the_crediting_option(
     hass, hass_ws_client, hass_storage, freezer, start, options, asked
 ):
     hass_storage[KEY] = file_of({**base_from(start), "sessions": [NIGHT]})
-    entry = await setup(hass, freezer, NOW, options=options)
+    await setup(hass, freezer, NOW, options=options)
 
     assert open_ids(await week(hass, hass_ws_client)) == asked
-    assert listed(hass, entry) == asked
 
 
 async def test_an_unconfirmed_call_is_open_only_once_confirmed(

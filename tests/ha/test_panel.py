@@ -112,22 +112,20 @@ async def test_the_bundle_of_the_panel_is_served(hass, hass_client, freezer):
     assert "arbeitszeit-panel" in await response.text()
 
 
-async def test_the_week_equals_the_sensors(hass, hass_ws_client, freezer):
+async def test_the_week_shows_the_hours_per_day_and_the_totals_of_the_sensor(
+    hass, hass_ws_client, freezer
+):
     entry = await scripted_week(hass, freezer)
     client = await admin_client(hass, hass_ws_client)
 
     result = await ok_week(client)
 
-    overview = state(hass, entry, "week_overview")
     assert result["week_start"] == "2026-12-07"
     assert result["week_end"] == "2026-12-13"
     assert result["today"] == "2026-12-11"
-    assert len(result["days"]) == 7
-    for day, expected in zip(result["days"], overview.attributes["tage"], strict=True):
-        assert day["date"] == expected["datum"]
-        assert day["worked_h"] == expected["gearbeitet_h"]
-        assert day["einsatz_credit_h"] == expected["einsatz_angerechnet_h"]
-        assert day["target_h"] == expected["soll_h"]
+    days = result["days"]
+    assert [day["date"] for day in days] == [f"2026-12-{d:02d}" for d in range(7, 14)]
+    assert [day["worked_h"] for day in days] == [7.5, 3.5, 0, 8, 0, 0, 0]
     week_sensor = state(hass, entry, "week")
     assert result["totals"] == {
         "worked_h": week_sensor.attributes["worked"],

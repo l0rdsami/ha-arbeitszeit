@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from ._helpers import call, hours, setup, state
@@ -15,19 +17,21 @@ async def _add_week(hass) -> None:
 async def test_entered_data_survives_unload_and_reload(hass, hass_storage, freezer):
     entry = await setup(hass, freezer, "2026-12-08 17:00")
     await _add_week(hass)
-    before = {
-        key: state(hass, entry, key).state
-        for key in ("today", "week", "booked_diff_total")
-    }
-    assert before["week"] == "15.0"
+
+    def figures():
+        booking = entry.runtime_data.week_view(date(2026, 12, 7))["booking"]
+        return [state(hass, entry, key).state for key in ("today", "week")] + [booking]
+
+    before = figures()
+    assert before[1] == "15.0"
+    assert before[2]["booked_h"] == 7.25
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    after = {key: state(hass, entry, key).state for key in before}
-    assert after == before
+    assert figures() == before
 
 
 async def test_dst_end_night_session_keeps_three_hours_after_reload(

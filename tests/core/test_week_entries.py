@@ -249,12 +249,6 @@ def test_a_booking_within_a_quarter_hour_leaves_nothing_open(booked, left):
     figures = ledger(week(420), bookings=bookings)
 
     assert figures.left(MON) == timedelta(minutes=left)
-    short = figures.totals()[2]
-    assert [s for _, s in short] == ([timedelta(minutes=left)] if left > 0 else [])
-    assert [-s for _, s in figures.over([MON])] == (
-        [timedelta(minutes=left)] if left < 0 else []
-    )
-    assert figures.totals()[1] == timedelta(minutes=2100)
 
 
 @pytest.mark.parametrize(

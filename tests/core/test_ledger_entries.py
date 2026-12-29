@@ -63,23 +63,6 @@ def test_work_on_a_buerotag_counts_everywhere_and_has_no_target():
     assert led.month(WED).credited == h(4)
 
 
-def two_weeks(*bookings, now=MONDAY_NOON, start=MON):
-    sessions = [work(d, 8, 15) for d in [*FRI_WEEK, WED]]
-    sessions += [work(NEXT_MON, 8, 10), work(THIS_MON, 8, 11)]
-    return ledger(sessions, bookings=bookings, now=now, base=BalanceBase(start))
-
-
-def test_weeks_before_the_start_do_not_count_and_the_start_week_counts_whole():
-    before = date(2026, 11, 30)
-    led = two_weeks(booked(before, 9), start=WED)
-
-    assert led.totals()[:2] == (h(0), h(37))
-
-
-def test_nothing_is_counted_before_the_start():
-    assert two_weeks(start=date(2027, 1, 1)).totals() == (h(0), h(0), [])
-
-
 @pytest.mark.parametrize(("seconds", "minutes"), [(29, 1684), (30, 1685), (31, 1685)])
 def test_the_hours_to_book_are_whole_minutes_with_half_a_minute_up(seconds, minutes):
     session = work(WED, 0, 1)
@@ -89,7 +72,7 @@ def test_the_hours_to_book_are_whole_minutes_with_half_a_minute_up(seconds, minu
     led = ledger([session], bookings=[Booking(MON, minutes)], now=SAT_NOON)
 
     assert led.week_booking(MON)[0] == timedelta(minutes=minutes)
-    assert led.booked_diff(MON) == timedelta(0)
+    assert led.left(MON) == timedelta(0)
 
 
 def test_open_weeks_are_the_finished_weeks_touching_the_month_with_hours_open():
@@ -110,3 +93,10 @@ def test_open_weeks_are_the_finished_weeks_touching_the_month_with_hours_open():
 
     assert led.open_weeks(date(2026, 12, 1)) == [(first_dec, h(3))]
     assert led.open_weeks(date(2026, 11, 1)) == [(last_nov, h(1)), (first_dec, h(3))]
+
+
+def test_the_week_of_the_start_date_counts_whole_and_earlier_weeks_do_not():
+    sessions = [work(date(2026, 12, 1), 8, 11), work(MON, 8, 14)]
+    led = ledger(sessions, now=MONDAY_NOON, base=BalanceBase(date(2026, 12, 10)))
+
+    assert led.open_weeks(date(2026, 12, 1)) == [(MON, h(6))]

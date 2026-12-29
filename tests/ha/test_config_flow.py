@@ -4,7 +4,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from ._helpers import DOMAIN, finish_flow, hours, local
+from ._helpers import DOMAIN, finish_flow, local, of_today
 from ._store_data import stored
 from ._week import FOUR_DAY_MINUTES, FOUR_DAYS
 
@@ -29,7 +29,7 @@ async def test_setup_with_no_sensors_works_with_the_default_schedule(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     [entry] = hass.config_entries.async_entries(DOMAIN)
     assert entry.state is ConfigEntryState.LOADED
-    assert hours(hass, entry, "target_today") == pytest.approx(7.0)
+    assert of_today(hass, entry, "target") == pytest.approx(7.0)
     assert entry.options.get("presence") is None
     assert stored(hass_storage, "schedules") == [
         {"valid_from": "2000-01-01", "minutes": [420, 420, 420, 420, 420, 0, 0]}
@@ -51,7 +51,7 @@ async def test_the_schedule_chosen_at_setup_sets_the_targets(
     await hass.async_block_till_done()
 
     [entry] = hass.config_entries.async_entries(DOMAIN)
-    assert hours(hass, entry, "target_today") == pytest.approx(8.75)
+    assert of_today(hass, entry, "target") == pytest.approx(8.75)
     assert stored(hass_storage, "schedules")[0]["minutes"] == FOUR_DAY_MINUTES
 
 

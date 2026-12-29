@@ -5,9 +5,14 @@ from zoneinfo import ZoneInfo
 from homeassistant.core import HomeAssistant, State
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
+)
+
+from custom_components.arbeitszeit.diagnostics import (
+    async_get_config_entry_diagnostics,
 )
 
 from ._store_data import KEY
@@ -76,6 +81,14 @@ def hours(hass: HomeAssistant, entry: MockConfigEntry, key: str) -> float:
     return float(state(hass, entry, key).state)
 
 
+def of_today(hass: HomeAssistant, entry: MockConfigEntry, part: str) -> float:
+    return state(hass, entry, "today").attributes[part]
+
+
+async def loads(hass: HomeAssistant, entry: MockConfigEntry) -> dict:
+    return (await async_get_config_entry_diagnostics(hass, entry))["calibration"]
+
+
 async def finish_flow(hass: HomeAssistant, result: dict) -> dict:
     while result["type"] is FlowResultType.FORM:
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
@@ -100,8 +113,8 @@ def holiday_requests(mock) -> list[tuple[str, str]]:
 
 
 def targets(hass: HomeAssistant, entry: MockConfigEntry) -> list[float]:
-    days = state(hass, entry, "week_overview").attributes["tage"]
-    return [d["soll_h"] for d in days]
+    view = entry.runtime_data.week_view(dt_util.now().date())
+    return [day["target_h"] for day in view["days"]]
 
 
 def nothing_stored(hass_storage: dict) -> None:

@@ -11,8 +11,6 @@ if TYPE_CHECKING:
 
     from . import ArbeitszeitConfigEntry
 
-KEYS = ("laptop_work", "start_ok")
-
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -20,25 +18,20 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     runtime = entry.runtime_data
+    remove_stale(hass, entry, "binary_sensor", ("start_ok",))
     if runtime.engine is None:
-        remove_stale(hass, entry, "binary_sensor", KEYS)
+        remove_stale(hass, entry, "binary_sensor", ("laptop_work",))
         return
-    async_add_entities(
-        [
-            DetectionBinary(runtime, "laptop_work", "laptop_in_use"),
-            DetectionBinary(runtime, "start_ok", "start_ok"),
-        ]
-    )
+    async_add_entities([LaptopWork(runtime)])
 
 
-class DetectionBinary(DetectionEntity, BinarySensorEntity):
+class LaptopWork(DetectionEntity, BinarySensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, runtime, key: str, signal: str) -> None:
-        super().__init__(runtime, key)
-        self._signal = signal
+    def __init__(self, runtime) -> None:
+        super().__init__(runtime, "laptop_work")
 
     @property
     def is_on(self) -> bool | None:
         ev = self.runtime.engine.last
-        return None if ev is None else getattr(ev.signals, self._signal)
+        return None if ev is None else ev.signals.laptop_in_use
