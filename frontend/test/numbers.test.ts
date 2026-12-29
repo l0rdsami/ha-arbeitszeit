@@ -139,9 +139,7 @@ describe("the week", () => {
     const { el } = await mount(week());
     const totals = raw(q(el, ".totals"));
     expect(totals).toContain("35:00\u00a0h");
-    const open = raw(q(el, "[data-total]"));
-    expect(open).toContain("12:25\u00a0h");
-    expect(totals + open).not.toMatch(/\d h/);
+    expect(totals).not.toMatch(/\d h/);
   });
 });
 

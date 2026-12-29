@@ -7,7 +7,7 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorEntityDescription,
 )
-from homeassistant.const import EntityCategory, UnitOfPower, UnitOfTime
+from homeassistant.const import EntityCategory, UnitOfTime
 
 from .engine import signal_values
 from .entity import ArbeitszeitEntity, DetectionEntity, remove_stale
@@ -22,12 +22,22 @@ if TYPE_CHECKING:
 
     from . import ArbeitszeitConfigEntry
     from .core.ledger import PeriodFigures
-    from .core.model import Session
     from .runtime import Summary
 
 STATUS_OPTIONS = ["inaktiv", "arbeitet", "weg", "nachfrage", "einsatz"]
 VERDICTS = ["arbeit", "pc_aktiv", "unbekannt", "keine_arbeit"]
-DETECTION_KEYS = ("detection", "base_load", "sleep_delta")
+REMOVED = (
+    "balance",
+    "balance_incl_today",
+    "target_today",
+    "einsatz_today",
+    "einsatz_credited_today",
+    "week_overview",
+    "booked_diff_week",
+    "booked_diff_total",
+    "base_load",
+    "sleep_delta",
+)
 
 
 def period(p: PeriodFigures) -> dict[str, float]:
@@ -47,22 +57,6 @@ def _month(s: Summary) -> dict[str, Any]:
 
 def iso(moment) -> str | None:
     return moment.astimezone(UTC).isoformat() if moment else None
-
-
-def _calls(sessions: list[Session]) -> list[dict[str, Any]]:
-    return [{"id": c.id, "start": iso(c.start), "end": iso(c.end)} for c in sessions]
-
-
-def _week_days(s: Summary) -> list[dict[str, Any]]:
-    return [
-        {
-            "datum": d.day.isoformat(),
-            "gearbeitet_h": h(d.worked),
-            "einsatz_angerechnet_h": h(d.credit),
-            "soll_h": h(d.target),
-        }
-        for d in s.week_days
-    ]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -100,26 +94,6 @@ DESCRIPTIONS = [
     ),
     _hours_description("week", lambda s: h(s.week.credited), lambda s: period(s.week)),
     _hours_description("month", lambda s: h(s.month.worked), _month),
-    _hours_description("target_today", lambda s: h(s.today.target)),
-    _hours_description("einsatz_today", lambda s: h(s.today.einsatz)),
-    _hours_description(
-        "einsatz_credited_today",
-        lambda s: h(s.today.credit),
-        lambda s: {
-            "gutschrift_offen": _calls(s.open_calls),
-        },
-    ),
-    _hours_description(
-        "week_overview",
-        lambda s: h(s.week.credited),
-        lambda s: {"tage": _week_days(s)},
-    ),
-    _hours_description("booked_diff_week", lambda s: h(s.booked_diff_week)),
-    _hours_description(
-        "booked_diff_total",
-        lambda s: h(s.booked_diff_total),
-        lambda s: {"offene_wochen": open_weeks(s.open_weeks)},
-    ),
 ]
 
 
@@ -129,17 +103,15 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     runtime = entry.runtime_data
-    remove_stale(hass, entry, "sensor", ("balance", "balance_incl_today"))
+    remove_stale(hass, entry, "sensor", REMOVED)
     async_add_entities(ArbeitszeitSensor(runtime, d) for d in DESCRIPTIONS)
     engine = runtime.engine
     if engine is None:
-        remove_stale(hass, entry, "sensor", DETECTION_KEYS)
+        remove_stale(hass, entry, "sensor", ("detection",))
         return
     async_add_entities(
         [
             DetectionSensor(runtime),
-            CalibrationSensor(runtime, "base_load", lambda c: c.base_w),
-            CalibrationSensor(runtime, "sleep_delta", lambda c: c.sleep_delta_w),
         ]
     )
 
@@ -186,18 +158,3 @@ class DetectionSensor(DetectionEntity, SensorEntity):
             "leistung_w": ev.adjusted_w,
             "grundlast_w": ev.baseline_w,
         }
-
-
-class CalibrationSensor(DetectionEntity, SensorEntity):
-    _attr_device_class = SensorDeviceClass.POWER
-    _attr_native_unit_of_measurement = UnitOfPower.WATT
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_suggested_display_precision = 1
-
-    def __init__(self, runtime, key: str, value) -> None:
-        super().__init__(runtime, key)
-        self._value = value
-
-    @property
-    def native_value(self):
-        return self._value(self.runtime.engine.calib)

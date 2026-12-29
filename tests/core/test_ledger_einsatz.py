@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from custom_components.arbeitszeit.core.model import AbsenceKind, BalanceBase, Booking
+from custom_components.arbeitszeit.core.model import AbsenceKind, BalanceBase
 
 from .test_ledger import (
     MON,
@@ -202,30 +202,3 @@ def test_a_call_is_never_part_of_the_hours_to_book():
 
     assert led.week_booking(MON)[0] == h(2)
     assert led.period(led.week_days(MON)).credited == h(2) + minutes(165)
-
-
-def three_weeks(*bookings, now=datetime(2026, 12, 21, 12, 0, tzinfo=TZ)):
-    sessions = [
-        work(MON, 8, 18),
-        einsatz(MON, 19, 20),
-        work(NEXT_MON, 8, 15),
-        work(date(2026, 12, 21), 8, 11),
-    ]
-    return ledger(sessions, bookings=bookings, now=now)
-
-
-def test_a_week_booked_too_much_does_not_hide_one_booked_too_little():
-    led = three_weeks(Booking(MON, 12 * 60), Booking(NEXT_MON, 5 * 60))
-
-    assert led.totals() == (h(17), h(17), [(NEXT_MON, h(2))])
-    assert led.booked_diff_total() == h(0)
-
-
-def test_the_total_takes_the_current_week_only_once_it_has_a_total():
-    this = date(2026, 12, 21)
-    led = three_weeks(Booking(MON, 600))
-    assert led.totals() == (h(10), h(17), [(NEXT_MON, h(7))])
-    assert led.booked_diff_total() == -h(7)
-
-    led = three_weeks(Booking(MON, 600), Booking(this, 60))
-    assert led.totals() == (h(11), h(20), [(NEXT_MON, h(7)), (this, h(2))])

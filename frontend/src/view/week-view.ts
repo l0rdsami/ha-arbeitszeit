@@ -4,14 +4,13 @@ import { repeat } from "lit/directives/repeat.js";
 import { ArbeitszeitPage, pageStyles } from "./base";
 import {
   einsatzLine,
-  formatDay,
   formatHours,
   hoursUnit,
   rangeLabel,
   weekdayName,
 } from "../logic/format";
 import { axisFor, percent, type Span } from "../logic/timeline";
-import { addDays, daysBetween, isCurrentWeek, shiftWeek } from "../logic/week";
+import { daysBetween, isCurrentWeek, shiftWeek } from "../logic/week";
 import type { DayView, SessionView, WeekData } from "../types";
 import "./day-entry";
 import { dayRow, openBreak } from "./day-row";
@@ -30,7 +29,6 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
   @state() private _where: "top" | "day" = "day";
   @state() private _gone = false;
   @state() private _booking = false;
-  @state() private _allWeeks = false;
   private _weekStart?: string;
   private _target?: Target;
   private _wanted?: string;
@@ -191,7 +189,7 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
         : isCurrentWeek(week.week_start, week.today))
     );
   }
-  protected async _openWeek(monday: string, book = true) {
+  protected async _openWeek(monday: string, book: boolean) {
     if (monday !== this._data!.week_start) {
       await this._open({ start: monday });
       await this.updateComplete;
@@ -301,58 +299,12 @@ export abstract class ArbeitszeitView extends ArbeitszeitPage<WeekData> {
       ${this._booking ? nothing : entryList(booking.entries)}
     </div>`;
   }
-  private _renderTotal({ week_start, today, total }: WeekData) {
-    if (!isCurrentWeek(week_start, today)) return nothing;
-    const { booked_h: booked, worked_h: worked, until } = total;
-    if (!booked && !worked) return nothing;
-    const weeks = [
-      ...total.open_weeks.map((w) => ({
-        monday: w.week_start,
-        words: `noch ${hoursUnit(w.open_h)}`,
-      })),
-      ...total.over_weeks.map((w) => ({
-        monday: w.week_start,
-        words: `${hoursUnit(w.over_h)} zu viel`,
-      })),
-    ];
-    const shown = this._allWeeks ? weeks : weeks.slice(0, 3);
-    return html`<div class="meta booked" data-total>
-        Insgesamt gebucht ${formatHours(booked)} von ${hoursUnit(worked)}
-        ${until ? `(bis ${formatDay(until, today)})` : ""}
-      </div>
-      <div class="short">
-        ${shown.map(
-          ({ monday, words }) =>
-            html`<button
-              type="button"
-              data-open-week=${monday}
-              @click=${() => this._openWeek(monday)}
-            >
-              <span
-                >${rangeLabel(monday, addDays(monday, 6), today)} ·
-                ${words}</span
-              >
-              <span aria-hidden="true">›</span>
-            </button>`,
-        )}
-        ${
-          shown.length < weeks.length
-            ? button(
-                "all-weeks",
-                "alle anzeigen",
-                () => (this._allWeeks = true),
-              )
-            : nothing
-        }
-      </div>`;
-  }
   private _renderTotals(week: WeekData) {
     const part = einsatzLine(week.totals);
     return html`<div class="totals">
-        ${this._renderBooked(week)}
-        ${part ? html`<div class="meta" data-einsatz-part>${part}</div>` : nothing}
-      </div>
-      ${this._renderTotal(week)}`;
+      ${this._renderBooked(week)}
+      ${part ? html`<div class="meta" data-einsatz-part>${part}</div>` : nothing}
+    </div>`;
   }
   private _status(show: boolean) {
     return html`<div class="status" role="status" data-notice>

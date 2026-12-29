@@ -27,3 +27,4 @@ Decisions a future reader would otherwise undo. Code comments are not used for t
 - [0023. Leftovers of the reviews: failed saves, late reminder, one coloured button](0023-review-leftovers.md)
 - [0024. One panel and one booking reminder](0024-removals.md)
 - [0025. Detection runs only when something can change](0025-fewer-detection-runs.md)
+- [0026. Fewer figures](0026-fewer-figures.md)

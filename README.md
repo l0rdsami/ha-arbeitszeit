@@ -250,7 +250,6 @@ Der Eintrag „Arbeitszeit“ ist für alle Benutzer sichtbar, auch in der Compa
 - **Pausen** lassen sich jederzeit zwischen „Abgezogen“ und „Zählt als Arbeit“ umschalten.
 - **Einsatz:** bestätigen, „Als Arbeitszeit anrechnen“ und Stunden laut Arbeitgeber (leer entfernt sie, der Einsatz ist dann wieder offen). Am Eintrag steht „geschätzt 0:23 h“, solange die Gutschrift fehlt.
 - **Rückblick:** Der Knopf neben der Wochennavigation zeigt ein Jahr auf einen Blick: je Monat eine Zeile (neuester oben, mit seinen Stunden zu Hause), je Woche eine Kachel („9.–15.“); eine Woche gehört zum Monat ihres Freitags. Oben steht „3 Wochen offen“ oder „Alles eingetragen“, die fehlenden Stunden und Gutschriften, je Jahr die Stunden zu Hause und die eingetragenen. Kacheln: „läuft“ (diese Woche), „fehlt“ (gearbeitet, nichts gebucht), „−0:59“/„+0:48“ (mehr als 15 Minuten zu wenig oder zu viel), „Einsatz“ (Formular nicht abgegeben oder Gutschrift länger als 14 Tage nach der Abgabe offen; ein Einsatz steht in der Woche, in der er begann), „Urlaub“ oder eine andere Abwesenheit („frei“ bei mehreren), „–“ (nichts) und ✓ (erledigt). Ein Tipp öffnet die Woche (bei offenen Stunden mit „Woche buchen“); „Ansehen“ öffnet die neueste offene. Dort führen „Zurück zum Rückblick“ und „Nächste offene: …“ weiter; die Zurück-Taste des Browsers geht einen Schritt zurück. Angezeigt werden die letzten 12 Monate, „Ältere anzeigen“ zeigt den Rest; die Überschrift zählt alle Wochen.
-- **Insgesamt** (nur in der laufenden Woche): „Insgesamt gebucht 120:10 von 123:35 h (bis 20.12.)“ über alle abgeschlossenen Wochen ab dem Startdatum und die laufende, sobald sie eine Summe hat. Darunter die Wochen, in denen weniger gebucht als gearbeitet ist, je mit den offenen Stunden, danach die zu hoch gebuchten („1:11 h zu viel“); ein Tipp öffnet die Woche mit „Woche buchen“. Mehr als drei klappen hinter „alle anzeigen“ weg. Eine zu viel gebuchte Woche verdeckt keine offene.
 - **Für \<Tag> eintragen:** Arbeit, Einsatz (endet die Zeit vor dem Beginn, zählt das Ende für den Folgetag), „Abwesenheit oder Bürotag“ (auch entfernen; gehört der Tag zu einem längeren Zeitraum, entfernt „Ganzen Zeitraum entfernen“ alle Tage gleicher Art und Notiz, über Wochenenden, Feiertage und Tage ohne Soll hinweg (ein Bürotag nicht: er verbindet sich nie über ein Wochenende), nach einer Rückfrage mit erstem und letztem Tag und der Zahl der Tage).
 - **Überschneidung:** Wird von Hand ein Einsatz über erfasste Arbeit (oder Arbeit über einen Einsatz) eingetragen oder geändert, ein Einsatz bestätigt oder ein unbestätigter durch Stunden laut Arbeitgeber bestätigt, warnt das Panel: „Überschneidet sich mit Arbeit 08:00–11:00. Diese Zeit zählt doppelt. Trotzdem speichern?“ mit „Trotzdem speichern“ und „Abbrechen“. Überschneidungen unter einer Minute zählen nicht. Gekürzt wird nichts von Hand; wer die Zeit nur einmal zählen will, ändert die Arbeit selbst. Die Dienste warnen nicht.
 - **Lange Zeiten:** Von Hand eingetragene Arbeit über 12 Stunden (auch der weit zurückgesetzte Beginn einer laufenden) fragt einmal nach. Liegt das Ende wieder nach dem Beginn, springt der Tag des Endes auf den Tag des Beginns zurück.
@@ -323,6 +322,8 @@ Beim Update: die Skripte aus den entfernten Blueprints „Abwesenheit eintragen�
 
 Update auf 1.3.0: Saldo, Bürozeit und die Frage nach dem Anrechnungstag entfallen. Gespeicherte Bürozeiten, Saldo-Korrekturen, ein Anfangssaldo, eine offene Bürozeit-Nachfrage und ein gewählter Anrechnungstag werden ignoriert und beim nächsten Speichern verworfen. Sitzungen, Pausen, Abwesenheiten, Wochenbuchungen, Stunden laut Arbeitgeber, „nicht angerechnet“ und das Startdatum bleiben unverändert; beendete Einsätze ohne Stunden laut Arbeitgeber erscheinen als offen. Bis 1.1.1 gebuchte Wochen wurden mit Arbeit plus Einsatz verglichen, jetzt nur noch mit der Arbeit: Eine ältere Woche kann deshalb „zu viel gebucht“ zeigen; die gespeicherte Summe bleibt unverändert. Eigene Dashboards und Automatisierungen anpassen, die Saldo-Sensoren, entfernte Attribute oder Ereignisfelder, `credit_next_day` oder die Büro-Dienste (`adjust_balance`, `delete_adjustment`, `set_office_hours`, `delete_office_hours`) verwenden.
 
+Update auf 1.5.0: Die Zeile „Insgesamt gebucht“ entfällt, offene Wochen zeigt der Rückblick. Diese Entitäten entfallen und verschwinden beim Neustart: Soll heute, Einsatz heute, Einsatz angerechnet heute, Wochenübersicht, Abweichung Woche, Abweichung gesamt, Grundlast, Schlaf-Last des PCs und Startbedingung erfüllt. Soll und angerechnete Einsätze von heute stehen als Attribute `target` und `credit` am Sensor „Heute“, die gelernten Watt-Werte in der [Diagnose](#diagnose).
+
 Update auf 1.4.0: Entferne die vier Arbeitszeit-Karten aus deinen Dashboards und verwende die Seitenleiste. Die Kalenderansicht, die tägliche Meldung am Nachmittag und die Monatsmeldung entfallen, ebenso die festen Werte für Grundlast und Schlaf-Last: Gespeicherte Werte werden ignoriert, die Erkennung nutzt die zuletzt gelernten (ohne gelernte 41 W und 93 W) und lernt weiter. Für den CSV-Export öffne „⋯“ oder nutze die Aktion `arbeitszeit.export`.
 
 ## Urlaub per Mail
@@ -359,17 +360,10 @@ Die Entitäts-IDs hängen von der Sprache des Systems ab.
 | Status | `sensor` | Inaktiv, Arbeitet, Weg, Nachfrage, Einsatz; Attribute `sitzung_beginn`, `weg_seit` |
 | Heute, Woche | `sensor` | Ist in Stunden (Arbeit und Einsatz); Attribute `worked`, `credit`, `estimated` (geschätzter Teil), `target` |
 | Monat | `sensor` | gearbeitete Stunden ab dem Startdatum; Attribute `worked`, `credit`, `estimated`, `abwesenheiten`, `offene_wochen` |
-| Soll heute | `sensor` | Sollstunden heute |
-| Einsatz heute | `sensor` | Einsatzstunden heute |
-| Einsatz angerechnet heute | `sensor` | angerechnete oder geschätzte Stunden; Attribut `gutschrift_offen` (`id`, `start`, `end`) |
-| Wochenübersicht | `sensor` | Ist der Woche; Attribut `tage` mit `datum`, `gearbeitet_h`, `einsatz_angerechnet_h`, `soll_h` |
-| Abweichung Woche | `sensor` | gebucht minus gearbeitet der laufenden Woche; unbekannt ohne Wochenbuchung |
-| Abweichung gesamt | `sensor` | gebucht minus gearbeitet aller abgeschlossenen Wochen seit dem Startdatum (eine Woche ohne Summe zählt voll), die laufende erst mit Summe; Attribut `offene_wochen` |
 | Tracking | `switch` | an, solange eine Arbeitssitzung läuft; schaltet Start und Stopp |
 | Jetzt stoppen | `button` | beendet die laufende Arbeitssitzung |
 | Erkennung | `sensor` (Diagnose) | Arbeit, PC aktiv, Unbekannt, Keine Arbeit; Attribute `gruende`, `signale`, `leistung_w`, `grundlast_w` |
-| Grundlast, Schlaf-Last des PCs | `sensor` (Diagnose) | gelernte Werte in Watt |
-| Laptop-Arbeit erkannt, Startbedingung erfüllt | `binary_sensor` (Diagnose) | Signale der Erkennung; „Startbedingung erfüllt“ kann schon während der Wartezeit oder bei gesperrtem Start an sein |
+| Laptop-Arbeit erkannt | `binary_sensor` (Diagnose) | Laptop in Benutzung, wie die Erkennung es sieht |
 
 Die Diagnose-Entitäten gibt es nur mit Erkennung.
 

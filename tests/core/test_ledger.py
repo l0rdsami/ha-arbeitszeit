@@ -217,7 +217,7 @@ def test_the_day_values(sessions, kw, day, expected):
 
 
 @pytest.mark.parametrize(
-    ("sessions", "kw", "diff"),
+    ("sessions", "kw", "left"),
     [
         (
             [work(MON, 8, 12), work(TUE, 8, 9)],
@@ -225,7 +225,7 @@ def test_the_day_values(sessions, kw, day, expected):
                 "absences": [absence(MON, AbsenceKind.BUEROTAG)],
                 "bookings": [Booking(date=MON, minutes=180)],
             },
-            -h(2),
+            h(2),
         ),
         (
             [work(MON, 8, 12), einsatz(MON, 18, 19, employer_credit_minutes=60)],
@@ -238,20 +238,20 @@ def test_the_day_values(sessions, kw, day, expected):
         (
             [work(MON, 8, (15, 40))],
             {"bookings": [Booking(date=MON, minutes=420)]},
-            -h(0, 40),
+            h(0, 40),
         ),
         (
             [work(MON, 8, 15), work(TUE, 8, 15), work(SAT, 9, 10)],
             {"bookings": [Booking(date=MON, minutes=900)]},
             h(0),
         ),
-        ([work(MON, 8, 15)], {}, None),
+        ([work(MON, 8, 15)], {}, h(7)),
     ],
 )
-def test_the_booked_difference_is_the_week_total_minus_the_week(sessions, kw, diff):
+def test_what_is_left_to_book_is_the_week_minus_its_total(sessions, kw, left):
     led = ledger(sessions, now=SAT_NOON, **kw)
 
-    assert led.booked_diff(MON) == diff
+    assert led.left(MON) == left
 
 
 def test_week_runs_monday_to_sunday_and_sums_credited_time():

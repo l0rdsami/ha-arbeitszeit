@@ -59,13 +59,6 @@ export const WEEK: WeekData = {
   planned: [],
   gaps: [],
   einsatz_questions: [],
-  total: {
-    until: null,
-    over_weeks: [],
-    booked_h: 9,
-    worked_h: 12 + 25 / 60,
-    open_weeks: [],
-  },
   totals: { worked_h: 7.5, credit_h: 0.75, target_h: 35 },
   days: [
     day(0, {

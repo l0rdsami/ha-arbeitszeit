@@ -183,24 +183,6 @@
       "month": {
         "name": "Monat"
       },
-      "target_today": {
-        "name": "Soll heute"
-      },
-      "einsatz_today": {
-        "name": "Einsatz heute"
-      },
-      "einsatz_credited_today": {
-        "name": "Einsatz angerechnet heute"
-      },
-      "week_overview": {
-        "name": "Wochenübersicht"
-      },
-      "booked_diff_week": {
-        "name": "Abweichung Woche"
-      },
-      "booked_diff_total": {
-        "name": "Abweichung gesamt"
-      },
       "detection": {
         "name": "Erkennung",
         "state": {
@@ -209,12 +191,6 @@
           "unbekannt": "Unbekannt",
           "keine_arbeit": "Keine Arbeit"
         }
-      },
-      "base_load": {
-        "name": "Grundlast"
-      },
-      "sleep_delta": {
-        "name": "Schlaf-Last des PCs"
       }
     },
     "switch": {
@@ -230,9 +206,6 @@
     "binary_sensor": {
       "laptop_work": {
         "name": "Laptop-Arbeit erkannt"
-      },
-      "start_ok": {
-        "name": "Startbedingung erfüllt"
       }
     }
   },

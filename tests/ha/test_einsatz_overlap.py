@@ -1,7 +1,7 @@
 import pytest
 
 from ._detect import at, exactly, run_to, setup_detection, span, utc
-from ._helpers import call, hours
+from ._helpers import call, hours, of_today
 from ._store_data import stored
 from .test_detection_restart import restart
 from .test_einsatz_runtime import LIVE, calls_of, working
@@ -58,8 +58,7 @@ async def test_the_day_counts_the_minutes_after_the_alarm_only_once(
     await run_to(hass, freezer, "10:40")
 
     assert works(hass_storage) == [(utc("08:02"), utc("10:00"))]
-    assert hours(hass, entry, "einsatz_today") == pytest.approx(0.5)
-    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.5)
+    assert of_today(hass, entry, "credit") == pytest.approx(0.5)
     assert hours(hass, entry, "today") == pytest.approx(2.4667, abs=1e-3)
 
 

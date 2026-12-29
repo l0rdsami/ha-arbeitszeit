@@ -118,16 +118,11 @@ async def test_the_week_equals_the_sensors(hass, hass_ws_client, freezer):
 
     result = await ok_week(client)
 
-    overview = state(hass, entry, "week_overview")
     assert result["week_start"] == "2026-12-07"
     assert result["week_end"] == "2026-12-13"
     assert result["today"] == "2026-12-11"
-    assert len(result["days"]) == 7
-    for day, expected in zip(result["days"], overview.attributes["tage"], strict=True):
-        assert day["date"] == expected["datum"]
-        assert day["worked_h"] == expected["gearbeitet_h"]
-        assert day["einsatz_credit_h"] == expected["einsatz_angerechnet_h"]
-        assert day["target_h"] == expected["soll_h"]
+    days = result["days"]
+    assert [day["date"] for day in days] == [f"2026-12-{d:02d}" for d in range(7, 14)]
     week_sensor = state(hass, entry, "week")
     assert result["totals"] == {
         "worked_h": week_sensor.attributes["worked"],

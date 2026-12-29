@@ -243,26 +243,10 @@ export const viewStyles = css`
   .booking .meta {
     min-width: 180px;
   }
-  .booked {
-    margin: -4px 12px 8px;
-  }
   .entries {
     flex-basis: 100%;
     margin: 4px 0;
     padding-left: 18px;
-  }
-  .az .short button {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    text-align: left;
-  }
-  .short {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin: 0 12px 8px;
   }
   .az button:disabled {
     opacity: 0.5;

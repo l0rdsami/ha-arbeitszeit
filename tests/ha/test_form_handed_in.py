@@ -45,7 +45,7 @@ async def test_the_day_is_stored_and_taken_back_without_changing_a_figure(
     assert einsatz(hass_storage)["form_handed_in"] == "2026-12-16"
     after = await week(hass, hass_ws_client, "2026-12-07")
     assert [q["form_handed_in"] for q in after["einsatz_questions"]] == ["2026-12-16"]
-    assert (after["totals"], after["total"]) == (before["totals"], before["total"])
+    assert after["totals"] == before["totals"]
     assert after["days"][1]["worked_h"] == before["days"][1]["worked_h"]
 
     await call(hass, "edit_einsatz", session_id="d1", clear_form_handed_in=True)

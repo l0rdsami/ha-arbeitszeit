@@ -2,7 +2,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 
-from ._helpers import call, hours, move_to, serve_holidays, setup, targets
+from ._helpers import call, hours, move_to, of_today, serve_holidays, setup, targets
 from ._store_data import stored
 from ._week import FOUR_DAY_MINUTES, FOUR_DAYS, week
 from .test_holidays import DEFAULT_WEEK, PAYLOAD_2026, PAYLOAD_2027
@@ -47,7 +47,7 @@ async def test_a_version_valid_from_this_weeks_monday_changes_this_weeks_targets
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert targets(hass, entry) == [8.75, 8.75, 8.75, 8.75, 0.0, 0.0, 0.0]
-    assert hours(hass, entry, "target_today") == pytest.approx(8.75)
+    assert of_today(hass, entry, "target") == pytest.approx(8.75)
     assert schedules(hass_storage) == [
         {"valid_from": "2000-01-01", "minutes": [420, 420, 420, 420, 420, 0, 0]},
         {"valid_from": "2026-12-07", "minutes": FOUR_DAY_MINUTES},
@@ -73,11 +73,11 @@ async def test_a_future_version_applies_from_its_date_on(hass, hass_storage, fre
 
     await add_version(hass, entry, "2026-12-14")
 
-    assert hours(hass, entry, "target_today") == pytest.approx(7.0)
+    assert of_today(hass, entry, "target") == pytest.approx(7.0)
     await move_to(hass, freezer, "2026-12-14 10:00")
-    assert hours(hass, entry, "target_today") == pytest.approx(8.75)
+    assert of_today(hass, entry, "target") == pytest.approx(8.75)
     await move_to(hass, freezer, "2026-12-18 10:00")
-    assert hours(hass, entry, "target_today") == pytest.approx(0.0)
+    assert of_today(hass, entry, "target") == pytest.approx(0.0)
 
 
 async def test_adding_a_version_for_an_existing_date_replaces_it(
@@ -122,14 +122,14 @@ async def test_a_version_can_be_deleted_and_the_earlier_one_applies_again(
 ):
     entry = await setup(hass, freezer, NOW)
     await add_version(hass, entry, "2026-12-07")
-    assert hours(hass, entry, "target_today") == pytest.approx(8.75)
+    assert of_today(hass, entry, "target") == pytest.approx(8.75)
 
     result = await open_step(hass, entry, "schedule", "schedule_delete")
     result = await submit(hass, result, {"version": "2026-12-07"})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert [s["valid_from"] for s in schedules(hass_storage)] == ["2000-01-01"]
-    assert hours(hass, entry, "target_today") == pytest.approx(7.0)
+    assert of_today(hass, entry, "target") == pytest.approx(7.0)
 
 
 @pytest.mark.parametrize(
@@ -200,7 +200,7 @@ async def test_crediting_can_be_switched_off(hass, hass_storage, freezer):
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["crediting"] is False
     assert hours(hass, entry, "today") == pytest.approx(6.5)
-    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
+    assert of_today(hass, entry, "credit") == pytest.approx(0.0)
 
 
 async def test_sensors_can_be_set_and_cleared_and_keep_the_other_options(

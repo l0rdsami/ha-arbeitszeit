@@ -8,7 +8,7 @@ from custom_components.arbeitszeit.core import learner_codec
 from custom_components.arbeitszeit.core.detection import Calibration, LearnerState
 
 from ._detect import ENTITY, LEARNER_KEY, run_to, setup_detection
-from ._helpers import DOMAIN, state
+from ._helpers import DOMAIN, loads
 from ._store_data import KEY
 
 QUIET = {
@@ -56,7 +56,7 @@ async def test_the_learned_base_survives_a_restart(hass, hass_storage, freezer):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert float(state(hass, entry, "base_load").state) == 61.0
+    assert (await loads(hass, entry))["base_w"] == 61.0
 
 
 async def test_a_fixed_load_is_dropped_and_learning_goes_on_from_the_last_value(
@@ -77,13 +77,13 @@ async def test_a_fixed_load_is_dropped_and_learning_goes_on_from_the_last_value(
         options={"base_w": 55, "sleep_delta_w": 100},
         **QUIET,
     )
-    assert float(state(hass, entry, "base_load").state) == 47.0
-    assert float(state(hass, entry, "sleep_delta").state) == 88.0
+    assert (await loads(hass, entry))["base_w"] == 47.0
+    assert (await loads(hass, entry))["sleep_delta_w"] == 88.0
 
     await run_to(hass, freezer, "09:40")
 
-    assert float(state(hass, entry, "base_load").state) == 61.0
-    assert float(state(hass, entry, "sleep_delta").state) == 88.0
+    assert (await loads(hass, entry))["base_w"] == 61.0
+    assert (await loads(hass, entry))["sleep_delta_w"] == 88.0
 
 
 async def test_an_unreadable_learner_file_falls_back_to_the_defaults(
@@ -97,7 +97,7 @@ async def test_an_unreadable_learner_file_falls_back_to_the_defaults(
     }
     entry = await setup_detection(hass, freezer)
 
-    assert float(state(hass, entry, "base_load").state) == 41.0
+    assert (await loads(hass, entry))["base_w"] == 41.0
 
 
 async def test_a_restart_without_unloading_loses_no_samples(
@@ -121,7 +121,7 @@ async def test_unknown_person_state_gives_no_samples(hass, hass_storage, freezer
     )
     await run_to(hass, freezer, "09:40")
 
-    assert float(state(hass, entry, "base_load").state) == 41.0
+    assert (await loads(hass, entry))["base_w"] == 41.0
 
 
 async def test_a_person_without_any_sensor_does_not_start_the_detection(
@@ -148,4 +148,4 @@ async def test_without_a_configured_person_quiet_samples_need_no_presence(
     )
     await run_to(hass, freezer, "09:40")
 
-    assert float(state(hass, entry, "base_load").state) == 61.0
+    assert (await loads(hass, entry))["base_w"] == 61.0
