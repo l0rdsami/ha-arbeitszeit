@@ -93,3 +93,10 @@ def test_open_weeks_are_the_finished_weeks_touching_the_month_with_hours_open():
 
     assert led.open_weeks(date(2026, 12, 1)) == [(first_dec, h(3))]
     assert led.open_weeks(date(2026, 11, 1)) == [(last_nov, h(1)), (first_dec, h(3))]
+
+
+def test_the_week_of_the_start_date_counts_whole_and_earlier_weeks_do_not():
+    sessions = [work(date(2026, 12, 1), 8, 11), work(MON, 8, 14)]
+    led = ledger(sessions, now=MONDAY_NOON, base=BalanceBase(date(2026, 12, 10)))
+
+    assert led.open_weeks(date(2026, 12, 1)) == [(MON, h(6))]

@@ -1,5 +1,7 @@
 # 0020. Booking as it is really done
 
+[0026](0026-fewer-figures.md) removes the entities „Abweichung“ named here.
+
 - Status: Accepted
 - Date: 2026-12-27
 

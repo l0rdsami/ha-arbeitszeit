@@ -40,7 +40,6 @@ class PeriodFigures:
 @dataclass(frozen=True)
 class DayFigures(PeriodFigures):
     day: date
-    einsatz: timedelta
     buerotag: bool = False
 
 
@@ -302,7 +301,6 @@ class Ledger:
             day=day,
             target=timedelta(minutes=self._target(day)),
             worked=self._work(day)[0],
-            einsatz=_total(lasted for _, lasted in self._calls(day)),
             credit=_total(part for _, part in shares),
             estimated=_total(part for s, part in shares if self.estimated(s)),
             buerotag=self._absences.get(day) is AbsenceKind.BUEROTAG,

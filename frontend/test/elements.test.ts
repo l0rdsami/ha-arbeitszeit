@@ -21,3 +21,15 @@ it("keeps the element of a bundle that is already loaded", () => {
   defineElement("arbeitszeit-panel", class extends HTMLElement {});
   expect(customElements.get("arbeitszeit-panel")).toBe(first);
 });
+
+it("leaves every definition to defineElement", () => {
+  const sources = import.meta.glob("../src/**/*.ts", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  });
+  const direct = Object.entries(sources)
+    .filter(([, code]) => String(code).includes("customElements.define("))
+    .map(([file]) => file);
+  expect(direct).toEqual(["../src/boot.ts"]);
+});
