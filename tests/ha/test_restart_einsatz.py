@@ -2,7 +2,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import async_capture_events
 
 from ._detect import ENTITY, at, put, run_to, setup_detection, span, utc
-from ._helpers import hours
+from ._helpers import hours, of_today
 from ._store_data import stored
 from .test_einsatz_runtime import CHECK, LIVE, TAG, calls_of, pushes
 from .test_live_mode import cleared_tags, press, refusals
@@ -71,8 +71,7 @@ async def test_a_restart_with_the_alarm_unknown_and_then_on_keeps_one_call(
     assert done["id"] == first["id"]
     (work,) = [s for s in stored(hass_storage) if s["kind"] == "work"]
     assert span(work) == (utc(when(WORK, "08:02")), utc(when(WORK, "10:00")))
-    assert hours(hass, entry, "einsatz_today") == pytest.approx(1.5)
-    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(1.5)
+    assert of_today(hass, entry, "credit") == pytest.approx(1.5)
     assert hours(hass, entry, "today") == pytest.approx(118 / 60 + 1.5, abs=1e-3)
     assert pushes(phone) == []
 

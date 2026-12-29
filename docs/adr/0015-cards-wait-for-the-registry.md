@@ -2,7 +2,7 @@
 
 [0024](0024-removals.md) supersedes the decision about dashboard registration and early script injection.
 
-- Status: Accepted
+- Status: Superseded by [0026](0026-fewer-figures.md)
 - Date: 2026-12-26
 
 ## Context

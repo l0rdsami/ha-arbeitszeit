@@ -14,7 +14,7 @@ from ._detect import (
     setup_detection,
     utc,
 )
-from ._helpers import state
+from ._helpers import loads, state
 from ._store_data import stored
 
 NO_AMP = {"amp": "", "amp_music": ""}
@@ -43,7 +43,7 @@ async def test_the_base_load_is_learned(hass, hass_storage, freezer, options, am
     )
     await run_to(hass, freezer, "09:40")
 
-    assert float(state(hass, entry, "base_load").state) == 61.0
+    assert (await loads(hass, entry))["base_w"] == 61.0
 
 
 async def test_an_amp_without_a_music_entity_deducts_only_the_amp(
@@ -76,7 +76,7 @@ async def test_a_configured_amp_that_is_unknown_blocks_the_power(
     await at(hass, freezer, "09:40", presence="on", laptop="home", power="160.0")
     await run_to(hass, freezer, "09:50")
 
-    assert float(state(hass, entry, "base_load").state) == 41.0
+    assert (await loads(hass, entry))["base_w"] == 41.0
     assert state(hass, entry, "detection").attributes["leistung_w"] is None
     assert stored(hass_storage) == []
 

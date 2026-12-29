@@ -183,24 +183,6 @@
       "month": {
         "name": "Month"
       },
-      "target_today": {
-        "name": "Target today"
-      },
-      "einsatz_today": {
-        "name": "Call-out today"
-      },
-      "einsatz_credited_today": {
-        "name": "Call-out credited today"
-      },
-      "week_overview": {
-        "name": "Week overview"
-      },
-      "booked_diff_week": {
-        "name": "Booked difference week"
-      },
-      "booked_diff_total": {
-        "name": "Booked difference total"
-      },
       "detection": {
         "name": "Detection",
         "state": {
@@ -209,12 +191,6 @@
           "unbekannt": "Unknown",
           "keine_arbeit": "Not working"
         }
-      },
-      "base_load": {
-        "name": "Base load"
-      },
-      "sleep_delta": {
-        "name": "PC sleep load"
       }
     },
     "switch": {
@@ -230,9 +206,6 @@
     "binary_sensor": {
       "laptop_work": {
         "name": "Laptop work detected"
-      },
-      "start_ok": {
-        "name": "Start condition met"
       }
     }
   },

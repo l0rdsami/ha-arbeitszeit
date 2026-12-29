@@ -2,7 +2,7 @@ import pytest
 from homeassistant.exceptions import ServiceValidationError
 from pytest_homeassistant_custom_component.common import async_capture_events
 
-from ._helpers import call, move_to, send, setup, state
+from ._helpers import call, move_to, send, setup
 from ._store_data import KEY, file_of, stored
 from .test_notifications import ON, phone_of
 from .test_panel import non_admin_client, ok_week
@@ -271,40 +271,6 @@ async def test_a_total_changed_meanwhile_stops_the_whole_save(
     assert msg["success"]
     assert msg["result"] == {"conflicts": [{"date": MON, "stored": found}]}
     assert stored(hass_storage, "bookings") == before
-
-
-async def test_the_total_counts_finished_weeks_and_a_booked_current_week(
-    hass, hass_storage, freezer
-):
-    seed(hass_storage, start="2026-11-23")
-    entry = await setup(hass, freezer, NOW)
-    await work(hass, LAST_THU, "08:00", "15:00")
-    await work(hass, MON, "08:00", "15:00")
-
-    assert state(hass, entry, "booked_diff_week").state == "unknown"
-    assert float(state(hass, entry, "booked_diff_total").state) == -7
-
-    await book(hass, LAST_MON, "6:30")
-    assert state(hass, entry, "booked_diff_week").state == "unknown"
-    assert float(state(hass, entry, "booked_diff_total").state) == -0.5
-
-    await book(hass, MON, "7:15")
-    assert float(state(hass, entry, "booked_diff_week").state) == 0.25
-    assert float(state(hass, entry, "booked_diff_total").state) == -0.25
-    assert "tage_ohne_buchung" not in state(hass, entry, "booked_diff_week").attributes
-
-
-async def test_the_total_difference_leaves_out_weeks_before_the_start_date(
-    hass, hass_storage, freezer
-):
-    seed(hass_storage, start="2026-12-02")
-    entry = await setup(hass, freezer, NOW)
-
-    await book(hass, "2026-11-23", "5:00")
-    await book(hass, LAST_MON, "1:00")
-    await book(hass, "2026-12-14", "3:00")
-
-    assert float(state(hass, entry, "booked_diff_total").state) == 1.0
 
 
 async def remind(hass, freezer, hass_storage, last=True):

@@ -1,5 +1,6 @@
 import pytest
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_capture_events,
@@ -19,7 +20,7 @@ from ._detect import (
     span,
     utc,
 )
-from ._helpers import DOMAIN, call, hours, local, state
+from ._helpers import DOMAIN, call, hours, local, of_today, state
 from ._store_data import stored
 from .test_detection_restart import restart
 from .test_live_mode import cleared_tags, of_tag, press
@@ -87,14 +88,14 @@ async def test_deleting_a_call_that_lost_its_alarm_frees_the_desk_for_new_work(
 
 
 @pytest.mark.parametrize(
-    ("alarm", "off", "worked", "einsatz", "credited"),
+    ("alarm", "off", "worked", "credited"),
     [
-        ("14:32", "16:32", 6.5, 2.0, 0.5),
-        ("16:02", "17:02", 8.0, 1.0, 0.0),
+        ("14:32", "16:32", 6.5, 0.5),
+        ("16:02", "17:02", 8.0, 0.0),
     ],
 )
 async def test_the_credit_of_a_call_follows_the_ledger(
-    hass, hass_storage, freezer, alarm, off, worked, einsatz, credited
+    hass, hass_storage, freezer, alarm, off, worked, credited
 ):
     entry = await working(hass, freezer)
     leave = f"{alarm[:3]}{int(alarm[3:]) + 3:02d}"
@@ -102,8 +103,7 @@ async def test_the_credit_of_a_call_follows_the_ledger(
     await at(hass, freezer, off, einsatz_alarm="off")
     await run_to(hass, freezer, f"{int(off[:2]) + 0}:{int(off[3:]) + 5:02d}")
 
-    assert hours(hass, entry, "einsatz_today") == pytest.approx(einsatz)
-    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(credited)
+    assert of_today(hass, entry, "credit") == pytest.approx(credited)
     assert hours(hass, entry, "today") == pytest.approx(worked + credited)
 
 
@@ -315,11 +315,11 @@ async def test_a_confirmation_within_two_minutes_keeps_the_call_past_24_hours(
     hass, hass_storage, freezer, alarm_time, matches
 ):
     entry = await away_call(hass, freezer)
-    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
+    assert of_today(hass, entry, "credit") == pytest.approx(0.0)
 
     if matches:
         await call(hass, "confirm_einsatz", alarm_time=alarm_time)
-        assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(1.0)
+        assert of_today(hass, entry, "credit") == pytest.approx(1.0)
     else:
         with pytest.raises(ServiceValidationError) as err:
             await call(hass, "confirm_einsatz", alarm_time=alarm_time)
@@ -351,7 +351,7 @@ async def test_confirm_einsatz_never_changes_a_work_session(
 
     assert calls_of(stored(hass_storage), "work") == work_before
     assert work_before[0]["end"] is None
-    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(1.0)
+    assert of_today(hass, entry, "credit") == pytest.approx(1.0)
 
 
 async def test_confirm_einsatz_of_a_confirmed_call_is_a_no_op(
@@ -408,8 +408,8 @@ async def test_a_late_confirmed_call_is_open_like_any_other(
     await run_to(hass, freezer, "11:10")
 
     def open_calls():
-        attributes = state(hass, entry, "einsatz_credited_today").attributes
-        return len(attributes["gutschrift_offen"])
+        view = entry.runtime_data.week_view(dt_util.now().date())
+        return [q["kind"] for q in view["einsatz_questions"]].count("open")
 
     assert open_calls() == 0
 

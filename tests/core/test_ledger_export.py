@@ -157,9 +157,9 @@ def test_a_break_past_the_end_of_an_overnight_session_never_gives_negative_work(
     assert (tue.figures.worked, tue.breaks) == (h(), h(2))
 
 
-def test_a_call_lasting_several_days_shows_its_hours_on_every_day_it_covers():
+def test_a_call_lasting_several_days_fills_every_day_it_covers():
     call = einsatz(MON, 20, 10, end_day=FRI)
 
     days = ledger([call]).days(MON, 5)
 
-    assert [d.einsatz for d in days] == [h(2), h(24), h(24), h(24), h(12)]
+    assert [d.credit for d in days] == [h(2), h(7), h(7), h(7), h(7)]

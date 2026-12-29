@@ -126,24 +126,6 @@ describe("the hours worked at home", () => {
     const figures = line(el, '[data-day="2026-12-08"] .figures');
     expect(figures).toBe("3:30 + 0:24 h Einsatz geschätzt");
   });
-  it("say how far the total reaches and name weeks booked too high", async () => {
-    const { el } = await panel({
-      total: {
-        booked_h: 95.5,
-        worked_h: 112 + 20 / 60,
-        until: "2026-12-06",
-        open_weeks: [{ week_start: "2026-11-30", open_h: 2 }],
-        over_weeks: [{ week_start: "2026-11-23", over_h: 71 / 60 }],
-      },
-    });
-    expect(line(el, "[data-total]")).toBe(
-      "Insgesamt gebucht 95:30 von 112:20 h (bis 06.12.)",
-    );
-    expect(qa(el, "[data-open-week]").map((b) => t(b).trim())).toEqual([
-      "30. November – 6. Dezember · noch 2:00 h ›",
-      "23.–29. November · 1:11 h zu viel ›",
-    ]);
-  });
 });
 
 const CALLS = [

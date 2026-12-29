@@ -10,7 +10,6 @@ import {
   input,
   press,
   q,
-  qa,
   session,
   settle,
   t,
@@ -53,14 +52,6 @@ async function opened(over: Record<string, unknown> = {}) {
   await press(found.el, "[data-call=n1] .head");
   return found;
 }
-const short = (week_start: string, open_h: number) => ({ week_start, open_h });
-const total = (open_weeks: ReturnType<typeof short>[] = []) => ({
-  booked_h: 120 + 10 / 60,
-  worked_h: 123 + 35 / 60,
-  open_weeks,
-  over_weeks: [],
-  until: null,
-});
 beforeEach(() => {
   document.body.innerHTML = "";
 });
@@ -265,81 +256,6 @@ describe("the week against its target", () => {
     const { el } = await panel(totals({ target_h: 0 }));
     expect(t(q(el, "[data-einsatz-part]"))).toContain("31:40 h");
     expect(t(q(el, ".totals"))).not.toContain("von 0:00");
-  });
-});
-
-describe("the total", () => {
-  const weeks = [
-    short("2026-11-09", 1),
-    short("2026-11-16", 0.5),
-    short("2026-11-23", 2),
-    short("2026-11-30", 3 + 25 / 60),
-  ];
-
-  it("compares what is booked with what was worked", async () => {
-    const { el } = await panel({ total: total() });
-    expect(t(q(el, "[data-total]")).trim()).toBe(
-      "Insgesamt gebucht 120:10 von 123:35 h",
-    );
-    expect(qa(el, "[data-open-week]")).toHaveLength(0);
-  });
-
-  it("lists three open weeks and folds the rest away", async () => {
-    const { el } = await panel({ total: total(weeks) });
-    expect(qa(el, "[data-open-week]")).toHaveLength(3);
-    expect(t(q(el, "[data-open-week]"))).toContain("noch 1:00 h");
-    await press(el, "[data-action=all-weeks]");
-    expect(qa(el, "[data-open-week]")).toHaveLength(4);
-  });
-
-  it("opens the tapped week with its booking form", async () => {
-    const { el, hass } = await panel({ total: total(weeks.slice(3)) });
-    hass.callWS.mockResolvedValue({
-      ...WEEK,
-      week_start: "2026-11-30",
-      week_end: "2026-12-06",
-      pending_breaks: [],
-      booking: {
-        week_start: "2026-11-30",
-        recorded_h: 3.5,
-        open_h: 3.5,
-        entries: [],
-        booked_h: null,
-        before: null,
-      },
-    });
-    await press(el, "[data-open-week='2026-11-30']");
-    expect(hass.callWS).toHaveBeenCalledWith({
-      type: "arbeitszeit/week",
-      week_start: "2026-11-30",
-    });
-    expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
-  });
-
-  it("shows that its weeks can be tapped", async () => {
-    const { el } = await panel({ total: total(weeks.slice(3)) });
-    expect(t(q(el, "[data-open-week] [aria-hidden]")).trim()).toBe("›");
-  });
-
-  it("opens a week even while something typed is unsaved", async () => {
-    const { el, hass } = await panel({ total: total(weeks.slice(3)) });
-    await press(el, "[data-day='2026-12-09']");
-    await press(el, "[data-day='2026-12-09']");
-    await press(el, "[data-action=add]");
-    await press(el, "[data-action=add-work]");
-    type(el, "start", "8:00");
-    hass.callWS.mockClear();
-    await press(el, "[data-open-week='2026-11-30']");
-    expect(hass.callWS).toHaveBeenCalledWith({
-      type: "arbeitszeit/week",
-      week_start: "2026-11-30",
-    });
-  });
-
-  it("opens the booking form of the week already shown", async () => {
-    const { el } = await panel({ total: total([short("2026-12-07", 1)]) });
-    await press(el, "[data-open-week='2026-12-07']");
-    expect(q(el, "arbeitszeit-week-booking")).not.toBeNull();
   });
 });
 

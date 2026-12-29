@@ -7,7 +7,7 @@ from custom_components.arbeitszeit.core import learner_codec
 from custom_components.arbeitszeit.core.detection import Calibration, LearnerState
 
 from ._detect import LEARNER_KEY, at, monitors, put, run_to, setup_detection
-from ._helpers import setup, state
+from ._helpers import loads, setup, state
 from .test_options_flow import open_step, submit
 
 NOW = "2026-12-07 07:50"
@@ -114,7 +114,7 @@ async def test_relearning_drops_only_that_parts_samples_and_keeps_the_values(
     }
     assert all(getattr(learner, name) == () for name in dropped)
     assert calib == calib_before
-    assert float(state(hass, entry, "sleep_delta").state) == 88.0
+    assert (await loads(hass, entry))["sleep_delta_w"] == 88.0
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,6 @@
 import pytest
 
-from ._helpers import call, hours, move_to, setup, state
+from ._helpers import call, hours, move_to, of_today, setup, state
 
 
 async def _scripted_week(hass, freezer):
@@ -37,13 +37,10 @@ async def test_sensor_values_after_a_scripted_week(hass, hass_storage, freezer):
     entry = await _scripted_week(hass, freezer)
 
     assert hours(hass, entry, "today") == pytest.approx(2.0)
-    assert hours(hass, entry, "target_today") == pytest.approx(7.0)
-    assert hours(hass, entry, "einsatz_today") == pytest.approx(0.0)
-    assert hours(hass, entry, "einsatz_credited_today") == pytest.approx(0.0)
+    assert of_today(hass, entry, "target") == pytest.approx(7.0)
+    assert of_today(hass, entry, "credit") == pytest.approx(0.0)
     assert hours(hass, entry, "week") == pytest.approx(24.0)
     assert hours(hass, entry, "month") == pytest.approx(16.5)
-    assert hours(hass, entry, "booked_diff_week") == pytest.approx(0.75)
-    assert hours(hass, entry, "booked_diff_total") == pytest.approx(0.75)
 
 
 async def test_period_sensors_expose_their_parts(hass, hass_storage, freezer):
@@ -64,44 +61,6 @@ async def test_period_sensors_expose_their_parts(hass, hass_storage, freezer):
     assert today["worked"] == pytest.approx(2.0)
     assert today["credit"] == pytest.approx(0.0)
     assert today["target"] == pytest.approx(7.0)
-
-
-async def test_week_overview_lists_the_seven_days(hass, hass_storage, freezer):
-    entry = await _scripted_week(hass, freezer)
-
-    overview = state(hass, entry, "week_overview")
-    assert float(overview.state) == pytest.approx(24.0)
-    days = overview.attributes["tage"]
-    assert [d["datum"] for d in days] == [
-        "2026-11-30",
-        "2026-12-01",
-        "2026-12-02",
-        "2026-12-03",
-        "2026-12-04",
-        "2026-12-05",
-        "2026-12-06",
-    ]
-    assert days[0] == {
-        "datum": "2026-11-30",
-        "gearbeitet_h": 7.0,
-        "einsatz_angerechnet_h": 0.0,
-        "soll_h": 7.0,
-    }
-    assert days[1] == {
-        "datum": "2026-12-01",
-        "gearbeitet_h": 6.5,
-        "einsatz_angerechnet_h": 0.5,
-        "soll_h": 7.0,
-    }
-    assert days[2] == {
-        "datum": "2026-12-02",
-        "gearbeitet_h": 8.0,
-        "einsatz_angerechnet_h": 0.0,
-        "soll_h": 7.0,
-    }
-    assert days[3]["soll_h"] == 0.0
-    assert days[4]["gearbeitet_h"] == pytest.approx(2.0)
-    assert days[5]["soll_h"] == 0.0
 
 
 async def test_status_and_its_attributes(hass, hass_storage, freezer):
@@ -126,7 +85,7 @@ async def test_status_and_its_attributes(hass, hass_storage, freezer):
 async def test_target_today_is_zero_on_a_weekend(hass, hass_storage, freezer):
     entry = await setup(hass, freezer, "2026-12-12 10:00")
 
-    assert hours(hass, entry, "target_today") == pytest.approx(0.0)
+    assert of_today(hass, entry, "target") == pytest.approx(0.0)
 
 
 async def test_today_rolls_over_at_midnight_without_any_service_call(

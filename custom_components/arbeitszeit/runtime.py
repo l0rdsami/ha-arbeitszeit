@@ -79,12 +79,7 @@ class Summary:
     month: PeriodFigures
     month_absences: dict[str, int]
     month_open: list[tuple[date, timedelta]]
-    booked_diff_week: timedelta | None
-    booked_diff_total: timedelta
-    open_weeks: list[tuple[date, timedelta]]
-    week_days: list[DayFigures]
     open_session: Session | None
-    open_calls: list[Session]
     status: str
     away_since: datetime | None
 
@@ -459,19 +454,13 @@ class Runtime:
     def summarise(self) -> Summary:
         ledger = self.ledger(dt_util.now())
         today = ledger.today
-        week_days = ledger.week_days(today)
         return Summary(
             today=ledger.day(today),
-            week=ledger.period(week_days),
+            week=ledger.period(ledger.week_days(today)),
             month=ledger.month(today, ledger.start_date),
             month_absences=self.absences_in(today, ledger.start_date),
             month_open=ledger.open_weeks(today),
-            booked_diff_week=ledger.booked_diff(week_start(today)),
-            booked_diff_total=ledger.booked_diff_total(),
-            open_weeks=ledger.totals()[2],
-            week_days=week_days,
             open_session=self.open_work(),
-            open_calls=ledger.open_calls(),
             status=self.status(),
             away_since=self.engine and self.engine.snapshot.away_since,
         )
@@ -569,7 +558,6 @@ class Runtime:
             "week_end": (monday + timedelta(days=6)).isoformat(),
             "today": self.today.isoformat(),
             "crediting": self.crediting,
-            "total": self._total(ledger),
             "einsatz_questions": self._einsatz_questions(ledger),
             "booking": self.week_booking(ledger, monday),
             "totals": {
@@ -583,21 +571,6 @@ class Runtime:
             "pending_breaks": self.pending_breaks(),
             "question": self.open_question(),
             "gaps": self.gap_views(),
-        }
-
-    @staticmethod
-    def _total(ledger: Ledger) -> dict[str, Any]:
-        weeks = ledger.counted_weeks()
-        booked, worked, short = ledger.totals(weeks)
-        return {
-            "until": (max(weeks) + timedelta(days=6)).isoformat() if weeks else None,
-            "over_weeks": [
-                {"week_start": monday.isoformat(), "over_h": hours(over)}
-                for monday, over in ledger.over(weeks)
-            ],
-            "booked_h": hours(booked),
-            "worked_h": hours(worked),
-            "open_weeks": open_weeks(short),
         }
 
     def _base(self) -> BalanceBase:

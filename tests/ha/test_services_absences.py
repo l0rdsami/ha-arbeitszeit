@@ -1,7 +1,7 @@
 import pytest
 from homeassistant.exceptions import ServiceValidationError
 
-from ._helpers import call, hours, nothing_stored, setup
+from ._helpers import call, hours, nothing_stored, of_today, setup
 from ._store_data import KEY, file_of, stored
 
 HOLIDAY_CACHE = {
@@ -80,9 +80,9 @@ async def test_an_absence_today_sets_the_target_and_deleting_it_restores_it(
 
     await absent(hass, "2026-12-07", kind)
 
-    assert hours(hass, entry, "target_today") == pytest.approx(0.0)
+    assert of_today(hass, entry, "target") == pytest.approx(0.0)
     await call(hass, "delete_absence", date="2026-12-07")
-    assert hours(hass, entry, "target_today") == pytest.approx(7.0)
+    assert of_today(hass, entry, "target") == pytest.approx(7.0)
     assert stored(hass_storage, "absences") == []
     with pytest.raises(ServiceValidationError) as err:
         await call(hass, "delete_absence", date="2026-12-07")
@@ -117,7 +117,7 @@ async def test_an_absence_over_a_taken_day_needs_force_and_replaces(
     assert [(a["date"], a["kind"]) for a in stored(hass_storage, "absences")] == [
         ("2026-12-07", "krank")
     ]
-    assert hours(hass, entry, "target_today") == pytest.approx(0.0)
+    assert of_today(hass, entry, "target") == pytest.approx(0.0)
 
 
 async def test_office_day_over_a_session_needs_no_force_and_keeps_its_hours(
@@ -130,7 +130,7 @@ async def test_office_day_over_a_session_needs_no_force_and_keeps_its_hours(
 
     assert hours(hass, entry, "week") == pytest.approx(4.0)
     assert hours(hass, entry, "month") == pytest.approx(4.0)
-    assert hours(hass, entry, "target_today") == pytest.approx(0.0)
+    assert of_today(hass, entry, "target") == pytest.approx(0.0)
 
 
 @pytest.mark.parametrize(

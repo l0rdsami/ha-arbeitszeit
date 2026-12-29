@@ -7,6 +7,7 @@ from pytest_homeassistant_custom_component.common import (
     async_capture_events,
 )
 
+from ._detect import OPTIONS
 from ._helpers import DOMAIN, call, entity_id, local, move_to, setup, state
 from ._store_data import KEY, file_of, stored
 from .test_notifications import ON, phone_of, v
@@ -112,13 +113,23 @@ REMOVED = (
     ("sensor", "balance"),
     ("sensor", "balance_incl_today"),
     ("calendar", "calendar"),
+    ("sensor", "target_today"),
+    ("sensor", "einsatz_today"),
+    ("sensor", "einsatz_credited_today"),
+    ("sensor", "week_overview"),
+    ("sensor", "booked_diff_week"),
+    ("sensor", "booked_diff_total"),
+    ("sensor", "base_load"),
+    ("sensor", "sleep_delta"),
+    ("binary_sensor", "start_ok"),
 )
 
 
-async def test_the_removed_entities_leave_the_registry(hass, freezer):
+@pytest.mark.parametrize("options", [{}, OPTIONS], ids=["by-hand", "detection"])
+async def test_the_removed_entities_leave_the_registry(hass, freezer, options):
     await hass.config.async_set_time_zone("Europe/Berlin")
     freezer.move_to(local(NOW))
-    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit")
+    entry = MockConfigEntry(domain=DOMAIN, title="Arbeitszeit", options=options)
     entry.add_to_hass(hass)
     registry = er.async_get(hass)
     for platform, key in REMOVED:
@@ -129,7 +140,7 @@ async def test_the_removed_entities_leave_the_registry(hass, freezer):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert [entity_id(entry, hass, *one) for one in REMOVED] == [None] * 3
+    assert [entity_id(entry, hass, *one) for one in REMOVED] == [None] * len(REMOVED)
 
 
 async def test_an_old_office_question_stores_nothing(hass, hass_storage, freezer):
@@ -199,11 +210,6 @@ async def test_the_sensors_show_hours_and_what_is_left_to_enter(
     assert month.attributes["offene_wochen"] == [
         {"week_start": "2026-12-07", "open_h": 12.0}
     ]
-    assert state(hass, entry, "booked_diff_total").state == "-12.0"
-
-    await call(hass, "book_week", date="2026-12-14", hours="3:00")
-
-    assert state(hass, entry, "booked_diff_total").state == "-11.0"
 
 
 async def test_the_month_sensor_counts_from_the_start_date(hass, hass_storage, freezer):
@@ -233,13 +239,6 @@ async def test_the_week_view_carries_what_is_left_to_enter_and_no_balance(
 
     week = await ok_week(client, week_start="2026-12-07")
 
-    assert week["total"] == {
-        "booked_h": 0.0,
-        "worked_h": 12.0,
-        "open_weeks": [{"week_start": "2026-12-07", "open_h": 12.0}],
-        "over_weeks": [],
-        "until": "2026-12-13",
-    }
     assert week["totals"] == {
         "worked_h": 12.0,
         "credit_h": 0.0,
@@ -247,7 +246,7 @@ async def test_the_week_view_carries_what_is_left_to_enter_and_no_balance(
         "target_h": 28.0,
     }
     assert week["booking"]["recorded_h"] == 12.0
-    for gone in ("balance_h", "balance_start", "corrections", "difference_h"):
+    for gone in ("total", "balance_h", "balance_start", "corrections", "difference_h"):
         assert gone not in week
     for gone in ("office_h", "corrections"):
         assert gone not in week["days"][0]
@@ -362,7 +361,7 @@ async def test_upgrade_from_1_1_1_preserves_records_and_cleans_the_registry(
         ("2026-12-07", 510, "a; b"),
         ("2026-12-14", 120, "c"),
     ]
-    assert [entity_id(entry, hass, *one) for one in REMOVED] == [None] * 3
+    assert [entity_id(entry, hass, *one) for one in REMOVED] == [None] * len(REMOVED)
     assert entity_id(entry, hass, "button", "stop_now")
     assert entity_id(entry, hass, "switch", "tracking")
     assert entry.options["reminder_time"] == "11:00:00"
