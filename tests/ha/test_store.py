@@ -135,6 +135,7 @@ async def test_existing_file_is_loaded_into_the_model(
 async def test_a_store_of_the_shadow_mode_loads_and_drops_it_on_save(
     hass: HomeAssistant, hass_storage: dict, freezer
 ) -> None:
+    freezer.move_to("2026-12-02 12:00:00+00:00")
     old = populated()
     old["shadow_sessions"] = [
         {"id": "x1", "start": "2026-12-01T07:00:00+00:00", "review": "pending"}
