@@ -4,10 +4,10 @@
 - Date: 2026-12-13 (recorded from inline comments)
 
 ## Context
-Most jobs run on self-hosted runners (`vars.CI_RUNNER`). Those runners have no Docker socket.
+This repository accepts public pull requests. Standard GitHub-hosted runners are free for public repositories.
 
 ## Decision
-- Jobs that use a Docker action (`hassfest`, the HACS `validate`) run on `ubuntu-latest`.
+- All workflows explicitly use `ubuntu-latest`. Four Python jobs split tracked test files by sorted index. The required `tests` job combines branch coverage before applying both thresholds.
 - TruffleHog is installed as a binary instead of its Docker action. Its version is kept in `TRUFFLEHOG_VERSION` and updated by a Renovate custom manager.
 - The secret scan covers the diff on a pull request, the pushed commits on a push to `main`, and the full history in the weekly run.
 - The release workflow reads the PR number from the merge commit subject (`Merge pull request #N …`), since every merge is a merge commit. Only if that fails does it ask the API, with retries, because the API can return nothing while GitHub is degraded.
@@ -15,4 +15,4 @@ Most jobs run on self-hosted runners (`vars.CI_RUNNER`). Those runners have no D
 - ruff allows the en dash as a confusable, because the session labels use it (`Mo 01.12. 08:12–12:30`).
 
 ## Consequences
-Moving a Docker job to the self-hosted runners breaks it. A squash-merge setting would push every release onto the slower API path.
+A squash-merge setting would push every release onto the slower API path.
