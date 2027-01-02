@@ -689,3 +689,12 @@ def test_an_empty_desk_after_an_unknown_reading_closes_the_overdue_session():
     assert sim.snap.state is IDLE
     (close,) = sim.all_of(CloseSession)
     assert (close.end, close.reason) == (t(10, 53), CloseReason.AUTO)
+
+
+def test_an_absence_never_starts_before_the_tap_of_a_backdated_start():
+    sim = Sim(laptop_in_use=True)
+    sim.sig(t(9, 59, 30), at_desk=True, desk_due=t(10, 0, 30))
+    sim.manual_start(t(10), t(9))
+    sim.sig(t(10, 0, 30), at_desk=False, desk_due=None, desk_free_since=t(9, 59, 30))
+    assert sim.snap.state is AWAY
+    assert sim.snap.away_since == t(10)

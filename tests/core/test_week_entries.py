@@ -434,3 +434,10 @@ def test_work_before_a_call_is_entered_beside_a_target_under_five_minutes():
         (MON, MON, "call", 10),
         (FRI, FRI, "rest", 60),
     ]
+
+
+def test_of_equally_short_full_days_the_later_one_is_dropped():
+    assert entries([minutes(MON, 404), minutes(TUE, 404)]) == [
+        (MON, MON, "full", 420),
+        (FRI, FRI, "rest", 388),
+    ]

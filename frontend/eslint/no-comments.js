@@ -8,7 +8,7 @@ const rule = {
     schema: [],
     messages: {
       noComment:
-        "Comments are not allowed. Delete it, file an issue for the hack it excuses, or move the decision to docs/adr (see the /delete-comment skill).",
+        "Comments and suppressions are not allowed. Delete it if it repeats the code. Fix the workaround it excuses, or propose an issue. Pin a decision with a test, or with docs/adr if no test can.",
     },
   },
   create(context) {

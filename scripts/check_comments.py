@@ -19,6 +19,13 @@ PINNED = re.compile(r"@(?:[0-9a-f]{40}|sha256:[0-9a-f]{64})\s+#\s*\S+\s*$")
 TEMPLATE_IN_TS = re.compile(r"(?:css|html)`(.*?)`", re.S)
 JINJA = re.compile(r"\{#.*?#\}", re.S)
 
+HELP = """{found} comment(s), docstring(s) or suppression(s). None are allowed.
+- Repeats the code, or is outdated: delete it.
+- Excuses a workaround, or suppresses a check: fix the code, or propose an issue.
+- A decision: pin it with a test. Only if no test can, add it to docs/adr
+  (no personal data, this repository is public).
+- How to use something: README."""
+
 Finding = tuple[int, str]
 
 
@@ -99,7 +106,7 @@ def main(argv: list[str]) -> int:
             print(f"{path.relative_to(root)}:{line}: {text}")
             found += 1
     if found:
-        print(f"{found} comment(s); see docs/adr/0006-no-code-comments.md")
+        print(HELP.format(found=found))
     return 1 if found else 0
 
 
