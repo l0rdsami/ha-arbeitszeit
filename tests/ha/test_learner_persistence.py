@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE
 from homeassistant.helpers.storage import Store
 from pytest_homeassistant_custom_component.common import (
@@ -98,6 +100,24 @@ async def test_an_unreadable_learner_file_falls_back_to_the_defaults(
     entry = await setup_detection(hass, freezer)
 
     assert (await loads(hass, entry))["base_w"] == 41.0
+
+
+async def test_a_learner_file_of_a_newer_version_is_never_saved_over(
+    hass, hass_storage, freezer
+):
+    newer = {
+        "version": 3,
+        "minor_version": 1,
+        "key": LEARNER_KEY,
+        "data": {"future": "format"},
+    }
+    hass_storage[LEARNER_KEY] = deepcopy(newer)
+    entry = await setup_detection(hass, freezer, "2026-12-07 07:00", **QUIET)
+    await run_to(hass, freezer, "09:40")
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_FINAL_WRITE)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    assert hass_storage[LEARNER_KEY] == newer
 
 
 async def test_a_restart_without_unloading_loses_no_samples(
